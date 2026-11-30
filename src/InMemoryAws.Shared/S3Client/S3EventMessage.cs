@@ -50,6 +50,12 @@ internal sealed record S3ObjectEvent(
     /// <summary>For a restore, the object's storage class.</summary>
     public string? StorageClass { get; init; }
 
+    /// <summary>For a completed restore, when the restored copy expires.</summary>
+    public DateTime? RestoreExpiry { get; init; }
+
+    /// <summary>For a retention change, the version's retention mode and retain-until date.</summary>
+    public (string? Mode, DateTime? RetainUntil)? Retention { get; init; }
+
     public string BucketArn => "arn:aws:s3:::" + Bucket;
 }
 
@@ -130,10 +136,14 @@ internal static class S3EventMessage
         };
         if (e.EventName.StartsWith("ObjectRestore:", StringComparison.Ordinal) && e.StorageClass is not null)
         {
-            record["glacierEventData"] = new JsonObject
+            var restoreEventData = new JsonObject();
+            if (e.RestoreExpiry is { } expiry)
             {
-                ["restoreEventData"] = new JsonObject { ["lifecycleRestoreStorageClass"] = e.StorageClass },
-            };
+                restoreEventData["lifecycleRestorationExpiryTime"] = Http.S3Wire.FormatTimestamp(expiry, "iso8601");
+            }
+
+            restoreEventData["lifecycleRestoreStorageClass"] = e.StorageClass;
+            record["glacierEventData"] = new JsonObject { ["restoreEventData"] = restoreEventData };
         }
 
         return new JsonObject { ["Records"] = new JsonArray(record) }.ToJsonString(Options);
@@ -154,6 +164,7 @@ internal static class S3EventMessage
             "ObjectRestore:Post" => "Object Restore Initiated",
             "ObjectRestore:Completed" => "Object Restore Completed",
             "ObjectRestore:Delete" => "Object Restore Expired",
+            "ObjectRetention:Put" => "Object Retention Updated",
             _ => family switch
             {
                 "ObjectCreated" => "Object Created",
@@ -213,6 +224,19 @@ internal static class S3EventMessage
                 break;
             case "Object Restore Initiated":
                 detail["source-storage-class"] = e.StorageClass;
+                break;
+            case "Object Restore Completed":
+                detail["restore-expiry-time"] = e.RestoreExpiry is { } expiry ? Http.S3Wire.FormatTimestamp(expiry, "iso8601") : null;
+                detail["source-storage-class"] = e.StorageClass;
+                break;
+            case "Object Retention Updated":
+                var retention = new JsonObject { ["mode"] = e.Retention?.Mode };
+                if (e.Retention?.RetainUntil is { } until)
+                {
+                    retention["retain-until-date"] = Http.S3Wire.FormatTimestamp(until, "iso8601");
+                }
+
+                detail["object-retention-event-data"] = retention;
                 break;
         }
 

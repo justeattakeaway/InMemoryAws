@@ -32,7 +32,8 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// Sets a bucket's Object Lock configuration: Object Lock on (it can't be turned off), and an
-    /// optional default retention (a mode and a period in days or years) new versions get. A
+    /// optional default retention (a mode and a period in days or years, and an optional event hold
+    /// duration, <c>DefaultEventHold</c>) new versions get. A
     /// bucket created without Object Lock takes one once versioning is enabled.
     /// </summary>
     public override Task<PutObjectLockConfigurationOutput> PutObjectLockConfigurationAsync(PutObjectLockConfigurationRequest request, CancellationToken cancellationToken)
@@ -67,12 +68,19 @@ internal sealed partial class InternalS3Client
             }
 
             bucket.ObjectLockEnabled = true;
-            bucket.DefaultRetention = configuration.Rule?.DefaultRetention is { } defaults
-                ? new DefaultRetention { Mode = defaults.Mode, Days = defaults.Days, Years = defaults.Years }
-                : null;
+            bucket.DefaultRetention = configuration.Rule?.DefaultRetention is { } defaults ? CopyOf(defaults) : null;
             return Task.FromResult(new PutObjectLockConfigurationOutput());
         }
     }
+
+    /// <summary>A default retention as the bucket keeps it, with its <c>DefaultEventHold</c>.</summary>
+    private static DefaultRetention CopyOf(DefaultRetention defaults) => new()
+    {
+        Mode = defaults.Mode,
+        Days = defaults.Days,
+        Years = defaults.Years,
+        DefaultEventHold = defaults.DefaultEventHold is { } hold ? new EventHoldDuration { Days = hold.Days, Years = hold.Years } : null,
+    };
 
     /// <summary>The bucket's Object Lock configuration; a bucket without Object Lock has none.</summary>
     public override Task<GetObjectLockConfigurationOutput> GetObjectLockConfigurationAsync(GetObjectLockConfigurationRequest request, CancellationToken cancellationToken)
@@ -90,9 +98,7 @@ internal sealed partial class InternalS3Client
                 ObjectLockConfiguration = new ObjectLockConfiguration
                 {
                     ObjectLockEnabled = "Enabled",
-                    Rule = bucket.DefaultRetention is { } defaults
-                        ? new ObjectLockRule { DefaultRetention = new DefaultRetention { Mode = defaults.Mode, Days = defaults.Days, Years = defaults.Years } }
-                        : null,
+                    Rule = bucket.DefaultRetention is { } defaults ? new ObjectLockRule { DefaultRetention = CopyOf(defaults) } : null,
                 },
             });
         }
@@ -149,6 +155,8 @@ internal sealed partial class InternalS3Client
                 version.EventHoldYears = duration.Years;
             }
 
+            // EventBridge's "Object Retention Updated"; no notification configuration subscribes to it.
+            NotifyObjectEvent(bucket, version, "ObjectRetention:Put");
             return Task.FromResult(new PutObjectRetentionOutput());
         }
     }
@@ -324,10 +332,14 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// Gives a new version the lock settings its request asked for, or, with no retention asked for, the
-    /// bucket's default retention dated from now.
+    /// bucket's default retention dated from now, and the event hold of its <c>DefaultEventHold</c>.
     /// </summary>
     private void Apply(S3Bucket bucket, S3ObjectVersion version, ObjectLockSettings settings)
     {
+        version.LegalHold = settings.LegalHold;
+        version.EventHold = settings.EventHold;
+        version.EventHoldDays = settings.EventHoldDays;
+        version.EventHoldYears = settings.EventHoldYears;
         if (settings.Mode is not null)
         {
             version.RetentionMode = settings.Mode;
@@ -338,12 +350,13 @@ internal sealed partial class InternalS3Client
             var now = TruncateToMilliseconds(Now);
             version.RetentionMode = defaults.Mode;
             version.RetainUntil = defaults.Days is { } days ? now.AddDays(days) : now.AddYears(defaults.Years ?? 0);
+            if (defaults.DefaultEventHold is { } hold && settings.EventHold is null)
+            {
+                version.EventHold = "ON";
+                version.EventHoldDays = hold.Days;
+                version.EventHoldYears = hold.Years;
+            }
         }
-
-        version.LegalHold = settings.LegalHold;
-        version.EventHold = settings.EventHold;
-        version.EventHoldDays = settings.EventHoldDays;
-        version.EventHoldYears = settings.EventHoldYears;
     }
 
     /// <summary>The lock headers' own rules, as S3 checks them on a lock-enabled bucket.</summary>

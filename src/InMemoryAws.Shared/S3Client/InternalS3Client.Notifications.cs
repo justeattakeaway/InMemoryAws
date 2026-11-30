@@ -221,6 +221,8 @@ internal sealed partial class InternalS3Client
             Sequencer = created || removed ? NextSequencer(bucket) : null,
             Reason = reason,
             StorageClass = version.StorageClass,
+            RestoreExpiry = eventName == "ObjectRestore:Completed" ? version.Restore?.ExpiresAt : null,
+            Retention = eventName == "ObjectRetention:Put" ? (version.RetentionMode, version.RetainUntil) : null,
         };
 
         foreach (var topic in configuration.TopicConfigurations ?? [])

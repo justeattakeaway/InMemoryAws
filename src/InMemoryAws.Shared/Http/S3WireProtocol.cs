@@ -70,6 +70,7 @@ internal static partial class S3WireProtocol
             }
 
             request.Operation = operation;
+            VerifyBodyChecksum(request, operation);
 #if NET
             activity = WireTracing.Start("S3", operation);
 #endif
@@ -165,6 +166,73 @@ internal static partial class S3WireProtocol
     /// <summary>Whether the request was sent to S3 Express's control endpoint (<c>s3express-control.{region}.amazonaws.com</c>).</summary>
     private static bool IsDirectoryBucketControl(S3WireRequest request) =>
         request.Host.StartsWith("s3express-control.", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The operations that check a request's <c>x-amz-checksum-*</c> headers themselves, because the
+    /// checksum belongs to the data they store (or, completing an upload, to the whole object).
+    /// </summary>
+    private static readonly HashSet<string> OperationsCheckingTheirOwnChecksums = new(StringComparer.Ordinal)
+    {
+        "PutObject", "UploadPart", "PutObjectAnnotation", "CompleteMultipartUpload", "WriteGetObjectResponse",
+        "PostObject", "PreflightRequest",
+    };
+
+    /// <summary>
+    /// Any other request's body (a configuration document, a restore request) is checked against the
+    /// one <c>x-amz-checksum-*</c> header it carries: two are <c>InvalidRequest</c>, a mismatch
+    /// <c>BadDigest</c>. The <c>x-amz-sdk-checksum-algorithm</c> hint is not what S3 checks.
+    /// </summary>
+    private static void VerifyBodyChecksum(S3WireRequest request, string operation)
+    {
+        if (OperationsCheckingTheirOwnChecksums.Contains(operation))
+        {
+            return;
+        }
+
+        string? algorithm = null;
+        string? sent = null;
+        foreach (var candidate in S3Checksums.AllAlgorithms)
+        {
+            if (request.Header(S3Checksums.HeaderName(candidate)) is not { } value)
+            {
+                continue;
+            }
+
+            if (algorithm is not null)
+            {
+                throw S3Errors.InvalidRequest("Expecting a single x-amz-checksum- header. Multiple checksum Types are not allowed.");
+            }
+
+            algorithm = candidate;
+            sent = value;
+        }
+
+        if (algorithm is null)
+        {
+            return;
+        }
+
+        var expected = S3Checksums.ComputeBytes(algorithm, request.Body.Span);
+        byte[] sentBytes;
+        try
+        {
+            sentBytes = Convert.FromBase64String(sent!);
+        }
+        catch (FormatException)
+        {
+            throw S3Errors.InvalidRequest($"Value for {S3Checksums.HeaderName(algorithm)} header is invalid.");
+        }
+
+        if (sentBytes.Length != expected.Length)
+        {
+            throw S3Errors.InvalidRequest($"Value for {S3Checksums.HeaderName(algorithm)} header is invalid.");
+        }
+
+        if (!sentBytes.AsSpan().SequenceEqual(expected))
+        {
+            throw S3Errors.BadDigest($"The {algorithm} you specified did not match the calculated checksum.");
+        }
+    }
 
     /// <summary>S3's error document, over whatever the operation wrote so far.</summary>
     private static S3WireResponse Error(

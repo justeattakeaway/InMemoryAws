@@ -13,6 +13,12 @@ internal static class S3Checksums
     /// <summary>The algorithms S3 accepts, as <c>x-amz-checksum-algorithm</c> names them.</summary>
     public static readonly string[] Algorithms = ["CRC32", "CRC32C", "CRC64NVME", "SHA1", "SHA256"];
 
+    /// <summary>
+    /// Every algorithm S3 names (<c>x-amz-checksum-algorithm</c>), in its error messages' order: the
+    /// ones objects take, and the SHA-512, MD5 and xxHash digests that only object annotations take here.
+    /// </summary>
+    public static readonly string[] AllAlgorithms = ["CRC32", "CRC32C", "CRC64NVME", "MD5", "SHA1", "SHA256", "SHA512", "XXHASH128", "XXHASH3", "XXHASH64"];
+
     private static readonly uint[] Crc32CTable = BuildCrc32Table(0x82F63B78u);
     private static readonly ulong[] Crc64NvmeTable = BuildCrc64Table(0x9A6C9329AC4BC9B5ul);
 
@@ -59,6 +65,18 @@ internal static class S3Checksums
 
             case "SHA256":
                 return SHA256.HashData(data.ToArray());
+
+            case "SHA512":
+                return SHA512.HashData(data.ToArray());
+
+            case "MD5":
+                return Md5(data);
+            case "XXHASH64":
+                return S3XxHash.Xxh64(data);
+            case "XXHASH3":
+                return S3XxHash.Xxh3(data);
+            case "XXHASH128":
+                return S3XxHash.Xxh128(data);
 
             default:
                 throw new ArgumentOutOfRangeException(nameof(algorithm), algorithm, "Unknown checksum algorithm.");
