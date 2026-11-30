@@ -138,13 +138,6 @@ public static partial class S3Fidelity
         return [.. (response.DeleteErrors ?? []).Select(e => (e.Key, e.Code, e.Message))];
     }
 
-    /// <summary><c>sorted(d["Key"] for d in answer.get("Deleted", []))</c>.</summary>
-    public static List<string> DeletedKeys(DeleteObjectsResponse response)
-    {
-        ArgumentNullException.ThrowIfNull(response);
-        return [.. (response.DeletedObjects ?? []).Select(d => d.Key).Order(StringComparer.Ordinal)];
-    }
-
     /// <summary>
     /// <c>s3.delete_objects(Bucket=bucket, Delete={"Objects": objects})</c>: the answer, with its <c>Errors</c>
     /// (the .NET SDK raises <see cref="DeleteObjectsException"/> for an answer with errors; botocore returns it).
