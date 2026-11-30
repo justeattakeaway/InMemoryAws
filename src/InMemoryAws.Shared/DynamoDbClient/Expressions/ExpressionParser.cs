@@ -873,10 +873,10 @@ internal sealed class ExpressionParser
         switch (name)
         {
             case "attribute_exists":
-                node = new ExistsCondition(Path(), true);
+                node = new ExistsCondition(SolePathOperand(name), true);
                 break;
             case "attribute_not_exists":
-                node = new ExistsCondition(Path(), false);
+                node = new ExistsCondition(SolePathOperand(name), false);
                 break;
             case "attribute_type":
             {
@@ -932,6 +932,54 @@ internal sealed class ExpressionParser
 
         Expect(TokenKind.Close);
         return node;
+    }
+
+    /// <summary>
+    /// The one operand of <c>attribute_exists</c> and <c>attribute_not_exists</c>: a document path. A
+    /// value or a function in its place, or a second operand, is refused as DynamoDB refuses it.
+    /// </summary>
+    private DocumentPath SolePathOperand(string function)
+    {
+        if (PeekCall() is not null || Peek() is { Kind: TokenKind.Placeholder })
+        {
+            throw ExpressionErrors.Invalid(_member, $"Operator or function requires a document path; operator or function: {function}");
+        }
+
+        var path = Path();
+        if (Peek() is { Kind: TokenKind.Comma })
+        {
+            throw ExpressionErrors.Invalid(
+                _member,
+                $"Incorrect number of operands for operator or function; operator or function: {function}, number of operands: {OperandsInCall(1).ToString(CultureInfo.InvariantCulture)}");
+        }
+
+        return path;
+    }
+
+    /// <summary>The operands of the call being read: <paramref name="read"/> so far, plus one per comma before its closing parenthesis.</summary>
+    private int OperandsInCall(int read)
+    {
+        var count = read;
+        var depth = 0;
+        for (var i = _at; i < _tokens.Count; i++)
+        {
+            switch (_tokens[i].Kind)
+            {
+                case TokenKind.Open:
+                    depth++;
+                    break;
+                case TokenKind.Close when depth == 0:
+                    return count;
+                case TokenKind.Close:
+                    depth--;
+                    break;
+                case TokenKind.Comma when depth == 0:
+                    count++;
+                    break;
+            }
+        }
+
+        return count;
     }
 
     private Operand Operand()
