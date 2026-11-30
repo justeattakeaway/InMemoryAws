@@ -175,7 +175,13 @@ internal static class S3NotificationRules
         switch (entry.Kind)
         {
             case "Queue":
-                if (!Arn.TryParse(value, out var queue) || queue.Service != "sqs" || queue.Resource.Length == 0)
+                if (!Arn.TryParse(value, out var queue))
+                {
+                    // A queue URL in place of its ARN, say.
+                    throw S3Errors.InvalidArgument("The ARN could not be parsed", "Queue", value);
+                }
+
+                if (queue.Service != "sqs" || queue.Resource.Length == 0)
                 {
                     throw S3Errors.InvalidArgument("The ARN is not well formed", "Queue", value);
                 }

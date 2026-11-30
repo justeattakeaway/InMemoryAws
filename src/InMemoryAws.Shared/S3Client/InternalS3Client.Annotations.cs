@@ -19,16 +19,24 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// Adds an annotation to an object version, or replaces the one of the same name. A version holds
-    /// at most 1,000 (<c>AnnotationLimitExceeded</c>).
+    /// at most 1,000 (<c>AnnotationLimitExceeded</c>). The payload is UTF-8 text of 1 byte to 1 MiB, and
+    /// keeps the one checksum the request sent (checked against it) or the one its algorithm names.
     /// </summary>
     public override Task<PutObjectAnnotationOutput> PutObjectAnnotationAsync(PutObjectAnnotationRequest request, CancellationToken cancellationToken)
     {
         var name = CheckAnnotationName(request.AnnotationName);
         var payload = request.AnnotationPayload?.ToArray() ?? [];
+        CheckAnnotationPayload(payload);
+        var (algorithm, checksum) = VerifyAnnotationChecksum(request, payload);
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             var version = AnnotatedVersion(bucket, request.Key, request.VersionId);
+            if (version.SseCustomerKeyMd5 is not null)
+            {
+                throw S3Errors.InvalidRequest("Adding metadata to object with CUSTOMER_MANAGED encryption is not supported");
+            }
+
             CheckObjectIfMatch(version, request.ObjectIfMatch);
             var annotations = version.Annotations ??= new SortedDictionary<string, S3Annotation>(S3KeyComparer.Instance);
             if (!annotations.ContainsKey(name) && annotations.Count >= MaxAnnotations)
@@ -39,22 +47,33 @@ internal sealed partial class InternalS3Client
                     HttpStatusCode.BadRequest);
             }
 
-            var annotation = new S3Annotation(payload, NowToTheSecond, S3Checksums.ETag(payload));
+            var annotation = new S3Annotation(payload, NowToTheSecond, S3Checksums.ETag(payload), algorithm, checksum);
             annotations[name] = annotation;
-            return Task.FromResult(new PutObjectAnnotationOutput
+            var output = new PutObjectAnnotationOutput
             {
                 Key = version.Key,
                 AnnotationName = name,
                 ObjectVersionId = VersionIdHeader(bucket, version),
                 ETag = annotation.ETag,
-            });
+                ServerSideEncryption = version.ServerSideEncryption,
+            };
+            SetAnnotationChecksum(output, annotation);
+            return Task.FromResult(output);
         }
     }
 
-    /// <summary>An annotation's payload; <c>NoSuchAnnotation</c> when the version has none of that name.</summary>
+    /// <summary>
+    /// An annotation's payload; <c>NoSuchAnnotation</c> when the version has none of that name. Its
+    /// checksum comes back only with <c>x-amz-checksum-mode: ENABLED</c>, the one mode S3 takes.
+    /// </summary>
     public override Task<GetObjectAnnotationOutput> GetObjectAnnotationAsync(GetObjectAnnotationRequest request, CancellationToken cancellationToken)
     {
         var name = CheckAnnotationName(request.AnnotationName);
+        if (request.ChecksumMode is not (null or "ENABLED"))
+        {
+            throw S3Errors.InvalidRequest("Value for x-amz-checksum-mode header is invalid.");
+        }
+
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
@@ -64,14 +83,21 @@ internal sealed partial class InternalS3Client
                 throw new S3Exception("NoSuchAnnotation", "The specified annotation does not exist.", HttpStatusCode.NotFound);
             }
 
-            return Task.FromResult(new GetObjectAnnotationOutput
+            var output = new GetObjectAnnotationOutput
             {
                 AnnotationPayload = annotation.Payload,
                 ContentLength = annotation.Payload.LongLength,
                 ETag = annotation.ETag,
                 LastModified = annotation.LastModified,
                 ObjectVersionId = VersionIdHeader(bucket, version),
-            });
+                ServerSideEncryption = version.ServerSideEncryption,
+            };
+            if (request.ChecksumMode == "ENABLED")
+            {
+                SetAnnotationChecksum(output, annotation);
+            }
+
+            return Task.FromResult(output);
         }
     }
 
@@ -95,7 +121,7 @@ internal sealed partial class InternalS3Client
     /// </summary>
     public override Task<ListObjectAnnotationsOutput> ListObjectAnnotationsAsync(ListObjectAnnotationsRequest request, CancellationToken cancellationToken)
     {
-        if (request.AnnotationPrefix is { } annotationPrefix && annotationPrefix.Any(c => !IsAnnotationNameCharacter(c)))
+        if (request.AnnotationPrefix is { } annotationPrefix && !IsAnnotationName(annotationPrefix))
         {
             throw new S3Exception("InvalidPrefix", "The annotation prefix you have provided is invalid.", HttpStatusCode.BadRequest);
         }
@@ -111,7 +137,7 @@ internal sealed partial class InternalS3Client
         {
             var bucket = GetBucket(request.Bucket);
             var version = AnnotatedVersion(bucket, request.Key, request.VersionId);
-            var after = DecodeToken(request.ContinuationToken);
+            var after = DecodeAnnotationToken(request.ContinuationToken);
             var matching = (version.Annotations ?? Enumerable.Empty<KeyValuePair<string, S3Annotation>>())
                 .Where(a => request.AnnotationPrefix is null || a.Key.StartsWith(request.AnnotationPrefix, StringComparison.Ordinal))
                 .Where(a => after is null || S3KeyComparer.Instance.Compare(a.Key, after) > 0)
@@ -126,7 +152,7 @@ internal sealed partial class InternalS3Client
                 MaxAnnotationResults = max,
                 AnnotationCount = page.Count,
                 ContinuationToken = request.ContinuationToken,
-                NextContinuationToken = page.Count < matching.Count ? EncodeToken(page[^1].Key) : null,
+                NextContinuationToken = page.Count < matching.Count ? EncodeAnnotationToken(page[^1].Key) : null,
                 Annotations = [.. page.Select(a => new AnnotationEntry
                 {
                     AnnotationName = a.Key,
@@ -169,20 +195,23 @@ internal sealed partial class InternalS3Client
     }
 
     /// <summary>
-    /// An annotation name: at most 512 bytes (<c>AnnotationNameTooLong</c>), not starting with
-    /// <c>aws</c> or <c>s3</c>, and made of letters, digits, <c>.</c>, <c>-</c> and <c>_</c>
-    /// (<c>InvalidAnnotation</c>).
+    /// An annotation name: given (<c>UserAnnotationNameMustBeSpecified</c>), at most 512 bytes
+    /// (<c>AnnotationNameTooLong</c>), not starting with <c>aws</c> or <c>s3</c> in any case, and made
+    /// of letters and decimal digits of any script, <c>.</c>, <c>-</c> and <c>_</c> (<c>InvalidAnnotation</c>).
     /// </summary>
     private static string CheckAnnotationName(string? name)
     {
         if (string.IsNullOrEmpty(name))
         {
-            throw new S3Exception("InvalidAnnotation", "Your annotation name contains invalid characters.", HttpStatusCode.BadRequest);
+            throw new S3Exception("UserAnnotationNameMustBeSpecified", "You must specify a user annotation name.", HttpStatusCode.BadRequest);
         }
 
-        if (Encoding.UTF8.GetByteCount(name) > MaxAnnotationNameBytes)
+        var size = Encoding.UTF8.GetByteCount(name);
+        if (size > MaxAnnotationNameBytes)
         {
-            throw new S3Exception("AnnotationNameTooLong", "Your annotation name is too long.", HttpStatusCode.BadRequest);
+            throw new S3Exception("AnnotationNameTooLong", "Your annotation name is too long.", HttpStatusCode.BadRequest,
+                ("Size", size.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                ("MaxSizeAllowed", MaxAnnotationNameBytes.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         }
 
         if (name!.StartsWith("aws", StringComparison.OrdinalIgnoreCase) || name.StartsWith("s3", StringComparison.OrdinalIgnoreCase))
@@ -190,7 +219,7 @@ internal sealed partial class InternalS3Client
             throw new S3Exception("InvalidAnnotation", "Your annotation name cannot start with 'aws' or 's3'.", HttpStatusCode.BadRequest);
         }
 
-        if (name.Any(c => !IsAnnotationNameCharacter(c)))
+        if (!IsAnnotationName(name))
         {
             throw new S3Exception("InvalidAnnotation", "Your annotation name contains invalid characters.", HttpStatusCode.BadRequest);
         }
@@ -198,8 +227,203 @@ internal sealed partial class InternalS3Client
         return name;
     }
 
-    private static bool IsAnnotationNameCharacter(char c) =>
-        c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '.' or '-' or '_';
+    /// <summary>Whether every character is a letter or decimal digit of any script, <c>.</c>, <c>-</c> or <c>_</c>.</summary>
+    private static bool IsAnnotationName(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] is '.' or '-' or '_')
+            {
+                continue;
+            }
+
+            var category = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(text, i);
+            if (category is not (System.Globalization.UnicodeCategory.UppercaseLetter or System.Globalization.UnicodeCategory.LowercaseLetter
+                or System.Globalization.UnicodeCategory.TitlecaseLetter or System.Globalization.UnicodeCategory.ModifierLetter
+                or System.Globalization.UnicodeCategory.OtherLetter or System.Globalization.UnicodeCategory.DecimalDigitNumber))
+            {
+                return false;
+            }
+
+            if (char.IsHighSurrogate(text[i]))
+            {
+                i++;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>The most bytes an annotation payload holds: 1 MiB.</summary>
+    private const int MaxAnnotationPayloadBytes = 1024 * 1024;
+
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    /// <summary>
+    /// An annotation payload: 1 byte (<c>EntityTooSmall</c>) to 1 MiB (<c>EntityTooLarge</c>) of UTF-8
+    /// text (HTTP 415 <c>UnsupportedMediaType</c> otherwise).
+    /// </summary>
+    private static void CheckAnnotationPayload(byte[] payload)
+    {
+        if (payload.Length == 0)
+        {
+            throw new S3Exception("EntityTooSmall", "Your proposed upload is smaller than the minimum allowed size", HttpStatusCode.BadRequest,
+                ("ProposedSize", "0"), ("MinSizeAllowed", "1"));
+        }
+
+        if (payload.Length > MaxAnnotationPayloadBytes)
+        {
+            throw S3Errors.EntityTooLarge(payload.Length, MaxAnnotationPayloadBytes);
+        }
+
+        try
+        {
+            StrictUtf8.GetCharCount(payload);
+        }
+        catch (DecoderFallbackException)
+        {
+            throw new S3Exception("UnsupportedMediaType", "The request payload contains an unsupported media type.", HttpStatusCode.UnsupportedMediaType);
+        }
+    }
+
+    /// <summary>
+    /// The checksum an annotation keeps: the one <c>x-amz-checksum-*</c> header sent, which must match
+    /// the payload (<c>BadDigest</c>), or else the one its <c>x-amz-sdk-checksum-algorithm</c> names,
+    /// computed; nulls when the request named neither.
+    /// </summary>
+    private static (string? Algorithm, string? Value) VerifyAnnotationChecksum(PutObjectAnnotationRequest request, byte[] payload)
+    {
+        string? algorithm = null;
+        string? value = null;
+        foreach (var candidate in S3Checksums.AllAlgorithms)
+        {
+            var sent = AnnotationChecksum(request, candidate);
+            if (sent is null)
+            {
+                continue;
+            }
+
+            if (algorithm is not null)
+            {
+                throw S3Errors.InvalidRequest("Expecting a single x-amz-checksum- header. Multiple checksum Types are not allowed.");
+            }
+
+            var expected = S3Checksums.ComputeBytes(candidate, payload);
+            byte[] sentBytes;
+            try
+            {
+                sentBytes = Convert.FromBase64String(sent);
+            }
+            catch (FormatException)
+            {
+                throw S3Errors.InvalidRequest($"Value for {S3Checksums.HeaderName(candidate)} header is invalid.");
+            }
+
+            if (sentBytes.Length != expected.Length)
+            {
+                throw S3Errors.InvalidRequest($"Value for {S3Checksums.HeaderName(candidate)} header is invalid.");
+            }
+
+            if (!sentBytes.AsSpan().SequenceEqual(expected))
+            {
+                throw S3Errors.BadDigest($"The {candidate} you specified did not match the calculated checksum.");
+            }
+
+            algorithm = candidate;
+            value = sent;
+        }
+
+        if (algorithm is null && request.ChecksumAlgorithm is { } named)
+        {
+            algorithm = S3Checksums.AllAlgorithms.FirstOrDefault(a => string.Equals(a, named, StringComparison.OrdinalIgnoreCase))
+                ?? throw S3Errors.InvalidRequest("Checksum algorithm provided is unsupported. Please try again with any of the valid types: [CRC32, CRC32C, CRC64NVME, MD5, SHA1, SHA256, SHA512, XXHASH128, XXHASH3, XXHASH64]");
+            value = S3Checksums.Compute(algorithm, payload);
+        }
+
+        return (algorithm, value);
+    }
+
+    private static string? AnnotationChecksum(PutObjectAnnotationRequest request, string algorithm) => algorithm switch
+    {
+        "CRC32" => request.ChecksumCRC32,
+        "CRC32C" => request.ChecksumCRC32C,
+        "CRC64NVME" => request.ChecksumCRC64NVME,
+        "MD5" => request.ChecksumMD5,
+        "SHA1" => request.ChecksumSHA1,
+        "SHA256" => request.ChecksumSHA256,
+        "SHA512" => request.ChecksumSHA512,
+        "XXHASH128" => request.ChecksumXXHASH128,
+        "XXHASH3" => request.ChecksumXXHASH3,
+        "XXHASH64" => request.ChecksumXXHASH64,
+        _ => null,
+    };
+
+    /// <summary>Sets the annotation's checksum, if it keeps one, on Put or GetObjectAnnotation's answer.</summary>
+    private static void SetAnnotationChecksum(PutObjectAnnotationOutput output, S3Annotation annotation)
+    {
+        if (annotation.ChecksumAlgorithm is null)
+        {
+            return;
+        }
+
+        output.ChecksumType = "FULL_OBJECT";
+        switch (annotation.ChecksumAlgorithm)
+        {
+            case "CRC32": output.ChecksumCRC32 = annotation.Checksum; break;
+            case "CRC32C": output.ChecksumCRC32C = annotation.Checksum; break;
+            case "CRC64NVME": output.ChecksumCRC64NVME = annotation.Checksum; break;
+            case "MD5": output.ChecksumMD5 = annotation.Checksum; break;
+            case "SHA1": output.ChecksumSHA1 = annotation.Checksum; break;
+            case "SHA256": output.ChecksumSHA256 = annotation.Checksum; break;
+            case "SHA512": output.ChecksumSHA512 = annotation.Checksum; break;
+            case "XXHASH128": output.ChecksumXXHASH128 = annotation.Checksum; break;
+            case "XXHASH3": output.ChecksumXXHASH3 = annotation.Checksum; break;
+            case "XXHASH64": output.ChecksumXXHASH64 = annotation.Checksum; break;
+        }
+    }
+
+    /// <inheritdoc cref="SetAnnotationChecksum(PutObjectAnnotationOutput, S3Annotation)"/>
+    private static void SetAnnotationChecksum(GetObjectAnnotationOutput output, S3Annotation annotation)
+    {
+        if (annotation.ChecksumAlgorithm is null)
+        {
+            return;
+        }
+
+        output.ChecksumType = "FULL_OBJECT";
+        switch (annotation.ChecksumAlgorithm)
+        {
+            case "CRC32": output.ChecksumCRC32 = annotation.Checksum; break;
+            case "CRC32C": output.ChecksumCRC32C = annotation.Checksum; break;
+            case "CRC64NVME": output.ChecksumCRC64NVME = annotation.Checksum; break;
+            case "MD5": output.ChecksumMD5 = annotation.Checksum; break;
+            case "SHA1": output.ChecksumSHA1 = annotation.Checksum; break;
+            case "SHA256": output.ChecksumSHA256 = annotation.Checksum; break;
+            case "SHA512": output.ChecksumSHA512 = annotation.Checksum; break;
+            case "XXHASH128": output.ChecksumXXHASH128 = annotation.Checksum; break;
+            case "XXHASH3": output.ChecksumXXHASH3 = annotation.Checksum; break;
+            case "XXHASH64": output.ChecksumXXHASH64 = annotation.Checksum; break;
+        }
+    }
+
+    /// <summary>What ListObjectAnnotations' continuation tokens start with, so it knows the ones it issued.</summary>
+    private const string AnnotationTokenPrefix = "annotation:";
+
+    private static string EncodeAnnotationToken(string after) => EncodeToken(AnnotationTokenPrefix + after);
+
+    /// <summary>The name a continuation token resumes after; one S3 didn't issue is <c>InvalidArgument</c>.</summary>
+    private static string? DecodeAnnotationToken(string? token)
+    {
+        var decoded = DecodeToken(token);
+        if (decoded is null)
+        {
+            return null;
+        }
+
+        return decoded.StartsWith(AnnotationTokenPrefix, StringComparison.Ordinal)
+            ? decoded.Substring(AnnotationTokenPrefix.Length)
+            : throw S3Errors.InvalidArgument("The continuation token provided is incorrect", "continuation-token", token);
+    }
 
     /// <summary>
     /// Before a copy is stored: a directory bucket refuses what it can't take, and the copy takes the
@@ -210,7 +434,7 @@ internal sealed partial class InternalS3Client
         CheckDirectoryCopy(bucket, source, request);
         if (request.AnnotationDirective is not (null or "COPY" or "EXCLUDE"))
         {
-            throw S3Errors.InvalidArgument("Unknown annotation directive.", "x-amz-object-annotation-directive", request.AnnotationDirective);
+            throw S3Errors.InvalidArgument("The annotation directive is not valid. Valid values are COPY and EXCLUDE.", "x-amz-object-annotation-directive", request.AnnotationDirective);
         }
 
         if (request.AnnotationDirective != "EXCLUDE" && source.Annotations is { Count: > 0 } annotations)
@@ -220,8 +444,11 @@ internal sealed partial class InternalS3Client
     }
 }
 
-/// <summary>One annotation on an object version: its payload, when it was written, and its ETag.</summary>
-internal sealed record S3Annotation(byte[] Payload, DateTime LastModified, string ETag);
+/// <summary>
+/// One annotation on an object version: its payload, when it was written, its ETag, and the checksum
+/// it keeps (its algorithm and base64 value), if any.
+/// </summary>
+internal sealed record S3Annotation(byte[] Payload, DateTime LastModified, string ETag, string? ChecksumAlgorithm = null, string? Checksum = null);
 
 /// <summary>What an object version keeps for annotations.</summary>
 internal sealed partial class S3ObjectVersion
