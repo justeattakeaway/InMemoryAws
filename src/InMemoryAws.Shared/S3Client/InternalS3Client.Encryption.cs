@@ -20,6 +20,22 @@ internal sealed partial class InternalS3Client
     }
 
     /// <summary>
+    /// Refuses an object write that names a KMS key (<c>x-amz-server-side-encryption-aws-kms-key-id</c>)
+    /// without asking for SSE-KMS or DSSE-KMS in <c>x-amz-server-side-encryption</c>: the key id alone
+    /// selects no encryption.
+    /// </summary>
+    private static void CheckKmsKeyIdHeader(string? algorithm, string? kmsKeyId)
+    {
+        if (kmsKeyId is not null && algorithm is not ("aws:kms" or "aws:kms:dsse"))
+        {
+            throw S3Errors.InvalidArgument(
+                "Server Side Encryption with AWS KMS managed key requires HTTP header x-amz-server-side-encryption : aws:kms",
+                "x-amz-server-side-encryption",
+                algorithm ?? "null");
+        }
+    }
+
+    /// <summary>
     /// Sets the bucket's default encryption. A rule that names no <c>BlockedEncryptionTypes</c> keeps
     /// the bucket's current block on SSE-C uploads.
     /// </summary>

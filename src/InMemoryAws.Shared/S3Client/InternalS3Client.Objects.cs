@@ -27,6 +27,7 @@ internal sealed partial class InternalS3Client
         var metadata = request.Metadata ?? new Dictionary<string, string>(StringComparer.Ordinal);
         CheckMetadataSize(metadata);
         var storageClass = CheckStorageClass(request.StorageClass);
+        CheckKmsKeyIdHeader(request.ServerSideEncryption, request.SSEKMSKeyId);
         var sseCustomerKeyMd5 = SseCustomerKeyMd5(request.SSECustomerAlgorithm, request.SSECustomerKey, request.SSECustomerKeyMD5);
 
         lock (Store.Gate)
@@ -95,6 +96,7 @@ internal sealed partial class InternalS3Client
     /// </summary>
     public override Task<GetObjectOutput> GetObjectAsync(GetObjectRequest request, CancellationToken cancellationToken)
     {
+        CheckChecksumMode(request.ChecksumMode);
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
@@ -109,6 +111,7 @@ internal sealed partial class InternalS3Client
 
     public override Task<HeadObjectOutput> HeadObjectAsync(HeadObjectRequest request, CancellationToken cancellationToken)
     {
+        CheckChecksumMode(request.ChecksumMode);
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
@@ -116,6 +119,15 @@ internal sealed partial class InternalS3Client
             var output = new HeadObjectOutput();
             Describe(bucket, version, request, output);
             return Task.FromResult(output);
+        }
+    }
+
+    /// <summary><c>x-amz-checksum-mode</c> takes only <c>ENABLED</c>, in that case.</summary>
+    private static void CheckChecksumMode(string? mode)
+    {
+        if (mode is not (null or "ENABLED"))
+        {
+            throw S3Errors.InvalidRequest("Value for x-amz-checksum-mode header is invalid.");
         }
     }
 
@@ -406,7 +418,7 @@ internal sealed partial class InternalS3Client
         version = bucket.Current(key);
         if (version is null)
         {
-            throw S3Errors.NoSuchKey(key);
+            throw MissingKey(bucket, key);
         }
 
         if (version.IsDeleteMarker)
