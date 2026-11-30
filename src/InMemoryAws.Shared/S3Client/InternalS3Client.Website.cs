@@ -22,42 +22,21 @@ namespace InMemoryAws.S3;
 /// </remarks>
 internal sealed partial class InternalS3Client
 {
+    private const int MaxRoutingRules = 50;
+
     /// <summary>
     /// Sets the bucket's website configuration: either <c>RedirectAllRequestsTo</c> alone, or an index
-    /// document (with an optional error document and routing rules).
+    /// document (with an optional error document and routing rules). The bucket must exist before the
+    /// configuration is checked.
     /// </summary>
     public override Task<PutBucketWebsiteOutput> PutBucketWebsiteAsync(PutBucketWebsiteRequest request, CancellationToken cancellationToken)
     {
-        var configuration = request.WebsiteConfiguration ?? throw S3Errors.MalformedXml();
-        if (configuration.RedirectAllRequestsTo is { } redirectAll)
-        {
-            if (configuration.IndexDocument is not null || configuration.ErrorDocument is not null || configuration.RoutingRules is not null)
-            {
-                throw S3Errors.InvalidArgument("RedirectAllRequestsTo cannot be provided in conjunction with other Routing Rules.", "RedirectAllRequestsTo", "not null");
-            }
-
-            if (string.IsNullOrEmpty(redirectAll.HostName))
-            {
-                throw S3Errors.MalformedXml();
-            }
-        }
-        else
-        {
-            var suffix = configuration.IndexDocument?.Suffix;
-            if (suffix is null)
-            {
-                throw S3Errors.InvalidArgument("A value for IndexDocument Suffix must be provided if RedirectAllRequestsTo is empty", "IndexDocument", "null");
-            }
-
-            if (suffix.Length == 0 || suffix.Contains('/', StringComparison.Ordinal))
-            {
-                throw S3Errors.InvalidArgument("The IndexDocument Suffix is not well formed", "IndexDocument", suffix);
-            }
-        }
-
         lock (Store.Gate)
         {
-            GetBucket(request.Bucket).Website = configuration;
+            var bucket = GetBucket(request.Bucket);
+            var configuration = request.WebsiteConfiguration ?? throw S3Errors.MalformedXml();
+            CheckWebsiteConfiguration(configuration);
+            bucket.Website = configuration;
             return Task.FromResult(new PutBucketWebsiteOutput());
         }
     }
@@ -84,6 +63,80 @@ internal sealed partial class InternalS3Client
         {
             GetBucket(request.Bucket).Website = null;
             return Task.FromResult(new DeleteBucketWebsiteOutput());
+        }
+    }
+
+    /// <summary>
+    /// Refuses a website configuration S3 refuses: <c>RedirectAllRequestsTo</c> beside anything else, a
+    /// missing or malformed index suffix or error document key, more than 50 routing rules, and a
+    /// redirect with an unknown protocol, a code that is not a redirect, or both key rewrites.
+    /// </summary>
+    private static void CheckWebsiteConfiguration(WebsiteConfiguration configuration)
+    {
+        if (configuration.RedirectAllRequestsTo is { } redirectAll)
+        {
+            if (configuration.IndexDocument is not null || configuration.ErrorDocument is not null || configuration.RoutingRules is not null)
+            {
+                throw S3Errors.InvalidArgument("RedirectAllRequestsTo cannot be provided in conjunction with other Routing Rules.", "RedirectAllRequestsTo", "not null");
+            }
+
+            if (string.IsNullOrEmpty(redirectAll.HostName))
+            {
+                throw S3Errors.MalformedXml();
+            }
+
+            CheckRedirectProtocol(redirectAll.Protocol);
+            return;
+        }
+
+        var suffix = configuration.IndexDocument?.Suffix;
+        if (suffix is null)
+        {
+            throw S3Errors.InvalidArgument("A value for IndexDocument Suffix must be provided if RedirectAllRequestsTo is empty", "IndexDocument", "null");
+        }
+
+        if (suffix.Length == 0 || suffix.Contains('/', StringComparison.Ordinal))
+        {
+            throw S3Errors.InvalidArgument("The IndexDocument Suffix is not well formed", "IndexDocument", suffix);
+        }
+
+        if (configuration.ErrorDocument is { } errorDocument && string.IsNullOrEmpty(errorDocument.Key))
+        {
+            throw S3Errors.InvalidArgument("The ErrorDocument Key is not well formed", "ErrorDocument", errorDocument.Key ?? "null");
+        }
+
+        if (configuration.RoutingRules is { Count: > MaxRoutingRules } rules)
+        {
+            throw S3Errors.InvalidRequest(
+                $"{rules.Count.ToString(CultureInfo.InvariantCulture)} routing rules provided, the number of routing rules in a website configuration is limited to {MaxRoutingRules.ToString(CultureInfo.InvariantCulture)}.");
+        }
+
+        foreach (var rule in configuration.RoutingRules ?? [])
+        {
+            if (rule.Redirect is not { } redirect)
+            {
+                continue;
+            }
+
+            CheckRedirectProtocol(redirect.Protocol);
+            if (redirect.HttpRedirectCode is { } code
+                && !(code.Length == 3 && code[0] == '3' && char.IsDigit(code[1]) && char.IsDigit(code[2]) && code != "300"))
+            {
+                throw S3Errors.InvalidRequest($"The provided HTTP redirect code ({code}) is not valid. Valid codes are 3XX except 300.");
+            }
+
+            if (redirect.ReplaceKeyWith is not null && redirect.ReplaceKeyPrefixWith is not null)
+            {
+                throw S3Errors.InvalidRequest("You can only define ReplaceKeyPrefix or ReplaceKey but not both.");
+            }
+        }
+    }
+
+    private static void CheckRedirectProtocol(string? protocol)
+    {
+        if (protocol is not (null or "http" or "https"))
+        {
+            throw S3Errors.InvalidRequest("Invalid protocol, protocol can be http or https. If not defined the protocol will be selected automatically.");
         }
     }
 
