@@ -121,6 +121,13 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
+
+            // A directory bucket's ACLs are always off.
+            if (bucket.IsDirectory && ownership != "BucketOwnerEnforced")
+            {
+                throw S3Errors.FunctionalityNotImplemented();
+            }
+
             if (ownership == "BucketOwnerEnforced" && bucket.Acl is { } acl && !GrantsOnlyTo(acl, bucket.OwnerId))
             {
                 throw InvalidBucketAclWithObjectOwnership();
