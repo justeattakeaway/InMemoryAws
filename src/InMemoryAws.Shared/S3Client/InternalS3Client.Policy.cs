@@ -133,7 +133,8 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// Refuses a policy document S3 can't use: not a JSON object, over 20 KB, no statements, a
-    /// statement without a valid <c>Effect</c>, an action outside S3, or a resource outside this bucket.
+    /// statement without a valid <c>Effect</c>, an action S3 doesn't define, a resource outside this
+    /// bucket, or an <c>s3:</c> condition key S3 doesn't define (see <see cref="S3PolicyVocabulary"/>).
     /// </summary>
     private static void ValidateBucketPolicy(S3Bucket bucket, string text)
     {
@@ -185,7 +186,7 @@ internal sealed partial class InternalS3Client
 
             foreach (var action in StringsOf(statement["Action"] ?? statement["NotAction"]))
             {
-                if (action != "*" && !action.StartsWith("s3:", StringComparison.OrdinalIgnoreCase))
+                if (!S3PolicyVocabulary.IsValidAction(action))
                 {
                     throw MalformedPolicy("Policy has invalid action");
                 }
@@ -199,6 +200,17 @@ internal sealed partial class InternalS3Client
                     && !(resource.IndexOfAny(['*', '?']) >= 0 && resource.StartsWith("arn:aws:s3:::", StringComparison.Ordinal)))
                 {
                     throw MalformedPolicy("Policy has invalid resource");
+                }
+            }
+
+            if (statement["Condition"] is JsonObject condition)
+            {
+                foreach (var (_, block) in condition)
+                {
+                    if (block is JsonObject keys && keys.Any(k => !S3PolicyVocabulary.IsValidConditionKey(k.Key)))
+                    {
+                        throw MalformedPolicy("Policy has an invalid condition key");
+                    }
                 }
             }
         }

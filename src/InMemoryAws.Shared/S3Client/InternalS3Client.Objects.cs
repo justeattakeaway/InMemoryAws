@@ -61,6 +61,7 @@ internal sealed partial class InternalS3Client
                 ChecksumType = "FULL_OBJECT",
                 Tags = tags,
                 OwnerId = OwnerId,
+                Acl = WriteAcl(bucket),
             };
             ApplyObjectLock(bucket, version, request);
             bucket.Add(version);
@@ -322,6 +323,7 @@ internal sealed partial class InternalS3Client
                 ChecksumType = "FULL_OBJECT",
                 Tags = replaceTags ? ParseTagHeader(request.Tagging) : [.. source.Tags.Select(t => new Tag { Key = t.Key, Value = t.Value })],
                 OwnerId = OwnerId,
+                Acl = WriteAcl(bucket),
             };
             OnCopying(bucket, source, version, request);
             ApplyObjectLock(bucket, version, request);
