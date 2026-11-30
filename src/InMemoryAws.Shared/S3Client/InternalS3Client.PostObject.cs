@@ -39,7 +39,8 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// Stores the form's file under its <c>key</c> field (with <c>${filename}</c> replaced by the file's
-    /// name), once the policy admits the form; answers as <c>success_action_status</c> asks (204 by
+    /// name), once the policy admits the form (a form with no policy is anonymous, and admitted only
+    /// where everyone may write); answers as <c>success_action_status</c> asks (204 by
     /// default, or 201 with a <c>PostResponse</c> document).
     /// </summary>
     internal void PostObject(S3WireRequest request, S3WireResponse response)
@@ -77,6 +78,13 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
+
+            // A form with no policy carries no signature: it is an anonymous write.
+            if (form.Field("policy") is null && !WritableAnonymously(bucket, key))
+            {
+                throw S3Errors.AccessDenied();
+            }
+
             var version = new S3ObjectVersion
             {
                 Key = key,

@@ -134,6 +134,7 @@ internal sealed partial class InternalS3Client
 
             var replica = version.With(version.Key, version.VersionId, version.LastModified);
             replica.ReplicationStatus = "REPLICA";
+            replica.Acl = version.Acl is null ? null : [.. version.Acl];
             if (rule.Destination?.StorageClass is { } storageClass)
             {
                 replica = WithStorageClass(replica, storageClass);
@@ -143,6 +144,26 @@ internal sealed partial class InternalS3Client
         }
 
         version.ReplicationStatus = completed ? "COMPLETED" : "FAILED";
+    }
+
+    /// <summary>
+    /// Copies an ACL change on a replicated source version to its replicas. A change made on a replica
+    /// stays there: replicas are never replicated.
+    /// </summary>
+    private void ReplicateAcl(S3Bucket bucket, S3ObjectVersion version)
+    {
+        if (version.ReplicationStatus != "COMPLETED")
+        {
+            return;
+        }
+
+        foreach (var rule in SelectingRules(bucket, version))
+        {
+            if (DestinationBucket(rule)?.Version(version.Key, version.VersionId) is { ReplicationStatus: "REPLICA" } replica)
+            {
+                replica.Acl = version.Acl is null ? null : [.. version.Acl];
+            }
+        }
     }
 
     /// <summary>

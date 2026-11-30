@@ -73,6 +73,7 @@ internal sealed partial class InternalS3Client
                 ChecksumAlgorithm = algorithm,
                 ChecksumType = algorithm is null ? null : checksumType,
                 OwnerId = OwnerId,
+                Acl = WriteAcl(bucket),
             };
             OnUploadCreated(bucket, upload, request);
             ApplyAbortRule(bucket, upload);
@@ -280,6 +281,7 @@ internal sealed partial class InternalS3Client
                 Parts = storedParts,
                 Tags = upload.Tags,
                 OwnerId = upload.OwnerId,
+                Acl = upload.Acl,
             };
             OnUploadCompleting(bucket, upload, version);
             bucket.Uploads.Remove(upload.UploadId);

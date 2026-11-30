@@ -154,7 +154,7 @@ internal sealed partial class InternalS3Client
 
         if (operation is "PutObject" or "CopyObject" or "CreateMultipartUpload")
         {
-            CheckWriteAclHeaders(bucket, request, action, resource);
+            CheckWriteAclHeaders(bucket, request, operation, action, resource);
             CheckWebsiteRedirectLocation(request.Header("x-amz-website-redirect-location"));
         }
 
