@@ -42,6 +42,11 @@ internal sealed class ModelValidationCodeGenerator
     /// Enums whose value set the service's message lists in an order of its own, not the model's
     /// (EventBridge words <c>IncludeDetail</c>'s as <c>[FULL, NONE]</c>).
     /// </param>
+    /// <param name="extraStructures">
+    /// Structures to write a <c>Validate_{Shape}</c> for although no validated operation reaches
+    /// them, for the service's own checks to call (EventBridge's <c>PutEventsRequestEntry</c>, whose
+    /// model constraints refuse a PutEvents request whole).
+    /// </param>
     public ModelValidationCodeGenerator(
         string serviceName,
         string modelNamespace,
@@ -49,7 +54,8 @@ internal sealed class ModelValidationCodeGenerator
         JsonElement operations,
         IReadOnlySet<string> serviceChecked,
         IReadOnlySet<string> uncheckedPatterns,
-        IReadOnlyDictionary<string, string[]> enumOrder)
+        IReadOnlyDictionary<string, string[]> enumOrder,
+        IReadOnlyCollection<string>? extraStructures = null)
     {
         _serviceName = serviceName;
         _uncheckedPatterns = uncheckedPatterns;
@@ -80,6 +86,11 @@ internal sealed class ModelValidationCodeGenerator
         foreach (var inputShape in validated.Values)
         {
             Collect(inputShape);
+        }
+
+        foreach (var structure in extraStructures ?? [])
+        {
+            Collect(structure);
         }
     }
 
@@ -290,6 +301,28 @@ internal sealed class ModelValidationCodeGenerator
                 }
 
                 var memberShape = ListMember(shapeName);
+                if (TypeOf(memberShape) is "string" or "integer" or "long")
+                {
+                    // As for a map's keys and values, AWS reports a scalar element that breaks its
+                    // shape's constraints once for the whole list, listing every requirement of that
+                    // shape (RemoveTargets' Ids, PutEvents' Resources).
+                    var requirements = Requirements(memberShape);
+                    if (requirements.Count > 0)
+                    {
+                        var scalar = $"element{depth}";
+                        code.AppendLine($"{indent}foreach (var {scalar} in {value})");
+                        code.AppendLine($"{indent}{{");
+                        code.AppendLine($"{indent}    if ({Violates(memberShape, scalar)})");
+                        code.AppendLine($"{indent}    {{");
+                        code.AppendLine($"{indent}        violations.Add(AwsValidation.Clause({Render(shapeName, value)}, {pathVariable}, {ShapeJsonCodeGenerator.Literal("Member must satisfy constraint: [" + string.Join(", ", requirements) + "]")}));");
+                        code.AppendLine($"{indent}        break;");
+                        code.AppendLine($"{indent}    }}");
+                        code.AppendLine($"{indent}}}");
+                    }
+
+                    break;
+                }
+
                 var i = $"i{depth}";
                 var elementChecks = new StringBuilder();
                 var element = $"item{depth}";

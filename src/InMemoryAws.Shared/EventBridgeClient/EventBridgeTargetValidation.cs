@@ -64,9 +64,18 @@ internal static class EventBridgeTargetValidation
                 throw new InternalValidationException("SNS FIFO is not a supported service for a target.");
             }
 
-            if (service == "sqs" && resource.EndsWith(".fifo", StringComparison.Ordinal) && string.IsNullOrEmpty(target.SqsParameters?.MessageGroupId))
+            if (service == "sqs" && resource.EndsWith(".fifo", StringComparison.Ordinal))
             {
-                throw new InternalValidationException($"Parameter(s) SqsParameters must be specified for target: {target.Id}.");
+                // A FIFO queue needs a message group: no SqsParameters at all, and an empty group id, are refused apart.
+                if (target.SqsParameters?.MessageGroupId is null)
+                {
+                    throw new InternalValidationException($"Parameter(s) SqsParameters must be specified for target: {target.Id}.");
+                }
+
+                if (target.SqsParameters.MessageGroupId.Length == 0)
+                {
+                    throw new InternalValidationException($"Parameter(s) MessageGroupId not valid for target: {target.Id}.");
+                }
             }
 
             if (target.DeadLetterConfig?.Arn is { } deadLetterArn

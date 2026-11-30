@@ -187,17 +187,20 @@ internal static partial class EventBridgeEventDelivery
 
     /// <summary>
     /// What EventBridge sends to the queue <paramref name="queueArn"/> for <paramref name="delivery"/>:
-    /// on a FIFO queue, in the target's message group, deduplicated by the event id.
+    /// in the target's message group (on a standard queue only when the target names one), and on a
+    /// FIFO queue with no deduplication id: EventBridge sends
+    /// none, so the queue deduplicates by the body's SHA-256 (two events with the same rendered
+    /// input, a constant <c>Input</c> say, are one message).
     /// </summary>
     private static SqsServiceDelivery.Request QueueDelivery(Delivery delivery, string queueArn, string body)
     {
         var fifo = queueArn.EndsWith(".fifo", StringComparison.OrdinalIgnoreCase);
         return new SqsServiceDelivery.Request(queueArn, SqsServiceDelivery.EventsPrincipal, delivery.Rule.Arn, body)
         {
+            // A standard (fair) queue keeps the target's group too, for its fairness grouping.
             MessageGroupId = fifo
                 ? EventBridgeTargetInput.ResolveMessageGroupId(delivery.Target, delivery.Event.Envelope) ?? delivery.Target.Id ?? "eventbridge"
-                : null,
-            DeduplicationId = fifo ? delivery.EventId : null,
+                : EventBridgeTargetInput.ResolveMessageGroupId(delivery.Target, delivery.Event.Envelope),
         };
     }
 
