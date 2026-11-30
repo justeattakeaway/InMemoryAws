@@ -55,6 +55,12 @@ internal static partial class S3WireProtocol
                 throw new S3Exception(BareRefusal, "A NUL in an object key.", HttpStatusCode.BadRequest);
             }
 
+            // A multipart upload is addressed by its key: naming an upload with no key is refused.
+            if (!preflight && request.PathKind == S3PathKind.Bucket && request.HasQuery("uploadId"))
+            {
+                throw S3Errors.InvalidRequest("A key must be specified");
+            }
+
             operation = IsDirectoryBucketControl(request) && request.PathKind == S3PathKind.Service && request.Method == "GET"
                 ? "ListDirectoryBuckets"
                 : preflight ? "PreflightRequest"
@@ -91,6 +97,11 @@ internal static partial class S3WireProtocol
                 }
 
                 InternalS3Client.AddCorsHeaders(request, cloud, response);
+            }
+
+            foreach (var header in client.ResponseHeaders)
+            {
+                response.SetHeader(header.Key, header.Value);
             }
 
             if (client.ResponseStatus is { } status)
