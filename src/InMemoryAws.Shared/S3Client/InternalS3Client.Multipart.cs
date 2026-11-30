@@ -57,6 +57,9 @@ internal sealed partial class InternalS3Client
         }
 
         CheckEncryptionContext(request.SSEKMSEncryptionContext);
+
+        // The customer key headers are checked as PutObject checks them (an algorithm other than AES256 is refused).
+        _ = SseCustomerKeyMd5(request.SSECustomerAlgorithm, request.SSECustomerKey, request.SSECustomerKeyMD5);
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);

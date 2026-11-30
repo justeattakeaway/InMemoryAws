@@ -122,15 +122,17 @@ public sealed class CreateClientInRegionTests
     [Test]
     public async Task AnS3ClientInEuWest1CreatesBucketsThere()
     {
-        // The .NET SDK sends eu-west-1 as the legacy "EU" location constraint, which S3 takes there.
+        // The .NET SDK sends eu-west-1 as the legacy "EU" location constraint, which S3 takes there:
+        // the bucket is in eu-west-1, and GetBucketLocation echoes the constraint it was created with.
         var cloud = new InMemoryAwsCloud();
         using var s3 = cloud.CreateS3Client(Region);
 
         await s3.PutBucketAsync("orders");
         await s3.PutBucketAsync(new PutBucketRequest { BucketName = "invoices", BucketRegionName = Region });
 
-        (await s3.GetBucketLocationAsync("orders")).Location.Value.ShouldBe(Region);
-        (await s3.GetBucketLocationAsync("invoices")).Location.Value.ShouldBe(Region);
+        (await s3.GetBucketLocationAsync("orders")).Location.Value.ShouldBe("EU");
+        (await s3.GetBucketLocationAsync("invoices")).Location.Value.ShouldBe("EU");
+        (await s3.HeadBucketAsync(new HeadBucketRequest { BucketName = "orders" })).BucketRegion.ShouldBe(Region);
     }
 
     [Test]
