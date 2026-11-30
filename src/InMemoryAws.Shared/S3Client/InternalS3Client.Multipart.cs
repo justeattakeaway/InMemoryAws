@@ -227,6 +227,15 @@ internal sealed partial class InternalS3Client
                 throw S3Errors.MalformedXml();
             }
 
+            // Part checksums are only taken for an SSE-C upload from a request that sends its key.
+            if (upload.SseCustomerKeyMd5 is not null
+                && listed.Any(p => S3Checksums.Algorithms.Any(a => GetChecksum(p, a) is not null))
+                && SseCustomerKeyMd5(request.SSECustomerAlgorithm, request.SSECustomerKey, request.SSECustomerKeyMD5) is null)
+            {
+                throw S3Errors.InvalidRequest(
+                    "The object was stored using a form of Server Side Encryption. Correct SSE-C request parameters are required for this request when specifying checksums for each part.");
+            }
+
             if (request.ChecksumType is not (null or "COMPOSITE" or "FULL_OBJECT"))
             {
                 throw S3Errors.InvalidRequest("Value for x-amz-checksum-type header is invalid.");
@@ -645,7 +654,10 @@ internal sealed partial class InternalS3Client
 
         if (last >= size)
         {
-            throw S3Errors.InvalidRequest($"The specified copy range is invalid for the source object size");
+            throw S3Errors.InvalidArgument(
+                $"Range specified is not valid for source object of size: {size.ToString(CultureInfo.InvariantCulture)}",
+                "x-amz-copy-source-range",
+                range);
         }
 
         return (first, last - first + 1);

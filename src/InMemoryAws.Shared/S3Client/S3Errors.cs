@@ -114,7 +114,7 @@ internal static class S3Errors
         new("BadDigest", message, HttpStatusCode.BadRequest);
 
     public static S3Exception InvalidDigest() =>
-        new("InvalidDigest", "The Content-MD5 you specified is not valid.", HttpStatusCode.BadRequest);
+        new("InvalidDigest", "The Content-MD5 you specified was invalid.", HttpStatusCode.BadRequest);
 
     public static S3Exception InvalidPart(string uploadId, int partNumber, string? etag) =>
         new("InvalidPart", "One or more of the specified parts could not be found.  The part may not have been uploaded, or the specified entity tag may not match the part's entity tag.", HttpStatusCode.BadRequest,
