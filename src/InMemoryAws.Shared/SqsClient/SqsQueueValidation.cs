@@ -137,9 +137,15 @@ internal static class SqsQueueValidation
             else if (name is InternalQueueAttributeName.FifoQueue or InternalQueueAttributeName.ContentBasedDeduplication
                      or InternalQueueAttributeName.SqsManagedSseEnabled)
             {
-                if (!bool.TryParse(value, out _))
+                if (!bool.TryParse(value, out var flag))
                 {
                     throw InvalidAttributeValue(name);
+                }
+
+                // A FIFO queue stays one: SetQueueAttributes may repeat FifoQueue=true, never turn it off.
+                if (!creating && fifo && !flag && name == InternalQueueAttributeName.FifoQueue)
+                {
+                    throw InvalidAttributeValue(name, "Modifying queue type is not supported.");
                 }
             }
             else if (name == InternalQueueAttributeName.Policy)

@@ -154,9 +154,25 @@ internal sealed partial class InternalSnsClient
 
         // Deleting a topic that doesn't exist succeeds, as on AWS. Its subscriptions go with it.
         var topicName = SnsArn.TopicName(request.TopicArn);
-        if (InThisRegion(request.TopicArn) && _resources.Topics.TryRemove(topicName, out var topic))
+        if (InThisRegion(request.TopicArn) && _resources.Topics.TryGetValue(topicName, out var existing))
         {
-            topic.Delete();
+            // A topic keeping an archive can't be deleted until its ArchivePolicy is cleared.
+            lock (existing.SubscriptionGate)
+            {
+                if (existing.Attributes.ContainsKey(SnsTopicAttributes.ArchivePolicy))
+                {
+                    throw new AwsServiceException(
+                        "Invalid state: Cannot delete a topic with an active ArchivePolicy. Remove the ArchivePolicy first.")
+                    {
+                        ErrorCode = "InvalidState",
+                    };
+                }
+            }
+
+            if (_resources.Topics.TryRemove(topicName, out var topic))
+            {
+                topic.Delete();
+            }
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.DeleteTopic, request.TopicArn);
@@ -219,6 +235,13 @@ internal sealed partial class InternalSnsClient
         var topic = GetTopicByArn(request.TopicArn);
         Authorize(topic, SnsActionName.SetTopicAttributes);
         var name = request.AttributeName;
+        if (topic.IsFifo && string.Equals(name, SnsTopicAttributes.FifoTopic, StringComparison.Ordinal)
+            && !string.Equals(request.AttributeValue, "true", StringComparison.Ordinal))
+        {
+            // A standard topic doesn't know the attribute at all; a FIFO topic can't stop being one.
+            throw new InternalInvalidParameterException("Invalid parameter: FifoTopic: Modifying topic type is not supported");
+        }
+
         if (name is null || !SnsTopicAttributes.IsSettable(name, topic.IsFifo))
         {
             throw new InternalInvalidParameterException("Invalid parameter: AttributeName");
