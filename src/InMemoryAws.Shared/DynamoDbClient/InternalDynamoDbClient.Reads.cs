@@ -262,7 +262,13 @@ internal sealed partial class InternalDynamoDbClient
                 throw DynamoDbErrors.Validation($"{action} operation not supported on this index type.");
             }
 
-            index = table.FindIndex(indexName) ?? throw DynamoDbErrors.Validation($"The table does not have the specified index: {indexName}");
+            // An index still CREATING (being backfilled) can't be read: it is refused as if it didn't exist.
+            index = table.FindIndex(indexName);
+            if (index is null || index.Status == "CREATING")
+            {
+                throw DynamoDbErrors.Validation($"The table does not have the specified index: {indexName}");
+            }
+
             if (index.IsGlobal && consistentRead == true)
             {
                 throw DynamoDbErrors.Validation("Consistent reads are not supported on global secondary indexes");

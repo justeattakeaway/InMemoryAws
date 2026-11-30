@@ -201,6 +201,13 @@ internal sealed class PartiQLParser
 
     private static DynamoDbException Refused(string detail) => DynamoDbErrors.Validation($"Invalid Statement: {detail}");
 
+    private const string EmptyMapKey = "Empty attribute name";
+    private const string MapKeyTooLarge = "Attribute name is too large, must be less than 65536 bytes";
+
+    /// <summary>Whether <paramref name="message"/> is the refusal of a parameter's map key (empty, or past 65535 bytes).</summary>
+    public static bool IsMapKeyRefusal(string message) =>
+        message is EmptyMapKey or MapKeyTooLarge;
+
     /// <summary>A parameter's map keys, at any depth, are attribute names: none empty, none past 65535 bytes.</summary>
     private static void CheckMapKeys(DynamoValue value)
     {
@@ -210,12 +217,12 @@ internal sealed class PartiQLParser
             {
                 if (name.Length == 0)
                 {
-                    throw DynamoDbErrors.Validation("Empty attribute name");
+                    throw DynamoDbErrors.Validation(EmptyMapKey);
                 }
 
                 if (Encoding.UTF8.GetByteCount(name) > 65535)
                 {
-                    throw DynamoDbErrors.Validation("Attribute name is too large, must be less than 65536 bytes");
+                    throw DynamoDbErrors.Validation(MapKeyTooLarge);
                 }
 
                 CheckMapKeys(nested);
