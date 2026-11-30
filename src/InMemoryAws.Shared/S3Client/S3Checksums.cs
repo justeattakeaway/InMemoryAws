@@ -5,13 +5,13 @@ namespace InMemoryAws.S3;
 
 /// <summary>
 /// The checksums S3 computes and checks (<c>x-amz-checksum-*</c>): CRC32, CRC32C and CRC64NVME, and
-/// the SHA-1 and SHA-256 digests, each sent as the base64 of its big-endian bytes; and MD5, which
-/// S3 uses for ETags and <c>Content-MD5</c>.
+/// the MD5, SHA-1, SHA-256 and SHA-512 digests, each sent as the base64 of its big-endian bytes. MD5
+/// is also what S3 uses for ETags and <c>Content-MD5</c>.
 /// </summary>
 internal static class S3Checksums
 {
     /// <summary>The algorithms S3 accepts, as <c>x-amz-checksum-algorithm</c> names them.</summary>
-    public static readonly string[] Algorithms = ["CRC32", "CRC32C", "CRC64NVME", "SHA1", "SHA256"];
+    public static readonly string[] Algorithms = ["CRC32", "CRC32C", "CRC64NVME", "MD5", "SHA1", "SHA256", "SHA512"];
 
     /// <summary>
     /// Every algorithm S3 names (<c>x-amz-checksum-algorithm</c>), in its error messages' order: the

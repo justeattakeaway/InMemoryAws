@@ -333,6 +333,12 @@ INMEMORYAWS_RUN_KNOWN_GAPS=1 dotnet run --project tests/InMemoryAws.Tests -c Rel
   --treenode-filter "/*/*/QueueLevelWaitTime/*"
 ```
 
+Some root causes are out of reach by design:
+
+- **`FidelityGap.S3ObjectSize`:** an S3 object's bytes are held in one array, so no object passes
+  about 2 GiB, and the checks of CopyObject's and UploadPartCopy's 5 GiB limits can't build their
+  sources. Don't run these with the others: they try to allocate several GiB before they fail.
+
 ## Virtual time
 
 The checks wait out real SQS periods: visibility timeouts, delays, long polls, the 60-second

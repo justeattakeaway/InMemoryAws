@@ -297,8 +297,8 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// The ACL a write's <c>x-amz-acl</c> and <c>x-amz-grant-*</c> headers ask for (PutObject, CopyObject
-    /// and CreateMultipartUpload), checked as S3 checks it: a public ACL under <c>BlockPublicAcls</c>,
-    /// and on a bucket whose ACLs are disabled any ACL granting more than the owner's full control.
+    /// and CreateMultipartUpload), checked as S3 checks it: on a bucket whose ACLs are disabled any ACL
+    /// granting more than the owner's full control, then a public ACL under <c>BlockPublicAcls</c>.
     /// </summary>
     private void CheckWriteAclHeaders(S3Bucket bucket, Http.S3WireRequest request, string action, string resource)
     {
@@ -313,6 +313,13 @@ internal sealed partial class InternalS3Client
             bucket.OwnerId);
         if (acl is not null)
         {
+            // An object write's ACL meets the bucket's disabled ACLs before Block Public Access (where
+            // PutObjectAcl and PutBucketAcl meet Block Public Access first).
+            if (bucket.AclsDisabled && !GrantsOnlyTo(acl, bucket.OwnerId))
+            {
+                throw new S3Exception("AccessControlListNotSupported", "The bucket does not allow ACLs", HttpStatusCode.BadRequest);
+            }
+
             CheckAclWrite(bucket, acl, action, resource, refuseAll: false);
         }
     }

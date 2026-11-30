@@ -15,6 +15,7 @@ internal sealed partial class InternalS3Client
     public override Task<CreateBucketOutput> CreateBucketAsync(CreateBucketRequest request, CancellationToken cancellationToken)
     {
         var name = request.Bucket ?? string.Empty;
+        CheckCreateBucketSchema(request);
         if (request.CreateBucketConfiguration?.Bucket is not null)
         {
             return CreateDirectoryBucket(name, request);
@@ -48,6 +49,11 @@ internal sealed partial class InternalS3Client
         else
         {
             bucketRegion = Region;
+        }
+
+        if (request.CreateBucketConfiguration?.Tags is { } requestedTags)
+        {
+            CheckBucketTags(requestedTags, CreateBucketAwsPrefixRefusal);
         }
 
         lock (Store.Gate)
@@ -86,6 +92,31 @@ internal sealed partial class InternalS3Client
                 Location = bucketRegion == "us-east-1" ? "/" + name : $"http://{name}.s3.amazonaws.com/",
                 BucketArn = bucket.Arn,
             });
+        }
+    }
+
+    /// <summary>
+    /// Refuses what doesn't fit CreateBucket's request before anything else is checked: a
+    /// <c>x-amz-bucket-namespace</c> other than <c>global</c> or <c>account-regional</c>
+    /// (<c>InvalidNamespaceHeader</c>), and a bucket type, data redundancy or location type outside
+    /// its enum (<c>MalformedXML</c>, as the configuration then fails the schema).
+    /// </summary>
+    private static void CheckCreateBucketSchema(CreateBucketRequest request)
+    {
+        if (request.BucketNamespace is { } ns && ns is not ("global" or "account-regional"))
+        {
+            throw new S3Exception(
+                "InvalidNamespaceHeader",
+                $"The x-amz-bucket-namespace header value {ns} is not valid. Only account-regional or global is supported.",
+                HttpStatusCode.BadRequest);
+        }
+
+        var configuration = request.CreateBucketConfiguration;
+        if (configuration?.Bucket?.Type is not (null or "Directory")
+            || configuration?.Bucket?.DataRedundancy is not (null or "SingleAvailabilityZone" or "SingleLocalZone")
+            || configuration?.Location?.Type is not (null or "AvailabilityZone" or "LocalZone"))
+        {
+            throw S3Errors.MalformedXml();
         }
     }
 
