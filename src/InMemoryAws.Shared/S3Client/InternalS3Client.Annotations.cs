@@ -31,7 +31,7 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            var version = AnnotatedVersion(bucket, request.Key, request.VersionId);
+            var version = AnnotatedVersion(bucket, request.Key, request.VersionId, "PUT");
             if (version.SseCustomerKeyMd5 is not null)
             {
                 throw S3Errors.InvalidRequest("Adding metadata to object with CUSTOMER_MANAGED encryption is not supported");
@@ -77,7 +77,7 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            var version = AnnotatedVersion(bucket, request.Key, request.VersionId);
+            var version = AnnotatedVersion(bucket, request.Key, request.VersionId, "GET");
             if (version.Annotations is null || !version.Annotations.TryGetValue(name, out var annotation))
             {
                 throw new S3Exception("NoSuchAnnotation", "The specified annotation does not exist.", HttpStatusCode.NotFound);
@@ -108,7 +108,7 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            var version = AnnotatedVersion(bucket, request.Key, request.VersionId);
+            var version = AnnotatedVersion(bucket, request.Key, request.VersionId, "DELETE");
             CheckObjectIfMatch(version, request.ObjectIfMatch);
             version.Annotations?.Remove(name);
             return Task.FromResult(new DeleteObjectAnnotationOutput());
@@ -136,7 +136,7 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            var version = AnnotatedVersion(bucket, request.Key, request.VersionId);
+            var version = AnnotatedVersion(bucket, request.Key, request.VersionId, "GET");
             var after = DecodeAnnotationToken(request.ContinuationToken);
             var matching = (version.Annotations ?? Enumerable.Empty<KeyValuePair<string, S3Annotation>>())
                 .Where(a => request.AnnotationPrefix is null || a.Key.StartsWith(request.AnnotationPrefix, StringComparison.Ordinal))
@@ -166,16 +166,17 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// The object version an annotation request names: the current version, or the one its version id
-    /// names. A key with no object (or a delete marker) is <c>NoSuchKey</c>.
+    /// names. A key with no object (or a current delete marker) is <c>NoSuchKey</c>; a delete marker
+    /// named by its version id is <c>MethodNotAllowed</c>.
     /// </summary>
-    private static S3ObjectVersion AnnotatedVersion(S3Bucket bucket, string? key, string? versionId)
+    private static S3ObjectVersion AnnotatedVersion(S3Bucket bucket, string? key, string? versionId, string method)
     {
         var checkedKey = CheckKey(key);
         if (versionId is not null)
         {
             CheckVersionIdFormat(versionId);
             var version = bucket.Version(checkedKey, versionId) ?? throw S3Errors.NoSuchVersion(checkedKey, versionId);
-            return version.IsDeleteMarker ? throw S3Errors.NoSuchKey(checkedKey) : version;
+            return version.IsDeleteMarker ? throw S3Errors.MethodNotAllowed(method, "DeleteMarker") : version;
         }
 
         var current = bucket.Current(checkedKey);
