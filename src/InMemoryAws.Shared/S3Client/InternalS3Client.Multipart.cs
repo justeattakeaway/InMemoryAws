@@ -60,10 +60,12 @@ internal sealed partial class InternalS3Client
         {
             var bucket = GetBucket(request.Bucket);
             var key = CheckKey(request.Key);
+            CheckDirectoryWrite(bucket, request.ServerSideEncryption, request.SSECustomerAlgorithm ?? request.SSECustomerKey, request.SSEKMSEncryptionContext);
 
-            // An upload that names no encryption takes the bucket's default, as PutObject does; a Bucket
-            // Key that is off is not reported at all.
-            var headerless = HeaderlessEncryption(bucket);
+            // Without encryption headers, the upload is encrypted as a PutObject would be: by the
+            // bucket's default, or in a directory bucket by the session's. A Bucket Key that is off is
+            // not reported at all.
+            var headerless = request.SSECustomerAlgorithm is null ? HeaderlessEncryption(bucket) : default;
             var sse = request.ServerSideEncryption ?? headerless.Algorithm ?? "AES256";
             var bucketKey = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? headerless.BucketKeyEnabled : null);
             var upload = new S3MultipartUpload
@@ -126,6 +128,11 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
+            if (bucket.IsDirectory && request.ContentMD5 is not null)
+            {
+                throw new S3Exception("NotImplemented", "This bucket does not support Content Md5 header.", HttpStatusCode.NotImplemented);
+            }
+
             var upload = GetUpload(bucket, request.Key, request.UploadId);
             if (upload.ChecksumAlgorithm is { } expected && algorithm is not null && algorithm != expected)
             {
@@ -435,6 +442,11 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
+            if (bucket.IsDirectory && !string.IsNullOrEmpty(request.Prefix) && request.Prefix![request.Prefix.Length - 1] != '/')
+            {
+                throw S3Errors.InvalidRequest(DirectoryUnterminatedPrefix);
+            }
+
             var output = new ListMultipartUploadsOutput
             {
                 Bucket = bucket.Name,

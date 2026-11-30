@@ -293,6 +293,11 @@ internal sealed partial class InternalS3Client
         var settings = ObjectLockSettings.From(request);
         if (settings.Any)
         {
+            if (bucket.IsDirectory)
+            {
+                throw DirectoryObjectLocks();
+            }
+
             if (!bucket.ObjectLockEnabled)
             {
                 throw S3Errors.InvalidRequest(MissingLockConfigurationForWrite);
@@ -319,6 +324,11 @@ internal sealed partial class InternalS3Client
         if (!settings.Any)
         {
             return;
+        }
+
+        if (bucket.IsDirectory)
+        {
+            throw DirectoryObjectLocks();
         }
 
         if (!bucket.ObjectLockEnabled)

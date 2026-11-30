@@ -41,6 +41,11 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
+            if (bucket.IsDirectory && request.TransitionDefaultMinimumObjectSize is not null)
+            {
+                throw S3Errors.NotImplemented();
+            }
+
             CheckLifecycleDocument(Request?.LoadXml());
             var rules = request.LifecycleConfiguration?.Rules;
             if (rules is null || rules.Count is 0 or > 1000)
@@ -49,6 +54,10 @@ internal sealed partial class InternalS3Client
             }
 
             CheckLifecycleRules(rules);
+            if (bucket.IsDirectory)
+            {
+                CheckDirectoryLifecycleRules(rules);
+            }
 
             // S3 mints an ID for a rule sent without one, and keeps it.
             foreach (var rule in rules)
@@ -57,8 +66,10 @@ internal sealed partial class InternalS3Client
             }
 
             bucket.LifecycleRules = rules;
-            bucket.TransitionDefaultMinimumObjectSize = minimumSize;
-            return Task.FromResult(new PutBucketLifecycleConfigurationOutput { TransitionDefaultMinimumObjectSize = minimumSize });
+
+            // A directory bucket has no storage classes to transition to, so no transition minimum.
+            bucket.TransitionDefaultMinimumObjectSize = bucket.IsDirectory ? null : minimumSize;
+            return Task.FromResult(new PutBucketLifecycleConfigurationOutput { TransitionDefaultMinimumObjectSize = bucket.TransitionDefaultMinimumObjectSize });
         }
     }
 
@@ -71,7 +82,7 @@ internal sealed partial class InternalS3Client
             return Task.FromResult(new GetBucketLifecycleConfigurationOutput
             {
                 Rules = rules,
-                TransitionDefaultMinimumObjectSize = bucket.TransitionDefaultMinimumObjectSize ?? DefaultTransitionMinimumObjectSize,
+                TransitionDefaultMinimumObjectSize = bucket.IsDirectory ? null : bucket.TransitionDefaultMinimumObjectSize ?? DefaultTransitionMinimumObjectSize,
             });
         }
     }
@@ -88,7 +99,42 @@ internal sealed partial class InternalS3Client
     }
 
     private static S3Exception NoSuchLifecycleConfiguration(S3Bucket bucket) =>
-        S3Errors.NoSuchConfiguration("NoSuchLifecycleConfiguration", "The lifecycle configuration does not exist", bucket.Name);
+        S3Errors.NoSuchConfiguration(
+            "NoSuchLifecycleConfiguration",
+            bucket.IsDirectory ? "The bucket lifecycle configuration does not exist" : "The lifecycle configuration does not exist",
+            bucket.Name);
+
+    /// <summary>
+    /// What a directory bucket's lifecycle can't do: its objects only expire, by age (<c>Days</c>), and
+    /// its rules filter by prefix and size only. Anything else is <c>NotImplemented</c>.
+    /// </summary>
+    private static void CheckDirectoryLifecycleRules(List<LifecycleRule> rules)
+    {
+        foreach (var rule in rules)
+        {
+            if (rule.Transitions is { Count: > 0 } || rule.NoncurrentVersionTransitions is { Count: > 0 })
+            {
+                throw DirectoryLifecycleNotImplemented("Transition rules are not supported in S3 Express lifecycle configurations.");
+            }
+
+            if (rule.NoncurrentVersionExpiration is not null || rule.Expiration?.ExpiredObjectDeleteMarker is not null)
+            {
+                throw DirectoryLifecycleNotImplemented("Noncurrent version and delete marker expiration rules are not supported in S3 Express lifecycle configurations.");
+            }
+
+            if (rule.Expiration?.Date is not null)
+            {
+                throw DirectoryLifecycleNotImplemented("Expiration based on Date is not supported in S3 Express lifecycle configurations.");
+            }
+
+            if (HasTagFilter(rule.Filter))
+            {
+                throw DirectoryLifecycleNotImplemented("Tag filters are not supported in S3 Express lifecycle configurations.");
+            }
+        }
+
+        static S3Exception DirectoryLifecycleNotImplemented(string message) => new("NotImplemented", message, System.Net.HttpStatusCode.NotImplemented);
+    }
 
     /// <summary>
     /// The <c>x-amz-expiration</c> header for a version: the earliest expiry of the enabled rules
