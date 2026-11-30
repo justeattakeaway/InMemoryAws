@@ -79,6 +79,7 @@ internal sealed partial class InternalS3Client
                 SSECustomerAlgorithm = version.SseCustomerKeyMd5 is null ? null : "AES256",
                 SSECustomerKeyMD5 = version.SseCustomerKeyMd5,
                 ChecksumType = version.ChecksumType,
+                Expiration = LifecycleExpiration(bucket, version),
             };
             SetChecksum(output, version.ChecksumAlgorithm, version.Checksum);
             return Task.FromResult(output);
@@ -327,6 +328,7 @@ internal sealed partial class InternalS3Client
                 ServerSideEncryption = version.ServerSideEncryption,
                 SSEKMSKeyId = version.SseKmsKeyId,
                 BucketKeyEnabled = version.BucketKeyEnabled,
+                Expiration = LifecycleExpiration(bucket, version),
             });
         }
     }
