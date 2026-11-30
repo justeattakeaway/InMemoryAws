@@ -27,8 +27,11 @@ internal static class FifoSequenceNumber
             rng.GetBytes(bytes);
         }
 #endif
+        // AWS's sequence numbers are 20 digits or more: start between 10^19 and 9 * 10^19, so every
+        // number has 20 digits and the counter has room for 10^19 more before it gains a 21st.
         var randomBigInt = new BigInteger(bytes);
-        return BigInteger.Abs(randomBigInt % BigInteger.Pow(10, 20));
+        var floor = BigInteger.Pow(10, 19);
+        return floor + BigInteger.Abs(randomBigInt % (8 * floor));
     }
 
     public static BigInteger Next()

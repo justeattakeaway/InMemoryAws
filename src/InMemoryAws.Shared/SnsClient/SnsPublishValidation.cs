@@ -4,8 +4,11 @@ namespace InMemoryAws;
 
 /// <summary>
 /// The request validation SNS performs before publishing, with SNS's error codes and messages.
-/// <c>PublishBatch</c> applies the single-message rules to every entry and refuses the whole
-/// request when any entry breaks one, so nothing of an invalid batch is delivered.
+/// <c>PublishBatch</c> applies the single-message rules to every entry. Malformed message
+/// attributes, and a FIFO topic's group and deduplication ids, refuse the whole request, so nothing
+/// of it is delivered; the rest (an empty body, a bad <c>Subject</c> or <c>MessageStructure</c>,
+/// and the FIFO parameters a standard topic refuses) fail only their entry, which PublishBatch
+/// reports in <c>Failed</c> while its siblings publish.
 /// </summary>
 internal static class SnsPublishValidation
 {
@@ -124,6 +127,58 @@ internal static class SnsPublishValidation
 
         // Only for its errors: delivery reads the structure again for each subscription.
         SnsMessageStructure.Parse(message!, messageStructure);
+    }
+
+    /// <summary>
+    /// The checks a <c>PublishBatch</c> entry gets that refuse the whole request: its message
+    /// attributes, and on a FIFO topic its <c>MessageGroupId</c> and <c>MessageDeduplicationId</c>.
+    /// </summary>
+    public static void ValidateBatchEntryForRequest(SnsTopicResource topic, PublishBatchRequestEntry entry)
+    {
+        foreach (var (name, value) in entry.MessageAttributes ?? [])
+        {
+            ValidateAttributeName(name);
+            ValidateAttributeValue(name, value);
+        }
+
+        if (topic.IsFifo)
+        {
+            ValidateFifoParameters(topic, entry.MessageGroupId, entry.MessageDeduplicationId);
+        }
+    }
+
+    /// <summary>
+    /// The checks a <c>PublishBatch</c> entry gets on its own, in <see cref="ValidateMessage"/>'s
+    /// order: a non-empty body, a well-formed <c>Subject</c>, on a standard topic well-formed FIFO
+    /// parameters, and a body that parses for <c>MessageStructure=json</c>.
+    /// </summary>
+    /// <returns>The error to report for the entry in <c>Failed</c>, or <see langword="null"/>.</returns>
+    public static AwsServiceException? BatchEntryError(SnsTopicResource topic, PublishBatchRequestEntry entry)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(entry.Message))
+            {
+                return new InternalInvalidParameterException("Invalid parameter: Empty message");
+            }
+
+            if (entry.Subject is not null && !IsValidSubject(entry.Subject))
+            {
+                return new InternalInvalidParameterException("Invalid parameter: Subject");
+            }
+
+            if (!topic.IsFifo)
+            {
+                ValidateFifoParameters(topic, entry.MessageGroupId, entry.MessageDeduplicationId);
+            }
+
+            SnsMessageStructure.Parse(entry.Message!, entry.MessageStructure);
+            return null;
+        }
+        catch (AwsServiceException ex)
+        {
+            return ex;
+        }
     }
 
     /// <summary>

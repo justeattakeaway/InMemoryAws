@@ -71,6 +71,12 @@ internal static class SqsServiceDelivery
         /// </summary>
         public string? MessageGroupId { get; init; }
 
+        /// <summary>
+        /// Whether <see cref="MessageGroupId"/> is for FIFO queues only: a FIFO topic's group orders its
+        /// deliveries to FIFO queues, while a standard queue subscribed to it gets no <c>MessageGroupId</c>.
+        /// </summary>
+        public bool MessageGroupIdForFifoQueuesOnly { get; init; }
+
         /// <summary>On a FIFO queue, the deduplication id; without one, the queue deduplicates by the body.</summary>
         public string? DeduplicationId { get; init; }
 
@@ -119,7 +125,8 @@ internal static class SqsServiceDelivery
             message.Attributes = new() { [InternalMessageSystemAttributeName.AWSTraceHeader] = request.TraceHeader };
         }
 
-        return queue.AcceptSent(message, request.MessageGroupId, request.DeduplicationId, delaySeconds: null, cloud.TimeProvider, out _)
+        var messageGroupId = request.MessageGroupIdForFifoQueuesOnly && !queue.IsFifo ? null : request.MessageGroupId;
+        return queue.AcceptSent(message, messageGroupId, request.DeduplicationId, delaySeconds: null, cloud.TimeProvider, out _)
             ? Outcome.Delivered
             : Outcome.Duplicate;
     }

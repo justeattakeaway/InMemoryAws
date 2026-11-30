@@ -132,7 +132,8 @@ internal static partial class SnsFilterPolicy
 
     /// <summary>
     /// Returns true when the subscription should receive a message with the given body and attributes.
-    /// A subscription without a filter policy always matches.
+    /// A subscription without a filter policy always matches; one with a non-empty attribute-scoped
+    /// policy never matches a message that carries no attributes.
     /// </summary>
     public static bool Matches(SnsSubscription subscription, string message, Dictionary<string, MessageAttributeValue>? attributes)
     {
@@ -147,6 +148,13 @@ internal static partial class SnsFilterPolicy
             // Body-scoped policies require the message to be a JSON object; anything else is dropped.
             var body = EventRulerDocument.ParseObject(message);
             return body is not null && JsonPatternMatcher.Matches(policy, body);
+        }
+
+        // An attribute-scoped policy with any condition never matches a message published without
+        // any attributes, not even one that only asks for an attribute to be absent.
+        if (policy.Count > 0 && attributes is not { Count: > 0 })
+        {
+            return false;
         }
 
         return JsonPatternMatcher.Matches(policy, AttributesToJson(attributes));

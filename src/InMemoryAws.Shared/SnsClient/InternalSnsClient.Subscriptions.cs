@@ -434,7 +434,7 @@ internal sealed partial class InternalSnsClient
                     break;
 
                 case SnsSubscriptionAttributes.DeliveryPolicy:
-                    SnsDeliveryPolicy.Validate(value);
+                    SnsDeliveryPolicy.ValidateSubscriptionPolicy(value);
                     subscription.DeliveryPolicy = string.IsNullOrWhiteSpace(value) ? null : SnsDeliveryPolicy.NormalizeSubscriptionPolicy(value);
                     break;
 
