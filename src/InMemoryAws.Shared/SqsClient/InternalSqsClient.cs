@@ -37,9 +37,23 @@ internal sealed partial class InternalSqsClient
             ? queue
             : null;
 
-    private static string GetQueueNameFromUrl(string queueUrl)
+    /// <summary>
+    /// The queue name a QueueUrl ends with. A QueueUrl that is only a path is read against the
+    /// endpoint the request was sent to, so its first segment must be an account id: SQS refuses
+    /// any other as an address the endpoint does not serve.
+    /// </summary>
+    private string GetQueueNameFromUrl(string queueUrl)
     {
-        return queueUrl.Split('/').Last();
+        var segments = queueUrl.Split('/');
+        if (queueUrl.StartsWith('/')
+            && segments.Length > 2
+            && (segments[1].Length == 0 || !segments[1].All(c => c is >= '0' and <= '9')))
+        {
+            var endpoint = Caller?.Endpoint ?? _cloud.ServiceUrl?.ToString().TrimEnd('/') ?? $"https://sqs.{_region}.amazonaws.com";
+            throw SqsRequestValidation.Error("InvalidAddress", $"The address {endpoint}/ is not valid for this endpoint.");
+        }
+
+        return segments[segments.Length - 1];
     }
 
     private static string GetQueueNameFromArn(string queueArn)
