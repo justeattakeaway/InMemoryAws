@@ -48,7 +48,21 @@ internal static class DynamoDbRequestChecks
 
     public static void Check(UpdateTableRequest request, List<string> violations) => StateAttributeTypes(violations);
 
-    public static void Check(UpdateItemRequest request, List<string> violations) => CheckReturnValues(request.ReturnValues, violations);
+    public static void Check(UpdateItemRequest request, List<string> violations)
+    {
+        // AttributeUpdates names an attribute past its length, or no attribute at all, in DynamoDB's own words.
+        var tooLong = violations.FindIndex(v => v.EndsWith("' at 'attributeUpdates' failed to satisfy constraint: Map keys must satisfy constraint: [Member must have length less than or equal to 65535]", StringComparison.Ordinal));
+        if (tooLong >= 0)
+        {
+            violations[tooLong] = "Attribute name is too large, must be less than 65536 bytes";
+        }
+        else if (request.AttributeUpdates?.ContainsKey(string.Empty) == true)
+        {
+            violations.Add("Empty attribute name");
+        }
+
+        CheckReturnValues(request.ReturnValues, violations);
+    }
 
     /// <summary>SearchVectors states a <c>ReturnConsumedCapacity</c> outside its enum bare, not in the validation envelope.</summary>
     public static void Check(SearchVectorsRequest request, List<string> violations)
