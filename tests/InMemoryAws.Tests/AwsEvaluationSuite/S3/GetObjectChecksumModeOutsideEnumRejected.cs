@@ -42,8 +42,17 @@ public sealed class GetObjectChecksumModeOutsideEnumRejected
             Ensure(enabled.ChecksumSHA256 == digest, $"ChecksumMode=ENABLED returned ChecksumSHA256 {Py.Repr(enabled.ChecksumSHA256)}, expected {Py.Repr(digest)}");
         }
 
+        // The .NET SDK sends x-amz-checksum-mode only for ENABLED, where boto3 sends the mode as given,
+        // so the header is written onto the request before it is signed.
+        var bogus = ctx.S3ClientBeforeSign(request =>
+        {
+            if (request.OriginalRequest is GetObjectRequest)
+            {
+                S3Fidelity.SetRequestHeader(request, "x-amz-checksum-mode", BogusMode);
+            }
+        });
         var fault = await S3Fidelity.Error(
-            () => s3.GetObjectAsync(new GetObjectRequest { BucketName = bucket, Key = key, ChecksumMode = new ChecksumMode(BogusMode) }),
+            () => bogus.GetObjectAsync(new GetObjectRequest { BucketName = bucket, Key = key }),
             "the request was expected to be refused but returned a body");
         var got = (fault.Code, fault.Message);
         var want = ("InvalidRequest", "Value for x-amz-checksum-mode header is invalid.");

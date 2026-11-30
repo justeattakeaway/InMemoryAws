@@ -1,5 +1,6 @@
 // Translated from behavioral/s3/check_object_lock_default_retention_of_zero_days_rejected.py
 // (https://github.com/aws/aws-emulator-evaluation-suite, commit 5861b92).
+using Amazon.S3;
 using Amazon.S3.Model;
 using static InMemoryAws.Tests.AwsEvaluationSuite.FidelityAssert;
 

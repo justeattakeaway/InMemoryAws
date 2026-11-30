@@ -76,7 +76,7 @@ public sealed class ListObjectsV1NamesTheChecksumAlgorithmEachObjectWasWrittenWi
             var page = await s3.ListObjectsAsync(request);
             foreach (var entry in page.S3Objects ?? [])
             {
-                rows[entry.Key] = entry.ChecksumAlgorithm is { Count: > 0 } algorithms ? [.. algorithms.Select(a => a.Value)] : null;
+                rows[entry.Key] = entry.ChecksumAlgorithm is { Count: > 0 } algorithms ? [.. algorithms.Select(a => a.ToString()!)] : null;
             }
 
             if (page.IsTruncated != true)

@@ -69,7 +69,7 @@ public sealed class ListObjectVersionsUnsupportedEncodingTypeRejected
     /// <c>_history(s3, bucket, EncodingType="url")</c>, read off the wire: the .NET SDK decodes the keys
     /// of a listing it asked to be url-encoded, which botocore leaves alone.
     /// </summary>
-    private static async Task<History> History(FidelityContext ctx, string bucket)
+    private static async Task<VersionHistory> History(FidelityContext ctx, string bucket)
     {
         var page = await S3Listing.Get(ctx, bucket, "versions&encoding-type=url");
         static List<(string Key, string VersionId)> Sorted(IEnumerable<(string Key, string VersionId)> rows) =>
@@ -77,10 +77,10 @@ public sealed class ListObjectVersionsUnsupportedEncodingTypeRejected
         var ns = page.Root.Name.Namespace;
         IEnumerable<(string, string)> Rows(string element) =>
             page.Root.Elements(ns + element).Select(e => ((string)e.Element(ns + "Key")!, (string)e.Element(ns + "VersionId")!));
-        return new History(page.Member("EncodingType"), Sorted(Rows("Version")), Sorted(Rows("DeleteMarker")));
+        return new VersionHistory(page.Member("EncodingType"), Sorted(Rows("Version")), Sorted(Rows("DeleteMarker")));
     }
 
-    private static async Task<History> Until(Func<Task<History>> read, Func<History, bool> done, string what)
+    private static async Task<VersionHistory> Until(Func<Task<VersionHistory>> read, Func<VersionHistory, bool> done, string what)
     {
         var value = await read();
         for (var i = 0; i < 10; i++)
@@ -98,5 +98,5 @@ public sealed class ListObjectVersionsUnsupportedEncodingTypeRejected
     }
 
     /// <summary><c>_history(...)</c>'s dict: the echoed encoding and the sorted (Key, VersionId) pairs.</summary>
-    private sealed record History(string? Encoding, List<(string Key, string VersionId)> Versions, List<(string Key, string VersionId)> Markers);
+    private sealed record VersionHistory(string? Encoding, List<(string Key, string VersionId)> Versions, List<(string Key, string VersionId)> Markers);
 }

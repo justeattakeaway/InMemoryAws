@@ -1,5 +1,6 @@
 // Translated from behavioral/s3/check_noncurrent_expiration_on_unversioned_bucket_reads_back_unchanged_after_versioning_changes.py
 // (https://github.com/aws/aws-emulator-evaluation-suite, commit 5861b92).
+using Amazon.S3;
 using Amazon.S3.Model;
 using static InMemoryAws.Tests.AwsEvaluationSuite.FidelityAssert;
 

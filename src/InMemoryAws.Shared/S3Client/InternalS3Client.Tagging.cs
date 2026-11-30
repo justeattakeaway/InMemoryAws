@@ -140,11 +140,14 @@ internal sealed partial class InternalS3Client
     /// </summary>
     private static bool IsTagText(string text)
     {
-        foreach (var c in text)
+        // A letter or number outside the Basic Multilingual Plane is a surrogate pair: it is classified
+        // as one code point (and counts as two UTF-16 units against the length limits).
+        for (var i = 0; i < text.Length; i += char.IsSurrogatePair(text, i) ? 2 : 1)
         {
+            var c = text[i];
             var allowed = c is '+' or '-' or '=' or '.' or '_' or ':' or '/' or '@'
                 || char.IsWhiteSpace(c)
-                || CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter
+                || CharUnicodeInfo.GetUnicodeCategory(text, i) is UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter
                     or UnicodeCategory.TitlecaseLetter or UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter
                     or UnicodeCategory.DecimalDigitNumber or UnicodeCategory.LetterNumber or UnicodeCategory.OtherNumber;
             if (!allowed)

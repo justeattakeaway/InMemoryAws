@@ -1,5 +1,6 @@
 // Translated from behavioral/s3/check_object_lock_on_suspended_versioning_bucket_rejected.py
 // (https://github.com/aws/aws-emulator-evaluation-suite, commit 5861b92).
+using Amazon.S3;
 using Amazon.S3.Model;
 using static InMemoryAws.Tests.AwsEvaluationSuite.FidelityAssert;
 

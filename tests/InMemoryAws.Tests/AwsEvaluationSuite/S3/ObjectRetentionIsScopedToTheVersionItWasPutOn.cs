@@ -1,6 +1,7 @@
 // Translated from behavioral/s3/check_object_retention_is_scoped_to_the_version_it_was_put_on.py
 // (https://github.com/aws/aws-emulator-evaluation-suite, commit 5861b92).
 using System.Text.RegularExpressions;
+using Amazon.S3;
 using Amazon.S3.Model;
 using static InMemoryAws.Tests.AwsEvaluationSuite.FidelityAssert;
 
