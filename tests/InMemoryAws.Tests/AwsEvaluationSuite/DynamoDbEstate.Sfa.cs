@@ -79,4 +79,30 @@ public static class SfaEstate
             r.FilterExpression = "attribute_exists(#a)";
             r.ExpressionAttributeNames = Names(("#a", Attr));
         });
+
+    /// <summary>
+    /// The checks' <c>pq(where)</c>: every page of a strongly consistent
+    /// <c>SELECT * FROM "{name}" WHERE {where}</c>, as sorted ids.
+    /// </summary>
+    public static async Task<List<string>> PartiQLIds(IAmazonDynamoDB ddb, string name, string where)
+    {
+        ArgumentNullException.ThrowIfNull(ddb);
+        var items = new List<Dictionary<string, AttributeValue>>();
+        string? token = null;
+        while (true)
+        {
+            var page = await ddb.ExecuteStatementAsync(new ExecuteStatementRequest
+            {
+                Statement = $"SELECT * FROM \"{name}\" WHERE {where}",
+                ConsistentRead = true,
+                NextToken = token,
+            });
+            items.AddRange(page.Items ?? []);
+            token = page.NextToken;
+            if (string.IsNullOrEmpty(token))
+            {
+                return SeededTable.Ids(items);
+            }
+        }
+    }
 }
