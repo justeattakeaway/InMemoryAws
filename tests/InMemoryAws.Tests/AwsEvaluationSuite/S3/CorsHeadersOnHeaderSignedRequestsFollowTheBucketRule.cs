@@ -9,9 +9,11 @@ namespace InMemoryAws.Tests.AwsEvaluationSuite.S3;
 
 /// <summary>s3.cors-headers-on-header-signed-requests-follow-the-bucket-rule</summary>
 /// <remarks>
-/// The check's browser client adds <c>Origin</c> on botocore's <c>before-sign</c> event; here
-/// <see cref="FidelityContext.S3ClientBeforeSign"/> does. A <c>Vary</c> header's tokens are kept as a
-/// sorted list where the Python keeps a set.
+/// The check's browser client adds <c>Origin</c> on botocore's <c>before-sign</c> event. The .NET SDK
+/// keeps only the first value of a header HttpClient parses as a list, so <c>Vary</c> would read as
+/// <c>Origin</c> alone; the browser client here is an SDK client whose requests go through
+/// <see cref="BrowserHandler"/>, which adds the <c>Origin</c> and keeps each answer's whole
+/// <c>Vary</c>. A <c>Vary</c> header's tokens are kept as a sorted list where the Python keeps a set.
 /// </remarks>
 [Category("AwsEvaluationSuite")]
 public sealed class CorsHeadersOnHeaderSignedRequestsFollowTheBucketRule
@@ -32,8 +34,22 @@ public sealed class CorsHeadersOnHeaderSignedRequestsFollowTheBucketRule
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);
         var s3 = ctx.S3;
         // A client of its own, so the Origin it adds to every request never reaches another check.
-        var origin = Origin;
-        var browser = ctx.S3ClientBeforeSign(request => SetRequestHeader(request, "Origin", origin));
+        var handler = new BrowserHandler(ctx.RawHttpClient(InMemoryAws.Http.AwsServiceType.S3)) { Origin = Origin };
+        var browser = new AmazonS3Client(
+            new Amazon.Runtime.BasicAWSCredentials("test", "test"),
+            new AmazonS3Config
+            {
+                RegionEndpoint = Amazon.RegionEndpoint.GetBySystemName(ctx.Region),
+                RetryMode = Amazon.Runtime.RequestRetryMode.Standard,
+                MaxErrorRetry = 2,
+                HttpClientFactory = new BrowserClientFactory(handler),
+            });
+        ctx.OnCleanup(() =>
+        {
+            browser.Dispose();
+            handler.Dispose();
+            return Task.CompletedTask;
+        });
         var bucket = await AclBucket(ctx, "sim2real-behav-cors-", Check);
         await s3.PutObjectAsync(new PutObjectRequest { BucketName = bucket, Key = "app/index.txt", ContentBody = "index" });
 
@@ -57,7 +73,7 @@ public sealed class CorsHeadersOnHeaderSignedRequestsFollowTheBucketRule
             var answers = new Dictionary<string, object?>();
             foreach (var (op, call) in calls)
             {
-                answers[op] = await CorsHeaders(browser, op, call);
+                answers[op] = await CorsHeaders(browser, handler, op, call);
             }
 
             return answers;
@@ -101,7 +117,7 @@ public sealed class CorsHeadersOnHeaderSignedRequestsFollowTheBucketRule
             delay = Math.Min(delay * 2, 8.0);
         }
 
-        origin = OtherOrigin;
+        handler.Origin = OtherOrigin;
         var other = await All();
         Ensure(Py.Equal(other, Each(Dict())), $"CORS headers for an origin no rule allows: {Py.Repr(other)}");
     }
@@ -110,9 +126,10 @@ public sealed class CorsHeadersOnHeaderSignedRequestsFollowTheBucketRule
     /// <c>_cors_headers(op, call)</c>: the <c>Access-Control-*</c> response headers and <c>Vary</c> of the
     /// call; a refused call fails the check.
     /// </summary>
-    private static async Task<Dictionary<string, object?>> CorsHeaders(AmazonS3Client browser, string op, Func<Task<object>> call)
+    private static async Task<Dictionary<string, object?>> CorsHeaders(AmazonS3Client browser, BrowserHandler handler, string op, Func<Task<object>> call)
     {
         Dictionary<string, string> headers;
+        handler.LastVary = null;
         try
         {
             (_, headers) = await WithHeaders(browser, call);
@@ -131,12 +148,54 @@ public sealed class CorsHeadersOnHeaderSignedRequestsFollowTheBucketRule
             }
         }
 
-        if (headers.TryGetValue("vary", out var vary))
+        if (handler.LastVary is { } vary)
         {
             // Vary names a set of request headers; its order is not part of the grant.
             got["vary"] = vary.Split(',').Select(t => t.Trim()).Distinct().Order(StringComparer.Ordinal).ToList();
         }
 
         return got;
+    }
+
+    /// <summary>Sends the browser client's requests with its <c>Origin</c>, and keeps the last answer's whole <c>Vary</c>.</summary>
+    private sealed class BrowserHandler(HttpClient raw) : HttpMessageHandler
+    {
+        public string Origin { get; set; } = string.Empty;
+
+        public string? LastVary { get; set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            // HttpClient sends a message once, so the SDK's request is copied for the cloud's client.
+            using var copy = new HttpRequestMessage(request.Method, request.RequestUri);
+            foreach (var header in request.Headers)
+            {
+                copy.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            }
+
+            copy.Headers.Remove("Origin");
+            copy.Headers.TryAddWithoutValidation("Origin", Origin);
+            if (request.Content is { } content)
+            {
+                copy.Content = new ByteArrayContent(await content.ReadAsByteArrayAsync(cancellationToken));
+                foreach (var header in content.Headers)
+                {
+                    copy.Content.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                }
+            }
+
+            var response = await raw.SendAsync(copy, cancellationToken);
+            LastVary = response.Headers.TryGetValues("Vary", out var values) ? string.Join(", ", values) : null;
+            return response;
+        }
+    }
+
+    private sealed class BrowserClientFactory(BrowserHandler handler) : Amazon.Runtime.HttpClientFactory
+    {
+        public override HttpClient CreateHttpClient(Amazon.Runtime.IClientConfig clientConfig) => new(handler, disposeHandler: false);
+
+        public override bool UseSDKHttpClientCaching(Amazon.Runtime.IClientConfig clientConfig) => false;
+
+        public override bool DisposeHttpClientsAfterUse(Amazon.Runtime.IClientConfig clientConfig) => false;
     }
 }

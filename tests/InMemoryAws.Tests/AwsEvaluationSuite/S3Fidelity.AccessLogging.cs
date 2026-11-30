@@ -56,19 +56,23 @@ public static partial class S3Fidelity
 
     /// <summary>
     /// <c>s3.get_bucket_logging(Bucket=bucket).get("LoggingEnabled")</c>, as boto3 parses it; null when
-    /// logging is off. Read off the wire, since the SDK's model can't tell an empty
-    /// <c>SimplePrefix</c> or grant list from an absent one.
+    /// logging is off. Read off the wire (signed, as boto3 sends it), since the SDK's model can't tell
+    /// an empty <c>SimplePrefix</c> or grant list from an absent one.
     /// </summary>
     public static async Task<Dictionary<string, object?>?> LoggingEnabled(FidelityContext ctx, string bucket)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        using var response = await ctx.RawHttpClient(InMemoryAws.Http.AwsServiceType.S3).GetAsync($"{bucket}?logging");
-        var text = await response.Content.ReadAsStringAsync();
-        var root = XElement.Parse(text);
-        if (!response.IsSuccessStatusCode)
+        var host = $"s3.{ctx.Region}.amazonaws.com";
+        var path = $"/{bucket}";
+        var headers = SignHeaders(ctx.Region, "GET", host, path, [], FidelityTime.UtcNow.UtcDateTime, canonicalQuery: "logging=");
+        var (status, _, body) = await Send(ctx, "GET", $"https://{host}{path}?logging", headers);
+        var text = System.Text.Encoding.UTF8.GetString(body);
+        if (status >= 300)
         {
-            throw FidelityAssert.Fail($"GetBucketLogging on {bucket} answered {(int)response.StatusCode}: {Py.Repr(text)}");
+            throw FidelityAssert.Fail($"GetBucketLogging on {bucket} answered {status}: {Py.Repr(text)}");
         }
+
+        var root = XElement.Parse(text);
 
         return root.Elements().FirstOrDefault(e => e.Name.LocalName == "LoggingEnabled") is { } enabled
             ? (Dictionary<string, object?>)BotoLogging(enabled)
