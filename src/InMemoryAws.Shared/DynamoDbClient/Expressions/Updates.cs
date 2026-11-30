@@ -301,7 +301,7 @@ internal sealed class UpdateProgram(string member, IReadOnlyList<UpdateAction> a
     {
         DynamoType.S => "STRING",
         DynamoType.N => "NUMBER",
-        DynamoType.B => "BINARY",
+        DynamoType.B => "Binary", // so DynamoDB spells it, unlike every other type
         DynamoType.SS => "STRING_SET",
         DynamoType.NS => "NUMBER_SET",
         DynamoType.BS => "BINARY_SET",
@@ -394,10 +394,14 @@ internal sealed class UpdateProgram(string member, IReadOnlyList<UpdateAction> a
             throw DynamoDbErrors.Validation($"One or more parameter values were invalid: A DELETE action may not specify an empty set: {action.Path.Render()}");
         }
 
-        // DynamoDB names ADD's type set in DELETE's refusal too.
+        // DynamoDB names ADD's type set in DELETE's refusal of a String or a Number, and
+        // DELETE's own for every other type (a Binary, a List, a Map, ...).
         if (!value.IsSet)
         {
-            throw OperandTypeFor("DELETE", "ALLOWED_FOR_ADD_OPERAND", value);
+            throw OperandTypeFor(
+                "DELETE",
+                value.Type is DynamoType.S or DynamoType.N ? "ALLOWED_FOR_ADD_OPERAND" : "ALLOWED_FOR_DELETE_OPERAND",
+                value);
         }
 
         if (itemExists ? action.Path.IsInvalidForUpdate(before) : action.Path.CrossesNonContainer(before))
