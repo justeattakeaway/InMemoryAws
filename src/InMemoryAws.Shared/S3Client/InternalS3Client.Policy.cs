@@ -69,13 +69,21 @@ internal sealed partial class InternalS3Client
         }
     }
 
-    /// <summary>Sets the bucket's Block Public Access; a setting left out is <c>false</c>.</summary>
+    /// <summary>
+    /// Sets the bucket's Block Public Access; a setting left out is <c>false</c>, and a document that
+    /// names none is refused.
+    /// </summary>
     public override Task<PutPublicAccessBlockOutput> PutPublicAccessBlockAsync(PutPublicAccessBlockRequest request, CancellationToken cancellationToken)
     {
         var configuration = request.PublicAccessBlockConfiguration ?? throw S3Errors.MalformedXml();
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
+            if (configuration is { BlockPublicAcls: null, IgnorePublicAcls: null, BlockPublicPolicy: null, RestrictPublicBuckets: null })
+            {
+                throw new S3Exception("InvalidRequest", "Must specify at least one configuration.", HttpStatusCode.BadRequest);
+            }
+
             bucket.PublicAccessBlock = new PublicAccessBlockConfiguration
             {
                 BlockPublicAcls = configuration.BlockPublicAcls == true,
