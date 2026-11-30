@@ -481,7 +481,7 @@ internal sealed partial class InternalS3Client
         output.BucketKeyEnabled = version.BucketKeyEnabled;
         output.SSECustomerAlgorithm = version.SseCustomerKeyMd5 is null ? null : "AES256";
         output.SSECustomerKeyMD5 = version.SseCustomerKeyMd5;
-        output.Metadata = version.Metadata.Count == 0 ? null : new Dictionary<string, string>(version.Metadata, StringComparer.Ordinal);
+        output.Metadata = version.Metadata.Count == 0 ? null : version.Metadata.ToDictionary(m => m.Key, m => S3MetadataValues.MailSafe(m.Value), StringComparer.Ordinal);
         output.StorageClass = version.StorageClass == "STANDARD" ? null : version.StorageClass;
         output.TagCount = version.Tags.Count == 0 ? null : version.Tags.Count;
         output.ReplicationStatus = version.ReplicationStatus;
