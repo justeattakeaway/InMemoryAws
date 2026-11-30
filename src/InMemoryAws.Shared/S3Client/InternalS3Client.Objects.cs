@@ -34,7 +34,8 @@ internal sealed partial class InternalS3Client
             var bucket = GetBucket(request.Bucket);
             var key = CheckKey(request.Key);
             CheckWriteConditions(bucket, key, request.IfMatch, request.IfNoneMatch);
-            var sse = request.ServerSideEncryption ?? DefaultEncryption(bucket)?.SSEAlgorithm ?? "AES256";
+            var headerless = HeaderlessEncryption(bucket);
+            var sse = request.ServerSideEncryption ?? headerless.Algorithm ?? "AES256";
             var version = new S3ObjectVersion
             {
                 Key = key,
@@ -52,8 +53,8 @@ internal sealed partial class InternalS3Client
                 Metadata = metadata,
                 StorageClass = storageClass,
                 ServerSideEncryption = sse,
-                SseKmsKeyId = SseKmsKeyArn(bucket, sse, request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? DefaultEncryption(bucket)?.KMSMasterKeyID : null)),
-                BucketKeyEnabled = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? DefaultBucketKey(bucket) : null),
+                SseKmsKeyId = SseKmsKeyArn(bucket, sse, request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? headerless.KmsKeyId : null)),
+                BucketKeyEnabled = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? headerless.BucketKeyEnabled : null),
                 SseCustomerKeyMd5 = sseCustomerKeyMd5,
                 ChecksumAlgorithm = algorithm,
                 Checksum = checksum,
@@ -127,7 +128,7 @@ internal sealed partial class InternalS3Client
         {
             var bucket = GetBucket(request.Bucket);
             var key = CheckKey(request.Key);
-            CheckDeleteIfMatch(bucket, key, request.IfMatch);
+            CheckDeleteIfMatch(bucket, key, request);
             var result = DeleteOne(bucket, key, request.VersionId, request.BypassGovernanceRetention == true);
             return Task.FromResult(new DeleteObjectOutput
             {
@@ -234,7 +235,9 @@ internal sealed partial class InternalS3Client
                 }
                 catch (S3Exception ex) when (ex.ErrorCode != "MalformedXML")
                 {
-                    (output.Errors ??= []).Add(new S3Error { Key = item.Key, VersionId = item.VersionId, Code = ex.ErrorCode, Message = ex.Message });
+                    // A directory bucket names an entry's failed condition by its HTTP status line.
+                    var code = bucket.IsDirectory && ex.ErrorCode == "PreconditionFailed" ? "412 Precondition Failed" : ex.ErrorCode;
+                    (output.Errors ??= []).Add(new S3Error { Key = item.Key, VersionId = item.VersionId, Code = code, Message = ex.Message });
                 }
             }
 
@@ -358,6 +361,13 @@ internal sealed partial class InternalS3Client
         if (request.VersionId is { } versionId)
         {
             CheckVersionIdFormat(versionId);
+
+            // A directory bucket keeps only the null version: no other version id could name one of its objects.
+            if (bucket.IsDirectory && versionId != S3ObjectVersion.NullVersionId)
+            {
+                throw S3Errors.InvalidArgument("Invalid version id specified", "versionId", versionId);
+            }
+
             version = bucket.Version(key, versionId);
             if (version is null)
             {

@@ -9,6 +9,13 @@ namespace InMemoryAws.S3;
 /// </summary>
 internal sealed partial class InternalS3Client
 {
+    /// <summary>The optional fields an inventory of a directory bucket may list.</summary>
+    private static readonly HashSet<string> DirectoryInventoryFields = new(StringComparer.Ordinal)
+    {
+        "Size", "LastModifiedDate", "StorageClass", "ETag", "IsMultipartUploaded", "EncryptionStatus",
+        "BucketKeyStatus", "ChecksumAlgorithm", "LifecycleExpirationDate",
+    };
+
     public override Task<PutBucketInventoryConfigurationOutput> PutBucketInventoryConfigurationAsync(PutBucketInventoryConfigurationRequest request, CancellationToken cancellationToken)
     {
         var configuration = request.InventoryConfiguration ?? throw S3Errors.MalformedXml();
@@ -26,6 +33,13 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
+
+            // A directory bucket's schema takes fewer optional fields: one it lacks doesn't validate.
+            if (bucket.IsDirectory && configuration.OptionalFields?.Any(f => !DirectoryInventoryFields.Contains(f)) == true)
+            {
+                throw S3Errors.MalformedXml();
+            }
+
             bucket.Inventory[configuration.Id] = configuration;
             return Task.FromResult(new PutBucketInventoryConfigurationOutput());
         }

@@ -32,12 +32,14 @@ internal sealed partial class InternalS3Client
     }
 
     /// <summary>
-    /// DeleteObject's <c>If-Match</c>: the key's current version must have that ETag
-    /// (<c>PreconditionFailed</c> otherwise), and a key with no current version is <c>NoSuchKey</c>.
+    /// DeleteObject's conditions: <c>If-Match</c> (the current version's ETag), and
+    /// <c>x-amz-if-match-last-modified-time</c> and <c>x-amz-if-match-size</c> (its last-modified time and
+    /// size). One that fails is <c>PreconditionFailed</c>, and a key with no current version is
+    /// <c>NoSuchKey</c>.
     /// </summary>
-    private static void CheckDeleteIfMatch(S3Bucket bucket, string key, string? ifMatch)
+    private static void CheckDeleteIfMatch(S3Bucket bucket, string key, DeleteObjectRequest request)
     {
-        if (ifMatch is null)
+        if (request.IfMatch is null && request.IfMatchLastModifiedTime is null && request.IfMatchSize is null)
         {
             return;
         }
@@ -47,7 +49,9 @@ internal sealed partial class InternalS3Client
             throw S3Errors.NoSuchKey(key);
         }
 
-        if (ifMatch.Trim() != "*" && !string.Equals(ifMatch.Trim().Trim('"'), current.ETag.Trim('"'), StringComparison.Ordinal))
+        if ((request.IfMatch is { } ifMatch && ifMatch.Trim() != "*" && !string.Equals(ifMatch.Trim().Trim('"'), current.ETag.Trim('"'), StringComparison.Ordinal))
+            || (request.IfMatchLastModifiedTime is { } lastModified && lastModified.ToUniversalTime() != current.LastModified)
+            || (request.IfMatchSize is { } size && size != current.Size))
         {
             throw S3Errors.PreconditionFailed("If-Match");
         }

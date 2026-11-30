@@ -183,7 +183,7 @@ internal sealed partial class InternalS3Client
             var key = CheckKey(request.Key);
             if (request.UploadId is { } completedId && bucket.CompletedUploads.Contains(completedId) && !bucket.Uploads.ContainsKey(completedId))
             {
-                throw S3Errors.NoSuchUpload(completedId);
+                throw bucket.IsDirectory ? S3Errors.DirectoryNoSuchUpload(completedId) : S3Errors.NoSuchUpload(completedId);
             }
 
             var upload = GetUpload(bucket, key, request.UploadId);
@@ -195,9 +195,19 @@ internal sealed partial class InternalS3Client
 
             var parts = new List<S3UploadedPart>();
             var previous = 0;
+            S3Exception InvalidPart(int number, string? etag) => bucket.IsDirectory
+                ? S3Errors.DirectoryInvalidPart(upload.UploadId, number, etag)
+                : S3Errors.InvalidPart(upload.UploadId, number, etag);
             foreach (var item in listed)
             {
                 var number = item.PartNumber ?? throw S3Errors.MalformedXml();
+
+                // A directory bucket also wants the parts numbered 1, 2, 3, ... with no gap.
+                if (bucket.IsDirectory && number != previous + 1)
+                {
+                    throw S3Errors.DirectoryInvalidPartOrder(upload.UploadId);
+                }
+
                 if (number <= previous)
                 {
                     throw S3Errors.InvalidPartOrder(upload.UploadId);
@@ -206,7 +216,7 @@ internal sealed partial class InternalS3Client
                 previous = number;
                 if (!upload.Parts.TryGetValue(number, out var part) || item.ETag is null || !ETagMatches(item.ETag, part.ETag))
                 {
-                    throw S3Errors.InvalidPart(upload.UploadId, number, item.ETag);
+                    throw InvalidPart(number, item.ETag);
                 }
 
                 foreach (var algorithm in S3Checksums.Algorithms)
@@ -214,7 +224,7 @@ internal sealed partial class InternalS3Client
                     if (GetChecksum(item, algorithm) is { } given
                         && (!part.Checksums.TryGetValue(algorithm, out var stored) || stored != given))
                     {
-                        throw S3Errors.InvalidPart(upload.UploadId, number, item.ETag);
+                        throw InvalidPart(number, item.ETag);
                     }
                 }
 
@@ -523,7 +533,7 @@ internal sealed partial class InternalS3Client
     {
         if (uploadId is null || !bucket.Uploads.TryGetValue(uploadId, out var upload) || upload.Key != key)
         {
-            throw S3Errors.NoSuchUpload(uploadId);
+            throw bucket.IsDirectory ? S3Errors.DirectoryNoSuchUpload(uploadId) : S3Errors.NoSuchUpload(uploadId);
         }
 
         return upload;

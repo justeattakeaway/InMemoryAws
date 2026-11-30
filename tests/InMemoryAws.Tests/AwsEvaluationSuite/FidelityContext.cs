@@ -350,6 +350,10 @@ public sealed class FidelityContext : IAsyncDisposable
     /// <param name="accessKey">The access key the client signs with.</param>
     /// <param name="plainHttp">True for an <c>endpoint_url</c> with the <c>http</c> scheme: requests go without TLS.</param>
     /// <param name="disableS3ExpressSessionAuth">botocore's <c>disable_s3_express_session_auth</c>.</param>
+    /// <param name="fresh">
+    /// True for a client of its own, never cached (a check's <c>ctx.client("s3", config=Config(connect_timeout=30))</c>):
+    /// it holds no S3 Express session another client opened.
+    /// </param>
     public AmazonS3Client S3Client(
         string? region = null,
         bool pathStyle = false,
@@ -358,10 +362,13 @@ public sealed class FidelityContext : IAsyncDisposable
         RequestChecksumCalculation? requestChecksumCalculation = null,
         string accessKey = "test",
         bool plainHttp = false,
-        bool disableS3ExpressSessionAuth = false)
+        bool disableS3ExpressSessionAuth = false,
+        bool fresh = false)
     {
         region ??= Region;
-        var key = $"{region}|{pathStyle}|{unsigned}|{maxAttempts}|{requestChecksumCalculation}|{accessKey}|{plainHttp}|{disableS3ExpressSessionAuth}";
+        var key = fresh
+            ? Guid.NewGuid().ToString("N")
+            : $"{region}|{pathStyle}|{unsigned}|{maxAttempts}|{requestChecksumCalculation}|{accessKey}|{plainHttp}|{disableS3ExpressSessionAuth}";
         if (_s3Clients.TryGetValue(key, out var existing))
         {
             return existing;

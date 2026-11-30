@@ -49,6 +49,14 @@ internal sealed partial class InternalS3Client
     private Task<CreateBucketOutput> CreateDirectoryBucket(string name, CreateBucketRequest request)
     {
         var configuration = request.CreateBucketConfiguration!;
+
+        // A name without the directory suffix goes to the general purpose endpoint, whose schema has
+        // no Bucket or Location element.
+        if (!name.EndsWith("--x-s3", StringComparison.Ordinal))
+        {
+            throw S3Errors.MalformedXml();
+        }
+
         var match = DirectoryBucketName.Match(name);
         if (!match.Success || name.Length > 63 || !S3BucketNames.IsValid(match.Groups["base"].Value.PadRight(3, '0'))
             || !ExpressZones.TryGetValue(Region, out var zones) || !zones.Contains(match.Groups["zone"].Value))
@@ -57,15 +65,26 @@ internal sealed partial class InternalS3Client
         }
 
         if (configuration.Bucket!.Type is not (null or "Directory")
-            || configuration.Bucket.DataRedundancy is not (null or "SingleAvailabilityZone")
-            || configuration.Location?.Type is not (null or "AvailabilityZone"))
+            || configuration.Bucket.DataRedundancy is not (null or "SingleAvailabilityZone" or "SingleLocalZone")
+            || configuration.Location?.Type is not (null or "AvailabilityZone" or "LocalZone"))
+        {
+            throw S3Errors.MalformedXml();
+        }
+
+        // Every zone the cloud serves is an Availability Zone: no Local Zone takes a directory bucket.
+        if (configuration.Bucket.DataRedundancy == "SingleLocalZone")
+        {
+            throw S3Errors.InvalidRequest("Invalid Data Redundancy value for Bucket configuration.");
+        }
+
+        if (configuration.Location?.Type == "LocalZone")
         {
             throw S3Errors.MalformedXml();
         }
 
         if (configuration.Location?.Name is { } zone && zone != match.Groups["zone"].Value)
         {
-            throw S3Errors.InvalidBucketName(name);
+            throw S3Errors.InvalidRequest("Invalid Name value for Location configuration.");
         }
 
         lock (Store.Gate)
@@ -76,6 +95,11 @@ internal sealed partial class InternalS3Client
             }
 
             var bucket = new S3Bucket(name, Region, OwnerId, NowToTheSecond);
+            if (configuration.Tags is { Count: > 0 } tags)
+            {
+                bucket.Tags = [.. tags];
+            }
+
             Store.Buckets.Add(name, bucket);
             return Task.FromResult(new CreateBucketOutput { Location = Region, BucketArn = bucket.DirectoryArn(_cloud.CurrentAccountId) });
         }
@@ -129,10 +153,11 @@ internal sealed partial class InternalS3Client
         {
             if (request.Bucket is { } name && name.EndsWith("--x-s3", StringComparison.Ordinal) && !Store.Buckets.ContainsKey(name))
             {
-                throw new S3Exception("NoSuchBucket", "The specified bucket does not exist.", HttpStatusCode.NotFound, ("BucketName", name));
+                throw S3Errors.DirectoryNoSuchBucket(name);
             }
 
             var bucket = GetBucket(request.Bucket);
+            var (serverSideEncryption, kmsKeyId) = SessionEncryption(bucket, request);
             var now = Now;
             foreach (var expired in bucket.Sessions.Where(s => s.Value.Expiration <= now).Select(s => s.Key).ToList())
             {
@@ -144,8 +169,11 @@ internal sealed partial class InternalS3Client
                 RandomToken(30),
                 RandomToken(96),
                 mode,
-                request.ServerSideEncryption ?? "AES256",
-                new DateTime(now.Ticks - (now.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc) + SessionLifetime);
+                serverSideEncryption,
+                new DateTime(now.Ticks - (now.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc) + SessionLifetime)
+            {
+                SseKmsKeyId = kmsKeyId,
+            };
             bucket.Sessions[session.Token] = session;
             return Task.FromResult(new CreateSessionOutput
             {
@@ -157,9 +185,98 @@ internal sealed partial class InternalS3Client
                     Expiration = session.Expiration,
                 },
                 ServerSideEncryption = session.ServerSideEncryption,
-                SSEKMSKeyId = request.SSEKMSKeyId,
-                BucketKeyEnabled = request.BucketKeyEnabled,
+                SSEKMSKeyId = session.SseKmsKeyId,
+                BucketKeyEnabled = session.SseKmsKeyId is null ? null : true,
             });
+        }
+    }
+
+    /// <summary>
+    /// The encryption a session writes with: the bucket's default encryption, or what the request asks
+    /// for. A directory bucket's SSE-KMS default fixes its key: a session may ask for SSE-S3, or for
+    /// SSE-KMS with that key, S3 Bucket Keys on, and (if it names one) the bucket's ARN as the
+    /// encryption context; it may not ask for SSE-KMS on a bucket whose default is SSE-S3.
+    /// </summary>
+    private (string ServerSideEncryption, string? KmsKeyId) SessionEncryption(S3Bucket bucket, CreateSessionRequest request)
+    {
+        var defaults = DefaultEncryption(bucket);
+        var bucketAlgorithm = defaults?.SSEAlgorithm ?? "AES256";
+        var algorithm = request.ServerSideEncryption ?? bucketAlgorithm;
+        if (algorithm != "aws:kms")
+        {
+            return (algorithm, null);
+        }
+
+        if (bucketAlgorithm != "aws:kms")
+        {
+            throw S3Errors.InvalidRequest("Default Server Side Encryption of Bucket does not specify KMS but request header specifies KMS.");
+        }
+
+        if (request.SSEKMSKeyId is { } keyId && keyId != defaults!.KMSMasterKeyID)
+        {
+            throw S3Errors.InvalidRequest(DirectoryKmsKeyChange);
+        }
+
+        if (request.BucketKeyEnabled == false)
+        {
+            throw S3Errors.InvalidRequest("S3 Bucket Keys must be set to true for server-side encryption with AWS KMS (SSE-KMS).");
+        }
+
+        if (request.SSEKMSEncryptionContext is { } context && !NamesOnly(context, bucket.DirectoryArn(_cloud.CurrentAccountId)))
+        {
+            throw S3Errors.InvalidRequest("The SSE-KMS for this bucket only accepts bucket_ARN as the encryption context value.");
+        }
+
+        return (algorithm, defaults!.KMSMasterKeyID);
+
+        // Whether a base64 JSON encryption context's every value is the bucket's ARN.
+        static bool NamesOnly(string context, string arn)
+        {
+            try
+            {
+                using var document = System.Text.Json.JsonDocument.Parse(Convert.FromBase64String(context));
+                return document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                    && document.RootElement.EnumerateObject().All(p => p.Value.ValueKind == System.Text.Json.JsonValueKind.String && p.Value.GetString() == arn);
+            }
+            catch (Exception ex) when (ex is FormatException or System.Text.Json.JsonException)
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>What a directory bucket answers a request to use another KMS key than its default's.</summary>
+    private const string DirectoryKmsKeyChange =
+        "After an AWS KMS key has been specified for default encryption on a directory bucket, you can\u2019t change the bucket\u2019s default encryption to use a different KMS key";
+
+    /// <summary>
+    /// The encryption a write that names none gets: in a directory bucket, the session's that signs the
+    /// request (its encryption is fixed when it is created); otherwise the bucket's default.
+    /// </summary>
+    private (string? Algorithm, string? KmsKeyId, bool? BucketKeyEnabled) HeaderlessEncryption(S3Bucket bucket)
+    {
+        if (bucket.IsDirectory && RequestSession(bucket) is { } session)
+        {
+            return (session.ServerSideEncryption, session.SseKmsKeyId, session.SseKmsKeyId is null ? null : true);
+        }
+
+        return (DefaultEncryption(bucket)?.SSEAlgorithm, DefaultEncryption(bucket)?.KMSMasterKeyID, DefaultBucketKey(bucket));
+    }
+
+    /// <summary>
+    /// A directory bucket keeps the first KMS key its default encryption names: a later default naming
+    /// another key is <c>InvalidRequest</c>.
+    /// </summary>
+    private static void CheckDirectoryDefaultKey(S3Bucket bucket, IEnumerable<ServerSideEncryptionRule> rules)
+    {
+        if (!bucket.IsDirectory || DefaultEncryption(bucket) is not { SSEAlgorithm: "aws:kms", KMSMasterKeyID: { } current })
+        {
+            return;
+        }
+
+        if (rules.Any(r => r.ApplyServerSideEncryptionByDefault is { SSEAlgorithm: "aws:kms", KMSMasterKeyID: { } key } && key != current))
+        {
+            throw S3Errors.InvalidRequest(DirectoryKmsKeyChange);
         }
     }
 
@@ -194,7 +311,8 @@ internal sealed partial class InternalS3Client
     /// Refuses what a directory bucket doesn't support: object tags (<c>NotImplemented</c>), the
     /// versioning, notification, replication and Transfer Acceleration configurations, whose documents
     /// S3 reads as a malformed <c>CreateBucketConfiguration</c> (<c>InvalidArgument</c>), and reading
-    /// Transfer Acceleration (<c>MethodNotAllowed</c>).
+    /// Transfer Acceleration, versioning or notifications (<c>MethodNotAllowed</c>), and a bucket ACL
+    /// (<c>NotImplemented</c>).
     /// </summary>
     private static void CheckDirectoryOperation(string? operation)
     {
@@ -210,7 +328,9 @@ internal sealed partial class InternalS3Client
                 throw S3Errors.InvalidArgument("ReplicationConfiguration is not valid, expected CreateBucketConfiguration");
             case "PutBucketAccelerateConfiguration":
                 throw S3Errors.InvalidArgument("AccelerateConfiguration is not valid, expected CreateBucketConfiguration");
-            case "GetBucketAccelerateConfiguration":
+            case "PutBucketAcl":
+                throw S3Errors.FunctionalityNotImplemented();
+            case "GetBucketAccelerateConfiguration" or "GetBucketVersioning" or "GetBucketNotificationConfiguration":
                 throw S3Errors.MethodNotAllowed("GET", "BUCKET");
         }
     }
@@ -231,6 +351,11 @@ internal sealed partial class InternalS3Client
             if (cloud.S3.Buckets.TryGetValue(name, out var bucket))
             {
                 response.SetHeader("x-amz-bucket-region", bucket.Region);
+            }
+            else if (request.Operation == "CreateBucket" && request.Region is { } region)
+            {
+                // A refused create names the region it was asked in, where the bucket would have been.
+                response.SetHeader("x-amz-bucket-region", region);
             }
         }
     }
@@ -448,7 +573,11 @@ internal sealed record S3ExpressSession(
     string Token,
     string Mode,
     string ServerSideEncryption,
-    DateTime Expiration);
+    DateTime Expiration)
+{
+    /// <summary>The KMS key an SSE-KMS session writes with; null for SSE-S3.</summary>
+    public string? SseKmsKeyId { get; init; }
+}
 
 /// <summary>What a bucket keeps for S3 Express One Zone.</summary>
 internal sealed partial class S3Bucket
@@ -461,4 +590,20 @@ internal sealed partial class S3Bucket
 
     /// <summary>A directory bucket's ARN: <c>arn:aws:s3express:region:account:bucket/name</c>.</summary>
     public string DirectoryArn(string accountId) => $"arn:aws:s3express:{Region}:{accountId}:bucket/{Name}";
+
+    /// <summary>The Availability Zone id a directory bucket's name carries (<c>{base}--{zone id}--x-s3</c>).</summary>
+    public string? DirectoryZoneId
+    {
+        get
+        {
+            if (!IsDirectory)
+            {
+                return null;
+            }
+
+            var end = Name.Length - "--x-s3".Length;
+            var start = Name.LastIndexOf("--", end - 1, StringComparison.Ordinal);
+            return start < 0 ? null : Name.Substring(start + 2, end - start - 2);
+        }
+    }
 }

@@ -92,13 +92,16 @@ internal sealed partial class InternalS3Client
     /// <summary>Applies the rest of a CreateBucket request (ACL, object ownership, ...) to the new bucket.</summary>
     partial void OnBucketCreated(S3Bucket bucket, CreateBucketRequest request);
 
-    /// <summary>Deletes an empty bucket: one with no objects, versions or delete markers.</summary>
+    /// <summary>
+    /// Deletes an empty bucket: one with no objects, versions or delete markers, and, for a directory
+    /// bucket, no multipart upload in progress.
+    /// </summary>
     public override Task<DeleteBucketOutput> DeleteBucketAsync(DeleteBucketRequest request, CancellationToken cancellationToken)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            if (!bucket.IsEmpty)
+            if (!bucket.IsEmpty || (bucket.IsDirectory && bucket.Uploads.Count > 0))
             {
                 throw S3Errors.BucketNotEmpty(bucket.Name, versioned: bucket.Versioning is not null);
             }
@@ -117,7 +120,9 @@ internal sealed partial class InternalS3Client
             {
                 BucketRegion = bucket.Region,
                 AccessPointAlias = false,
-                BucketArn = bucket.Arn,
+                BucketArn = bucket.IsDirectory ? bucket.DirectoryArn(_cloud.CurrentAccountId) : bucket.Arn,
+                BucketLocationType = bucket.IsDirectory ? "AvailabilityZone" : null,
+                BucketLocationName = bucket.DirectoryZoneId,
             });
         }
     }

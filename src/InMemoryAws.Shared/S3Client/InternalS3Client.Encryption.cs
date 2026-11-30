@@ -41,6 +41,7 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
+            CheckDirectoryDefaultKey(bucket, rules);
             var blocksSseC = bucket.BlocksSseC;
             bucket.Encryption = new ServerSideEncryptionConfiguration
             {

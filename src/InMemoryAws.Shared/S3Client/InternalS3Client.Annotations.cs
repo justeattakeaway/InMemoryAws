@@ -426,8 +426,9 @@ internal sealed partial class InternalS3Client
     }
 
     /// <summary>
-    /// Before a copy is stored: a directory bucket refuses what it can't take, and the copy takes the
-    /// source's annotations unless its <c>AnnotationDirective</c> is <c>EXCLUDE</c>.
+    /// Before a copy is stored: a directory bucket refuses what it can't take (annotations among them,
+    /// unless the <c>AnnotationDirective</c> is <c>EXCLUDE</c>), and the copy takes the source's
+    /// annotations unless its <c>AnnotationDirective</c> is <c>EXCLUDE</c>.
     /// </summary>
     partial void OnCopying(S3Bucket bucket, S3ObjectVersion source, S3ObjectVersion version, CopyObjectRequest request)
     {
@@ -435,6 +436,12 @@ internal sealed partial class InternalS3Client
         if (request.AnnotationDirective is not (null or "COPY" or "EXCLUDE"))
         {
             throw S3Errors.InvalidArgument("The annotation directive is not valid. Valid values are COPY and EXCLUDE.", "x-amz-object-annotation-directive", request.AnnotationDirective);
+        }
+
+        // A directory bucket holds no annotations: a copy must leave them behind (EXCLUDE).
+        if (bucket.IsDirectory && (request.AnnotationDirective == "COPY" || (request.AnnotationDirective is null && source.Annotations is { Count: > 0 })))
+        {
+            throw new S3Exception("NotImplemented", "Annotations are not supported for S3 directory buckets.", HttpStatusCode.NotImplemented);
         }
 
         if (request.AnnotationDirective != "EXCLUDE" && source.Annotations is { Count: > 0 } annotations)
