@@ -53,6 +53,11 @@ internal sealed class ShapeJsonCodeGenerator
     {
         ["ReturnValue"] = ["ALL_NEW", "UPDATED_OLD", "ALL_OLD", "NONE", "UPDATED_NEW"],
         ["AttributeAction"] = ["ADD", "DELETE", "PUT"],
+        ["BackupTypeFilter"] = ["ALL", "AWS_BACKUP", "USER", "SYSTEM"],
+        ["ProjectionType"] = ["ALL", "INCLUDE", "KEYS_ONLY"],
+        ["StreamViewType"] = ["OLD_IMAGE", "KEYS_ONLY", "NEW_AND_OLD_IMAGES", "NEW_IMAGE"],
+        ["VectorDistanceFunction"] = ["DOT_PRODUCT", "COSINE", "EUCLIDEAN"],
+        ["ComparisonOperator"] = ["IN", "NULL", "BETWEEN", "LT", "NOT_CONTAINS", "EQ", "GT", "NOT_NULL", "NE", "LE", "BEGINS_WITH", "GE", "CONTAINS"],
     };
 
     private static IEnumerable<string> EnumValues(string shapeName, JsonElement values) =>

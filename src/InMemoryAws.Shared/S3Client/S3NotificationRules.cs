@@ -329,7 +329,7 @@ internal static class S3NotificationRules
     /// <summary>
     /// Whether a configuration delivers an event: one of its event types is the event's
     /// (<c>s3:</c> plus <paramref name="eventName"/>, e.g. <c>ObjectCreated:Put</c>) or a wildcard
-    /// over it, and the key passes its filter, whose prefix and suffix are URL-decoded first.
+    /// over it, and the key passes its filter, whose prefix and suffix are form-decoded first.
     /// </summary>
     public static bool Matches(List<string>? events, NotificationConfigurationFilter? filter, string eventName, string key)
     {
@@ -339,11 +339,14 @@ internal static class S3NotificationRules
             return false;
         }
 
-        // A rule's value is kept as configured, but matched URL-decoded (%3D matches '=').
+        // A rule's value is kept as configured, but matched form-decoded, as event keys are encoded:
+        // %3D matches '=', and '+' a space (a literal '+' is %2B).
         var (prefix, suffix) = PrefixAndSuffix(filter);
-        return key.StartsWith(Uri.UnescapeDataString(prefix), StringComparison.Ordinal)
-            && key.EndsWith(Uri.UnescapeDataString(suffix), StringComparison.Ordinal);
+        return key.StartsWith(FormDecode(prefix), StringComparison.Ordinal)
+            && key.EndsWith(FormDecode(suffix), StringComparison.Ordinal);
     }
+
+    private static string FormDecode(string value) => Uri.UnescapeDataString(value.Replace('+', ' '));
 
     /// <summary>
     /// The refusal of destinations S3 could not validate: one <c>ArgumentName</c>/<c>ArgumentValue</c>

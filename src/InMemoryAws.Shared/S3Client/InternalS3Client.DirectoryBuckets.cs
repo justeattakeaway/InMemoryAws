@@ -29,9 +29,12 @@ internal sealed partial class InternalS3Client
         ["eu-north-1"] = ["eun1-az1", "eun1-az2", "eun1-az3"],
     };
 
-    /// <summary>A directory bucket's name: a base name, the zone id, and <c>--x-s3</c>.</summary>
+    /// <summary>
+    /// A directory bucket's name: a base name of lowercase letters, digits and hyphens (no periods), the
+    /// zone id, and <c>--x-s3</c>.
+    /// </summary>
     private static readonly Regex DirectoryBucketName = new(
-        "^(?<base>[a-z0-9][a-z0-9.-]*[a-z0-9])--(?<zone>[a-z0-9]+-az[0-9]+)--x-s3$",
+        "^(?<base>[a-z0-9][a-z0-9-]*[a-z0-9])--(?<zone>[a-z0-9]+-az[0-9]+)--x-s3$",
         RegexOptions.CultureInvariant);
 
     /// <summary>The operations a <c>ReadOnly</c> session may make.</summary>
@@ -228,22 +231,51 @@ internal sealed partial class InternalS3Client
         }
 
         return (algorithm, defaults!.KMSMasterKeyID);
+    }
 
-        // Whether a base64 JSON encryption context's every value is the bucket's ARN.
-        static bool NamesOnly(string context, string arn)
+    /// <summary>Whether a base64 JSON encryption context's every value is the bucket's ARN.</summary>
+    private static bool NamesOnly(string context, string arn)
+    {
+        try
         {
-            try
-            {
-                using var document = System.Text.Json.JsonDocument.Parse(Convert.FromBase64String(context));
-                return document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
-                    && document.RootElement.EnumerateObject().All(p => p.Value.ValueKind == System.Text.Json.JsonValueKind.String && p.Value.GetString() == arn);
-            }
-            catch (Exception ex) when (ex is FormatException or System.Text.Json.JsonException)
-            {
-                return false;
-            }
+            using var document = System.Text.Json.JsonDocument.Parse(Convert.FromBase64String(context));
+            return document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && document.RootElement.EnumerateObject().All(p => p.Value.ValueKind == System.Text.Json.JsonValueKind.String && p.Value.GetString() == arn);
+        }
+        catch (Exception ex) when (ex is FormatException or System.Text.Json.JsonException)
+        {
+            return false;
         }
     }
+
+    /// <summary>
+    /// What a write to a directory bucket (PutObject, CreateMultipartUpload) may not ask for: a
+    /// customer-provided key (<c>NotImplemented</c>), other server-side encryption than its session's
+    /// (see <see cref="CheckSessionEncryption"/>), or an SSE-KMS encryption context naming anything but
+    /// the bucket's ARN (<c>InvalidRequest</c>).
+    /// </summary>
+    private void CheckDirectoryWrite(S3Bucket bucket, string? serverSideEncryption, string? customerKey, string? encryptionContext)
+    {
+        if (!bucket.IsDirectory)
+        {
+            return;
+        }
+
+        if (customerKey is not null)
+        {
+            throw new S3Exception("NotImplemented", "This bucket does not support server side encryption with a customer provided key.", HttpStatusCode.NotImplemented);
+        }
+
+        CheckSessionEncryption(bucket, serverSideEncryption);
+        if (encryptionContext is not null && !NamesOnly(encryptionContext, bucket.DirectoryArn(_cloud.CurrentAccountId)))
+        {
+            throw S3Errors.InvalidRequest("The SSE-KMS for this bucket only accepts bucket_ARN as the encryption context value.");
+        }
+    }
+
+    /// <summary>What a directory bucket answers a listing under a prefix that doesn't end in <c>/</c>.</summary>
+    private const string DirectoryUnterminatedPrefix =
+        "This bucket does not support a prefix that does not end in a delimiter. Specify a prefix path ending with a delimiter and try again.";
 
     /// <summary>What a directory bucket answers a request to use another KMS key than its default's.</summary>
     private const string DirectoryKmsKeyChange =
@@ -328,12 +360,23 @@ internal sealed partial class InternalS3Client
                 throw S3Errors.InvalidArgument("ReplicationConfiguration is not valid, expected CreateBucketConfiguration");
             case "PutBucketAccelerateConfiguration":
                 throw S3Errors.InvalidArgument("AccelerateConfiguration is not valid, expected CreateBucketConfiguration");
-            case "PutBucketAcl":
+            case "PutBucketAcl" or "PutBucketLogging" or "PutBucketWebsite" or "PutBucketRequestPayment":
                 throw S3Errors.FunctionalityNotImplemented();
-            case "GetBucketAccelerateConfiguration" or "GetBucketVersioning" or "GetBucketNotificationConfiguration":
+            case "GetBucketAccelerateConfiguration" or "GetBucketVersioning" or "GetBucketNotificationConfiguration"
+                or "GetBucketLogging" or "GetBucketWebsite" or "GetBucketRequestPayment":
                 throw S3Errors.MethodNotAllowed("GET", "BUCKET");
+            case "GetObjectLockConfiguration" or "PutObjectLockConfiguration":
+                throw DirectoryObjectLocks();
+            case "PutObjectAnnotation" or "GetObjectAnnotation" or "ListObjectAnnotations" or "DeleteObjectAnnotation":
+                throw new S3Exception("NotImplemented", "This bucket does not support Object Annotation.", HttpStatusCode.NotImplemented);
+            case "PutObjectAcl":
+                throw new S3Exception("NotSupported", "This bucket does not support ACLs", HttpStatusCode.NotImplemented);
         }
     }
+
+    /// <summary>What a directory bucket answers a request for Object Lock: its configuration, or a write's lock headers.</summary>
+    private static S3Exception DirectoryObjectLocks() =>
+        new("NotImplemented", "This bucket does not support Object Locks.", HttpStatusCode.NotImplemented);
 
     /// <summary>
     /// S3 names a directory bucket's region (<c>x-amz-bucket-region</c>) on every refusal of a request to
@@ -400,6 +443,19 @@ internal sealed partial class InternalS3Client
 
             Buffer.BlockCopy(body, 0, data, (int)size, body.Length);
             var previous = size > 0 ? current : null;
+
+            // An append is encrypted as the object already is: one whose session (or headers) would
+            // encrypt it otherwise is refused.
+            var headerless = HeaderlessEncryption(bucket);
+            var sse = request.ServerSideEncryption ?? headerless.Algorithm ?? "AES256";
+            if (previous is not null && previous.ServerSideEncryption != sse)
+            {
+                throw new S3Exception(
+                    "EncryptionTypeMismatch",
+                    "The existing object was created with a different encryption type. Subsequent write requests must include the appropriate encryption parameters in the request or while creating the session.",
+                    HttpStatusCode.BadRequest);
+            }
+
             var version = new S3ObjectVersion
             {
                 Key = key,
@@ -415,8 +471,9 @@ internal sealed partial class InternalS3Client
                 Expires = previous?.Expires ?? request.Expires,
                 Metadata = previous?.Metadata ?? request.Metadata ?? new Dictionary<string, string>(StringComparer.Ordinal),
                 StorageClass = "EXPRESS_ONEZONE",
-                ServerSideEncryption = previous?.ServerSideEncryption ?? "AES256",
-                SseKmsKeyId = previous?.SseKmsKeyId,
+                ServerSideEncryption = previous?.ServerSideEncryption ?? sse,
+                SseKmsKeyId = previous is null ? SseKmsKeyArn(bucket, sse, request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? headerless.KmsKeyId : null)) : previous.SseKmsKeyId,
+                BucketKeyEnabled = previous is null ? (request.ServerSideEncryption is null ? headerless.BucketKeyEnabled : request.BucketKeyEnabled) : previous.BucketKeyEnabled,
                 ChecksumAlgorithm = "CRC64NVME",
                 Checksum = S3Checksums.Compute("CRC64NVME", data),
                 ChecksumType = "FULL_OBJECT",
@@ -490,7 +547,7 @@ internal sealed partial class InternalS3Client
 
         if (!string.IsNullOrEmpty(request.Prefix) && request.Prefix![request.Prefix.Length - 1] != '/')
         {
-            throw S3Errors.InvalidRequest("This bucket does not support a prefix that does not end in a delimiter. Specify a prefix path ending with a delimiter and try again.");
+            throw S3Errors.InvalidRequest(DirectoryUnterminatedPrefix);
         }
     }
 

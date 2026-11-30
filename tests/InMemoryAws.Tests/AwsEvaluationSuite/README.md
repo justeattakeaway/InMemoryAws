@@ -111,6 +111,11 @@ of mobile push (platform applications and endpoints) and SMS (attributes, opt-ou
 deliberately: platform credentials are never checked against a push service, so tests can use
 fake ones.
 
+- **No grant for SNS** (`FidelityGap.SnsUngrantedQueues`): a queue with no policy still receives
+  SNS's deliveries, kept deliberately because most test setups add no policy, so the checks that
+  expect such a delivery refused (and dead-lettered) don't pass. A policy that denies SNS, or admits
+  it only for other topics, is enforced.
+
 These 38 checks are not ported, because they need another service
 ([UPSTREAM.md](UPSTREAM.md) gives each one's reason):
 
@@ -351,10 +356,13 @@ so the whole suite takes seconds:
 - **What moves it:** time stands still while a check is working, and moves only while something
   waits on it: a `FidelityTime.Delay`, or a `ReceiveMessage` blocked in a long poll. While either
   is pending, `FidelityContext` advances the clock at 100 times real speed, in steps of at most
-  a second that never pass the soonest pending deadline, so waits end exactly on time on every OS.
-  Requests that are merely slow never move it, and the clock holds until the check has been quiet
-  (no request starting or finishing, no delay starting or ending) for 10 ms of real time, so it
-  never moves under a check that is between two steps.
+  a second that never pass the soonest pending deadline, so waits end exactly on time on every OS;
+  a deadline that is due holds the clock until its waiter has run. Slow requests never move it:
+  the clock holds while any SDK call (from the call to its return) or raw request is in flight,
+  other than a long poll blocked waiting (a long poll stops counting as blocked the moment a
+  message is handed to it), and until the check has been quiet (no request starting or finishing,
+  no delay starting or ending, no stopwatch starting) for 10 ms of real time, so it doesn't move
+  under a check that is between two steps, however slowly a busy machine runs it.
 - **Request latency:** every request costs 1 ms of virtual time, so a polling loop with no wait
   in it still reaches its deadline. Concurrent requests also pause briefly in real time, so
   concurrent workers take turns; a check whose workers must interleave (Python threads) runs
@@ -376,7 +384,10 @@ contributor insights `ENABLING` and `DISABLING`, long enough for a check to see 
 refused what AWS refuses meanwhile.
 
 Write new waits with `FidelityTime`, never `Task.Delay` or `Stopwatch`: a real wait doesn't
-move the cloud's clock, so whatever it waits for never happens.
+move the cloud's clock, so whatever it waits for never happens. Wait for a task with a timeout
+(Python's `event.wait(timeout)`) through `FidelityTime.WaitAsync(task, timeout)`, never
+`Task.WhenAny(task, FidelityTime.Delay(timeout))`: that delay stays pending once the task is
+done, and keeps the clock moving under the rest of the check whenever a busy machine pauses it.
 
 Checks whose subject is timing (`timing:real-time` upstream) are in the `TimeBased` category.
 

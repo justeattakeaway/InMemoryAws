@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Xml.Linq;
 using InMemoryAws.S3.Model;
 
 namespace InMemoryAws.S3;
@@ -12,7 +13,9 @@ namespace InMemoryAws.S3;
 /// Replication happens as the version is written, so a replica is readable as soon as the write
 /// returns, and the source version reports <c>COMPLETED</c> (or <c>FAILED</c>, when the destination
 /// is gone or no longer versioned) from the start. A replica keeps its source's version id, ETag,
-/// metadata and tags, reports <c>REPLICA</c>, and is not replicated again. Objects written before
+/// metadata, tags, ACL and Object Lock retention and legal hold, reports <c>REPLICA</c>, and is not
+/// replicated again. A version encrypted with a KMS key is selected only by a rule that opts in with
+/// <c>SseKmsEncryptedObjects</c>; its replica keeps the source's key (the cloud models no KMS). Objects written before
 /// a rule are never copied (that is S3 Batch Replication's work), and deleting a version by id is
 /// never replicated. The role is not assumed: the library models no IAM, so the role can always
 /// read the source and write the destination.
@@ -20,10 +23,11 @@ namespace InMemoryAws.S3;
 internal sealed partial class InternalS3Client
 {
     /// <summary>
-    /// Sets the bucket's replication configuration, validated as S3 validates it: the bucket must be
-    /// versioned, a rule with a <c>Filter</c> must say whether delete markers replicate, priorities must
-    /// differ, a destination with <c>ReplicationTime</c> also names <c>Metrics</c>, and each
-    /// destination bucket must exist and be versioned.
+    /// Sets the bucket's replication configuration, validated as S3 validates it: first the schema
+    /// (<c>MalformedXML</c>: enumerations, required members, a <c>Filter</c> naming one of its
+    /// choices), then the bucket (versioned), the role (an ARN), each rule
+    /// (<see cref="ValidateReplicationRule"/>), unique priorities and IDs, rule-level prefixes that
+    /// don't overlap, and each destination (exists, versioned, owned by the account it names).
     /// </summary>
     public override Task<PutBucketReplicationOutput> PutBucketReplicationAsync(PutBucketReplicationRequest request, CancellationToken cancellationToken)
     {
@@ -33,12 +37,23 @@ internal sealed partial class InternalS3Client
             throw S3Errors.MalformedXml();
         }
 
+        CheckReplicationDocument(Request?.LoadXml());
+        foreach (var rule in rules)
+        {
+            CheckReplicationRuleSchema(rule);
+        }
+
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             if (!bucket.VersioningEnabled)
             {
                 throw S3Errors.InvalidRequest("Versioning must be 'Enabled' on the bucket to apply a replication configuration");
+            }
+
+            if (!IsRoleArn(configuration.Role!))
+            {
+                throw S3Errors.InvalidArgument("Invalid Role specified in replication configuration");
             }
 
             foreach (var rule in rules)
@@ -64,12 +79,19 @@ internal sealed partial class InternalS3Client
                 }
             }
 
+            CheckOverlappingPrefixes(rules);
+
             foreach (var rule in rules)
             {
                 var destination = DestinationBucket(rule) ?? throw S3Errors.InvalidRequest("Destination bucket must exist.");
                 if (!destination.VersioningEnabled)
                 {
                     throw S3Errors.InvalidRequest("Destination bucket must have versioning enabled.");
+                }
+
+                if (rule.Destination!.Account is { } account && !string.Equals(account, _cloud.CurrentAccountId, StringComparison.Ordinal))
+                {
+                    throw S3Errors.InvalidArgument("The destination bucket owner is different from the one specified in Account", "Account", account);
                 }
             }
 
@@ -133,13 +155,16 @@ internal sealed partial class InternalS3Client
             }
 
             var replica = version.With(version.Key, version.VersionId, version.LastModified);
-            replica.ReplicationStatus = "REPLICA";
-            replica.Acl = version.Acl is null ? null : [.. version.Acl];
             if (rule.Destination?.StorageClass is { } storageClass)
             {
                 replica = WithStorageClass(replica, storageClass);
             }
 
+            replica.ReplicationStatus = "REPLICA";
+            replica.Acl = version.Acl is null ? null : [.. version.Acl];
+            replica.RetentionMode = version.RetentionMode;
+            replica.RetainUntil = version.RetainUntil;
+            replica.LegalHold = version.LegalHold;
             destination.Add(replica);
         }
 
@@ -195,7 +220,8 @@ internal sealed partial class InternalS3Client
         }
 
         return [.. rules
-            .Where(r => r.Status == "Enabled" && Selects(r, version))
+            .Where(r => r.Status == "Enabled" && Selects(r, version)
+                && (!IsSseKms(version) || r.SourceSelectionCriteria?.SseKmsEncryptedObjects?.Status == "Enabled"))
             .GroupBy(r => r.Destination?.Bucket, StringComparer.Ordinal)
             .Select(g => g.OrderByDescending(r => r.Priority ?? 0).First())];
     }
@@ -214,6 +240,13 @@ internal sealed partial class InternalS3Client
         return tags.TrueForAll(t => version.Tags.Exists(v => v.Key == t.Key && v.Value == t.Value));
     }
 
+    /// <summary>
+    /// Whether a version is encrypted with a KMS key, which replication skips unless a rule opts in
+    /// with <c>SourceSelectionCriteria.SseKmsEncryptedObjects</c>.
+    /// </summary>
+    private static bool IsSseKms(S3ObjectVersion version) =>
+        version.ServerSideEncryption is "aws:kms" or "aws:kms:dsse";
+
     private static bool HasTagFilter(ReplicationRule rule) =>
         rule.Filter?.Tag is not null || rule.Filter?.And?.Tags is { Count: > 0 };
 
@@ -228,11 +261,87 @@ internal sealed partial class InternalS3Client
             : null;
     }
 
-    private static void ValidateReplicationRule(ReplicationRule rule)
+    /// <summary>
+    /// What S3's schema refuses as <c>MalformedXML</c> in a rule, before anything else is checked:
+    /// a status outside its enumeration, a missing destination, a rule with both a rule-level
+    /// <c>Prefix</c> and a <c>Filter</c>, a <c>Filter</c> naming more than one of its choices, and
+    /// <c>Metrics</c> or <c>ReplicationTime</c> without their required members.
+    /// </summary>
+    private static void CheckReplicationRuleSchema(ReplicationRule rule)
     {
-        if (rule.Status is not ("Enabled" or "Disabled") || rule.Destination?.Bucket is null)
+        static bool IsStatus(string? status) => status is "Enabled" or "Disabled";
+        var filter = rule.Filter;
+        var destination = rule.Destination;
+        var time = destination?.ReplicationTime;
+        var metrics = destination?.Metrics;
+        var selection = rule.SourceSelectionCriteria;
+        if (!IsStatus(rule.Status)
+            || destination?.Bucket is null
+            || (rule.Prefix is not null && filter is not null)
+            || (filter is not null && (filter.Prefix is null ? 0 : 1) + (filter.Tag is null ? 0 : 1) + (filter.And is null ? 0 : 1) > 1)
+            || (rule.DeleteMarkerReplication is { } markers && !IsStatus(markers.Status))
+            || (rule.ExistingObjectReplication is { } existing && !IsStatus(existing.Status))
+            || (selection?.SseKmsEncryptedObjects is { } sseKms && !IsStatus(sseKms.Status))
+            || (selection?.ReplicaModifications is { } replicaModifications && !IsStatus(replicaModifications.Status))
+            || (metrics is not null && (!IsStatus(metrics.Status) || metrics.EventThreshold is { Minutes: null }))
+            || (time is not null && (!IsStatus(time.Status) || time.Time?.Minutes is null))
+            || (destination.AccessControlTranslation is { } translation && translation.Owner != "Destination"))
         {
             throw S3Errors.MalformedXml();
+        }
+    }
+
+    /// <summary>
+    /// What S3 refuses in the replication document itself, which the request model can't hold: a
+    /// rule's <c>Filter</c> holds at most one <c>Prefix</c> and one <c>Tag</c>, and an <c>And</c> at
+    /// most one <c>Prefix</c>. Null (a request that didn't come over HTTP) checks nothing.
+    /// </summary>
+    private static void CheckReplicationDocument(XElement? root)
+    {
+        foreach (var rule in root?.Elements().Where(e => e.Name.LocalName == "Rule") ?? [])
+        {
+            foreach (var filter in rule.Elements().Where(e => e.Name.LocalName == "Filter"))
+            {
+                if (CountChildren(filter, "Prefix") > 1 || CountChildren(filter, "Tag") > 1)
+                {
+                    throw S3Errors.MalformedXml();
+                }
+
+                foreach (var and in filter.Elements().Where(e => e.Name.LocalName == "And"))
+                {
+                    if (CountChildren(and, "Prefix") > 1)
+                    {
+                        throw S3Errors.InvalidRequest("An And operator may only contain one 'Prefix'.");
+                    }
+                }
+            }
+        }
+
+        static int CountChildren(XElement element, string localName) => element.Elements().Count(e => e.Name.LocalName == localName);
+    }
+
+    /// <summary>A replication role is an IAM role ARN, not a role's name.</summary>
+    private static bool IsRoleArn(string role)
+    {
+        var parts = role.Split(':');
+        return parts.Length == 6 && parts[0] == "arn" && parts[1].Length > 0 && parts[2] == "iam"
+            && parts[5].StartsWith("role/", StringComparison.Ordinal) && parts[5].Length > "role/".Length;
+    }
+
+    /// <summary>Checks a rule's values as S3 does, once its schema is valid.</summary>
+    private static void ValidateReplicationRule(ReplicationRule rule)
+    {
+        if (rule.ID is { } id && !IsValidReplicationRuleId(id))
+        {
+            throw S3Errors.InvalidArgument(
+                "The specified replication rule Id is not valid. A rule Id must contain only ASCII characters and at least one " +
+                "non-whitespace character, and must not contain ASCII control characters.");
+        }
+
+        var filterTags = rule.Filter?.Tag is { } tag ? [tag] : rule.Filter?.And?.Tags ?? [];
+        if (filterTags.Exists(t => string.IsNullOrEmpty(t.Key)))
+        {
+            throw S3Errors.InvalidRequest("Tag key cannot be empty.");
         }
 
         if (rule.Filter is not null && rule.DeleteMarkerReplication is null)
@@ -242,14 +351,94 @@ internal sealed partial class InternalS3Client
                 "Please refer to S3 Developer Guide for more information.");
         }
 
-        if (!rule.Destination.Bucket.StartsWith("arn:aws:s3:::", StringComparison.Ordinal))
+        if (rule.Filter is not null && rule.Priority is null)
+        {
+            throw S3Errors.InvalidRequest(
+                "Priority must be specified for this version of Cross Region Replication configuration schema. " +
+                "Please refer to S3 Developer Guide for more information.");
+        }
+
+        if (HasTagFilter(rule) && rule.DeleteMarkerReplication?.Status == "Enabled")
+        {
+            throw S3Errors.InvalidRequest(
+                "Delete marker replication is not supported if any Tag filter is specified. " +
+                "Please refer to S3 Developer Guide for more information.");
+        }
+
+        var destination = rule.Destination!;
+        if (!destination.Bucket!.StartsWith("arn:aws:s3:::", StringComparison.Ordinal))
         {
             throw S3Errors.InvalidArgument("Invalid bucket ARN.");
         }
 
-        if (rule.Destination.ReplicationTime is not null && rule.Destination.Metrics is null)
+        if (destination.Account is { } account && string.IsNullOrWhiteSpace(account))
+        {
+            throw S3Errors.InvalidArgument("Account must contain a valid AccountId", "Account", account);
+        }
+
+        if (destination.AccessControlTranslation is not null && destination.Account is null)
+        {
+            throw S3Errors.InvalidRequest("Account must be specified if the Owner in AccessControlTranslation has a value");
+        }
+
+        if (rule.SourceSelectionCriteria?.SseKmsEncryptedObjects?.Status == "Enabled"
+            && string.IsNullOrEmpty(destination.EncryptionConfiguration?.ReplicaKmsKeyID))
+        {
+            throw S3Errors.InvalidRequest(
+                "ReplicaKmsKeyID or UseSourceMultiRegionKey must be specified in EncryptionConfiguration when SseKmsEncryptedObjects is enabled.");
+        }
+
+        var time = destination.ReplicationTime;
+        var metrics = destination.Metrics;
+        if (time is not null && metrics is null)
         {
             throw S3Errors.InvalidRequest("Replication destination must contain both ReplicationTime and Metrics or neither.");
+        }
+
+        if (metrics?.EventThreshold is { Minutes: { } thresholdMinutes } && thresholdMinutes != 15)
+        {
+            throw S3Errors.InvalidArgument("Invalid event threshold minute value");
+        }
+
+        if (time?.Time is { Minutes: { } timeMinutes } && timeMinutes != 15)
+        {
+            throw S3Errors.InvalidArgument("Invalid time minute value");
+        }
+
+        // Replication Time Control needs metrics; metrics alone, beside a disabled RTC, are fine.
+        if (time?.Status == "Enabled" && metrics!.Status != "Enabled")
+        {
+            throw S3Errors.InvalidArgument("ReplicationTime and ReplicationMetrics should have the same status");
+        }
+
+        if (time?.Status == "Enabled" && metrics!.EventThreshold is null)
+        {
+            throw S3Errors.InvalidArgument("ReplicationMetrics must contain an event threshold");
+        }
+    }
+
+    /// <summary>A rule ID is ASCII, has a non-whitespace character and no control characters.</summary>
+    private static bool IsValidReplicationRuleId(string id) =>
+        id.Any(c => !char.IsWhiteSpace(c)) && id.All(c => c is >= ' ' and < (char)0x7F);
+
+    /// <summary>
+    /// Rules of the first schema (a rule-level <c>Prefix</c>, no <c>Filter</c>) have no priority to
+    /// settle an overlap, so their prefixes must not overlap.
+    /// </summary>
+    private static void CheckOverlappingPrefixes(List<ReplicationRule> rules)
+    {
+        var v1 = rules.Where(r => r.Filter is null).ToList();
+        for (var i = 0; i < v1.Count; i++)
+        {
+            for (var j = i + 1; j < v1.Count; j++)
+            {
+                var first = v1[i].Prefix ?? "";
+                var second = v1[j].Prefix ?? "";
+                if (first.StartsWith(second, StringComparison.Ordinal) || second.StartsWith(first, StringComparison.Ordinal))
+                {
+                    throw S3Errors.InvalidRequest($"Found overlapping prefixes '{first}' and '{second}'");
+                }
+            }
         }
     }
 

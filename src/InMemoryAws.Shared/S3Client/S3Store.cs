@@ -38,6 +38,14 @@ internal sealed partial class S3Bucket
 
     public DateTime Created { get; }
 
+    /// <summary>
+    /// When the bucket's configuration was last written (any PutBucket*, DeleteBucket* or public access
+    /// block request), to the second; null until then. A regional endpoint's ListBuckets reports it as
+    /// the bucket's CreationDate, as S3 documents ("the creation date can change when you make changes
+    /// to your bucket"); the <c>us-east-1</c> endpoint keeps <see cref="Created"/>.
+    /// </summary>
+    public DateTime? ConfigurationWritten { get; set; }
+
     /// <summary>The bucket's ARN: <c>arn:aws:s3:::name</c>.</summary>
     public string Arn => "arn:aws:s3:::" + Name;
 
@@ -186,6 +194,9 @@ internal sealed partial class S3ObjectVersion
 
     public bool? BucketKeyEnabled { get; init; }
 
+    /// <summary>The SSE-KMS encryption context the object was written with, as sent (base64 JSON).</summary>
+    public string? SseKmsEncryptionContext { get; init; }
+
     /// <summary>The SSE-C key's MD5, for an object encrypted with a customer key.</summary>
     public string? SseCustomerKeyMd5 { get; init; }
 
@@ -226,6 +237,7 @@ internal sealed partial class S3ObjectVersion
         ServerSideEncryption = ServerSideEncryption,
         SseKmsKeyId = SseKmsKeyId,
         BucketKeyEnabled = BucketKeyEnabled,
+        SseKmsEncryptionContext = SseKmsEncryptionContext,
         SseCustomerKeyMd5 = SseCustomerKeyMd5,
         ChecksumAlgorithm = ChecksumAlgorithm,
         Checksum = Checksum,
@@ -283,6 +295,8 @@ internal sealed partial class S3MultipartUpload
     public string? SseKmsKeyId { get; init; }
 
     public bool? BucketKeyEnabled { get; init; }
+
+    public string? SseKmsEncryptionContext { get; init; }
 
     public string? SseCustomerKeyMd5 { get; init; }
 

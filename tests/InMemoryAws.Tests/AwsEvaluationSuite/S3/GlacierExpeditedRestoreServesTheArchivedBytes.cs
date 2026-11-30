@@ -40,7 +40,7 @@ public sealed class GlacierExpeditedRestoreServesTheArchivedBytes
             before == ("InvalidObjectState", "The operation is not valid for the object's storage class"),
             $"GetObject on an unrestored GLACIER object answered {S3Fidelity.Repr(before)}");
 
-        var started = await s3.RestoreObjectAsync(new RestoreObjectRequest { BucketName = bucket, Key = Key, Days = 1, RetrievalTier = GlacierJobTier.Expedited });
+        var started = await s3.RestoreObjectAsync(new RestoreObjectRequest { BucketName = bucket, Key = Key, Days = 1, Tier = GlacierJobTier.Expedited });
         var status = (int)started.HttpStatusCode;
         Ensure(status == 202, $"an Expedited restore of a GLACIER object answered HTTP {status}, not 202");
 

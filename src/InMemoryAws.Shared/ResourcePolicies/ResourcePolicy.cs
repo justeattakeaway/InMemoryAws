@@ -140,8 +140,8 @@ internal sealed partial class ResourcePolicy
 
     /// <summary>
     /// <paramref name="json"/> as the service stores it. SQS stores an <c>AWS</c> principal given
-    /// as a bare account id as that account's root ARN
-    /// (<see cref="ResourcePolicyKind.StoresAccountPrincipalsAsRootArns"/>); other services, and a
+    /// as a bare account id as that account's root ARN, and a list of them without repeats, a list
+    /// of one as a plain string (<see cref="ResourcePolicyKind.StoresAccountPrincipalsAsRootArns"/>); other services, and a
     /// value that is not a JSON object, are stored unchanged, byte for byte.
     /// </summary>
     public static string Normalize(ResourcePolicyKind kind, string json)
@@ -169,6 +169,9 @@ internal sealed partial class ResourcePolicy
                 }
                 else if (aws is JsonArray array)
                 {
+                    // SQS keeps a statement's principals as a set: an account named twice, or by
+                    // its id and its root ARN, is stored once, and a lone principal as a string.
+                    var seen = new HashSet<string>(StringComparer.Ordinal);
                     for (var i = 0; i < array.Count; i++)
                     {
                         if (RootArn(array[i]) is { } itemArn)
@@ -176,6 +179,20 @@ internal sealed partial class ResourcePolicy
                             array[i] = itemArn;
                             changed = true;
                         }
+
+                        if (AsString(array[i]) is { } value && !seen.Add(value))
+                        {
+                            array.RemoveAt(i--);
+                            changed = true;
+                        }
+                    }
+
+                    if (array.Count == 1)
+                    {
+                        var single = array[0];
+                        array.RemoveAt(0);
+                        principal["AWS"] = single;
+                        changed = true;
                     }
                 }
             }

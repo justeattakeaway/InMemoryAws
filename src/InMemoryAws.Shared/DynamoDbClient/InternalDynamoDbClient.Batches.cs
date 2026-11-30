@@ -151,9 +151,18 @@ internal sealed partial class InternalDynamoDbClient
             throw DynamoDbErrors.Validation("Too many items requested for the BatchWriteItem call");
         }
 
+        // A table keyed twice (by its name and by its ARN) is written from one entry only, the
+        // last, though both entries count toward the limit above and are validated.
+        var applied = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var tableName in requestItems.Keys)
+        {
+            applied[TableName(tableName)] = tableName;
+        }
+
         var writes = new List<(string Name, Dictionary<string, DynamoValue>? Item, Dictionary<string, DynamoValue>? Written, Dictionary<string, DynamoValue>? Key)>();
         foreach (var (tableName, requests) in requestItems)
         {
+            var apply = string.Equals(applied[TableName(tableName)], tableName, StringComparison.Ordinal);
             foreach (var write in requests)
             {
                 if ((write.PutRequest is null) == (write.DeleteRequest is null))
@@ -169,7 +178,10 @@ internal sealed partial class InternalDynamoDbClient
                         return CanonicalItem(putItem);
                     })
                     : null;
-                writes.Add((TableName(tableName), item, write.PutRequest?.Item, write.DeleteRequest?.Key));
+                if (apply)
+                {
+                    writes.Add((TableName(tableName), item, write.PutRequest?.Item, write.DeleteRequest?.Key));
+                }
             }
         }
 
@@ -231,6 +243,15 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             var capacity = units.Select(u => Consumed(request.ReturnConsumedCapacity, u.Key, u.Value.Table, write: true, u.Value.Indexes, vectorBytes: vectorBytes.TryGetValue(u.Key, out var vectors) ? vectors : null)).Where(c => c is not null).Select(c => c!).ToList();
+
+            // Capacity is reported under the table's key as the request wrote it (name or ARN).
+            foreach (var consumed in capacity)
+            {
+                if (consumed.TableName is { } tableName && applied.TryGetValue(tableName, out var asWritten))
+                {
+                    consumed.TableName = asWritten;
+                }
+            }
             return Task.FromResult(new BatchWriteItemResponse
             {
                 UnprocessedItems = new Dictionary<string, List<WriteRequest>>(StringComparer.Ordinal),
