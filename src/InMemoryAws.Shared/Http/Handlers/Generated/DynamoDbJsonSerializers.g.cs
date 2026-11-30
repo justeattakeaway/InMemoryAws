@@ -17844,8 +17844,8 @@ internal static partial class DynamoDbJsonSerializers
             var memberPath = (path.Length == 0 ? "backupType" : path + "." + "backupType");
             if (value.BackupType is not null)
             {
-                if (!string.Equals(value.BackupType, "USER", StringComparison.Ordinal) && !string.Equals(value.BackupType, "SYSTEM", StringComparison.Ordinal) && !string.Equals(value.BackupType, "AWS_BACKUP", StringComparison.Ordinal) && !string.Equals(value.BackupType, "ALL", StringComparison.Ordinal))
-                    violations.Add(AwsValidation.Clause(value.BackupType, memberPath, "Member must satisfy enum value set: [USER, SYSTEM, AWS_BACKUP, ALL]"));
+                if (!string.Equals(value.BackupType, "ALL", StringComparison.Ordinal) && !string.Equals(value.BackupType, "AWS_BACKUP", StringComparison.Ordinal) && !string.Equals(value.BackupType, "USER", StringComparison.Ordinal) && !string.Equals(value.BackupType, "SYSTEM", StringComparison.Ordinal))
+                    violations.Add(AwsValidation.Clause(value.BackupType, memberPath, "Member must satisfy enum value set: [ALL, AWS_BACKUP, USER, SYSTEM]"));
             }
         }
     }
@@ -18226,8 +18226,8 @@ internal static partial class DynamoDbJsonSerializers
             var memberPath = (path.Length == 0 ? "projectionType" : path + "." + "projectionType");
             if (value.ProjectionType is not null)
             {
-                if (!string.Equals(value.ProjectionType, "ALL", StringComparison.Ordinal) && !string.Equals(value.ProjectionType, "KEYS_ONLY", StringComparison.Ordinal) && !string.Equals(value.ProjectionType, "INCLUDE", StringComparison.Ordinal))
-                    violations.Add(AwsValidation.Clause(value.ProjectionType, memberPath, "Member must satisfy enum value set: [ALL, KEYS_ONLY, INCLUDE]"));
+                if (!string.Equals(value.ProjectionType, "ALL", StringComparison.Ordinal) && !string.Equals(value.ProjectionType, "INCLUDE", StringComparison.Ordinal) && !string.Equals(value.ProjectionType, "KEYS_ONLY", StringComparison.Ordinal))
+                    violations.Add(AwsValidation.Clause(value.ProjectionType, memberPath, "Member must satisfy enum value set: [ALL, INCLUDE, KEYS_ONLY]"));
             }
         }
     }
@@ -19389,8 +19389,8 @@ internal static partial class DynamoDbJsonSerializers
             var memberPath = (path.Length == 0 ? "streamViewType" : path + "." + "streamViewType");
             if (value.StreamViewType is not null)
             {
-                if (!string.Equals(value.StreamViewType, "NEW_IMAGE", StringComparison.Ordinal) && !string.Equals(value.StreamViewType, "OLD_IMAGE", StringComparison.Ordinal) && !string.Equals(value.StreamViewType, "NEW_AND_OLD_IMAGES", StringComparison.Ordinal) && !string.Equals(value.StreamViewType, "KEYS_ONLY", StringComparison.Ordinal))
-                    violations.Add(AwsValidation.Clause(value.StreamViewType, memberPath, "Member must satisfy enum value set: [NEW_IMAGE, OLD_IMAGE, NEW_AND_OLD_IMAGES, KEYS_ONLY]"));
+                if (!string.Equals(value.StreamViewType, "OLD_IMAGE", StringComparison.Ordinal) && !string.Equals(value.StreamViewType, "KEYS_ONLY", StringComparison.Ordinal) && !string.Equals(value.StreamViewType, "NEW_AND_OLD_IMAGES", StringComparison.Ordinal) && !string.Equals(value.StreamViewType, "NEW_IMAGE", StringComparison.Ordinal))
+                    violations.Add(AwsValidation.Clause(value.StreamViewType, memberPath, "Member must satisfy enum value set: [OLD_IMAGE, KEYS_ONLY, NEW_AND_OLD_IMAGES, NEW_IMAGE]"));
             }
         }
         {

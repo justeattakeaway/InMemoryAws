@@ -67,6 +67,11 @@ internal sealed partial class InternalDynamoDbClient
             throw DynamoDbErrors.ValidationClause(AwsValidation.Clause(tableName, "tableName", "Invalid resource type"));
         }
 
+        if (name.Length > 255)
+        {
+            throw DynamoDbErrors.ValidationClause(AwsValidation.Clause(tableName, "tableName", "Table name of ARN must have length less than or equal to 255"));
+        }
+
         // A regional endpoint refuses another region's ARN outright; another account's table is one it can't find.
         if (!string.Equals(fields[2], Region, StringComparison.Ordinal))
         {

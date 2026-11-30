@@ -44,7 +44,56 @@ internal static class DynamoDbRequestChecks
         CheckReturnValues(request.ReturnValues, violations);
     }
 
-    public static void Check(CreateTableRequest request, List<string> violations) => StateAttributeTypes(violations);
+    public static void Check(CreateTableRequest request, List<string> violations)
+    {
+        // A tag value past 256 characters is refused on its own, in DynamoDB's tagging words.
+        if (request.Tags?.FirstOrDefault(t => t.Value is { Length: > 256 }) is { } tooLong)
+        {
+            throw DynamoDbErrors.Validation($"The Tag Value provided is invalid, Value: {tooLong.Value}");
+        }
+
+        StateAttributeTypes(violations);
+    }
+
+    public static void Check(CreateBackupRequest request, List<string> violations)
+    {
+        // An empty TableName is held to the table-name rules, not the ARN's minimum length.
+        var empty = violations.FindIndex(v => v == AwsValidation.Clause(string.Empty, "tableName", "Member must have length greater than or equal to 1"));
+        if (empty >= 0)
+        {
+            violations[empty] = AwsValidation.Clause(string.Empty, "tableName", "Member must have length greater than or equal to 3");
+            violations.Insert(empty + 1, AwsValidation.Clause(string.Empty, "tableName", "Member must satisfy regular expression pattern: [a-zA-Z0-9_.-]+"));
+        }
+    }
+
+    public static void Check(DeleteBackupRequest request, List<string> violations)
+    {
+        _ = violations;
+        // A BackupArn that is not a backup's ARN is refused as such, whatever its length.
+        if (request.BackupArn is { } arn && !IsTableSubresourceArn(arn, "backup"))
+        {
+            throw DynamoDbErrors.Validation("Invalid Backup ARN");
+        }
+    }
+
+    public static void Check(DescribeImportRequest request, List<string> violations)
+    {
+        // An ImportArn outside its length bounds, or not an import's ARN, is refused as an invalid ARN.
+        if (request.ImportArn is { } arn && (violations.Count > 0 || !IsTableSubresourceArn(arn, "import")))
+        {
+            throw DynamoDbErrors.Validation("Invalid Import ARN");
+        }
+    }
+
+    public static void Check(DescribeContributorInsightsRequest request, List<string> violations)
+    {
+        _ = violations;
+        // An IndexName of the wrong length is refused in DynamoDB's words; its characters as the model states them.
+        if (request.IndexName is { Length: < 3 or > 255 })
+        {
+            throw DynamoDbErrors.Validation("IndexName must be at least 3 characters long and at most 255 characters long");
+        }
+    }
 
     public static void Check(UpdateTableRequest request, List<string> violations) => StateAttributeTypes(violations);
 
@@ -242,6 +291,29 @@ internal static class DynamoDbRequestChecks
                 violations[i] = violations[i][..^"[S, N, B]".Length] + "[B, N, S]";
             }
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="arn"/> is shaped as the ARN of one of a table's
+    /// <paramref name="kind"/> resources: <c>arn:{partition}:dynamodb:{region}:{account}:table/{table}/{kind}/{id}</c>.
+    /// </summary>
+    private static bool IsTableSubresourceArn(string arn, string kind)
+    {
+        var fields = arn.Split([':'], 6);
+        if (fields.Length != 6
+            || !string.Equals(fields[0], "arn", StringComparison.Ordinal)
+            || !string.Equals(fields[2], "dynamodb", StringComparison.Ordinal)
+            || fields.Skip(1).Take(4).Any(f => f.Length == 0))
+        {
+            return false;
+        }
+
+        var resource = fields[5].Split('/');
+        return resource.Length == 4
+            && string.Equals(resource[0], "table", StringComparison.Ordinal)
+            && string.Equals(resource[2], kind, StringComparison.Ordinal)
+            && resource[1].Length > 0
+            && resource[3].Length > 0;
     }
 
     private static bool IsNotTableName(string key) =>

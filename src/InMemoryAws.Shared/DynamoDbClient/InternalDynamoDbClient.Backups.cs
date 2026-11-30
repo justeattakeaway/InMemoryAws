@@ -800,7 +800,7 @@ internal sealed partial class InternalDynamoDbClient
         throw new DynamoDbException("ExportNotFoundException", $"Export not found: {request.ExportArn}");
 
     public Task<DescribeImportResponse> DescribeImportAsync(DescribeImportRequest request, CancellationToken cancellationToken = default) =>
-        throw new DynamoDbException("ImportNotFoundException", $"Import not found: {request.ImportArn}");
+        throw new DynamoDbException("ImportNotFoundException", $"Import not found: Import with arn: {request.ImportArn} doesn't exist");
 }
 
 /// <summary>
