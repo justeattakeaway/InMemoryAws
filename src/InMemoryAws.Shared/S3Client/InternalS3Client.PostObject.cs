@@ -291,9 +291,12 @@ internal sealed partial class InternalS3Client
         public string? Field(string name) => Fields.TryGetValue(name, out var value) ? value : null;
     }
 
+    /// <summary>The most bytes of a POST form (its fields and boundaries) S3 reads before the file's content.</summary>
+    private const int MaxPostBytesBeforeFile = 20 * 1024;
+
     /// <summary>
     /// Parses a <c>multipart/form-data</c> body. Fields after the <c>file</c> part are ignored, as S3
-    /// ignores them.
+    /// ignores them; a form whose bytes before the file's content pass 20 KB is malformed.
     /// </summary>
     private static PostForm ParseForm(S3WireRequest request)
     {
@@ -343,6 +346,12 @@ internal sealed partial class InternalS3Client
             {
                 if (string.Equals(name, "file", StringComparison.OrdinalIgnoreCase))
                 {
+                    // S3 reads at most 20 KB of fields and boundaries before the file's content.
+                    if (contentStart > MaxPostBytesBeforeFile)
+                    {
+                        throw MalformedPost();
+                    }
+
                     form.File = body.AsSpan(contentStart, contentEnd - contentStart).ToArray();
                     form.FileName = fileName;
                     break;

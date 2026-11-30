@@ -27,12 +27,17 @@ internal sealed partial class InternalS3Client
     }
 
     /// <summary>
-    /// The KMS key an SSE-KMS write reports: the one the request or the bucket's default named, else
-    /// the account's AWS managed key for S3 (<c>aws/s3</c>) in the bucket's region, by its key ARN.
-    /// Null for any other encryption.
+    /// The KMS key an SSE-KMS write reports: the one the request or the bucket's default named (a bare
+    /// key id as the key ARN in the bucket's region, as S3 reports it), else the account's AWS managed
+    /// key for S3 (<c>aws/s3</c>) in the bucket's region, by its key ARN. Null for any other encryption.
     /// </summary>
     private string? SseKmsKeyArn(S3Bucket bucket, string serverSideEncryption, string? named)
     {
+        if (named is not null && Guid.TryParseExact(named, "D", out _))
+        {
+            return $"arn:aws:kms:{bucket.Region}:{_cloud.CurrentAccountId}:key/{named}";
+        }
+
         if (named is not null || serverSideEncryption is not ("aws:kms" or "aws:kms:dsse"))
         {
             return named;

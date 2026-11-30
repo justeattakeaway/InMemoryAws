@@ -215,21 +215,40 @@ internal sealed partial class InternalS3Client
     /// </summary>
     private void DenyExplicitly(S3Bucket bucket, string action, string resource)
     {
-        if (ResourcePolicy.Parse(ResourcePolicyKind.Bucket, bucket.Policy) is not { } policy)
-        {
-            return;
-        }
-
-        var asAccount = PolicyRequest(action, resource);
-        var anonymous = !IsSignedRequest && GrantsAnonymously(bucket, policy, asAccount with { PrincipalAccount = null, PrincipalArn = null });
-        var context = anonymous ? asAccount with { PrincipalAccount = null, PrincipalArn = null } : asAccount;
-        if (policy.DeniesExplicitly(context))
+        if (DeniedExplicitly(bucket, action, resource, out var anonymous))
         {
             throw S3Errors.AccessDenied(
                 $"User: {(anonymous ? "anonymous" : CallerArn)} is not authorized to perform: s3:{action} on resource: \"{resource}\" " +
                 "with an explicit deny in a resource-based policy");
         }
     }
+
+    /// <summary>
+    /// Whether the bucket policy explicitly denies <c>s3:</c><paramref name="action"/> on
+    /// <paramref name="resource"/> to the caller (<paramref name="anonymous"/> when the request is
+    /// evaluated as nobody's).
+    /// </summary>
+    private bool DeniedExplicitly(S3Bucket bucket, string action, string resource, out bool anonymous)
+    {
+        anonymous = false;
+        if (ResourcePolicy.Parse(ResourcePolicyKind.Bucket, bucket.Policy) is not { } policy)
+        {
+            return false;
+        }
+
+        var asAccount = PolicyRequest(action, resource);
+        anonymous = !IsSignedRequest && GrantsAnonymously(bucket, policy, asAccount with { PrincipalAccount = null, PrincipalArn = null });
+        var context = anonymous ? asAccount with { PrincipalAccount = null, PrincipalArn = null } : asAccount;
+        return policy.DeniesExplicitly(context);
+    }
+
+    /// <summary>
+    /// The refusal of a read of a key the bucket doesn't hold: <c>NoSuchKey</c> only to a caller who
+    /// may list the bucket; one the bucket policy denies <c>s3:ListBucket</c> learns nothing about
+    /// which keys exist and is answered <c>AccessDenied</c> (403).
+    /// </summary>
+    private S3Exception MissingKey(S3Bucket bucket, string key) =>
+        DeniedExplicitly(bucket, "ListBucket", bucket.Arn, out _) ? S3Errors.AccessDenied() : S3Errors.NoSuchKey(key);
 
     /// <summary>
     /// Whether the policy admits an anonymous request: a grant to everyone the request meets, and no
