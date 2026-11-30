@@ -52,14 +52,37 @@ internal sealed partial class InternalS3Client
         });
     }
 
+    /// <summary>
+    /// Stores a storage class analysis configuration, checked in S3's order: the document against
+    /// the schema (a closed <c>CSV</c> format and <c>V_1</c> output schema, a filter of one
+    /// predicate, no empty <c>BucketAccountId</c>), then the id, then that the document's id is the
+    /// query's, then the export destination's ARN (never resolved: a destination in another account
+    /// can be declared). <c>BucketAccountId</c> is kept as an opaque string.
+    /// </summary>
     public override Task<PutBucketAnalyticsConfigurationOutput> PutBucketAnalyticsConfigurationAsync(PutBucketAnalyticsConfigurationRequest request, CancellationToken cancellationToken)
     {
         var configuration = request.AnalyticsConfiguration ?? throw S3Errors.MalformedXml();
-        CheckConfigurationIds(request.Id, configuration.Id);
-        if (configuration.StorageClassAnalysis is null
+        var export = configuration.StorageClassAnalysis?.DataExport;
+        if (export is not null
+            && export is not { OutputSchemaVersion: "V_1", Destination.S3BucketDestination: { Format: "CSV", Bucket: not null, BucketAccountId: null or { Length: > 0 } } })
+        {
+            throw S3Errors.MalformedXml();
+        }
+        if (configuration.StorageClassAnalysis is null || configuration.Id is null
             || (configuration.Filter is { } filter && (filter.Prefix is null ? 0 : 1) + (filter.Tag is null ? 0 : 1) + (filter.And is null ? 0 : 1) > 1))
         {
             throw S3Errors.MalformedXml();
+        }
+
+        CheckConfigurationIdFormat(request.Id, "Config Id should not be more than 1 char and less than 64 chars in length");
+        if (!string.Equals(request.Id, configuration.Id, StringComparison.Ordinal))
+        {
+            throw S3Errors.MalformedXml();
+        }
+
+        if (export?.Destination?.S3BucketDestination?.Bucket is { } destinationArn)
+        {
+            CheckDestinationBucketArn(destinationArn);
         }
 
         PutConfiguration(request.Bucket, b => b.AnalyticsConfigurations, request.Id!, configuration);
@@ -88,8 +111,8 @@ internal sealed partial class InternalS3Client
     }
 
     /// <summary>
-    /// Stores an S3 Intelligent-Tiering configuration: enabled or disabled, with one or two tierings,
-    /// each to a distinct archive tier after its days (90 to 730 for <c>ARCHIVE_ACCESS</c>, 180 to
+    /// Stores an S3 Intelligent-Tiering configuration: enabled or disabled, filtered on no empty tag
+    /// key, with one or two tierings, each to a distinct archive tier after its days (90 to 730 for <c>ARCHIVE_ACCESS</c>, 180 to
     /// 730 for <c>DEEP_ARCHIVE_ACCESS</c>).
     /// </summary>
     public override Task<PutBucketIntelligentTieringConfigurationOutput> PutBucketIntelligentTieringConfigurationAsync(PutBucketIntelligentTieringConfigurationRequest request, CancellationToken cancellationToken)
@@ -99,6 +122,12 @@ internal sealed partial class InternalS3Client
         if (configuration.Status is not ("Enabled" or "Disabled") || configuration.Tierings is not { Count: > 0 and <= 2 } tierings)
         {
             throw S3Errors.MalformedXml();
+        }
+
+        if (configuration.Filter is { } filter
+            && (filter.Tag is { Key: null or "" } || (filter.And?.Tags?.Any(t => string.IsNullOrEmpty(t.Key)) ?? false)))
+        {
+            throw new S3Exception("InvalidTag", "Tag Key cannot be null or empty.", HttpStatusCode.BadRequest);
         }
 
         var tiers = new HashSet<string>(StringComparer.Ordinal);
@@ -171,6 +200,42 @@ internal sealed partial class InternalS3Client
         }
     }
 
+    /// <summary>
+    /// A configuration id as the analytics (and S3 Intelligent-Tiering) operations check it themselves,
+    /// rather than through the schema: too long, or a character outside the pattern, is
+    /// <c>InvalidConfigId</c>. Each kind words the length refusal its own way.
+    /// </summary>
+    private static void CheckConfigurationIdFormat(string? id, string lengthMessage)
+    {
+        if (id is not { Length: > 0 and <= 64 })
+        {
+            throw new S3Exception("InvalidConfigId", lengthMessage, HttpStatusCode.BadRequest);
+        }
+
+        if (!IsConfigurationId(id))
+        {
+            throw new S3Exception("InvalidConfigId", @"Config Id does not match the pattern ^[a-zA-Z0-9\-_.]+$", HttpStatusCode.BadRequest);
+        }
+    }
+
+    /// <summary>
+    /// An export destination's bucket ARN, parsed but never resolved: <c>arn:{partition}:s3:::{bucket}</c>,
+    /// with no region.
+    /// </summary>
+    private static void CheckDestinationBucketArn(string arn)
+    {
+        var parts = arn.Split([':'], 6);
+        if (parts.Length != 6 || parts[0] != "arn" || parts[1].Length == 0 || parts[2] != "s3" || parts[5].Length == 0)
+        {
+            throw new S3Exception("InvalidDestination", "Invalid bucket ARN.", HttpStatusCode.BadRequest);
+        }
+
+        if (parts[3].Length > 0)
+        {
+            throw new S3Exception("InvalidDestination", "Bucket ARN should not specify a region.", HttpStatusCode.BadRequest);
+        }
+    }
+
     private static bool IsConfigurationId(string? id) =>
         id is { Length: > 0 and <= 64 } && id.All(c => c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '.' or '-' or '_');
 
@@ -183,7 +248,7 @@ internal sealed partial class InternalS3Client
             {
                 throw new S3Exception(
                     "TooManyConfigurations",
-                    "You are attempting to create a new configuration but have already reached the 1,000-configuration limit.",
+                    "You have attempted to create more configurations than the 1000 allowed.",
                     HttpStatusCode.BadRequest);
             }
 
@@ -222,13 +287,55 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(bucketName);
-            var after = DecodeToken(continuationToken);
+            var after = DecodeConfigurationToken(bucket, continuationToken);
             var remaining = set(bucket).Where(c => after is null || string.CompareOrdinal(c.Key, after) > 0).ToList();
             var page = remaining.Take(BucketConfigurationPageSize).ToList();
             var truncated = remaining.Count > page.Count;
-            return (page.Count == 0 ? null : [.. page.Select(c => c.Value)], truncated, truncated ? EncodeToken(page[^1].Key) : null);
+            return (page.Count == 0 ? null : [.. page.Select(c => c.Value)], truncated, truncated ? EncodeConfigurationToken(bucket, page[^1].Key) : null);
         }
     }
+
+    /// <summary>
+    /// A configuration list's continuation token: the bucket that minted it and the last id listed,
+    /// opaque to the caller.
+    /// </summary>
+    private static string EncodeConfigurationToken(S3Bucket bucket, string lastId) => EncodeToken(bucket.Name + "/" + lastId);
+
+    /// <summary>
+    /// The last id a configuration list's token names. A token S3 never minted is
+    /// <c>MalformedContinuationToken</c>; one minted for another bucket fails as S3 fails it, with an
+    /// internal error.
+    /// </summary>
+    private static string? DecodeConfigurationToken(S3Bucket bucket, string? token)
+    {
+        if (string.IsNullOrEmpty(token))
+        {
+            return null;
+        }
+
+        string decoded;
+        try
+        {
+            decoded = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(token!));
+        }
+        catch (FormatException)
+        {
+            throw MalformedConfigurationToken();
+        }
+
+        var parts = decoded.Split(['/'], 2);
+        if (parts.Length != 2 || parts[0].Length == 0)
+        {
+            throw MalformedConfigurationToken();
+        }
+
+        return string.Equals(parts[0], bucket.Name, StringComparison.Ordinal)
+            ? parts[1]
+            : throw new S3Exception("InternalError", "We encountered an internal error. Please try again.", HttpStatusCode.InternalServerError);
+    }
+
+    private static S3Exception MalformedConfigurationToken() =>
+        new("MalformedContinuationToken", "The continuation-token you provided invalid.", HttpStatusCode.BadRequest);
 
     private static S3Exception NoSuchBucketConfiguration(S3Bucket bucket) =>
         S3Errors.NoSuchConfiguration("NoSuchConfiguration", "The specified configuration does not exist.", bucket.Name);
