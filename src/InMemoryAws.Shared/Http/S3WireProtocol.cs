@@ -55,6 +55,13 @@ internal static partial class S3WireProtocol
                 throw new S3Exception(BareRefusal, "A NUL in an object key.", HttpStatusCode.BadRequest);
             }
 
+            // So does a path whose ../ segments climb above its root; ones that stay within it are part
+            // of the key, stored as written.
+            if (ClimbsAboveRoot(request.RawPath))
+            {
+                throw new S3Exception(BareRefusal, "A path climbing above its root.", HttpStatusCode.BadRequest);
+            }
+
             // A multipart upload is addressed by its key: naming an upload with no key is refused.
             if (!preflight && request.PathKind == S3PathKind.Bucket && request.HasQuery("uploadId"))
             {
@@ -170,6 +177,27 @@ internal static partial class S3WireProtocol
         }
 
         return response;
+    }
+
+    /// <summary>Whether a <c>..</c> segment of <paramref name="rawPath"/> leaves it above <c>/</c>.</summary>
+    private static bool ClimbsAboveRoot(string rawPath)
+    {
+        if (rawPath.IndexOf("..", StringComparison.Ordinal) < 0)
+        {
+            return false;
+        }
+
+        var depth = 0;
+        foreach (var segment in rawPath.Split('/').Skip(1))
+        {
+            depth += segment == ".." ? -1 : 1;
+            if (depth < 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>The code of a refusal S3 answers with its status alone: no error document.</summary>
