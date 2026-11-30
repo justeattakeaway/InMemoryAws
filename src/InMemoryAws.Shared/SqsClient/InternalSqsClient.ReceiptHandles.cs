@@ -178,6 +178,7 @@ internal sealed partial class InternalSqsClient
         // The queue the handle was issued by no longer exists, whatever now has its name.
         SqsReceiptHandleOutcome.QueueDeleted => new InternalQueueDoesNotExistException(),
         SqsReceiptHandleOutcome.NotThisQueue => new InternalReceiptHandleIsInvalidException($"The receipt handle \"{receiptHandle}\" is not valid for this queue."),
+        SqsReceiptHandleOutcome.Malformed => new InternalReceiptHandleIsInvalidException($"The input receipt handle \"{receiptHandle}\" is not a valid receipt handle."),
         _ => new InternalReceiptHandleIsInvalidException("The input receipt handle is invalid."),
     };
 }

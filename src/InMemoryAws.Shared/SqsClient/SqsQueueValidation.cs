@@ -14,6 +14,8 @@ internal static class SqsQueueValidation
     public const int MaxTagsPerQueue = 50;
     public const int MaxPolicyStatements = 20;
     public const int MaxPermissionActions = 7;
+    private const int MaxPolicyPrincipals = 50;
+    private const int MaxPolicyConditions = 10;
     private const int MaxTagKeyLength = 128;
     private const int MaxTagValueLength = 256;
     private const int MaxRedriveAllowSourceArns = 10;
@@ -71,13 +73,15 @@ internal static class SqsQueueValidation
         InternalQueueAttributeName.QueueArn,
     };
 
-    /// <summary>The actions <c>AddPermission</c> grants, as SQS names them.</summary>
+    /// <summary>
+    /// The actions <c>AddPermission</c> grants, as SQS names them. The batch actions are not among
+    /// them: granting an action grants its batch form too.
+    /// </summary>
     private static readonly HashSet<string> PermissionActions = new(StringComparer.Ordinal)
     {
-        "*", "ChangeMessageVisibility", "ChangeMessageVisibilityBatch", "DeleteMessage", "DeleteMessageBatch",
-        "GetQueueAttributes", "GetQueueUrl", "ListDeadLetterSourceQueues", "ListQueueTags", "PurgeQueue",
-        "ReceiveMessage", "SendMessage", "SendMessageBatch", "CancelMessageMoveTask", "ListMessageMoveTasks",
-        "StartMessageMoveTask",
+        "*", "ChangeMessageVisibility", "DeleteMessage", "GetQueueAttributes", "GetQueueUrl",
+        "ListDeadLetterSourceQueues", "ListQueueTags", "PurgeQueue", "ReceiveMessage", "SendMessage",
+        "CancelMessageMoveTask", "ListMessageMoveTasks", "StartMessageMoveTask",
     };
 
     public static AwsServiceException InvalidAttributeName(string name) =>
@@ -150,9 +154,9 @@ internal static class SqsQueueValidation
             }
             else if (name == InternalQueueAttributeName.Policy)
             {
-                if (value.Length > 0 && TryParseObject(value) is null)
+                if (value.Length > 0)
                 {
-                    throw InvalidAttributeValue(name);
+                    ValidatePolicyLimits(TryParseObject(value) ?? throw InvalidAttributeValue(name), creating);
                 }
             }
             else if (name == InternalQueueAttributeName.DeduplicationScope && value is not ("messageGroup" or "queue"))
@@ -184,6 +188,62 @@ internal static class SqsQueueValidation
         {
             ValidateRedriveAllowPolicy(redriveAllowPolicy);
         }
+    }
+
+    /// <summary>
+    /// SQS's quotas on a queue policy: at most 20 statements, and in each statement at most 50
+    /// distinct principals (an account's id and its root ARN are one) and 10 conditions.
+    /// SetQueueAttributes refuses too many statements as <c>OverLimit</c>, CreateQueue as
+    /// <c>InvalidParameterValue</c>.
+    /// </summary>
+    private static void ValidatePolicyLimits(JsonObject policy, bool creating)
+    {
+        var statements = policy["Statement"] switch
+        {
+            JsonArray list => list.OfType<JsonObject>().ToList(),
+            JsonObject single => [single],
+            _ => [],
+        };
+        if (statements.Count > MaxPolicyStatements)
+        {
+            throw SqsRequestValidation.Error(creating ? "InvalidParameterValue" : "OverLimit",
+                $"{statements.Count} statements were found in the submitted policy, max allowed is {MaxPolicyStatements}");
+        }
+
+        foreach (var statement in statements)
+        {
+            var principals = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var key in new[] { "Principal", "NotPrincipal" })
+            {
+                foreach (var principal in PrincipalValues(statement[key]))
+                {
+                    principals.Add(AwsAccountId.IsValid(principal) ? $"arn:aws:iam::{principal}:root" : principal);
+                }
+            }
+
+            if (principals.Count > MaxPolicyPrincipals)
+            {
+                throw InvalidAttributeValue(
+                    $"{principals.Count} principals were found in a statement from the submitted policy, max allowed is {MaxPolicyPrincipals}");
+            }
+
+            var conditions = statement["Condition"] is JsonObject operators
+                ? operators.Sum(op => op.Value is JsonObject keys ? keys.Count : 0)
+                : 0;
+            if (conditions > MaxPolicyConditions)
+            {
+                throw SqsRequestValidation.InvalidParameterValue(
+                    $"{conditions} conditions were found in a statement from the submitted policy, max allowed is {MaxPolicyConditions}");
+            }
+        }
+
+        static IEnumerable<string> PrincipalValues(JsonNode? principal) => principal switch
+        {
+            JsonObject byType => byType.SelectMany(type => PrincipalValues(type.Value)),
+            JsonArray list => list.SelectMany(PrincipalValues),
+            JsonValue value when value.GetValueKind() == JsonValueKind.String => [value.GetValue<string>()],
+            _ => [],
+        };
     }
 
     /// <summary>Names <c>GetQueueAttributes</c> accepts: <c>All</c> and every attribute a queue can have.</summary>

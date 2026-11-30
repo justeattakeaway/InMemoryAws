@@ -23,10 +23,11 @@ internal sealed class SqsCaller
     /// <summary>Where a request handed straight to the in-memory handler comes from.</summary>
     private static readonly IPAddress InProcessAddress = IPAddress.Loopback;
 
-    private SqsCaller(string? accessKeyId, IPAddress? sourceIp)
+    private SqsCaller(string? accessKeyId, IPAddress? sourceIp, string? endpoint = null)
     {
         AccessKeyId = accessKeyId;
         SourceIp = sourceIp;
+        Endpoint = endpoint;
     }
 
     /// <summary>The access key the request was signed with, or <see langword="null"/> when it was not signed.</summary>
@@ -37,6 +38,13 @@ internal sealed class SqsCaller
 
     /// <summary>The address the request came from (<c>aws:SourceIp</c>), when known.</summary>
     public IPAddress? SourceIp { get; }
+
+    /// <summary>
+    /// The endpoint the request was sent to, as scheme and authority without a trailing slash
+    /// (<c>https://sqs.us-east-1.amazonaws.com</c>), when known: SQS names it when it refuses a
+    /// QueueUrl that endpoint does not serve.
+    /// </summary>
+    public string? Endpoint { get; }
 
     /// <summary>
     /// Whether the caller is known to be exactly the account's root user: it signed with an account
@@ -74,7 +82,8 @@ internal sealed class SqsCaller
             : null;
         return new SqsCaller(
             ExtractAccessKeyId(authorization, request.RequestUri?.Query),
-            InProcessAddress);
+            InProcessAddress,
+            request.RequestUri is { IsAbsoluteUri: true } uri ? uri.GetLeftPart(UriPartial.Authority) : null);
     }
 #else
     /// <summary>The caller behind a request the server received.</summary>
@@ -89,7 +98,8 @@ internal sealed class SqsCaller
 
         return new SqsCaller(
             ExtractAccessKeyId(context.Request.Headers.Authorization.ToString(), context.Request.QueryString.Value),
-            remote ?? InProcessAddress);
+            remote ?? InProcessAddress,
+            $"{context.Request.Scheme}://{context.Request.Host}");
     }
 #endif
 
