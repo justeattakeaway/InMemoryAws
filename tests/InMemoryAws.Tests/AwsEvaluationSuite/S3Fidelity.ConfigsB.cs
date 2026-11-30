@@ -149,7 +149,7 @@ public static partial class S3Fidelity
         var request = new RestoreObjectRequest { BucketName = bucket, Key = key, Days = days };
         if (tier is not null)
         {
-            request.RetrievalTier = new GlacierJobTier(tier);
+            request.Tier = new GlacierJobTier(tier);
         }
 
         return s3.RestoreObjectAsync(request);

@@ -34,7 +34,7 @@ public sealed class ObjectRestoreInitiatedNamesTheSourceStorageClass
 
         const string key = $"glacier/{Key}";
         await s3.PutObjectAsync(new PutObjectRequest { BucketName = bucket, Key = key, ContentBody = "id\n1\n", StorageClass = S3StorageClass.Glacier });
-        await s3.RestoreObjectAsync(new RestoreObjectRequest { BucketName = bucket, Key = key, Days = 1, RetrievalTier = GlacierJobTier.Expedited });
+        await s3.RestoreObjectAsync(new RestoreObjectRequest { BucketName = bucket, Key = key, Days = 1, Tier = GlacierJobTier.Expedited });
 
         // EventBridge does not guarantee delivery order, and an Expedited restore can finish fast
         // enough that "Completed" is delivered before "Initiated"; keep receiving past any earlier
