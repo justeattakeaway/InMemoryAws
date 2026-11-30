@@ -216,6 +216,13 @@ checks in `behavioral/dynamodb`, `behavioral/dynamodbstreams` and `behavioral/dy
   .NET SDK can't send (wrong JSON types, an attribute value with no type or two) and for checks
   that read the raw response.
 
+The generated families that seed a table with BatchWriteItem and then grade Scan, Query or GetItem
+(`ddb-frc-*`, `ddb-gsi-*`, `ddb-sfa-*`, ...) inline the same helpers in every Python file. Here
+`DynamoDbSeededTables.cs` holds them once (`SeededTable`: `_make_table`, `_seed`, the paginated
+`_scan` with its summed counts, `_count`, polling on the check's clock, `_ids`, `_error`), and
+each family's estate, its seed and table shape, is a `DynamoDbEstate.<Family>.cs` (`FrcEstate`,
+`GsiEstate`, `SfaEstate`), imported with `using static`.
+
 The .NET SDK differs from boto3 in a few places the ports work around:
 
 - **Requests boto3 refuses:** boto3 checks requests against the model before sending them. Checks
