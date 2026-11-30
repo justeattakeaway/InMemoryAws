@@ -30,7 +30,8 @@ internal sealed partial class InternalS3Client
     /// <summary>
     /// Starts restoring an archived object (202), speeds up a restore in progress when a faster tier
     /// is asked for (202), or sets a restored copy's expiry date again from now (200). Asking again
-    /// for the same or a slower tier while a restore is in progress is <c>RestoreAlreadyInProgress</c>;
+    /// for the same or a slower tier, or a faster one with other days, while a restore is in progress
+    /// is <c>RestoreAlreadyInProgress</c>;
     /// an object that is not archived is <c>InvalidObjectState</c>.
     /// </summary>
     public override Task<RestoreObjectOutput> RestoreObjectAsync(RestoreObjectRequest request, CancellationToken cancellationToken)
@@ -47,7 +48,14 @@ internal sealed partial class InternalS3Client
             throw S3Errors.InvalidArgument("restoration days should be at least 1");
         }
 
-        var tier = restore.GlacierJobParameters?.Tier ?? restore.Tier ?? "Standard";
+        // The top-level Tier belongs to a SELECT restore; an archive restore names its tier under
+        // GlacierJobParameters, and S3 refuses the request's schema otherwise, whatever the value.
+        if (restore.Tier is not null)
+        {
+            throw S3Errors.MalformedXml();
+        }
+
+        var tier = restore.GlacierJobParameters?.Tier ?? "Standard";
         if (tier is not ("Expedited" or "Standard" or "Bulk"))
         {
             throw S3Errors.MalformedXml();
@@ -80,7 +88,7 @@ internal sealed partial class InternalS3Client
             else if (state.Ongoing)
             {
                 var completes = now + RetrievalTime(version.StorageClass, tier);
-                if (TierRank(tier) <= TierRank(state.Tier) || completes >= state.CompletesAt)
+                if (days != state.Days || TierRank(tier) <= TierRank(state.Tier) || completes >= state.CompletesAt)
                 {
                     throw new S3Exception("RestoreAlreadyInProgress", "Object restore is already in progress", HttpStatusCode.Conflict);
                 }

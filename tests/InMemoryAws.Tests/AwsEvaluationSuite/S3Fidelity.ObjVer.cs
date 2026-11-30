@@ -55,4 +55,46 @@ public static class S3ObjVerEstate
     /// <summary><c>_latest(s3, bucket)</c>: the current version of each live key, the <c>Versions[?IsLatest]</c> selection.</summary>
     public static async Task<List<S3ObjectVersion>> Latest(IAmazonS3 s3, string bucket) =>
         [.. (await S3Fidelity.AllVersions(s3, bucket)).Versions.Where(v => v.IsLatest == true)];
+
+    /// <summary>
+    /// <c>_all_versions(s3, bucket, Prefix=prefix)</c>: every version and every delete marker under
+    /// <paramref name="prefix"/>, following KeyMarker/VersionIdMarker to the end.
+    /// </summary>
+    public static async Task<(List<S3ObjectVersion> Versions, List<S3ObjectVersion> Markers)> AllVersions(IAmazonS3 s3, string bucket, string prefix)
+    {
+        ArgumentNullException.ThrowIfNull(s3);
+        var versions = new List<S3ObjectVersion>();
+        var markers = new List<S3ObjectVersion>();
+        string? keyMarker = null;
+        string? versionMarker = null;
+        while (true)
+        {
+            var page = await s3.ListVersionsAsync(new ListVersionsRequest { BucketName = bucket, Prefix = prefix, KeyMarker = keyMarker, VersionIdMarker = versionMarker });
+            foreach (var version in page.Versions ?? [])
+            {
+                (version.IsDeleteMarker == true ? markers : versions).Add(version);
+            }
+
+            if (page.IsTruncated != true)
+            {
+                return (versions, markers);
+            }
+
+            keyMarker = page.NextKeyMarker;
+            versionMarker = page.NextVersionIdMarker;
+        }
+    }
+
+    /// <summary>
+    /// The <c>x-amz-delete-marker</c> and <c>x-amz-version-id</c> headers of a refusal, the <c>hdrs</c>
+    /// the family's <c>_error</c> returns. botocore keeps an error response's headers and the .NET SDK
+    /// doesn't, so the request is sent again over raw HTTP (<see cref="S3Fidelity.RawObject"/>).
+    /// </summary>
+    public static Dictionary<string, string> MarkerHeaders(RawS3Answer raw)
+    {
+        ArgumentNullException.ThrowIfNull(raw);
+        return new[] { "x-amz-delete-marker", "x-amz-version-id" }
+            .Where(raw.Headers.ContainsKey)
+            .ToDictionary(h => h, h => raw.Headers[h], StringComparer.Ordinal);
+    }
 }

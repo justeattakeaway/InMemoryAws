@@ -159,8 +159,11 @@ internal sealed partial class InternalS3Client
     }
 
     /// <summary>
-    /// The account's buckets in name order, in every region (or the one <c>BucketRegion</c> names),
-    /// paged by <c>MaxBuckets</c> with a continuation token.
+    /// The account's buckets in name order, in every region (or the one <c>BucketRegion</c> names, which
+    /// must be the endpoint's own), paged by <c>MaxBuckets</c> with a continuation token. A request with
+    /// no parameters gets the original listing, whose entries carry no <c>BucketRegion</c>. A regional
+    /// endpoint reports a bucket's last configuration write as its CreationDate; <c>us-east-1</c>
+    /// reports when it was created.
     /// </summary>
     public override Task<ListBucketsOutput> ListBucketsAsync(ListBucketsRequest request, CancellationToken cancellationToken)
     {
@@ -169,6 +172,21 @@ internal sealed partial class InternalS3Client
             throw S3Errors.InvalidArgument("Argument max-buckets must be an integer between 1 and 10000", "max-buckets", request.MaxBuckets.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
+        if (request.BucketRegion is { } bucketRegion)
+        {
+            if (!IsAwsRegion(bucketRegion))
+            {
+                throw S3Errors.InvalidArgument($"Argument value {bucketRegion} is not a valid AWS Region", "bucket-region", bucketRegion);
+            }
+
+            if (!string.Equals(bucketRegion, Region, StringComparison.Ordinal))
+            {
+                throw S3Errors.InvalidArgument("Requests with bucket-region specified must be made to the corresponding regional endpoint", "bucket-region", bucketRegion);
+            }
+        }
+
+        var withRegion = request.MaxBuckets is not null || request.ContinuationToken is not null || request.Prefix is not null || request.BucketRegion is not null;
+        var regionalView = Region != "us-east-1";
         lock (Store.Gate)
         {
             var after = DecodeToken(request.ContinuationToken);
@@ -182,7 +200,16 @@ internal sealed partial class InternalS3Client
             var page = request.MaxBuckets is { } max ? buckets.Take(max).ToList() : buckets;
             return Task.FromResult(new ListBucketsOutput
             {
-                Buckets = [.. page.Select(b => new Bucket { Name = b.Name, CreationDate = b.Created, BucketRegion = b.Region, BucketArn = b.Arn })],
+                Buckets =
+                [
+                    .. page.Select(b => new Bucket
+                    {
+                        Name = b.Name,
+                        CreationDate = regionalView ? b.ConfigurationWritten ?? b.Created : b.Created,
+                        BucketRegion = withRegion ? b.Region : null,
+                        BucketArn = b.Arn,
+                    }),
+                ],
                 Owner = Owner(),
                 Prefix = request.Prefix,
                 ContinuationToken = page.Count < buckets.Count ? EncodeToken(page[^1].Name) : null,
@@ -242,6 +269,40 @@ internal sealed partial class InternalS3Client
         {
             var bucket = GetBucket(request.Bucket);
             return Task.FromResult(new GetBucketVersioningOutput { Status = bucket.Versioning, MFADelete = bucket.MfaDelete });
+        }
+    }
+
+    /// <summary>
+    /// A name shaped as AWS names its regions: a two-letter area, an optional partition label
+    /// (<c>gov</c>, <c>iso</c>, <c>isob</c>, ...), a direction and a number, e.g. <c>ap-southeast-2</c>
+    /// or <c>us-gov-west-1</c>.
+    /// </summary>
+    private static bool IsAwsRegion(string name) =>
+        System.Text.RegularExpressions.Regex.IsMatch(
+            name,
+            "^[a-z]{2}(-gov|-iso[a-z]?)?-(north|south|east|west|central|northeast|northwest|southeast|southwest)-[0-9]{1,2}$",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Records a bucket configuration write that succeeded: any PutBucket* or DeleteBucket* request
+    /// other than DeleteBucket itself, and the public access block and Object Lock configuration.
+    /// </summary>
+    internal void NoteConfigurationWrite(string operation)
+    {
+        var configures = operation.StartsWith("PutBucket", StringComparison.Ordinal)
+            || (operation.StartsWith("DeleteBucket", StringComparison.Ordinal) && operation != "DeleteBucket")
+            || operation is "PutPublicAccessBlock" or "DeletePublicAccessBlock" or "PutObjectLockConfiguration";
+        if (!configures || Request?.Bucket is not { } name)
+        {
+            return;
+        }
+
+        lock (Store.Gate)
+        {
+            if (Store.Buckets.TryGetValue(name, out var bucket))
+            {
+                bucket.ConfigurationWritten = NowToTheSecond;
+            }
         }
     }
 

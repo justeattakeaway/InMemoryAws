@@ -630,14 +630,34 @@ internal sealed class DynamoTable
 /// <summary>A resource's policy and its revision id, both null when it has none.</summary>
 internal sealed class DynamoResourcePolicy
 {
+    /// <summary>The last revision minted, kept once the policy is removed so a new one is still later.</summary>
+    private string? _lastRevision;
+
     public string? Policy { get; private set; }
 
     public string? Revision { get; private set; }
 
+    /// <summary>
+    /// Attaches <paramref name="policy"/> (or, when null, removes the policy). Attaching the very
+    /// document already attached keeps its revision; any other change mints a new one, later than
+    /// the last.
+    /// </summary>
     public void Set(string? policy, TimeProvider timeProvider)
     {
+        if (policy is not null && string.Equals(policy, Policy, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var now = timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+        if (long.TryParse(_lastRevision, NumberStyles.None, CultureInfo.InvariantCulture, out var last) && now <= last)
+        {
+            now = last + 1;
+        }
+
         Policy = policy;
-        Revision = policy is null ? null : timeProvider.GetUtcNow().ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
+        Revision = policy is null ? null : now.ToString(CultureInfo.InvariantCulture);
+        _lastRevision = Revision ?? _lastRevision;
     }
 }
 

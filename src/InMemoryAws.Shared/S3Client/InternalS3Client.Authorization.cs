@@ -19,8 +19,10 @@ namespace InMemoryAws.S3;
 /// <para>
 /// An unsigned request is served as the account, as the other services serve one, except where the
 /// bucket policy grants the action to everyone (<c>"Principal": "*"</c>) and the request meets that
-/// grant's conditions: such a request is the anonymous access the grant exists for. An unsigned
-/// request to a Requester Pays bucket is always anonymous, and refused.
+/// grant's conditions, or the bucket's or object's ACL grants it to <c>AllUsers</c>: such a request is
+/// the anonymous access the grant exists for, and is refused when Block Public Access sets that grant
+/// aside (<c>RestrictPublicBuckets</c>, <c>IgnorePublicAcls</c>). An unsigned request to a Requester
+/// Pays bucket is always anonymous, and refused.
 /// </para>
 /// </remarks>
 internal sealed partial class InternalS3Client
@@ -152,6 +154,11 @@ internal sealed partial class InternalS3Client
             DenyExplicitly(bucket, action, resource);
         }
 
+        if (!IsSignedRequest)
+        {
+            RefuseMaskedPublicAccess(bucket, request, action, resource);
+        }
+
         if (operation is "PutObject" or "CopyObject" or "CreateMultipartUpload")
         {
             CheckWriteAclHeaders(bucket, request, operation, action, resource);
@@ -229,6 +236,76 @@ internal sealed partial class InternalS3Client
                 $"User: {(anonymous ? "anonymous" : CallerArn)} is not authorized to perform: s3:{action} on resource: \"{resource}\" " +
                 "with an explicit deny in a resource-based policy");
         }
+    }
+
+    /// <summary>
+    /// Refuses an unsigned request that the bucket opens to everyone only through a grant Block Public
+    /// Access sets aside: a bucket policy grant to everyone while <c>RestrictPublicBuckets</c> restricts
+    /// the bucket's public policy, or an ACL grant to <c>AllUsers</c> while <c>IgnorePublicAcls</c> ignores
+    /// public ACLs. Such a request is the anonymous access the grant exists for, so it is answered as
+    /// AWS answers an anonymous caller it admits nowhere (<c>AccessDenied</c>, "Access Denied"). An
+    /// unsigned request no public grant covers is still served as the account.
+    /// </summary>
+    private void RefuseMaskedPublicAccess(S3Bucket bucket, Http.S3WireRequest request, string action, string resource)
+    {
+        var block = bucket.PublicAccessBlock;
+        var policy = ResourcePolicy.Parse(ResourcePolicyKind.Bucket, bucket.Policy);
+        var anonymous = PolicyRequest(action, resource) with { PrincipalAccount = null, PrincipalArn = null };
+        var policyGrants = policy is not null && policy.GrantsToEveryone(anonymous) && !policy.DeniesExplicitly(anonymous);
+        var aclGrants = !bucket.AclsDisabled && AclGrantsEveryone(bucket, request, action);
+        if (!policyGrants && !aclGrants)
+        {
+            return;
+        }
+
+        var admitted = (policyGrants && !(block?.RestrictPublicBuckets == true && policy!.IsPublic()))
+            || (aclGrants && block?.IgnorePublicAcls != true);
+        if (!admitted)
+        {
+            throw S3Errors.AccessDenied();
+        }
+    }
+
+    /// <summary>
+    /// Whether the bucket's ACL (for a bucket action) or the addressed object version's ACL (for an
+    /// object read) grants <c>AllUsers</c> the permission <paramref name="action"/> needs.
+    /// </summary>
+    private static bool AclGrantsEveryone(S3Bucket bucket, Http.S3WireRequest request, string action)
+    {
+        var (onObject, permission) = action switch
+        {
+            "GetObject" or "GetObjectVersion" => (true, "READ"),
+            "GetObjectAcl" or "GetObjectVersionAcl" => (true, "READ_ACP"),
+            "PutObjectAcl" or "PutObjectVersionAcl" => (true, "WRITE_ACP"),
+            "ListBucket" or "ListBucketVersions" or "ListBucketMultipartUploads" => (false, "READ"),
+            "PutObject" or "DeleteObject" or "DeleteObjectVersion" => (false, "WRITE"),
+            "GetBucketAcl" => (false, "READ_ACP"),
+            "PutBucketAcl" => (false, "WRITE_ACP"),
+            _ => (false, (string?)null),
+        };
+        if (permission is null)
+        {
+            return false;
+        }
+
+        List<Model.Grant>? acl;
+        if (onObject)
+        {
+            if (request.Key is not { } key)
+            {
+                return false;
+            }
+
+            var version = request.Query("versionId") is { } versionId ? bucket.Version(key, versionId) : bucket.Current(key);
+            acl = version is { IsDeleteMarker: false } ? version.Acl : null;
+        }
+        else
+        {
+            acl = bucket.Acl;
+        }
+
+        return (acl ?? []).Exists(g =>
+            g.Grantee?.Type == "Group" && g.Grantee.URI == AllUsersGroup && (g.Permission == "FULL_CONTROL" || g.Permission == permission));
     }
 
     /// <summary>

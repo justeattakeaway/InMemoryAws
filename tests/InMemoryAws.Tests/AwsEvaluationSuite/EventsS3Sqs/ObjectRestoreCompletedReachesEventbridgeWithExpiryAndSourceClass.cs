@@ -46,7 +46,7 @@ public sealed class ObjectRestoreCompletedReachesEventbridgeWithExpiryAndSourceC
 
         await s3.PutObjectAsync(new PutObjectRequest { BucketName = bucket, Key = Key, ContentBody = "id,total\n1,10\n", StorageClass = S3StorageClass.Glacier });
         var requested = FidelityTime.StartNew();
-        await s3.RestoreObjectAsync(new RestoreObjectRequest { BucketName = bucket, Key = Key, Days = 1, RetrievalTier = GlacierJobTier.Expedited });
+        await s3.RestoreObjectAsync(new RestoreObjectRequest { BucketName = bucket, Key = Key, Days = 1, Tier = GlacierJobTier.Expedited });
         var envelopes = new List<System.Text.Json.Nodes.JsonObject>();
         double? initiatedLatencyS = null;
         double? restoredAt = null;

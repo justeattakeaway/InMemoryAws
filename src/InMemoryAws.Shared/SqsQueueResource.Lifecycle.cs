@@ -328,20 +328,32 @@ internal sealed partial class SqsQueueResource
         /// <summary>Not a receipt handle.</summary>
         Invalid,
 
+        /// <summary>Shaped like a receipt handle, but not one.</summary>
+        Malformed,
+
         /// <summary>A handle from an earlier queue of the same name, since deleted.</summary>
         DeletedQueue,
     }
 
-    private ReceiptHandleState ResolveReceiptHandle(string? receiptHandle, out string messageId, out DateTimeOffset receivedAt)
+    /// <param name="receiptHandle">The handle as sent.</param>
+    /// <param name="handle">The handle as issued, without any characters appended to it.</param>
+    private ReceiptHandleState ResolveReceiptHandle(string? receiptHandle, out string handle, out string messageId, out DateTimeOffset receivedAt)
     {
+        handle = string.Empty;
         messageId = string.Empty;
         receivedAt = default;
-        if (receiptHandle is null || !SqsReceiptHandle.TryParse(receiptHandle, out var queueArn, out messageId, out receivedAt, out var incarnation))
+        SqsReceiptHandle.Parsed parsed = default;
+        var syntax = receiptHandle is null
+            ? SqsReceiptHandleSyntax.NotAHandle
+            : SqsReceiptHandle.TryParse(receiptHandle, out parsed);
+        if (syntax != SqsReceiptHandleSyntax.Valid)
         {
-            return ReceiptHandleState.Invalid;
+            return syntax == SqsReceiptHandleSyntax.Malformed ? ReceiptHandleState.Malformed : ReceiptHandleState.Invalid;
         }
 
-        if (_inFlight.ContainsKey(receiptHandle))
+        (handle, var queueArn, messageId, receivedAt, var incarnation) = parsed;
+
+        if (_inFlight.ContainsKey(handle))
         {
             return ReceiptHandleState.Current;
         }
@@ -361,7 +373,7 @@ internal sealed partial class SqsQueueResource
             return ReceiptHandleState.Gone;
         }
 
-        return string.Equals(latestReceiptHandle, receiptHandle, StringComparison.Ordinal)
+        return string.Equals(latestReceiptHandle, handle, StringComparison.Ordinal)
             ? ReceiptHandleState.Lapsed
             : ReceiptHandleState.Stale;
     }
@@ -370,6 +382,7 @@ internal sealed partial class SqsQueueResource
     {
         ReceiptHandleState.Foreign => SqsReceiptHandleOutcome.NotThisQueue,
         ReceiptHandleState.DeletedQueue => SqsReceiptHandleOutcome.QueueDeleted,
+        ReceiptHandleState.Malformed => SqsReceiptHandleOutcome.Malformed,
         _ => SqsReceiptHandleOutcome.Invalid,
     };
 
@@ -381,12 +394,12 @@ internal sealed partial class SqsQueueResource
     /// </summary>
     public SqsReceiptHandleOutcome DeleteMessage(string? receiptHandle)
     {
-        var state = ResolveReceiptHandle(receiptHandle, out var messageId, out _);
+        var state = ResolveReceiptHandle(receiptHandle, out var handle, out var messageId, out _);
         switch (state)
         {
             case ReceiptHandleState.Current:
-                MarkReceiveAttemptModified(receiptHandle!);
-                if (LeaveFlight(receiptHandle!, discard: true))
+                MarkReceiveAttemptModified(handle);
+                if (LeaveFlight(handle, discard: true))
                 {
                     return SqsReceiptHandleOutcome.Done;
                 }
@@ -394,7 +407,7 @@ internal sealed partial class SqsQueueResource
                 // Its visibility timeout ended meanwhile: the handle has just lapsed.
                 goto case ReceiptHandleState.Lapsed;
             case ReceiptHandleState.Lapsed:
-                MarkReceiveAttemptModified(receiptHandle!);
+                MarkReceiveAttemptModified(handle);
                 TryTakeWaiting(messageId, (message, _, _) => Forget(message));
                 return SqsReceiptHandleOutcome.Done;
             case ReceiptHandleState.Stale:
@@ -416,7 +429,7 @@ internal sealed partial class SqsQueueResource
     /// <param name="visibilityTimeout">The new timeout, from now; already checked to be within SQS's range.</param>
     public SqsReceiptHandleOutcome ChangeVisibility(string? receiptHandle, TimeSpan visibilityTimeout)
     {
-        var state = ResolveReceiptHandle(receiptHandle, out var messageId, out var receivedAt);
+        var state = ResolveReceiptHandle(receiptHandle, out var handle, out var messageId, out var receivedAt);
         if (state is ReceiptHandleState.Current or ReceiptHandleState.Lapsed)
         {
             if (TimeProvider.GetUtcNow() - receivedAt + visibilityTimeout > TimeSpan.FromSeconds(SqsRequestValidation.MaxVisibilityTimeoutSeconds))
@@ -424,7 +437,7 @@ internal sealed partial class SqsQueueResource
                 return SqsReceiptHandleOutcome.VisibilityCapExceeded;
             }
 
-            MarkReceiveAttemptModified(receiptHandle!);
+            MarkReceiveAttemptModified(handle);
         }
 
         switch (state)
@@ -433,11 +446,11 @@ internal sealed partial class SqsQueueResource
                 if (visibilityTimeout == TimeSpan.Zero)
                 {
                     // Visible again, now or because its timeout ended meanwhile.
-                    LeaveFlight(receiptHandle!, discard: false);
+                    LeaveFlight(handle, discard: false);
                     return SqsReceiptHandleOutcome.Done;
                 }
 
-                if (_inFlight.TryGetValue(receiptHandle!, out var entry)
+                if (_inFlight.TryGetValue(handle, out var entry)
                     && entry.VisibilityTimer.Change(visibilityTimeout, Timeout.InfiniteTimeSpan))
                 {
                     return SqsReceiptHandleOutcome.Done;
@@ -450,7 +463,7 @@ internal sealed partial class SqsQueueResource
                 {
                     // The handle is still the message's latest, so it hides the message again.
                     TryTakeWaiting(messageId, (message, groupId, group) =>
-                        EnterFlight(message, receiptHandle!, visibilityTimeout, groupId, group));
+                        EnterFlight(message, handle, visibilityTimeout, groupId, group));
                 }
 
                 return SqsReceiptHandleOutcome.Done;

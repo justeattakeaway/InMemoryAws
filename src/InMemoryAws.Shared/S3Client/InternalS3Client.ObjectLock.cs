@@ -48,7 +48,10 @@ internal sealed partial class InternalS3Client
         if (configuration.Rule is { } rule)
         {
             var retention = rule.DefaultRetention ?? throw S3Errors.MalformedXml();
-            if (retention.Mode is not ("GOVERNANCE" or "COMPLIANCE") || (retention.Days is null) == (retention.Years is null))
+            // A period in days or in years, never both; an event hold default may stand in for the period.
+            if (retention.Mode is not ("GOVERNANCE" or "COMPLIANCE")
+                || (retention.Days is not null && retention.Years is not null)
+                || (retention.Days is null && retention.Years is null && retention.DefaultEventHold is null))
             {
                 throw S3Errors.MalformedXml();
             }
@@ -290,6 +293,11 @@ internal sealed partial class InternalS3Client
         var settings = ObjectLockSettings.From(request);
         if (settings.Any)
         {
+            if (bucket.IsDirectory)
+            {
+                throw DirectoryObjectLocks();
+            }
+
             if (!bucket.ObjectLockEnabled)
             {
                 throw S3Errors.InvalidRequest(MissingLockConfigurationForWrite);
@@ -316,6 +324,11 @@ internal sealed partial class InternalS3Client
         if (!settings.Any)
         {
             return;
+        }
+
+        if (bucket.IsDirectory)
+        {
+            throw DirectoryObjectLocks();
         }
 
         if (!bucket.ObjectLockEnabled)
@@ -347,9 +360,13 @@ internal sealed partial class InternalS3Client
         }
         else if (bucket.ObjectLockEnabled && bucket.DefaultRetention is { } defaults)
         {
-            var now = TruncateToMilliseconds(Now);
-            version.RetentionMode = defaults.Mode;
-            version.RetainUntil = defaults.Days is { } days ? now.AddDays(days) : now.AddYears(defaults.Years ?? 0);
+            if (defaults.Days is not null || defaults.Years is not null)
+            {
+                var now = TruncateToMilliseconds(Now);
+                version.RetentionMode = defaults.Mode;
+                version.RetainUntil = defaults.Days is { } days ? now.AddDays(days) : now.AddYears(defaults.Years ?? 0);
+            }
+
             if (defaults.DefaultEventHold is { } hold && settings.EventHold is null)
             {
                 version.EventHold = "ON";

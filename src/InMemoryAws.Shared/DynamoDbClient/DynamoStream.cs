@@ -27,6 +27,9 @@ internal sealed class DynamoStream
     /// <summary>How long DynamoDB Streams keeps a record, and a disabled stream.</summary>
     public static readonly TimeSpan Retention = TimeSpan.FromHours(24);
 
+    /// <summary>The floor of the numbering <see cref="NextSequenceNumber"/> issues from: nothing is numbered below it.</summary>
+    private static readonly string FirstSequenceNumber = "1" + 0L.ToString("D20", CultureInfo.InvariantCulture);
+
     private static long _sequence;
     private readonly List<DynamoStreamRecord> _records = [];
     private int _trimmed;
@@ -103,6 +106,36 @@ internal sealed class DynamoStream
     {
         var at = _records.FindIndex(r => string.Equals(r.SequenceNumber, sequenceNumber, StringComparison.Ordinal));
         return at < 0 ? null : _trimmed + at;
+    }
+
+    /// <summary>
+    /// Where an <c>AT_SEQUENCE_NUMBER</c> (or, <paramref name="after"/>, <c>AFTER_SEQUENCE_NUMBER</c>)
+    /// iterator from <paramref name="sequenceNumber"/> starts: at the first kept record numbered at
+    /// (after) it. A sequence number is a start point, not a claim that this shard issued it, so a
+    /// number below everything an untrimmed shard holds starts at its first record, and one past an
+    /// open shard's newest record starts where <c>LATEST</c> does. Null for a number that names no
+    /// position in the shard: outside the numbering sequence numbers are issued from, past a closed
+    /// shard's end, or before what a trimmed shard still keeps.
+    /// </summary>
+    public int? PositionFrom(string sequenceNumber, bool after)
+    {
+        if (PositionOf(sequenceNumber) is { } exact)
+        {
+            return after ? exact + 1 : exact;
+        }
+
+        if (sequenceNumber.Length != FirstSequenceNumber.Length
+            || sequenceNumber.Any(c => c is < '0' or > '9')
+            || string.CompareOrdinal(sequenceNumber, FirstSequenceNumber) < 0
+            || (EndingSequenceNumber is { } ending && string.CompareOrdinal(sequenceNumber, ending) > 0)
+            || (_trimmed > 0 && (_records.Count == 0 || string.CompareOrdinal(sequenceNumber, _records[0].SequenceNumber) < 0)))
+        {
+            return null;
+        }
+
+        // Numbers of one width order as text, and this one is no record's, so AT and AFTER agree.
+        var next = _records.FindIndex(r => string.CompareOrdinal(r.SequenceNumber, sequenceNumber) > 0);
+        return _trimmed + (next < 0 ? _records.Count : next);
     }
 
     /// <summary>Whether the stream was disabled long enough ago that DynamoDB has deleted it.</summary>

@@ -33,6 +33,7 @@ internal sealed partial class InternalS3Client
         {
             var bucket = GetBucket(request.Bucket);
             var key = CheckKey(request.Key);
+            CheckDirectoryWrite(bucket, request.ServerSideEncryption, request.SSECustomerAlgorithm ?? request.SSECustomerKey, request.SSEKMSEncryptionContext);
             CheckWriteConditions(bucket, key, request.IfMatch, request.IfNoneMatch);
             var headerless = HeaderlessEncryption(bucket);
             var sse = request.ServerSideEncryption ?? headerless.Algorithm ?? "AES256";
@@ -474,8 +475,11 @@ internal sealed partial class InternalS3Client
                 offset = parts[partNumber - 1].Offset;
                 length = parts[partNumber - 1].Size;
                 output.PartsCount = parts.Count;
-                partial = true;
             }
+
+            // A single-part object is its own part 1, answered as a part (206, Content-Range) but
+            // with no PartsCount; an empty one stays a whole-object answer.
+            partial = version.Parts is not null || version.Size > 0;
         }
         else if (ParseRange(request.Range, version.Size) is { } range)
         {
@@ -508,12 +512,12 @@ internal sealed partial class InternalS3Client
         output.BucketKeyEnabled = version.BucketKeyEnabled;
         output.SSECustomerAlgorithm = version.SseCustomerKeyMd5 is null ? null : "AES256";
         output.SSECustomerKeyMD5 = version.SseCustomerKeyMd5;
-        output.Metadata = version.Metadata.Count == 0 ? null : new Dictionary<string, string>(version.Metadata, StringComparer.Ordinal);
+        output.Metadata = version.Metadata.Count == 0 ? null : version.Metadata.ToDictionary(m => m.Key, m => S3MetadataValues.MailSafe(m.Value), StringComparer.Ordinal);
         output.StorageClass = version.StorageClass == "STANDARD" ? null : version.StorageClass;
         output.TagCount = version.Tags.Count == 0 ? null : version.Tags.Count;
         output.ReplicationStatus = version.ReplicationStatus;
         output.Restore = RestoreHeader(version);
-        if (request.ChecksumMode == "ENABLED" && version.Checksum is not null && !partial)
+        if (request.ChecksumMode == "ENABLED" && version.Checksum is not null && (!partial || (request.PartNumber is not null && version.Parts is null)))
         {
             SetChecksum(output, version.ChecksumAlgorithm, version.Checksum);
             output.ChecksumType = version.ChecksumType;
@@ -526,6 +530,12 @@ internal sealed partial class InternalS3Client
         }
 
         output.Expiration = LifecycleExpiration(bucket, version);
+        if (version.SseKmsEncryptionContext is { } context)
+        {
+            // GetObject's and HeadObject's models have no member for it; S3 answers it as a header.
+            ResponseHeaders["x-amz-server-side-encryption-context"] = context;
+        }
+
         DescribeMore(bucket, version, output);
         return (offset, length);
     }
@@ -874,6 +884,9 @@ internal sealed partial class InternalS3Client
         "SHA256" => members.ChecksumSHA256,
         "MD5" => members.ChecksumMD5,
         "SHA512" => members.ChecksumSHA512,
+        "XXHASH64" => members.ChecksumXXHASH64,
+        "XXHASH3" => members.ChecksumXXHASH3,
+        "XXHASH128" => members.ChecksumXXHASH128,
         _ => null,
     };
 
@@ -888,6 +901,9 @@ internal sealed partial class InternalS3Client
             case "SHA256": members.ChecksumSHA256 = value; break;
             case "MD5": members.ChecksumMD5 = value; break;
             case "SHA512": members.ChecksumSHA512 = value; break;
+            case "XXHASH64": members.ChecksumXXHASH64 = value; break;
+            case "XXHASH3": members.ChecksumXXHASH3 = value; break;
+            case "XXHASH128": members.ChecksumXXHASH128 = value; break;
         }
     }
 
