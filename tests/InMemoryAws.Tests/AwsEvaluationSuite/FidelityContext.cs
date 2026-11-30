@@ -428,6 +428,43 @@ public sealed class FidelityContext : IAsyncDisposable
     }
 
     /// <summary>
+    /// <c>ctx.client("s3")</c> with a handler on botocore's <c>before-send.s3.*</c> event: a new S3
+    /// client (never cached) that runs <paramref name="beforeSend"/> on every HTTP request it sends,
+    /// signed and ready for the wire, so the hook can replace what goes out (its body) as the checks'
+    /// <c>before-send</c> handlers do. <paramref name="afterReceive"/>, when given, sees each response
+    /// (its body buffered) before the SDK reads it, for what botocore keeps of an error and the .NET SDK
+    /// drops. <paramref name="requestChecksumCalculation"/> is botocore's <c>request_checksum_calculation</c>.
+    /// </summary>
+    public AmazonS3Client S3ClientBeforeSend(
+        Func<HttpRequestMessage, Task> beforeSend,
+        RequestChecksumCalculation? requestChecksumCalculation = null,
+        Func<HttpResponseMessage, Task>? afterReceive = null)
+    {
+        var config = new AmazonS3Config
+        {
+            RegionEndpoint = Amazon.RegionEndpoint.GetBySystemName(Region),
+            RetryMode = RequestRetryMode.Standard,
+            MaxErrorRetry = 2,
+            HttpClientFactory = new BeforeSendHttpClientFactory(new BeforeSendHandler(beforeSend, afterReceive) { InnerHandler = _s3Handler }),
+        };
+        if (requestChecksumCalculation is { } calculation)
+        {
+            config.RequestChecksumCalculation = calculation;
+        }
+
+        var sessions = new VirtualTimeS3ExpressSessions(Time);
+        config.S3ExpressCredentialProvider = sessions;
+        var client = new AmazonS3Client(new BasicAWSCredentials("test", "test"), config);
+        sessions.Client = client;
+        OnCleanup(() =>
+        {
+            client.Dispose();
+            return Task.CompletedTask;
+        });
+        return client;
+    }
+
+    /// <summary>
     /// <c>ctx.client("s3", creds=...)</c> with botocore's S3 Express identity cache replaced: a new S3
     /// client (never cached) that signs every directory bucket request with the session
     /// <paramref name="sessions"/> resolves, instead of minting its own with CreateSession.
@@ -869,6 +906,31 @@ public sealed class FidelityContext : IAsyncDisposable
             beforeSign(executionContext.RequestContext.Request);
             return base.InvokeAsync<T>(executionContext);
         }
+    }
+
+    private sealed class BeforeSendHandler(Func<HttpRequestMessage, Task> beforeSend, Func<HttpResponseMessage, Task>? afterReceive) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await beforeSend(request);
+            var response = await base.SendAsync(request, cancellationToken);
+            if (afterReceive is not null)
+            {
+                await response.Content.LoadIntoBufferAsync(cancellationToken);
+                await afterReceive(response);
+            }
+
+            return response;
+        }
+    }
+
+    private sealed class BeforeSendHttpClientFactory(HttpMessageHandler handler) : HttpClientFactory
+    {
+        public override HttpClient CreateHttpClient(IClientConfig clientConfig) => new(handler, disposeHandler: false);
+
+        public override bool UseSDKHttpClientCaching(IClientConfig clientConfig) => false;
+
+        public override bool DisposeHttpClientsAfterUse(IClientConfig clientConfig) => false;
     }
 
     private sealed class VirtualTimeHttpClientFactory(RequestLatencyHandler handler) : HttpClientFactory
