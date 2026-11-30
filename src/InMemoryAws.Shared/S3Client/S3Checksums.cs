@@ -4,19 +4,16 @@ using System.Security.Cryptography;
 namespace InMemoryAws.S3;
 
 /// <summary>
-/// The checksums S3 computes and checks (<c>x-amz-checksum-*</c>): CRC32, CRC32C and CRC64NVME, and
-/// the MD5, SHA-1, SHA-256 and SHA-512 digests, each sent as the base64 of its big-endian bytes. MD5
-/// is also what S3 uses for ETags and <c>Content-MD5</c>.
+/// The checksums S3 computes and checks (<c>x-amz-checksum-*</c>): CRC32, CRC32C and CRC64NVME, the
+/// MD5, SHA-1, SHA-256 and SHA-512 digests, and XXH64, XXH3-64 and XXH3-128, each sent as the base64
+/// of its big-endian bytes. MD5 is also what S3 uses for ETags and <c>Content-MD5</c>.
 /// </summary>
 internal static class S3Checksums
 {
     /// <summary>The algorithms S3 accepts, as <c>x-amz-checksum-algorithm</c> names them.</summary>
-    public static readonly string[] Algorithms = ["CRC32", "CRC32C", "CRC64NVME", "MD5", "SHA1", "SHA256", "SHA512"];
+    public static readonly string[] Algorithms = ["CRC32", "CRC32C", "CRC64NVME", "MD5", "SHA1", "SHA256", "SHA512", "XXHASH64", "XXHASH3", "XXHASH128"];
 
-    /// <summary>
-    /// Every algorithm S3 names (<c>x-amz-checksum-algorithm</c>), in its error messages' order: the
-    /// ones objects take, and the SHA-512, MD5 and xxHash digests that only object annotations take here.
-    /// </summary>
+    /// <summary>Every algorithm S3 names (<c>x-amz-checksum-algorithm</c>), in its error messages' order.</summary>
     public static readonly string[] AllAlgorithms = ["CRC32", "CRC32C", "CRC64NVME", "MD5", "SHA1", "SHA256", "SHA512", "XXHASH128", "XXHASH3", "XXHASH64"];
 
     private static readonly uint[] Crc32CTable = BuildCrc32Table(0x82F63B78u);
