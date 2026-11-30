@@ -50,7 +50,8 @@ public sealed class InMemoryAwsCloud
 
     /// <summary>
     /// Counts a long poll that waits until <paramref name="deadline"/> at most as blocked, until the
-    /// returned scope is disposed.
+    /// returned scope is disposed. Disposing it again, or disposing a copy, does nothing more, so
+    /// whatever ends the wait first (a hand-off of a message, or the receive itself) can end it.
     /// </summary>
     internal WaitingReceiveScope EnterWaitingReceive(DateTimeOffset deadline)
     {

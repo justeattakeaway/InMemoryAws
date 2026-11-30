@@ -95,7 +95,6 @@ public sealed class ReceiveWaitTimeZeroOverridesQueueDefault
     /// <summary>Waits up to <paramref name="timeoutS"/> for <paramref name="task"/>; true when it completed.</summary>
     private static async Task<bool> Completes(Task task, double timeoutS)
     {
-        var winner = await Task.WhenAny(task, FidelityTime.Delay(TimeSpan.FromSeconds(timeoutS)));
-        return winner == task;
+        return await FidelityTime.WaitAsync(task, TimeSpan.FromSeconds(timeoutS));
     }
 }

@@ -77,9 +77,9 @@ internal sealed partial class SqsQueueResource
             }
 
             Message? handedMessage;
-            using (Cloud.EnterWaitingReceive(waitDeadline))
+            using (var blocked = Cloud.EnterWaitingReceive(waitDeadline))
             {
-                handedMessage = await _waiting.WaitForMessageAsync(linkedToken.Token).ConfigureAwait(true);
+                handedMessage = await _waiting.WaitForMessageAsync(blocked, linkedToken.Token).ConfigureAwait(true);
             }
 
             if (handedMessage is not null)
