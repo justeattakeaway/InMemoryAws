@@ -67,6 +67,11 @@ internal sealed partial class InternalDynamoDbClient
             throw DynamoDbErrors.ValidationClause(AwsValidation.Clause(tableName, "tableName", "Invalid resource type"));
         }
 
+        if (name.Length > 255)
+        {
+            throw DynamoDbErrors.ValidationClause(AwsValidation.Clause(tableName, "tableName", "Table name of ARN must have length less than or equal to 255"));
+        }
+
         if (!string.Equals(fields[2], Region, StringComparison.Ordinal) || !string.Equals(fields[3], _cloud.CurrentAccountId, StringComparison.Ordinal))
         {
             throw DynamoDbErrors.ResourceNotFound();
