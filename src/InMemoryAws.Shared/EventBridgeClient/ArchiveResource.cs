@@ -62,10 +62,10 @@ internal sealed class ArchiveResource
     }
 
     /// <summary>
-    /// How deep an archived envelope may nest: PutEvents accepts a Detail up to 1000 levels deep,
-    /// and the envelope adds one.
+    /// How deep an archived envelope may nest: PutEvents accepts a Detail up to
+    /// <see cref="EventBridgeEnvelope.MaxDetailDepth"/> levels deep, and the envelope adds one.
     /// </summary>
-    public const int MaxEnvelopeDepth = 1001;
+    public const int MaxEnvelopeDepth = EventBridgeEnvelope.MaxDetailDepth + 1;
 
     /// <summary>Records an event envelope routed to the archive by its managed rule at <paramref name="now"/>.</summary>
     public void Store(JsonObject envelope, DateTimeOffset now)
