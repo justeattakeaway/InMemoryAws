@@ -222,7 +222,7 @@ The generated families that seed a table with BatchWriteItem and then grade Scan
 `DynamoDbSeededTables.cs` holds them once (`SeededTable`: `_make_table`, `_seed`, the paginated
 `_scan` with its summed counts, `_count`, polling on the check's clock, `_ids`, `_error`), and
 each family's estate, its seed and table shape, is a `DynamoDbEstate.<Family>.cs` (`FrcEstate`,
-`GsiEstate`, `SfaEstate`), imported with `using static`.
+`GsiEstate`, `SfaEstate`, `SsEstate`, `WfEstate`), imported with `using static`.
 
 The .NET SDK differs from boto3 in a few places the ports work around:
 
