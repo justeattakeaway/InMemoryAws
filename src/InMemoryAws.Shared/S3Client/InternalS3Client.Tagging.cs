@@ -13,7 +13,7 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            var version = TaggedVersion(bucket, request.Key, request.VersionId);
+            var version = TaggedVersion(bucket, request.Key, request.VersionId, "PUT");
             version.Tags = [.. tags.Select(t => new Tag { Key = t.Key, Value = t.Value })];
             OnObjectTagged(bucket, version, "ObjectTagging:Put");
             return Task.FromResult(new PutObjectTaggingOutput { VersionId = VersionIdHeader(bucket, version) });
@@ -25,7 +25,7 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            var version = TaggedVersion(bucket, request.Key, request.VersionId);
+            var version = TaggedVersion(bucket, request.Key, request.VersionId, "GET");
             return Task.FromResult(new GetObjectTaggingOutput
             {
                 VersionId = VersionIdHeader(bucket, version),
@@ -39,7 +39,7 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            var version = TaggedVersion(bucket, request.Key, request.VersionId);
+            var version = TaggedVersion(bucket, request.Key, request.VersionId, "DELETE");
             version.Tags = [];
             OnObjectTagged(bucket, version, "ObjectTagging:Delete");
             return Task.FromResult(new DeleteObjectTaggingOutput { VersionId = VersionIdHeader(bucket, version) });
@@ -85,8 +85,13 @@ internal sealed partial class InternalS3Client
         }
     }
 
-    /// <summary>The version whose tags a request reads or writes: the current one, or the one named.</summary>
-    private static S3ObjectVersion TaggedVersion(S3Bucket bucket, string? key, string? versionId)
+    /// <summary>
+    /// The version whose tags a request (of HTTP <paramref name="method"/>) reads or writes: the current
+    /// one, or the one named. A delete marker has no tag set: named by version id it is
+    /// <c>MethodNotAllowed</c>, and so is GetObjectTagging's read of a key whose current version is one
+    /// (where GetObject answers <c>NoSuchKey</c>); both refusals carry the marker's headers.
+    /// </summary>
+    private static S3ObjectVersion TaggedVersion(S3Bucket bucket, string? key, string? versionId, string method)
     {
         var name = CheckKey(key);
         if (versionId is not null)
@@ -95,13 +100,18 @@ internal sealed partial class InternalS3Client
             var version = bucket.Version(name, versionId) ?? throw S3Errors.NoSuchVersion(name, versionId);
             if (version.IsDeleteMarker)
             {
-                throw S3Errors.MethodNotAllowed("GET", "DeleteMarker");
+                throw DeleteMarkerNotAllowed(method, version);
             }
 
             return version;
         }
 
         var current = bucket.Current(name);
+        if (current is { IsDeleteMarker: true } && method == "GET")
+        {
+            throw DeleteMarkerNotAllowed(method, current);
+        }
+
         if (current is null || current.IsDeleteMarker)
         {
             throw S3Errors.NoSuchKey(name);
@@ -109,6 +119,11 @@ internal sealed partial class InternalS3Client
 
         return current;
     }
+
+    private static S3Exception DeleteMarkerNotAllowed(string method, S3ObjectVersion marker) =>
+        S3Errors.MethodNotAllowed(method, "DeleteMarker")
+            .WithHeader("x-amz-delete-marker", "true")
+            .WithHeader("x-amz-version-id", marker.VersionId);
 
     /// <summary>
     /// Whether <paramref name="text"/> holds only what a tag may: letters, numbers and white space of
