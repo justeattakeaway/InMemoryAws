@@ -71,6 +71,9 @@ public sealed class FidelityContext : IAsyncDisposable
 
     private static readonly AsyncLocal<FidelityContext?> CurrentContext = new();
 
+    /// <summary>Set inside an SDK call of a context's client, whose HTTP request the call already counts.</summary>
+    private static readonly AsyncLocal<bool> InSdkCall = new();
+
     private readonly List<Func<Task>> _cleanups = [];
     private readonly Dictionary<string, AmazonSQSClient> _clients = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AmazonSimpleNotificationServiceClient> _snsClients = new(StringComparer.Ordinal);
@@ -91,12 +94,15 @@ public sealed class FidelityContext : IAsyncDisposable
     private readonly IDisposable _noTraceContext;
     private readonly Dictionary<object, DateTimeOffset> _delayDeadlines = [];
     private readonly System.Diagnostics.Stopwatch _realClock = System.Diagnostics.Stopwatch.StartNew();
+    private readonly Lock _pumpGate = new();
     private long _lastActivityTicks;
     private int _requestsInFlight;
+    private int _callsInFlight;
     private int _concurrentSections;
 
     public FidelityContext(int budgetMilliseconds = BudgetMilliseconds, CancellationToken cancellationToken = default)
     {
+        SdkCallCustomizer.EnsureRegistered();
         _budget = TimeSpan.FromMilliseconds(budgetMilliseconds);
         CancellationToken = cancellationToken;
         Time = new FakeTimeProvider(DateTimeOffset.UtcNow);
@@ -568,23 +574,41 @@ public sealed class FidelityContext : IAsyncDisposable
         // Completed off the pump's thread, so the check never runs inside a clock advance.
         var due = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var token = new object();
-        lock (_delayDeadlines)
-        {
-            _delayDeadlines[token] = Time.GetUtcNow() + delay;
-        }
+        ITimer timer;
 
-        MarkActivity();
-
-        try
+        // The deadline the pump steps to and the timer's are set at the same instant, under the gate
+        // every clock advance takes: were the clock to move between the two, the timer would fall due
+        // after the deadline, and the pump, which never steps past a due deadline, would wait forever.
+        lock (_pumpGate)
         {
+            _lastActivityTicks = _realClock.Elapsed.Ticks;
+            lock (_delayDeadlines)
+            {
+                _delayDeadlines[token] = Time.GetUtcNow() + delay;
+            }
+
             // The check acts as soon as its delay ends: hold the clock for it, as for a request, so the
             // pump doesn't move time on before a busy thread pool has run the continuation.
-            using var timer = Time.CreateTimer(_ =>
+            timer = Time.CreateTimer(_ =>
             {
                 MarkActivity();
                 due.TrySetResult();
             }, null, delay, Timeout.InfiniteTimeSpan);
-            await using var registration = cancellationToken.Register(() => due.TrySetCanceled(cancellationToken));
+        }
+
+        try
+        {
+            using var disposeTimer = timer;
+            // A cancelled delay stops holding the clock at once, not when its continuation runs.
+            await using var registration = cancellationToken.Register(() =>
+            {
+                lock (_delayDeadlines)
+                {
+                    _delayDeadlines.Remove(token);
+                }
+
+                due.TrySetCanceled(cancellationToken);
+            });
             await due.Task;
         }
         finally
@@ -614,42 +638,94 @@ public sealed class FidelityContext : IAsyncDisposable
                 return;
             }
 
-            var now = _realClock.Elapsed;
-            var sinceActivity = now - TimeSpan.FromTicks(Interlocked.Read(ref _lastActivityTicks));
-            if (sinceActivity < PumpQuietPeriod)
+            // Deciding and advancing under the gate the check's activity takes, so the check can't
+            // start a step between the two: a pump that is descheduled after deciding would
+            // otherwise move the clock under a request that started meanwhile.
+            lock (_pumpGate)
             {
-                // The check is busy between steps: hold the clock, and don't bank the real time.
+                var now = _realClock.Elapsed;
+                var sinceActivity = now - TimeSpan.FromTicks(_lastActivityTicks);
+
+                // A call in flight is the check working, however long a busy machine takes over it,
+                // unless it is a long poll blocked waiting on time. (A long poll counts as both, so
+                // calls beyond the blocked ones are the ones still working.)
+                var working = _callsInFlight > Cloud.WaitingReceiveCount;
+                if (working || sinceActivity < PumpQuietPeriod)
+                {
+                    // The check is busy between steps: hold the clock, and don't bank the real time.
+                    last = now;
+                    continue;
+                }
+
+                var step = TimeSpan.FromTicks(Math.Min((now - last).Ticks * PumpRate, MaxPumpStep.Ticks));
                 last = now;
-                continue;
+
+                DateTimeOffset? deadline;
+                lock (_delayDeadlines)
+                {
+                    deadline = _delayDeadlines.Count > 0 ? _delayDeadlines.Values.Min() : null;
+                }
+
+                if (Cloud.EarliestWaitingReceiveDeadline is { } receiveDeadline && (deadline is null || receiveDeadline < deadline))
+                {
+                    deadline = receiveDeadline;
+                }
+
+                if (deadline is null)
+                {
+                    // Nothing is waiting on time.
+                    continue;
+                }
+
+                var untilDeadline = deadline.Value - Time.GetUtcNow();
+                if (untilDeadline <= TimeSpan.Zero)
+                {
+                    // A wait is due and its waiter hasn't run yet: moving on would make it end late.
+                    continue;
+                }
+
+                Time.Advance(untilDeadline < step ? untilDeadline : step);
             }
-
-            var step = TimeSpan.FromTicks(Math.Min((now - last).Ticks * PumpRate, MaxPumpStep.Ticks));
-            last = now;
-
-            DateTimeOffset? deadline;
-            lock (_delayDeadlines)
-            {
-                deadline = _delayDeadlines.Count > 0 ? _delayDeadlines.Values.Min() : null;
-            }
-
-            if (Cloud.EarliestWaitingReceiveDeadline is { } receiveDeadline && (deadline is null || receiveDeadline < deadline))
-            {
-                deadline = receiveDeadline;
-            }
-
-            if (deadline is null)
-            {
-                // Nothing is waiting on time.
-                continue;
-            }
-
-            var untilDeadline = deadline.Value - Time.GetUtcNow();
-            Time.Advance(untilDeadline > TimeSpan.Zero && untilDeadline < step ? untilDeadline : step);
         }
     }
 
     /// <summary>Records that the check did something, so the pump holds the clock for <see cref="PumpQuietPeriod"/>.</summary>
-    private void MarkActivity() => Interlocked.Exchange(ref _lastActivityTicks, _realClock.Elapsed.Ticks);
+    internal void MarkActivity()
+    {
+        lock (_pumpGate)
+        {
+            _lastActivityTicks = _realClock.Elapsed.Ticks;
+        }
+    }
+
+    /// <summary>Holds the clock until the matching <see cref="ExitCall"/>, unless the call blocks in a long poll.</summary>
+    private void EnterCall()
+    {
+        lock (_pumpGate)
+        {
+            _lastActivityTicks = _realClock.Elapsed.Ticks;
+            _callsInFlight++;
+        }
+    }
+
+    private void ExitCall()
+    {
+        lock (_pumpGate)
+        {
+            _callsInFlight--;
+            _lastActivityTicks = _realClock.Elapsed.Ticks;
+        }
+    }
+
+    /// <summary>Charges a request its <see cref="RequestLatency"/>, as activity, so no pump step lands between the two.</summary>
+    private void ChargeRequest()
+    {
+        lock (_pumpGate)
+        {
+            _lastActivityTicks = _realClock.Elapsed.Ticks;
+            Time.Advance(RequestLatency);
+        }
+    }
 
     /// <summary><c>ctx.time_left()</c>: virtual time until the runner's budget for this check runs out.</summary>
     public TimeSpan TimeLeft()
@@ -766,14 +842,22 @@ public sealed class FidelityContext : IAsyncDisposable
     private sealed class RequestLatencyHandler(FidelityContext context, AwsServiceType service)
         : DelegatingHandler(new InMemoryAwsHttpMessageHandler(context.Cloud, service))
     {
+        public FidelityContext Context => context;
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            context.MarkActivity();
-            context.Time.Advance(RequestLatency);
+            // An SDK call already counts as a call in flight; a raw HTTP request is one of its own.
+            var call = !InSdkCall.Value;
+            if (call)
+            {
+                context.EnterCall();
+            }
+
             var concurrent = Interlocked.Increment(ref context._requestsInFlight) > 1
                 || Volatile.Read(ref context._concurrentSections) > 0;
             try
             {
+                context.ChargeRequest();
                 if (concurrent)
                 {
                     // Against SQS, concurrent calls overlap because each takes real time on the
@@ -794,7 +878,14 @@ public sealed class FidelityContext : IAsyncDisposable
             finally
             {
                 Interlocked.Decrement(ref context._requestsInFlight);
-                context.MarkActivity();
+                if (call)
+                {
+                    context.ExitCall();
+                }
+                else
+                {
+                    context.MarkActivity();
+                }
             }
         }
     }
@@ -856,6 +947,76 @@ public sealed class FidelityContext : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Counts each SDK call of a context's clients as a call in flight from the moment it is made to
+    /// the moment it returns, so the clock holds while the SDK marshals, signs, retries and unmarshals
+    /// as well as while the cloud serves the request: on a busy machine those can take tens of
+    /// milliseconds, which the pump would otherwise turn into seconds. Registered once with the SDK;
+    /// other clients' calls pass straight through.
+    /// </summary>
+    private sealed class SdkCallCustomizer : Amazon.Runtime.Internal.IRuntimePipelineCustomizer
+    {
+        private static readonly Lazy<SdkCallCustomizer> Registration = new(() =>
+        {
+            var customizer = new SdkCallCustomizer();
+            Amazon.Runtime.Internal.RuntimePipelineCustomizerRegistry.Instance.Register(customizer);
+            return customizer;
+        });
+
+        public string UniqueName => "InMemoryAws.Tests:FidelityContext.SdkCalls";
+
+        public static void EnsureRegistered() => _ = Registration.Value;
+
+        // Outermost, so the call counts from before marshalling to after unmarshalling.
+        public void Customize(Type type, Amazon.Runtime.Internal.RuntimePipeline pipeline) => pipeline.AddHandler(new SdkCallHandler());
+    }
+
+    private sealed class SdkCallHandler : Amazon.Runtime.Internal.PipelineHandler
+    {
+        public override void InvokeSync(IExecutionContext executionContext)
+        {
+            if (Context(executionContext) is not { } context)
+            {
+                base.InvokeSync(executionContext);
+                return;
+            }
+
+            context.EnterCall();
+            var outer = InSdkCall.Value;
+            InSdkCall.Value = true;
+            try
+            {
+                base.InvokeSync(executionContext);
+            }
+            finally
+            {
+                InSdkCall.Value = outer;
+                context.ExitCall();
+            }
+        }
+
+        public override Task<T> InvokeAsync<T>(IExecutionContext executionContext) =>
+            Context(executionContext) is { } context ? InvokeCountedAsync<T>(context, executionContext) : base.InvokeAsync<T>(executionContext);
+
+        private async Task<T> InvokeCountedAsync<T>(FidelityContext context, IExecutionContext executionContext)
+            where T : Amazon.Runtime.AmazonWebServiceResponse, new()
+        {
+            context.EnterCall();
+            InSdkCall.Value = true;
+            try
+            {
+                return await base.InvokeAsync<T>(executionContext);
+            }
+            finally
+            {
+                context.ExitCall();
+            }
+        }
+
+        private static FidelityContext? Context(IExecutionContext executionContext) =>
+            (executionContext.RequestContext.ClientConfig.HttpClientFactory as VirtualTimeHttpClientFactory)?.Context;
+    }
+
     private sealed class BeforeSignHandler(Action<Amazon.Runtime.Internal.IRequest> beforeSign) : Amazon.Runtime.Internal.PipelineHandler
     {
         public override void InvokeSync(IExecutionContext executionContext)
@@ -873,6 +1034,8 @@ public sealed class FidelityContext : IAsyncDisposable
 
     private sealed class VirtualTimeHttpClientFactory(RequestLatencyHandler handler) : HttpClientFactory
     {
+        public FidelityContext Context => handler.Context;
+
         public override HttpClient CreateHttpClient(IClientConfig clientConfig) => new(handler, disposeHandler: false);
 
         public override bool UseSDKHttpClientCaching(IClientConfig clientConfig) => false;

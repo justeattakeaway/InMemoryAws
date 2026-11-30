@@ -8,11 +8,42 @@ namespace InMemoryAws.Tests.AwsEvaluationSuite;
 public static class FidelityTime
 {
     /// <summary>A stopwatch on virtual time, started now: <c>Stopwatch.StartNew()</c>.</summary>
-    public static FidelityStopwatch StartNew() => new(FidelityContext.Current.Time);
+    /// <remarks>Starting one is the check at work (it is about to measure something), so the clock holds.</remarks>
+    public static FidelityStopwatch StartNew()
+    {
+        var context = FidelityContext.Current;
+        context.MarkActivity();
+        return new(context.Time);
+    }
 
     /// <summary>Waits <paramref name="delay"/> of virtual time: <c>Task.Delay(delay)</c>.</summary>
     public static Task Delay(TimeSpan delay, CancellationToken cancellationToken = default) =>
         FidelityContext.Current.Delay(delay, cancellationToken);
+
+    /// <summary>
+    /// Waits for <paramref name="task"/> to finish, for at most <paramref name="timeout"/> of virtual
+    /// time: Python's <c>event.wait(timeout)</c> or <c>concurrent.futures.wait(fs, timeout)</c>.
+    /// Use it in place of <c>Task.WhenAny(task, FidelityTime.Delay(timeout))</c>: that delay stays
+    /// pending after the task finishes, and a pending delay keeps the clock moving under the rest of
+    /// the check whenever it pauses (a busy machine), so a later measurement comes out seconds long.
+    /// </summary>
+    /// <returns>Whether <paramref name="task"/> finished within <paramref name="timeout"/>; it is not awaited, so its exception is not thrown.</returns>
+    public static async Task<bool> WaitAsync(Task task, TimeSpan timeout)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        var context = FidelityContext.Current;
+        using var stop = new CancellationTokenSource();
+        var delay = context.Delay(timeout, stop.Token);
+        var finished = await Task.WhenAny(task, delay) == task;
+
+        // The check acts on the outcome at once: hold the clock for it, as when a delay ends. Cancelling
+        // the delay releases its deadline before Cancel returns, so the clock stops moving for it now.
+        context.MarkActivity();
+#pragma warning disable CA1849 // CancelAsync would release the deadline later, on another thread.
+        stop.Cancel();
+#pragma warning restore CA1849
+        return finished;
+    }
 
     /// <summary>The virtual wall clock: <c>DateTimeOffset.UtcNow</c>.</summary>
     public static DateTimeOffset UtcNow => FidelityContext.Current.Time.GetUtcNow();

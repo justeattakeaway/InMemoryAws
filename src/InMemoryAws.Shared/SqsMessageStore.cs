@@ -77,7 +77,9 @@ internal sealed class SqsMessageStore
             // the hand-off; it is already on its way out, so pick another.
             //
             // Completing the waiter inside the lock is safe: its continuation is scheduled to
-            // the pool (RunContinuationsAsynchronously), never run inline here.
+            // the pool (RunContinuationsAsynchronously), never run inline here. The hand-off also
+            // ends the receive's blocked wait: it has its message, so it no longer waits on time,
+            // though its continuation may not run for a while.
             while (TryTakeRandomWaiter() is { } waiter)
             {
                 if (waiter.TryHand(message))
@@ -127,7 +129,13 @@ internal sealed class SqsMessageStore
     /// by another consumer, can call this again to wait out the rest of its wait time - real
     /// SQS holds the call open rather than answering early.
     /// </remarks>
-    public async Task<Message?> WaitForMessageAsync(CancellationToken cancellationToken)
+    /// <param name="blocked">
+    /// The receive's blocked long poll, which a hand-off ends at once (see
+    /// <see cref="InMemoryAwsCloud.EarliestWaitingReceiveDeadline"/>); the caller still ends it
+    /// when the wait ends any other way.
+    /// </param>
+    /// <param name="cancellationToken">Ends the wait with nothing handed over.</param>
+    public async Task<Message?> WaitForMessageAsync(InMemoryAwsCloud.WaitingReceiveScope blocked, CancellationToken cancellationToken)
     {
         if (!_items.IsEmpty || cancellationToken.IsCancellationRequested)
         {
@@ -145,7 +153,7 @@ internal sealed class SqsMessageStore
                 return null;
             }
 
-            waiter = new Waiter();
+            waiter = new Waiter(blocked);
             Link(waiter);
         }
 
@@ -265,7 +273,7 @@ internal sealed class SqsMessageStore
     /// under <see cref="SyncObj"/>; completing the task is safe from anywhere, and first
     /// completion wins - a message handed over, or <see langword="null"/> from cancellation.
     /// </summary>
-    private sealed class Waiter
+    private sealed class Waiter(InMemoryAwsCloud.WaitingReceiveScope blocked)
     {
         private readonly TaskCompletionSource<Message?> _handed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -277,9 +285,19 @@ internal sealed class SqsMessageStore
         /// <summary>
         /// Gives this receive the message, which is now its alone to deliver.
         /// <see langword="false"/> when the receive was already cancelled, in which case the
-        /// message is still the caller's to place.
+        /// message is still the caller's to place. A receive handed a message no longer counts as
+        /// a blocked long poll.
         /// </summary>
-        public bool TryHand(Message message) => _handed.TrySetResult(message);
+        public bool TryHand(Message message)
+        {
+            if (!_handed.TrySetResult(message))
+            {
+                return false;
+            }
+
+            blocked.Dispose();
+            return true;
+        }
 
         /// <summary>Wakes this receive with nothing, on cancellation.</summary>
         public void WakeEmpty() => _handed.TrySetResult(null);
