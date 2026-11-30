@@ -243,6 +243,12 @@ internal sealed partial class InternalS3Client
     /// <summary>Checks a lifecycle configuration's rules as S3 does, with its codes and messages.</summary>
     private static void CheckLifecycleRules(List<LifecycleRule> rules)
     {
+        // One document is lifecycle V1 (rules scoped by the rule-level Prefix) or V2 (by a Filter), not both.
+        if (rules.Any(r => r.Prefix is not null && r.Filter is null) && rules.Any(r => r.Filter is not null && r.Prefix is null))
+        {
+            throw S3Errors.InvalidRequest("Filter element can only be used in Lifecycle V2.");
+        }
+
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var rule in rules)
         {
@@ -494,6 +500,26 @@ internal sealed partial class InternalS3Client
             && (combined.Prefix is null ? 0 : 1) + (combined.Tags?.Count ?? 0) + (combined.ObjectSizeGreaterThan is null ? 0 : 1) + (combined.ObjectSizeLessThan is null ? 0 : 1) < 2)
         {
             throw S3Errors.MalformedXml();
+        }
+
+        // A tag filter's key and value have an object tag's lengths: 1 to 128 and 0 to 256 characters.
+        var filterTags = new List<Tag>(filter.And?.Tags ?? []);
+        if (filter.Tag is { } single)
+        {
+            filterTags.Add(single);
+        }
+
+        foreach (var filterTag in filterTags)
+        {
+            if (filterTag.Key!.Length is < 1 or > 128)
+            {
+                throw S3Errors.InvalidRequest("A Tag's Key must be a length between 1 and 128.");
+            }
+
+            if (filterTag.Value!.Length > 256)
+            {
+                throw S3Errors.InvalidRequest("A Tag's Value must be a length between 0 and 256.");
+            }
         }
 
         if (filter.ObjectSizeGreaterThan < 0 || filter.ObjectSizeLessThan <= 0)
