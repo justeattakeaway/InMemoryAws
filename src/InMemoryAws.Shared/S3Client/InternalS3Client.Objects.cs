@@ -28,6 +28,13 @@ internal sealed partial class InternalS3Client
         CheckMetadataSize(metadata);
         var storageClass = CheckStorageClass(request.StorageClass);
         var sseCustomerKeyMd5 = SseCustomerKeyMd5(request.SSECustomerAlgorithm, request.SSECustomerKey, request.SSECustomerKeyMD5);
+        if (sseCustomerKeyMd5 is not null && request.ServerSideEncryption is not null)
+        {
+            throw S3Errors.InvalidArgument(
+                "Server Side Encryption with Customer provided key is incompatible with the encryption method specified",
+                "x-amz-server-side-encryption",
+                request.ServerSideEncryption);
+        }
 
         lock (Store.Gate)
         {
@@ -819,8 +826,8 @@ internal sealed partial class InternalS3Client
     }
 
     /// <summary>
-    /// The checksum a request sent (one <c>x-amz-checksum-*</c> header), checked against the data, or
-    /// the one <c>x-amz-sdk-checksum-algorithm</c> names, computed. Returns nulls when it sent neither.
+    /// The checksum a request sent (one <c>x-amz-checksum-*</c> header), checked against the data.
+    /// Returns nulls when it sent none; refuses an <c>x-amz-sdk-checksum-algorithm</c> with no checksum.
     /// </summary>
     private static (string? Algorithm, string? Value) VerifyChecksums(IS3ChecksumMembers given, string? sdkAlgorithm, ReadOnlySpan<byte> data)
     {
@@ -866,9 +873,11 @@ internal sealed partial class InternalS3Client
 
         if (algorithm is null && sdkAlgorithm is not null)
         {
-            algorithm = S3Checksums.Normalize(sdkAlgorithm)
+            _ = S3Checksums.Normalize(sdkAlgorithm)
                 ?? throw S3Errors.InvalidRequest("Checksum algorithm provided is unsupported. Please try again with any of the valid types: [CRC32, CRC32C, CRC64NVME, MD5, SHA1, SHA256, SHA512, XXHASH128, XXHASH3, XXHASH64]");
-            value = S3Checksums.Compute(algorithm, data);
+
+            // The algorithm names a checksum the request doesn't carry (a trailer's is a header by now).
+            throw S3Errors.InvalidRequest("x-amz-sdk-checksum-algorithm specified, but no corresponding x-amz-checksum-* or x-amz-trailer headers were found.");
         }
 
         return (algorithm, value);

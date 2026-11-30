@@ -4,6 +4,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using InMemoryAws.Http;
+using InMemoryAws.S3.Model;
 
 namespace InMemoryAws.S3;
 
@@ -48,7 +49,7 @@ internal sealed partial class InternalS3Client
         var form = ParseForm(request);
         if (form.File is not { } data)
         {
-            throw S3Errors.InvalidArgument("POST requires exactly one file upload per request.", "file", "0");
+            throw NotExactlyOneFile("0");
         }
 
         if (form.Field("key") is not { } keyField)
@@ -61,8 +62,11 @@ internal sealed partial class InternalS3Client
 #pragma warning restore CA1307
         if (form.Field("policy") is { } policy)
         {
+            CheckSigV4Fields(form);
             CheckPostPolicy(request, form, policy, data.Length);
         }
+
+        var tags = form.Field("tagging") is { } tagging ? ParseFormTagging(tagging) : [];
 
         var metadata = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var field in form.Fields)
@@ -104,6 +108,7 @@ internal sealed partial class InternalS3Client
                 ChecksumAlgorithm = "CRC64NVME",
                 Checksum = S3Checksums.Compute("CRC64NVME", data),
                 ChecksumType = "FULL_OBJECT",
+                Tags = tags,
                 OwnerId = OwnerId,
             };
             bucket.Add(version);
@@ -207,6 +212,45 @@ internal sealed partial class InternalS3Client
         }
     }
 
+    /// <summary>
+    /// A SigV4 form (one with a policy and no SigV2 <c>AWSAccessKeyId</c>, carrying any SigV4 field)
+    /// must carry each of them: S3 names the first one missing, in this order.
+    /// </summary>
+    private static void CheckSigV4Fields(PostForm form)
+    {
+        string[] required = ["X-Amz-Algorithm", "X-Amz-Credential", "X-Amz-Date", "X-Amz-Signature"];
+        if (form.Field("AWSAccessKeyId") is not null || !required.Any(name => form.Field(name) is not null))
+        {
+            return;
+        }
+
+        foreach (var name in required)
+        {
+            if (form.Field(name) is null)
+            {
+                throw S3Errors.InvalidArgument($"Bucket POST must contain a field named '{name}'.  If it is specified, please check the order of the fields.", name, string.Empty);
+            }
+        }
+    }
+
+    /// <summary>The form's <c>tagging</c> field: a <c>Tagging</c> XML document, its tags checked as PutObjectTagging checks them.</summary>
+    private static List<Tag> ParseFormTagging(string tagging)
+    {
+        Tagging parsed;
+        try
+        {
+            parsed = InMemoryAws.Http.Handlers.S3XmlSerializers.Read_Tagging(System.Xml.Linq.XElement.Parse(tagging));
+        }
+        catch (System.Xml.XmlException)
+        {
+            throw S3Errors.MalformedXml();
+        }
+
+        var tags = parsed.TagSet ?? [];
+        CheckObjectTags(tags);
+        return tags;
+    }
+
     /// <summary>Checks one policy condition, noting the field it covers.</summary>
     private static void CheckPostCondition(S3WireRequest request, PostForm form, JsonElement condition, int fileSize, HashSet<string> covered)
     {
@@ -293,7 +337,7 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// Parses a <c>multipart/form-data</c> body. Fields after the <c>file</c> part are ignored, as S3
-    /// ignores them.
+    /// ignores them, but a second <c>file</c> part is refused.
     /// </summary>
     private static PostForm ParseForm(S3WireRequest request)
     {
@@ -343,12 +387,19 @@ internal sealed partial class InternalS3Client
             {
                 if (string.Equals(name, "file", StringComparison.OrdinalIgnoreCase))
                 {
+                    // S3 reads past the file part only to refuse a second one.
+                    if (form.File is not null)
+                    {
+                        throw NotExactlyOneFile();
+                    }
+
                     form.File = body.AsSpan(contentStart, contentEnd - contentStart).ToArray();
                     form.FileName = fileName;
-                    break;
                 }
-
-                form.Fields[name] = Encoding.UTF8.GetString(body, contentStart, contentEnd - contentStart);
+                else if (form.File is null)
+                {
+                    form.Fields[name] = Encoding.UTF8.GetString(body, contentStart, contentEnd - contentStart);
+                }
             }
 
             position = next;
@@ -410,6 +461,10 @@ internal sealed partial class InternalS3Client
 
         return -1;
     }
+
+    /// <summary>A form with no file part, or more than one: <paramref name="count"/> is how many S3 reports.</summary>
+    private static S3Exception NotExactlyOneFile(string count = "2") =>
+        S3Errors.InvalidArgument("POST requires exactly one file upload per request.", "file", count);
 
     private static S3Exception MalformedPost() =>
         new("MalformedPOSTRequest", "The body of your POST request is not well-formed multipart/form-data.", HttpStatusCode.BadRequest);
