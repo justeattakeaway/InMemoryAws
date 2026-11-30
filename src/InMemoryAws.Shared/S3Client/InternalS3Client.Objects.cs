@@ -525,6 +525,12 @@ internal sealed partial class InternalS3Client
         }
 
         output.Expiration = LifecycleExpiration(bucket, version);
+        if (version.SseKmsEncryptionContext is { } context)
+        {
+            // GetObject's and HeadObject's models have no member for it; S3 answers it as a header.
+            ResponseHeaders["x-amz-server-side-encryption-context"] = context;
+        }
+
         DescribeMore(bucket, version, output);
         return (offset, length);
     }

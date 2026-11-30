@@ -194,6 +194,9 @@ internal sealed partial class S3ObjectVersion
 
     public bool? BucketKeyEnabled { get; init; }
 
+    /// <summary>The SSE-KMS encryption context the object was written with, as sent (base64 JSON).</summary>
+    public string? SseKmsEncryptionContext { get; init; }
+
     /// <summary>The SSE-C key's MD5, for an object encrypted with a customer key.</summary>
     public string? SseCustomerKeyMd5 { get; init; }
 
@@ -234,6 +237,7 @@ internal sealed partial class S3ObjectVersion
         ServerSideEncryption = ServerSideEncryption,
         SseKmsKeyId = SseKmsKeyId,
         BucketKeyEnabled = BucketKeyEnabled,
+        SseKmsEncryptionContext = SseKmsEncryptionContext,
         SseCustomerKeyMd5 = SseCustomerKeyMd5,
         ChecksumAlgorithm = ChecksumAlgorithm,
         Checksum = Checksum,
@@ -291,6 +295,8 @@ internal sealed partial class S3MultipartUpload
     public string? SseKmsKeyId { get; init; }
 
     public bool? BucketKeyEnabled { get; init; }
+
+    public string? SseKmsEncryptionContext { get; init; }
 
     public string? SseCustomerKeyMd5 { get; init; }
 

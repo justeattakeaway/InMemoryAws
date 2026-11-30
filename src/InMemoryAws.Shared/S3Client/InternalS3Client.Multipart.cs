@@ -1,6 +1,6 @@
 #pragma warning disable CA1308 // S3 writes metadata names and checksum algorithms in lower case.
 using System.Globalization;
-using System.Net;
+using System.Text;
 using InMemoryAws.S3.Model;
 
 namespace InMemoryAws.S3;
@@ -47,10 +47,25 @@ internal sealed partial class InternalS3Client
         CheckMetadataSize(metadata);
         var tags = ParseTagHeader(request.Tagging);
         var storageClass = CheckStorageClass(request.StorageClass);
+        if ((request.SSECustomerAlgorithm is not null || request.SSECustomerKey is not null) && request.ServerSideEncryption is not null)
+        {
+            throw S3Errors.InvalidArgument(
+                "Server Side Encryption with Customer provided key is incompatible with the encryption method specified",
+                "x-amz-server-side-encryption",
+                request.ServerSideEncryption);
+        }
+
+        CheckEncryptionContext(request.SSEKMSEncryptionContext);
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             var key = CheckKey(request.Key);
+
+            // An upload that names no encryption takes the bucket's default, as PutObject does; a Bucket
+            // Key that is off is not reported at all.
+            var headerless = HeaderlessEncryption(bucket);
+            var sse = request.ServerSideEncryption ?? headerless.Algorithm ?? "AES256";
+            var bucketKey = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? headerless.BucketKeyEnabled : null);
             var upload = new S3MultipartUpload
             {
                 UploadId = NewUploadId(),
@@ -65,9 +80,10 @@ internal sealed partial class InternalS3Client
                 WebsiteRedirectLocation = request.WebsiteRedirectLocation,
                 Metadata = metadata,
                 StorageClass = storageClass,
-                ServerSideEncryption = request.ServerSideEncryption ?? "AES256",
-                SseKmsKeyId = request.SSEKMSKeyId,
-                BucketKeyEnabled = request.BucketKeyEnabled,
+                ServerSideEncryption = sse,
+                SseKmsKeyId = SseKmsKeyArn(bucket, sse, request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? headerless.KmsKeyId : null)),
+                BucketKeyEnabled = bucketKey == true ? true : null,
+                SseKmsEncryptionContext = request.SSEKMSEncryptionContext,
                 SseCustomerKeyMd5 = request.SSECustomerKeyMD5,
                 Tags = tags,
                 ChecksumAlgorithm = algorithm,
@@ -88,6 +104,7 @@ internal sealed partial class InternalS3Client
                 BucketKeyEnabled = upload.BucketKeyEnabled,
                 SSECustomerAlgorithm = request.SSECustomerAlgorithm,
                 SSECustomerKeyMD5 = request.SSECustomerKeyMD5,
+                SSEKMSEncryptionContext = upload.SseKmsEncryptionContext,
                 ChecksumAlgorithm = upload.ChecksumAlgorithm,
                 ChecksumType = upload.ChecksumType,
                 AbortDate = upload.AbortDate,
@@ -188,10 +205,33 @@ internal sealed partial class InternalS3Client
             }
 
             var upload = GetUpload(bucket, key, request.UploadId);
-            var listed = request.MultipartUpload?.Parts;
-            if (listed is null || listed.Count == 0)
+
+            // No body at all is a request for no parts; a body whose part list is empty, or whose entry
+            // lacks its number or its ETag, fails the schema.
+            if (request.MultipartUpload is null)
             {
-                throw new S3Exception("MalformedXML", "The XML you provided was not well-formed or did not validate against our published schema", HttpStatusCode.BadRequest);
+                throw S3Errors.InvalidRequest("You must specify at least one part");
+            }
+
+            var listed = request.MultipartUpload.Parts;
+            if (listed is null || listed.Count == 0 || listed.Any(p => p.PartNumber is null || p.ETag is null))
+            {
+                throw S3Errors.MalformedXml();
+            }
+
+            if (request.ChecksumType is not (null or "COMPOSITE" or "FULL_OBJECT"))
+            {
+                throw S3Errors.InvalidRequest("Value for x-amz-checksum-type header is invalid.");
+            }
+
+            // An object checksum the upload wasn't created for (with none, any but the default CRC64NVME).
+            foreach (var algorithm in S3Checksums.Algorithms)
+            {
+                if (GetChecksum(request, algorithm) is not null && algorithm != (upload.ChecksumAlgorithm ?? "CRC64NVME"))
+                {
+                    throw S3Errors.InvalidRequest(
+                        $"Checksum Type mismatch occurred, expected checksum Type: {upload.ChecksumAlgorithm?.ToLowerInvariant() ?? "null"}, actual checksum Type: {algorithm.ToLowerInvariant()}");
+                }
             }
 
             var parts = new List<S3UploadedPart>();
@@ -284,6 +324,7 @@ internal sealed partial class InternalS3Client
                 ServerSideEncryption = upload.ServerSideEncryption,
                 SseKmsKeyId = upload.SseKmsKeyId,
                 BucketKeyEnabled = upload.BucketKeyEnabled,
+                SseKmsEncryptionContext = upload.SseKmsEncryptionContext,
                 SseCustomerKeyMd5 = upload.SseCustomerKeyMd5,
                 ChecksumAlgorithm = checksumAlgorithm,
                 Checksum = checksum,
@@ -301,7 +342,7 @@ internal sealed partial class InternalS3Client
             ReplicateWrite(bucket, version);
             var output = new CompleteMultipartUploadOutput
             {
-                Location = $"https://{bucket.Name}.s3.{bucket.Region}.amazonaws.com/{Uri.EscapeDataString(key).Replace("%2F", "/", StringComparison.Ordinal)}",
+                Location = $"https://{bucket.Name}.s3.{bucket.Region}.amazonaws.com/{FormEncode(key)}",
                 Bucket = bucket.Name,
                 Key = key,
                 ETag = version.ETag,
@@ -595,5 +636,32 @@ internal sealed partial class InternalS3Client
         }
 
         return (first, last - first + 1);
+    }
+
+    /// <summary>
+    /// A key as CompleteMultipartUpload's <c>Location</c> writes it: form-encoded, so every byte but an
+    /// unreserved character is percent-encoded (the slash included) and a space is a plus sign.
+    /// </summary>
+    private static string FormEncode(string key)
+    {
+        var text = new StringBuilder();
+        foreach (var b in Encoding.UTF8.GetBytes(key))
+        {
+            var c = (char)b;
+            if (c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-' or '_' or '.' or '~')
+            {
+                text.Append(c);
+            }
+            else if (c == ' ')
+            {
+                text.Append('+');
+            }
+            else
+            {
+                text.Append('%').Append(b.ToString("X2", CultureInfo.InvariantCulture));
+            }
+        }
+
+        return text.ToString();
     }
 }
