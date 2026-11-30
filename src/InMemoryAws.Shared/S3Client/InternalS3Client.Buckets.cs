@@ -73,7 +73,7 @@ internal sealed partial class InternalS3Client
                 return Task.FromResult(new CreateBucketOutput { Location = "/" + name, BucketArn = existing.Arn });
             }
 
-            var bucket = new S3Bucket(name, bucketRegion, OwnerId, NowToTheSecond);
+            var bucket = new S3Bucket(name, bucketRegion, OwnerId, NowToTheSecond) { LegacyEuConstraint = constraint == "EU" };
             if (request.ObjectLockEnabledForBucket == true)
             {
                 bucket.ObjectLockEnabled = true;
@@ -227,8 +227,12 @@ internal sealed partial class InternalS3Client
                 throw S3Errors.NoSuchBucket(request.Bucket);
             }
 
-            // GetBucketLocation is answered from any region.
-            return Task.FromResult(new GetBucketLocationOutput { LocationConstraint = bucket.Region == "us-east-1" ? null : bucket.Region });
+            // GetBucketLocation is answered from any region, and echoes a legacy EU constraint (the
+            // bucket's region, which ListBuckets and HeadBucket name, is still eu-west-1).
+            return Task.FromResult(new GetBucketLocationOutput
+            {
+                LocationConstraint = bucket.LegacyEuConstraint ? "EU" : bucket.Region == "us-east-1" ? null : bucket.Region,
+            });
         }
     }
 
@@ -366,4 +370,11 @@ internal static class S3BucketNames
         return !ReservedPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal))
             && !ReservedSuffixes.Any(s => name.EndsWith(s, StringComparison.Ordinal));
     }
+}
+
+/// <summary>What CreateBucket keeps of its request beyond the bucket's region.</summary>
+internal sealed partial class S3Bucket
+{
+    /// <summary>Whether the bucket was created with the legacy <c>EU</c> constraint, which GetBucketLocation echoes.</summary>
+    public bool LegacyEuConstraint { get; init; }
 }

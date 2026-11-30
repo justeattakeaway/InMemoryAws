@@ -28,6 +28,7 @@ internal sealed partial class InternalS3Client
         CheckMetadataSize(metadata);
         var storageClass = CheckStorageClass(request.StorageClass);
         var sseCustomerKeyMd5 = SseCustomerKeyMd5(request.SSECustomerAlgorithm, request.SSECustomerKey, request.SSECustomerKeyMD5);
+        CheckSseKmsKeyHeader(request.ServerSideEncryption, request.SSEKMSKeyId);
 
         lock (Store.Gate)
         {

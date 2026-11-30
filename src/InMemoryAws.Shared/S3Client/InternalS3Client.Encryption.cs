@@ -25,8 +25,9 @@ internal sealed partial class InternalS3Client
     /// </summary>
     public override Task<PutBucketEncryptionOutput> PutBucketEncryptionAsync(PutBucketEncryptionRequest request, CancellationToken cancellationToken)
     {
+        // Exactly one rule: none, or two, is MalformedXML.
         var rules = request.ServerSideEncryptionConfiguration?.Rules;
-        if (rules is null || rules.Count == 0)
+        if (rules is null || rules.Count != 1)
         {
             throw S3Errors.MalformedXml();
         }

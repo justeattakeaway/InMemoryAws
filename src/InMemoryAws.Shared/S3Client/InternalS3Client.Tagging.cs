@@ -96,8 +96,9 @@ internal sealed partial class InternalS3Client
     /// <summary>
     /// The version whose tags a request (of HTTP <paramref name="method"/>) reads or writes: the current
     /// one, or the one named. A delete marker has no tag set: named by version id it is
-    /// <c>MethodNotAllowed</c>, and so is GetObjectTagging's read of a key whose current version is one
-    /// (where GetObject answers <c>NoSuchKey</c>); both refusals carry the marker's headers.
+    /// <c>MethodNotAllowed</c>, and so are GetObjectTagging's and DeleteObjectTagging's requests for a key
+    /// whose current version is one (where GetObject answers <c>NoSuchKey</c>); the refusals carry the
+    /// marker's headers.
     /// </summary>
     private static S3ObjectVersion TaggedVersion(S3Bucket bucket, string? key, string? versionId, string method)
     {
@@ -115,7 +116,7 @@ internal sealed partial class InternalS3Client
         }
 
         var current = bucket.Current(name);
-        if (current is { IsDeleteMarker: true } && method == "GET")
+        if (current is { IsDeleteMarker: true } && method is ("GET" or "DELETE"))
         {
             throw DeleteMarkerNotAllowed(method, current);
         }

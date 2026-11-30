@@ -33,6 +33,9 @@ internal static class S3RequestAuthentication
     private const string SignatureMismatchMessage =
         "The request signature we calculated does not match the signature you provided. Check your key and signing method.";
 
+    /// <summary>The whitespace SigV4 folds inside a header value besides the space.</summary>
+    private static readonly char[] Tab = ['\t'];
+
     /// <summary>Checks <paramref name="request"/>; refuses it with the <see cref="S3Exception"/> S3 answers.</summary>
     public static void Check(S3WireRequest request, InMemoryAwsCloud cloud)
     {
@@ -193,6 +196,7 @@ internal static class S3RequestAuthentication
         var scope = $"{known.Date}/{known.Region}/{known.Service}/aws4_request";
         var key = SigningKey(known.Secret, known.Date, known.Region, known.Service);
         VerifySignature(request, known.AccessKey, key, amzDate, scope, signedHeaders, signature, payloadHash, presigned: false);
+        RefuseUnsignedAmzHeaders(request, signedHeaders);
 
         if (payloadHash.Length == 64 && IsHex(payloadHash))
         {
@@ -280,7 +284,7 @@ internal static class S3RequestAuthentication
         foreach (var path in new[] { UriEncode(S3Addressing.PercentDecode(request.RawPath), keepSlash: true), request.RawPath }.Distinct(StringComparer.Ordinal))
         {
             var canonical = string.Join("\n", request.Method, path, query, headers, signedHeaders, payloadHash);
-            var stringToSign = string.Join("\n", Algorithm, amzDate, scope, HexSha256(Encoding.UTF8.GetBytes(canonical)));
+            var stringToSign = string.Join("\n", Algorithm, amzDate, scope, HexSha256(CanonicalBytes(canonical)));
             if (string.Equals(Hex(Hmac(signingKey, stringToSign)), signature, StringComparison.OrdinalIgnoreCase))
             {
                 return;
@@ -376,6 +380,22 @@ internal static class S3RequestAuthentication
     }
 
     /// <summary>The signed headers in SigV4's canonical form: <c>name:value</c> lines, values trimmed and spaces collapsed.</summary>
+    /// <summary>
+    /// S3 requires every <c>x-amz-*</c> header of a request signed in its <c>Authorization</c> header to
+    /// be signed: one left out of <c>SignedHeaders</c> refuses the whole request, so it can't take effect.
+    /// </summary>
+    private static void RefuseUnsignedAmzHeaders(S3WireRequest request, string signedHeaders)
+    {
+        var signed = new HashSet<string>(signedHeaders.Split(';'), StringComparer.OrdinalIgnoreCase);
+        foreach (var name in request.Headers.Keys)
+        {
+            if (name.StartsWith("x-amz-", StringComparison.OrdinalIgnoreCase) && !signed.Contains(name))
+            {
+                throw new S3Exception("AccessDenied", "There were headers present in the request which were not signed", HttpStatusCode.Forbidden);
+            }
+        }
+    }
+
     private static string CanonicalHeaders(S3WireRequest request, string signedHeaders)
     {
         var text = new StringBuilder();
@@ -388,9 +408,34 @@ internal static class S3RequestAuthentication
         return text.ToString();
     }
 
+    /// <summary>
+    /// The canonical request as the bytes its client hashed: a header value's characters are the bytes
+    /// it was sent as (ISO-8859-1), so S3 hashes them as sent. A character no byte stands for can only
+    /// come from a caller in this process, which signed the text as UTF-8.
+    /// </summary>
+    private static byte[] CanonicalBytes(string canonical)
+    {
+        var bytes = new byte[canonical.Length];
+        for (var i = 0; i < canonical.Length; i++)
+        {
+            if (canonical[i] > '\u00ff')
+            {
+                return Encoding.UTF8.GetBytes(canonical);
+            }
+
+            bytes[i] = (byte)canonical[i];
+        }
+
+        return bytes;
+    }
+
+    /// <summary>
+    /// SigV4's canonical header value (already trimmed): each run of whitespace inside it, TABs
+    /// included, folded to one space.
+    /// </summary>
     private static string CollapseSpaces(string value)
     {
-        if (value.IndexOf("  ", StringComparison.Ordinal) < 0)
+        if (value.IndexOf("  ", StringComparison.Ordinal) < 0 && value.IndexOfAny(Tab) < 0)
         {
             return value;
         }
@@ -399,11 +444,11 @@ internal static class S3RequestAuthentication
         var space = false;
         foreach (var c in value)
         {
-            if (c == ' ')
+            if (c is ' ' or '\t')
             {
                 if (!space)
                 {
-                    text.Append(c);
+                    text.Append(' ');
                 }
 
                 space = true;

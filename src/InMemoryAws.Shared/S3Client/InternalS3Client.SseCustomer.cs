@@ -54,7 +54,6 @@ internal sealed partial class InternalS3Client
         var algorithm = request.Header("x-amz-copy-source-server-side-encryption-customer-algorithm");
         if (algorithm is not null && algorithm != "AES256")
         {
-            // Worded otherwise than the same refusal of the destination's algorithm.
             throw new S3Exception(
                 "InvalidEncryptionAlgorithmError",
                 "The Encryption request you specified is not valid. Supported value: AES256.",
@@ -137,7 +136,7 @@ internal sealed partial class InternalS3Client
         {
             throw new S3Exception(
                 "InvalidEncryptionAlgorithmError",
-                "The encryption request you specified is not valid. The valid value is AES256.",
+                "The Encryption request you specified is not valid. Supported value: AES256.",
                 System.Net.HttpStatusCode.BadRequest,
                 ("ArgumentName", "x-amz-server-side-encryption-customer-algorithm"),
                 ("ArgumentValue", algorithm));

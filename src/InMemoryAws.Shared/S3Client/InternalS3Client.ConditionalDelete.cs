@@ -35,10 +35,16 @@ internal sealed partial class InternalS3Client
     /// DeleteObject's conditions: <c>If-Match</c> (the current version's ETag), and
     /// <c>x-amz-if-match-last-modified-time</c> and <c>x-amz-if-match-size</c> (its last-modified time and
     /// size). One that fails is <c>PreconditionFailed</c>, and a key with no current version is
-    /// <c>NoSuchKey</c>.
+    /// <c>NoSuchKey</c>. <c>x-amz-if-match-size</c> is a directory bucket's: a general purpose bucket
+    /// refuses it as <c>NotImplemented</c>, whatever the size.
     /// </summary>
     private static void CheckDeleteIfMatch(S3Bucket bucket, string key, DeleteObjectRequest request)
     {
+        if (request.IfMatchSize is not null && !bucket.IsDirectory)
+        {
+            throw S3Errors.NotImplemented();
+        }
+
         if (request.IfMatch is null && request.IfMatchLastModifiedTime is null && request.IfMatchSize is null)
         {
             return;

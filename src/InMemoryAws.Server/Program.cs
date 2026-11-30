@@ -15,6 +15,14 @@ var region = builder.Configuration.GetValue("region", "us-east-1")!;
 var accountId = builder.Configuration.GetValue("account-id", "000000000000")!;
 
 builder.WebHost.UseUrls($"http://*:{port}");
+
+// AWS reads header bytes as ISO-8859-1 (a SigV4 signature covers them as sent), and answers a header
+// it stored that way with the same bytes; so each header character is one byte, both ways.
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.RequestHeaderEncodingSelector = _ => System.Text.Encoding.Latin1;
+    options.ResponseHeaderEncodingSelector = _ => System.Text.Encoding.Latin1;
+});
 builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.Zero);
 
 var registry = new CloudRegistry(accountId, region, new Uri($"http://localhost:{port}"));
