@@ -26,6 +26,11 @@ internal sealed partial class InternalS3Client
 
             var key = CheckKey(request.Key);
             var sourceKey = RenameSourceKey(bucket, request.RenameSource);
+            if (key.EndsWith('/') || sourceKey.EndsWith('/'))
+            {
+                throw S3Errors.InvalidRequest("Both Key and SourceKey must not end in the delimiter");
+            }
+
             var fingerprint = RenameFingerprint(key, sourceKey, request);
             if (request.ClientToken is { } token && bucket.RenameTokens.TryGetValue(token, out var seen))
             {

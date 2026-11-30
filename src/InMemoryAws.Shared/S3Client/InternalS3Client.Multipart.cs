@@ -51,6 +51,12 @@ internal sealed partial class InternalS3Client
         {
             var bucket = GetBucket(request.Bucket);
             var key = CheckKey(request.Key);
+            CheckDirectoryWrite(bucket, request.ServerSideEncryption, request.SSECustomerAlgorithm ?? request.SSECustomerKey, request.SSEKMSEncryptionContext);
+
+            // Without encryption headers, the upload is encrypted as a PutObject would be: by the
+            // bucket's default, or in a directory bucket by the session's.
+            var headerless = request.SSECustomerAlgorithm is null ? HeaderlessEncryption(bucket) : default;
+            var sse = request.ServerSideEncryption ?? headerless.Algorithm ?? "AES256";
             var upload = new S3MultipartUpload
             {
                 UploadId = NewUploadId(),
@@ -65,9 +71,9 @@ internal sealed partial class InternalS3Client
                 WebsiteRedirectLocation = request.WebsiteRedirectLocation,
                 Metadata = metadata,
                 StorageClass = storageClass,
-                ServerSideEncryption = request.ServerSideEncryption ?? "AES256",
-                SseKmsKeyId = request.SSEKMSKeyId,
-                BucketKeyEnabled = request.BucketKeyEnabled,
+                ServerSideEncryption = sse,
+                SseKmsKeyId = request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? headerless.KmsKeyId : null),
+                BucketKeyEnabled = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? headerless.BucketKeyEnabled : null),
                 SseCustomerKeyMd5 = request.SSECustomerKeyMD5,
                 Tags = tags,
                 ChecksumAlgorithm = algorithm,
@@ -109,6 +115,11 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
+            if (bucket.IsDirectory && request.ContentMD5 is not null)
+            {
+                throw new S3Exception("NotImplemented", "This bucket does not support Content Md5 header.", HttpStatusCode.NotImplemented);
+            }
+
             var upload = GetUpload(bucket, request.Key, request.UploadId);
             if (upload.ChecksumAlgorithm is { } expected && algorithm is not null && algorithm != expected)
             {
@@ -394,6 +405,11 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
+            if (bucket.IsDirectory && !string.IsNullOrEmpty(request.Prefix) && request.Prefix![request.Prefix.Length - 1] != '/')
+            {
+                throw S3Errors.InvalidRequest(DirectoryUnterminatedPrefix);
+            }
+
             var output = new ListMultipartUploadsOutput
             {
                 Bucket = bucket.Name,

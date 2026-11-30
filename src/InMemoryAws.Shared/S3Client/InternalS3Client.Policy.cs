@@ -136,7 +136,7 @@ internal sealed partial class InternalS3Client
     /// statement without a valid <c>Effect</c>, an action S3 doesn't define, a resource outside this
     /// bucket, or an <c>s3:</c> condition key S3 doesn't define (see <see cref="S3PolicyVocabulary"/>).
     /// </summary>
-    private static void ValidateBucketPolicy(S3Bucket bucket, string text)
+    private void ValidateBucketPolicy(S3Bucket bucket, string text)
     {
         JsonObject? document;
         try
@@ -184,19 +184,24 @@ internal sealed partial class InternalS3Client
                 throw MalformedPolicy("Missing required field Principal");
             }
 
+            // A directory bucket's policy grants S3 Express actions (s3express:CreateSession and the
+            // like) on its s3express ARN; an s3: action is not one of them.
             foreach (var action in StringsOf(statement["Action"] ?? statement["NotAction"]))
             {
-                if (!S3PolicyVocabulary.IsValidAction(action))
+                if (bucket.IsDirectory
+                    ? !(action == "*" || action.StartsWith("s3express:", StringComparison.OrdinalIgnoreCase))
+                    : !S3PolicyVocabulary.IsValidAction(action))
                 {
                     throw MalformedPolicy("Policy has invalid action");
                 }
             }
 
+            var arn = bucket.IsDirectory ? bucket.DirectoryArn(_cloud.CurrentAccountId) : bucket.Arn;
             foreach (var resource in StringsOf(statement["Resource"] ?? statement["NotResource"]))
             {
                 if (resource != "*"
-                    && resource != bucket.Arn
-                    && !resource.StartsWith(bucket.Arn + "/", StringComparison.Ordinal)
+                    && resource != arn
+                    && !resource.StartsWith(arn + "/", StringComparison.Ordinal)
                     && !(resource.IndexOfAny(['*', '?']) >= 0 && resource.StartsWith("arn:aws:s3:::", StringComparison.Ordinal)))
                 {
                     throw MalformedPolicy("Policy has invalid resource");

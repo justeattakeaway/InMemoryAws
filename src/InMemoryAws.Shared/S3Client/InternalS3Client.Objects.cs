@@ -33,6 +33,7 @@ internal sealed partial class InternalS3Client
         {
             var bucket = GetBucket(request.Bucket);
             var key = CheckKey(request.Key);
+            CheckDirectoryWrite(bucket, request.ServerSideEncryption, request.SSECustomerAlgorithm ?? request.SSECustomerKey, request.SSEKMSEncryptionContext);
             CheckWriteConditions(bucket, key, request.IfMatch, request.IfNoneMatch);
             var headerless = HeaderlessEncryption(bucket);
             var sse = request.ServerSideEncryption ?? headerless.Algorithm ?? "AES256";

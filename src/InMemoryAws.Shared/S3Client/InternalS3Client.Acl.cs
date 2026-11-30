@@ -278,7 +278,8 @@ internal sealed partial class InternalS3Client
                 throw S3Errors.MalformedXml();
             }
 
-            if (!Store.Buckets.TryGetValue(targetName, out var target))
+            // A directory bucket can't take server access logs: S3 doesn't find it as a logging target.
+            if (!Store.Buckets.TryGetValue(targetName, out var target) || target.IsDirectory)
             {
                 throw new S3Exception(
                     "InvalidTargetBucketForLogging",
