@@ -1577,12 +1577,13 @@ internal static class EventBridgeRequestValidation
             var memberPath = path.Length == 0 ? "pathParameterValues" : path + "." + "pathParameterValues";
             if (value.PathParameterValues is not null)
             {
-                for (var i0 = 0; i0 < value.PathParameterValues.Count; i0++)
+                foreach (var element0 in value.PathParameterValues)
                 {
-                    var item0 = value.PathParameterValues[i0];
-                    var elementPath0 = memberPath + "." + (i0 + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + ".member";
-                    if (!Pattern19.IsMatch(item0))
-                        violations.Add(AwsValidation.Clause(item0, elementPath0, "Member must satisfy regular expression pattern: ^(?!\\s*$).+"));
+                    if (!Pattern19.IsMatch(element0))
+                    {
+                        violations.Add(AwsValidation.Clause(JavaRendering.List(value.PathParameterValues, x8 => x8), memberPath, "Member must satisfy constraint: [Member must satisfy regular expression pattern: ^(?!\\s*$).+]"));
+                        break;
+                    }
                 }
             }
         }
@@ -1594,7 +1595,7 @@ internal static class EventBridgeRequestValidation
                 {
                     if (key0.Length > 512 || !Pattern3.IsMatch(key0))
                     {
-                        violations.Add(AwsValidation.Clause(JavaRendering.Map(value.HeaderParameters, x8 => x8), memberPath, "Map keys must satisfy constraint: [Member must have length less than or equal to 512, Member must have length greater than or equal to 0, Member must satisfy regular expression pattern: ^[!#$%&'*+-.^_`|~0-9a-zA-Z]+$]"));
+                        violations.Add(AwsValidation.Clause(JavaRendering.Map(value.HeaderParameters, x9 => x9), memberPath, "Map keys must satisfy constraint: [Member must have length less than or equal to 512, Member must have length greater than or equal to 0, Member must satisfy regular expression pattern: ^[!#$%&'*+-.^_`|~0-9a-zA-Z]+$]"));
                         break;
                     }
                 }
@@ -1602,7 +1603,7 @@ internal static class EventBridgeRequestValidation
                 {
                     if (value0.Length > 512)
                     {
-                        violations.Add(AwsValidation.Clause(JavaRendering.Map(value.HeaderParameters, x9 => x9), memberPath, "Map value must satisfy constraint: [Member must have length less than or equal to 512, Member must have length greater than or equal to 0]"));
+                        violations.Add(AwsValidation.Clause(JavaRendering.Map(value.HeaderParameters, x10 => x10), memberPath, "Map value must satisfy constraint: [Member must have length less than or equal to 512, Member must have length greater than or equal to 0]"));
                         break;
                     }
                 }
@@ -1616,7 +1617,7 @@ internal static class EventBridgeRequestValidation
                 {
                     if (key0.Length > 512 || !Pattern5.IsMatch(key0))
                     {
-                        violations.Add(AwsValidation.Clause(JavaRendering.Map(value.QueryStringParameters, x10 => x10), memberPath, "Map keys must satisfy constraint: [Member must have length less than or equal to 512, Member must have length greater than or equal to 0, Member must satisfy regular expression pattern: [^\\x00-\\x1F\\x7F]+]"));
+                        violations.Add(AwsValidation.Clause(JavaRendering.Map(value.QueryStringParameters, x11 => x11), memberPath, "Map keys must satisfy constraint: [Member must have length less than or equal to 512, Member must have length greater than or equal to 0, Member must satisfy regular expression pattern: [^\\x00-\\x1F\\x7F]+]"));
                         break;
                     }
                 }
@@ -1624,7 +1625,7 @@ internal static class EventBridgeRequestValidation
                 {
                     if (value0.Length > 512 || !Pattern4.IsMatch(value0))
                     {
-                        violations.Add(AwsValidation.Clause(JavaRendering.Map(value.QueryStringParameters, x11 => x11), memberPath, "Map value must satisfy constraint: [Member must have length less than or equal to 512, Member must have length greater than or equal to 0, Member must satisfy regular expression pattern: [^\\x00-\\x09\\x0B\\x0C\\x0E-\\x1F\\x7F]+]"));
+                        violations.Add(AwsValidation.Clause(JavaRendering.Map(value.QueryStringParameters, x12 => x12), memberPath, "Map value must satisfy constraint: [Member must have length less than or equal to 512, Member must have length greater than or equal to 0, Member must satisfy regular expression pattern: [^\\x00-\\x09\\x0B\\x0C\\x0E-\\x1F\\x7F]+]"));
                         break;
                     }
                 }
@@ -1639,12 +1640,12 @@ internal static class EventBridgeRequestValidation
             if (value.InputPathsMap is not null)
             {
                 if (value.InputPathsMap.Count > 100)
-                    violations.Add(AwsValidation.Clause(JavaRendering.Map(value.InputPathsMap, x12 => x12), memberPath, "Member must have length less than or equal to 100"));
+                    violations.Add(AwsValidation.Clause(JavaRendering.Map(value.InputPathsMap, x13 => x13), memberPath, "Member must have length less than or equal to 100"));
                 foreach (var key0 in value.InputPathsMap.Keys)
                 {
                     if (key0.Length < 1 || key0.Length > 256 || !Pattern20.IsMatch(key0))
                     {
-                        violations.Add(AwsValidation.Clause(JavaRendering.Map(value.InputPathsMap, x13 => x13), memberPath, "Map keys must satisfy constraint: [Member must have length less than or equal to 256, Member must have length greater than or equal to 1, Member must satisfy regular expression pattern: [A-Za-z0-9\\_\\-]+]"));
+                        violations.Add(AwsValidation.Clause(JavaRendering.Map(value.InputPathsMap, x14 => x14), memberPath, "Map keys must satisfy constraint: [Member must have length less than or equal to 256, Member must have length greater than or equal to 1, Member must satisfy regular expression pattern: [A-Za-z0-9\\_\\-]+]"));
                         break;
                     }
                 }
@@ -1652,7 +1653,7 @@ internal static class EventBridgeRequestValidation
                 {
                     if (value0.Length > 256)
                     {
-                        violations.Add(AwsValidation.Clause(JavaRendering.Map(value.InputPathsMap, x14 => x14), memberPath, "Map value must satisfy constraint: [Member must have length less than or equal to 256, Member must have length greater than or equal to 0]"));
+                        violations.Add(AwsValidation.Clause(JavaRendering.Map(value.InputPathsMap, x15 => x15), memberPath, "Map value must satisfy constraint: [Member must have length less than or equal to 256, Member must have length greater than or equal to 0]"));
                         break;
                     }
                 }
@@ -2353,6 +2354,46 @@ internal static class EventBridgeRequestValidation
         }
     }
 
+    internal static void Validate_PutEventsRequestEntry(PutEventsRequestEntry value, string path, List<string> violations)
+    {
+        {
+            var memberPath = path.Length == 0 ? "traceHeader" : path + "." + "traceHeader";
+            if (value.TraceHeader is not null)
+            {
+                if (value.TraceHeader.Length < 1)
+                    violations.Add(AwsValidation.Clause(value.TraceHeader, memberPath, "Member must have length greater than or equal to 1"));
+                if (value.TraceHeader.Length > 500)
+                    violations.Add(AwsValidation.Clause(value.TraceHeader, memberPath, "Member must have length less than or equal to 500"));
+            }
+        }
+        {
+            var memberPath = path.Length == 0 ? "eventBusName" : path + "." + "eventBusName";
+            if (value.EventBusName is not null)
+            {
+                if (value.EventBusName.Length < 1)
+                    violations.Add(AwsValidation.Clause(value.EventBusName, memberPath, "Member must have length greater than or equal to 1"));
+                if (value.EventBusName.Length > 1600)
+                    violations.Add(AwsValidation.Clause(value.EventBusName, memberPath, "Member must have length less than or equal to 1600"));
+                if (!Pattern23.IsMatch(value.EventBusName))
+                    violations.Add(AwsValidation.Clause(value.EventBusName, memberPath, "Member must satisfy regular expression pattern: (arn:aws[\\w-]*:events:[a-z]+-[a-z]+-[\\w-]+:[0-9]{12}:event-bus\\/)?[\\.\\-_A-Za-z0-9]+"));
+            }
+        }
+        {
+            var memberPath = path.Length == 0 ? "resources" : path + "." + "resources";
+            if (value.Resources is not null)
+            {
+                foreach (var element0 in value.Resources)
+                {
+                    if (element0.Length > 2048)
+                    {
+                        violations.Add(AwsValidation.Clause(JavaRendering.List(value.Resources, x16 => x16), memberPath, "Member must satisfy constraint: [Member must have length less than or equal to 2048, Member must have length greater than or equal to 0]"));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
     internal static void Validate_PutPermissionRequest(PutPermissionRequest value, string path, List<string> violations)
     {
         {
@@ -2363,7 +2404,7 @@ internal static class EventBridgeRequestValidation
                     violations.Add(AwsValidation.Clause(value.Principal, memberPath, "Member must have length greater than or equal to 1"));
                 if (value.Principal.Length > 12)
                     violations.Add(AwsValidation.Clause(value.Principal, memberPath, "Member must have length less than or equal to 12"));
-                if (!Pattern23.IsMatch(value.Principal))
+                if (!Pattern24.IsMatch(value.Principal))
                     violations.Add(AwsValidation.Clause(value.Principal, memberPath, "Member must satisfy regular expression pattern: (\\d{12}|\\*)"));
             }
         }
@@ -2394,7 +2435,7 @@ internal static class EventBridgeRequestValidation
                     violations.Add(AwsValidation.Clause(value.StatementId, memberPath, "Member must have length greater than or equal to 1"));
                 if (value.StatementId.Length > 64)
                     violations.Add(AwsValidation.Clause(value.StatementId, memberPath, "Member must have length less than or equal to 64"));
-                if (!Pattern24.IsMatch(value.StatementId))
+                if (!Pattern25.IsMatch(value.StatementId))
                     violations.Add(AwsValidation.Clause(value.StatementId, memberPath, "Member must satisfy regular expression pattern: [a-zA-Z0-9-_]+"));
             }
         }
@@ -2406,7 +2447,7 @@ internal static class EventBridgeRequestValidation
                     violations.Add(AwsValidation.Clause(value.Action, memberPath, "Member must have length greater than or equal to 1"));
                 if (value.Action.Length > 64)
                     violations.Add(AwsValidation.Clause(value.Action, memberPath, "Member must have length less than or equal to 64"));
-                if (!Pattern25.IsMatch(value.Action))
+                if (!Pattern26.IsMatch(value.Action))
                     violations.Add(AwsValidation.Clause(value.Action, memberPath, "Member must satisfy regular expression pattern: events:[a-zA-Z]+"));
             }
         }
@@ -2537,9 +2578,9 @@ internal static class EventBridgeRequestValidation
             if (value.Targets is not null)
             {
                 if (value.Targets.Count < 1)
-                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.Targets, x15 => Render_Target(x15)), memberPath, "Member must have length greater than or equal to 1"));
+                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.Targets, x17 => Render_Target(x17)), memberPath, "Member must have length greater than or equal to 1"));
                 if (value.Targets.Count > 100)
-                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.Targets, x16 => Render_Target(x16)), memberPath, "Member must have length less than or equal to 100"));
+                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.Targets, x18 => Render_Target(x18)), memberPath, "Member must have length less than or equal to 100"));
                 for (var i0 = 0; i0 < value.Targets.Count; i0++)
                 {
                     var item0 = value.Targets[i0];
@@ -2557,15 +2598,14 @@ internal static class EventBridgeRequestValidation
             if (value.Sqls is not null)
             {
                 if (value.Sqls.Count > 40)
-                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.Sqls, x17 => x17), memberPath, "Member must have length less than or equal to 40"));
-                for (var i0 = 0; i0 < value.Sqls.Count; i0++)
+                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.Sqls, x19 => x19), memberPath, "Member must have length less than or equal to 40"));
+                foreach (var element0 in value.Sqls)
                 {
-                    var item0 = value.Sqls[i0];
-                    var elementPath0 = memberPath + "." + (i0 + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + ".member";
-                    if (item0.Length < 1)
-                        violations.Add(AwsValidation.Clause(item0, elementPath0, "Member must have length greater than or equal to 1"));
-                    if (item0.Length > 100000)
-                        violations.Add(AwsValidation.Clause(item0, elementPath0, "Member must have length less than or equal to 100000"));
+                    if (element0.Length < 1 || element0.Length > 100000)
+                    {
+                        violations.Add(AwsValidation.Clause(JavaRendering.List(value.Sqls, x20 => x20), memberPath, "Member must satisfy constraint: [Member must have length less than or equal to 100000, Member must have length greater than or equal to 1]"));
+                        break;
+                    }
                 }
             }
         }
@@ -2601,7 +2641,7 @@ internal static class EventBridgeRequestValidation
                     violations.Add(AwsValidation.Clause(value.SecretManagerArn, memberPath, "Member must have length greater than or equal to 1"));
                 if (value.SecretManagerArn.Length > 1600)
                     violations.Add(AwsValidation.Clause(value.SecretManagerArn, memberPath, "Member must have length less than or equal to 1600"));
-                if (!Pattern26.IsMatch(value.SecretManagerArn))
+                if (!Pattern27.IsMatch(value.SecretManagerArn))
                     violations.Add(AwsValidation.Clause(value.SecretManagerArn, memberPath, "Member must satisfy regular expression pattern: (^arn:aws([a-z]|\\-)*:secretsmanager:[a-z0-9-.]+:.*)|(\\$(\\.[\\w_-]+(\\[(\\d+|\\*)\\])*)*)"));
             }
         }
@@ -2649,7 +2689,7 @@ internal static class EventBridgeRequestValidation
                     violations.Add(AwsValidation.Clause(value.StatementId, memberPath, "Member must have length greater than or equal to 1"));
                 if (value.StatementId.Length > 64)
                     violations.Add(AwsValidation.Clause(value.StatementId, memberPath, "Member must have length less than or equal to 64"));
-                if (!Pattern24.IsMatch(value.StatementId))
+                if (!Pattern25.IsMatch(value.StatementId))
                     violations.Add(AwsValidation.Clause(value.StatementId, memberPath, "Member must satisfy regular expression pattern: [a-zA-Z0-9-_]+"));
             }
         }
@@ -2694,19 +2734,16 @@ internal static class EventBridgeRequestValidation
             if (value.Ids is not null)
             {
                 if (value.Ids.Count < 1)
-                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.Ids, x18 => x18), memberPath, "Member must have length greater than or equal to 1"));
+                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.Ids, x21 => x21), memberPath, "Member must have length greater than or equal to 1"));
                 if (value.Ids.Count > 100)
-                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.Ids, x19 => x19), memberPath, "Member must have length less than or equal to 100"));
-                for (var i0 = 0; i0 < value.Ids.Count; i0++)
+                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.Ids, x22 => x22), memberPath, "Member must have length less than or equal to 100"));
+                foreach (var element0 in value.Ids)
                 {
-                    var item0 = value.Ids[i0];
-                    var elementPath0 = memberPath + "." + (i0 + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + ".member";
-                    if (item0.Length < 1)
-                        violations.Add(AwsValidation.Clause(item0, elementPath0, "Member must have length greater than or equal to 1"));
-                    if (item0.Length > 64)
-                        violations.Add(AwsValidation.Clause(item0, elementPath0, "Member must have length less than or equal to 64"));
-                    if (!Pattern1.IsMatch(item0))
-                        violations.Add(AwsValidation.Clause(item0, elementPath0, "Member must satisfy regular expression pattern: [\\.\\-_A-Za-z0-9]+"));
+                    if (element0.Length < 1 || element0.Length > 64 || !Pattern1.IsMatch(element0))
+                    {
+                        violations.Add(AwsValidation.Clause(JavaRendering.List(value.Ids, x23 => x23), memberPath, "Member must satisfy constraint: [Member must have length less than or equal to 64, Member must have length greater than or equal to 1, Member must satisfy regular expression pattern: [\\.\\-_A-Za-z0-9]+]"));
+                        break;
+                    }
                 }
             }
         }
@@ -2718,14 +2755,13 @@ internal static class EventBridgeRequestValidation
             var memberPath = path.Length == 0 ? "filterArns" : path + "." + "filterArns";
             if (value.FilterArns is not null)
             {
-                for (var i0 = 0; i0 < value.FilterArns.Count; i0++)
+                foreach (var element0 in value.FilterArns)
                 {
-                    var item0 = value.FilterArns[i0];
-                    var elementPath0 = memberPath + "." + (i0 + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + ".member";
-                    if (item0.Length < 1)
-                        violations.Add(AwsValidation.Clause(item0, elementPath0, "Member must have length greater than or equal to 1"));
-                    if (item0.Length > 1600)
-                        violations.Add(AwsValidation.Clause(item0, elementPath0, "Member must have length less than or equal to 1600"));
+                    if (element0.Length < 1 || element0.Length > 1600)
+                    {
+                        violations.Add(AwsValidation.Clause(JavaRendering.List(value.FilterArns, x24 => x24), memberPath, "Member must satisfy constraint: [Member must have length less than or equal to 1600, Member must have length greater than or equal to 1]"));
+                        break;
+                    }
                 }
             }
         }
@@ -2807,9 +2843,9 @@ internal static class EventBridgeRequestValidation
             if (value.RunCommandTargets is not null)
             {
                 if (value.RunCommandTargets.Count < 1)
-                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.RunCommandTargets, x20 => Render_RunCommandTarget(x20)), memberPath, "Member must have length greater than or equal to 1"));
+                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.RunCommandTargets, x25 => Render_RunCommandTarget(x25)), memberPath, "Member must have length greater than or equal to 1"));
                 if (value.RunCommandTargets.Count > 5)
-                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.RunCommandTargets, x21 => Render_RunCommandTarget(x21)), memberPath, "Member must have length less than or equal to 5"));
+                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.RunCommandTargets, x26 => Render_RunCommandTarget(x26)), memberPath, "Member must have length less than or equal to 5"));
                 for (var i0 = 0; i0 < value.RunCommandTargets.Count; i0++)
                 {
                     var item0 = value.RunCommandTargets[i0];
@@ -2831,17 +2867,16 @@ internal static class EventBridgeRequestValidation
             if (value.Values is not null)
             {
                 if (value.Values.Count < 1)
-                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.Values, x22 => x22), memberPath, "Member must have length greater than or equal to 1"));
+                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.Values, x27 => x27), memberPath, "Member must have length greater than or equal to 1"));
                 if (value.Values.Count > 50)
-                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.Values, x23 => x23), memberPath, "Member must have length less than or equal to 50"));
-                for (var i0 = 0; i0 < value.Values.Count; i0++)
+                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.Values, x28 => x28), memberPath, "Member must have length less than or equal to 50"));
+                foreach (var element0 in value.Values)
                 {
-                    var item0 = value.Values[i0];
-                    var elementPath0 = memberPath + "." + (i0 + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + ".member";
-                    if (item0.Length < 1)
-                        violations.Add(AwsValidation.Clause(item0, elementPath0, "Member must have length greater than or equal to 1"));
-                    if (item0.Length > 256)
-                        violations.Add(AwsValidation.Clause(item0, elementPath0, "Member must have length less than or equal to 256"));
+                    if (element0.Length < 1 || element0.Length > 256)
+                    {
+                        violations.Add(AwsValidation.Clause(JavaRendering.List(value.Values, x29 => x29), memberPath, "Member must satisfy constraint: [Member must have length less than or equal to 256, Member must have length greater than or equal to 1]"));
+                        break;
+                    }
                 }
             }
         }
@@ -2857,7 +2892,7 @@ internal static class EventBridgeRequestValidation
                     violations.Add(AwsValidation.Clause(value.Key, memberPath, "Member must have length greater than or equal to 1"));
                 if (value.Key.Length > 128)
                     violations.Add(AwsValidation.Clause(value.Key, memberPath, "Member must have length less than or equal to 128"));
-                if (!Pattern27.IsMatch(value.Key))
+                if (!Pattern28.IsMatch(value.Key))
                     violations.Add(AwsValidation.Clause(value.Key, memberPath, "Member must satisfy regular expression pattern: ^[\\p{L}\\p{Z}\\p{N}_.:/=+\\-@]*$"));
             }
         }
@@ -2877,7 +2912,7 @@ internal static class EventBridgeRequestValidation
                     violations.Add(AwsValidation.Clause(value.Name, memberPath, "Member must have length greater than or equal to 1"));
                 if (value.Name.Length > 256)
                     violations.Add(AwsValidation.Clause(value.Name, memberPath, "Member must have length less than or equal to 256"));
-                if (!Pattern28.IsMatch(value.Name))
+                if (!Pattern29.IsMatch(value.Name))
                     violations.Add(AwsValidation.Clause(value.Name, memberPath, "Member must satisfy regular expression pattern: ^[a-zA-Z0-9](-*[a-zA-Z0-9])*$"));
             }
         }
@@ -2902,7 +2937,7 @@ internal static class EventBridgeRequestValidation
             if (value.PipelineParameterList is not null)
             {
                 if (value.PipelineParameterList.Count > 200)
-                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.PipelineParameterList, x24 => Render_SageMakerPipelineParameter(x24)), memberPath, "Member must have length less than or equal to 200"));
+                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.PipelineParameterList, x30 => Render_SageMakerPipelineParameter(x30)), memberPath, "Member must have length less than or equal to 200"));
                 for (var i0 = 0; i0 < value.PipelineParameterList.Count; i0++)
                 {
                     var item0 = value.PipelineParameterList[i0];
@@ -3257,14 +3292,13 @@ internal static class EventBridgeRequestValidation
             }
             if (value.TagKeys is not null)
             {
-                for (var i0 = 0; i0 < value.TagKeys.Count; i0++)
+                foreach (var element0 in value.TagKeys)
                 {
-                    var item0 = value.TagKeys[i0];
-                    var elementPath0 = memberPath + "." + (i0 + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + ".member";
-                    if (item0.Length < 1)
-                        violations.Add(AwsValidation.Clause(item0, elementPath0, "Member must have length greater than or equal to 1"));
-                    if (item0.Length > 128)
-                        violations.Add(AwsValidation.Clause(item0, elementPath0, "Member must have length less than or equal to 128"));
+                    if (element0.Length < 1 || element0.Length > 128)
+                    {
+                        violations.Add(AwsValidation.Clause(JavaRendering.List(value.TagKeys, x31 => x31), memberPath, "Member must satisfy constraint: [Member must have length less than or equal to 128, Member must have length greater than or equal to 1]"));
+                        break;
+                    }
                 }
             }
         }
@@ -3640,9 +3674,9 @@ internal static class EventBridgeRequestValidation
             if (value.EventBuses is not null)
             {
                 if (value.EventBuses.Count > 0 && value.EventBuses.Count < 2)
-                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.EventBuses, x25 => Render_EndpointEventBus(x25)), memberPath, "Member must have length greater than or equal to 2"));
+                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.EventBuses, x32 => Render_EndpointEventBus(x32)), memberPath, "Member must have length greater than or equal to 2"));
                 if (value.EventBuses.Count > 2)
-                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.EventBuses, x26 => Render_EndpointEventBus(x26)), memberPath, "Member must have length less than or equal to 2"));
+                    violations.Add(AwsValidation.Clause(JavaRendering.List(value.EventBuses, x33 => Render_EndpointEventBus(x33)), memberPath, "Member must have length less than or equal to 2"));
                 for (var i0 = 0; i0 < value.EventBuses.Count; i0++)
                 {
                     var item0 = value.EventBuses[i0];
@@ -3760,7 +3794,7 @@ internal static class EventBridgeRequestValidation
         "AppSyncParameters(" + "graphQLOperation=" + (value.GraphQLOperation is null ? "null" : value.GraphQLOperation) + ")";
 
     internal static string Render_AwsVpcConfiguration(AwsVpcConfiguration value) =>
-        "AwsVpcConfiguration(" + "subnets=" + (value.Subnets is null ? "null" : JavaRendering.List(value.Subnets, x27 => x27)) + ", " + "securityGroups=" + (value.SecurityGroups is null ? "null" : JavaRendering.List(value.SecurityGroups, x28 => x28)) + ", " + "assignPublicIp=" + (value.AssignPublicIp is null ? "null" : value.AssignPublicIp) + ")";
+        "AwsVpcConfiguration(" + "subnets=" + (value.Subnets is null ? "null" : JavaRendering.List(value.Subnets, x34 => x34)) + ", " + "securityGroups=" + (value.SecurityGroups is null ? "null" : JavaRendering.List(value.SecurityGroups, x35 => x35)) + ", " + "assignPublicIp=" + (value.AssignPublicIp is null ? "null" : value.AssignPublicIp) + ")";
 
     internal static string Render_BatchArrayProperties(BatchArrayProperties value) =>
         "BatchArrayProperties(" + "size=" + (value.Size is null ? "null" : JavaRendering.Number(value.Size.Value)) + ")";
@@ -3787,7 +3821,7 @@ internal static class EventBridgeRequestValidation
         "ConnectionHeaderParameter(" + "key=" + (value.Key is null ? "null" : value.Key) + ", " + "value=" + (value.Value is null ? "null" : value.Value) + ", " + "isValueSecret=" + (value.IsValueSecret is null ? "null" : JavaRendering.Boolean(value.IsValueSecret.Value)) + ")";
 
     internal static string Render_ConnectionHttpParameters(ConnectionHttpParameters value) =>
-        "ConnectionHttpParameters(" + "headerParameters=" + (value.HeaderParameters is null ? "null" : JavaRendering.List(value.HeaderParameters, x29 => Render_ConnectionHeaderParameter(x29))) + ", " + "queryStringParameters=" + (value.QueryStringParameters is null ? "null" : JavaRendering.List(value.QueryStringParameters, x30 => Render_ConnectionQueryStringParameter(x30))) + ", " + "bodyParameters=" + (value.BodyParameters is null ? "null" : JavaRendering.List(value.BodyParameters, x31 => Render_ConnectionBodyParameter(x31))) + ")";
+        "ConnectionHttpParameters(" + "headerParameters=" + (value.HeaderParameters is null ? "null" : JavaRendering.List(value.HeaderParameters, x36 => Render_ConnectionHeaderParameter(x36))) + ", " + "queryStringParameters=" + (value.QueryStringParameters is null ? "null" : JavaRendering.List(value.QueryStringParameters, x37 => Render_ConnectionQueryStringParameter(x37))) + ", " + "bodyParameters=" + (value.BodyParameters is null ? "null" : JavaRendering.List(value.BodyParameters, x38 => Render_ConnectionBodyParameter(x38))) + ")";
 
     internal static string Render_ConnectionQueryStringParameter(ConnectionQueryStringParameter value) =>
         "ConnectionQueryStringParameter(" + "key=" + (value.Key is null ? "null" : value.Key) + ", " + "value=" + (value.Value is null ? "null" : value.Value) + ", " + "isValueSecret=" + (value.IsValueSecret is null ? "null" : JavaRendering.Boolean(value.IsValueSecret.Value)) + ")";
@@ -3823,10 +3857,10 @@ internal static class EventBridgeRequestValidation
         "CreateConnectionRequest(" + "name=" + (value.Name is null ? "null" : value.Name) + ", " + "description=" + (value.Description is null ? "null" : value.Description) + ", " + "authorizationType=" + (value.AuthorizationType is null ? "null" : value.AuthorizationType) + ", " + "authParameters=" + (value.AuthParameters is null ? "null" : Render_CreateConnectionAuthRequestParameters(value.AuthParameters)) + ", " + "invocationConnectivityParameters=" + (value.InvocationConnectivityParameters is null ? "null" : Render_ConnectivityResourceParameters(value.InvocationConnectivityParameters)) + ", " + "kmsKeyIdentifier=" + (value.KmsKeyIdentifier is null ? "null" : value.KmsKeyIdentifier) + ")";
 
     internal static string Render_CreateEndpointRequest(CreateEndpointRequest value) =>
-        "CreateEndpointRequest(" + "name=" + (value.Name is null ? "null" : value.Name) + ", " + "description=" + (value.Description is null ? "null" : value.Description) + ", " + "routingConfig=" + (value.RoutingConfig is null ? "null" : Render_RoutingConfig(value.RoutingConfig)) + ", " + "replicationConfig=" + (value.ReplicationConfig is null ? "null" : Render_ReplicationConfig(value.ReplicationConfig)) + ", " + "eventBuses=" + (value.EventBuses is null ? "null" : JavaRendering.List(value.EventBuses, x32 => Render_EndpointEventBus(x32))) + ", " + "roleArn=" + (value.RoleArn is null ? "null" : value.RoleArn) + ")";
+        "CreateEndpointRequest(" + "name=" + (value.Name is null ? "null" : value.Name) + ", " + "description=" + (value.Description is null ? "null" : value.Description) + ", " + "routingConfig=" + (value.RoutingConfig is null ? "null" : Render_RoutingConfig(value.RoutingConfig)) + ", " + "replicationConfig=" + (value.ReplicationConfig is null ? "null" : Render_ReplicationConfig(value.ReplicationConfig)) + ", " + "eventBuses=" + (value.EventBuses is null ? "null" : JavaRendering.List(value.EventBuses, x39 => Render_EndpointEventBus(x39))) + ", " + "roleArn=" + (value.RoleArn is null ? "null" : value.RoleArn) + ")";
 
     internal static string Render_CreateEventBusRequest(CreateEventBusRequest value) =>
-        "CreateEventBusRequest(" + "name=" + (value.Name is null ? "null" : value.Name) + ", " + "eventSourceName=" + (value.EventSourceName is null ? "null" : value.EventSourceName) + ", " + "description=" + (value.Description is null ? "null" : value.Description) + ", " + "kmsKeyIdentifier=" + (value.KmsKeyIdentifier is null ? "null" : value.KmsKeyIdentifier) + ", " + "deadLetterConfig=" + (value.DeadLetterConfig is null ? "null" : Render_DeadLetterConfig(value.DeadLetterConfig)) + ", " + "logConfig=" + (value.LogConfig is null ? "null" : Render_LogConfig(value.LogConfig)) + ", " + "tags=" + (value.Tags is null ? "null" : JavaRendering.List(value.Tags, x33 => Render_Tag(x33))) + ")";
+        "CreateEventBusRequest(" + "name=" + (value.Name is null ? "null" : value.Name) + ", " + "eventSourceName=" + (value.EventSourceName is null ? "null" : value.EventSourceName) + ", " + "description=" + (value.Description is null ? "null" : value.Description) + ", " + "kmsKeyIdentifier=" + (value.KmsKeyIdentifier is null ? "null" : value.KmsKeyIdentifier) + ", " + "deadLetterConfig=" + (value.DeadLetterConfig is null ? "null" : Render_DeadLetterConfig(value.DeadLetterConfig)) + ", " + "logConfig=" + (value.LogConfig is null ? "null" : Render_LogConfig(value.LogConfig)) + ", " + "tags=" + (value.Tags is null ? "null" : JavaRendering.List(value.Tags, x40 => Render_Tag(x40))) + ")";
 
     internal static string Render_CreatePartnerEventSourceRequest(CreatePartnerEventSourceRequest value) =>
         "CreatePartnerEventSourceRequest(" + "name=" + (value.Name is null ? "null" : value.Name) + ", " + "account=" + (value.Account is null ? "null" : value.Account) + ")";
@@ -3892,7 +3926,7 @@ internal static class EventBridgeRequestValidation
         "DisableRuleRequest(" + "name=" + (value.Name is null ? "null" : value.Name) + ", " + "eventBusName=" + (value.EventBusName is null ? "null" : value.EventBusName) + ")";
 
     internal static string Render_EcsParameters(EcsParameters value) =>
-        "EcsParameters(" + "taskDefinitionArn=" + (value.TaskDefinitionArn is null ? "null" : value.TaskDefinitionArn) + ", " + "taskCount=" + (value.TaskCount is null ? "null" : JavaRendering.Number(value.TaskCount.Value)) + ", " + "launchType=" + (value.LaunchType is null ? "null" : value.LaunchType) + ", " + "networkConfiguration=" + (value.NetworkConfiguration is null ? "null" : Render_NetworkConfiguration(value.NetworkConfiguration)) + ", " + "platformVersion=" + (value.PlatformVersion is null ? "null" : value.PlatformVersion) + ", " + "group=" + (value.Group is null ? "null" : value.Group) + ", " + "capacityProviderStrategy=" + (value.CapacityProviderStrategy is null ? "null" : JavaRendering.List(value.CapacityProviderStrategy, x34 => Render_CapacityProviderStrategyItem(x34))) + ", " + "enableECSManagedTags=" + (value.EnableECSManagedTags is null ? "null" : JavaRendering.Boolean(value.EnableECSManagedTags.Value)) + ", " + "enableExecuteCommand=" + (value.EnableExecuteCommand is null ? "null" : JavaRendering.Boolean(value.EnableExecuteCommand.Value)) + ", " + "placementConstraints=" + (value.PlacementConstraints is null ? "null" : JavaRendering.List(value.PlacementConstraints, x35 => Render_PlacementConstraint(x35))) + ", " + "placementStrategy=" + (value.PlacementStrategy is null ? "null" : JavaRendering.List(value.PlacementStrategy, x36 => Render_PlacementStrategy(x36))) + ", " + "propagateTags=" + (value.PropagateTags is null ? "null" : value.PropagateTags) + ", " + "referenceId=" + (value.ReferenceId is null ? "null" : value.ReferenceId) + ", " + "tags=" + (value.Tags is null ? "null" : JavaRendering.List(value.Tags, x37 => Render_Tag(x37))) + ")";
+        "EcsParameters(" + "taskDefinitionArn=" + (value.TaskDefinitionArn is null ? "null" : value.TaskDefinitionArn) + ", " + "taskCount=" + (value.TaskCount is null ? "null" : JavaRendering.Number(value.TaskCount.Value)) + ", " + "launchType=" + (value.LaunchType is null ? "null" : value.LaunchType) + ", " + "networkConfiguration=" + (value.NetworkConfiguration is null ? "null" : Render_NetworkConfiguration(value.NetworkConfiguration)) + ", " + "platformVersion=" + (value.PlatformVersion is null ? "null" : value.PlatformVersion) + ", " + "group=" + (value.Group is null ? "null" : value.Group) + ", " + "capacityProviderStrategy=" + (value.CapacityProviderStrategy is null ? "null" : JavaRendering.List(value.CapacityProviderStrategy, x41 => Render_CapacityProviderStrategyItem(x41))) + ", " + "enableECSManagedTags=" + (value.EnableECSManagedTags is null ? "null" : JavaRendering.Boolean(value.EnableECSManagedTags.Value)) + ", " + "enableExecuteCommand=" + (value.EnableExecuteCommand is null ? "null" : JavaRendering.Boolean(value.EnableExecuteCommand.Value)) + ", " + "placementConstraints=" + (value.PlacementConstraints is null ? "null" : JavaRendering.List(value.PlacementConstraints, x42 => Render_PlacementConstraint(x42))) + ", " + "placementStrategy=" + (value.PlacementStrategy is null ? "null" : JavaRendering.List(value.PlacementStrategy, x43 => Render_PlacementStrategy(x43))) + ", " + "propagateTags=" + (value.PropagateTags is null ? "null" : value.PropagateTags) + ", " + "referenceId=" + (value.ReferenceId is null ? "null" : value.ReferenceId) + ", " + "tags=" + (value.Tags is null ? "null" : JavaRendering.List(value.Tags, x44 => Render_Tag(x44))) + ")";
 
     internal static string Render_EnableRuleRequest(EnableRuleRequest value) =>
         "EnableRuleRequest(" + "name=" + (value.Name is null ? "null" : value.Name) + ", " + "eventBusName=" + (value.EventBusName is null ? "null" : value.EventBusName) + ")";
@@ -3904,10 +3938,10 @@ internal static class EventBridgeRequestValidation
         "FailoverConfig(" + "primary=" + (value.Primary is null ? "null" : Render_Primary(value.Primary)) + ", " + "secondary=" + (value.Secondary is null ? "null" : Render_Secondary(value.Secondary)) + ")";
 
     internal static string Render_HttpParameters(HttpParameters value) =>
-        "HttpParameters(" + "pathParameterValues=" + (value.PathParameterValues is null ? "null" : JavaRendering.List(value.PathParameterValues, x38 => x38)) + ", " + "headerParameters=" + (value.HeaderParameters is null ? "null" : JavaRendering.Map(value.HeaderParameters, x39 => x39)) + ", " + "queryStringParameters=" + (value.QueryStringParameters is null ? "null" : JavaRendering.Map(value.QueryStringParameters, x40 => x40)) + ")";
+        "HttpParameters(" + "pathParameterValues=" + (value.PathParameterValues is null ? "null" : JavaRendering.List(value.PathParameterValues, x45 => x45)) + ", " + "headerParameters=" + (value.HeaderParameters is null ? "null" : JavaRendering.Map(value.HeaderParameters, x46 => x46)) + ", " + "queryStringParameters=" + (value.QueryStringParameters is null ? "null" : JavaRendering.Map(value.QueryStringParameters, x47 => x47)) + ")";
 
     internal static string Render_InputTransformer(InputTransformer value) =>
-        "InputTransformer(" + "inputPathsMap=" + (value.InputPathsMap is null ? "null" : JavaRendering.Map(value.InputPathsMap, x41 => x41)) + ", " + "inputTemplate=" + (value.InputTemplate is null ? "null" : value.InputTemplate) + ")";
+        "InputTransformer(" + "inputPathsMap=" + (value.InputPathsMap is null ? "null" : JavaRendering.Map(value.InputPathsMap, x48 => x48)) + ", " + "inputTemplate=" + (value.InputTemplate is null ? "null" : value.InputTemplate) + ")";
 
     internal static string Render_KinesisParameters(KinesisParameters value) =>
         "KinesisParameters(" + "partitionKeyPath=" + (value.PartitionKeyPath is null ? "null" : value.PartitionKeyPath) + ")";
@@ -3966,26 +4000,29 @@ internal static class EventBridgeRequestValidation
     internal static string Render_Primary(Primary value) =>
         "Primary(" + "healthCheck=" + (value.HealthCheck is null ? "null" : value.HealthCheck) + ")";
 
+    internal static string Render_PutEventsRequestEntry(PutEventsRequestEntry value) =>
+        "PutEventsRequestEntry(" + "time=" + (value.Time is null ? "null" : JavaRendering.Timestamp(value.Time.Value)) + ", " + "source=" + (value.Source is null ? "null" : value.Source) + ", " + "resources=" + (value.Resources is null ? "null" : JavaRendering.List(value.Resources, x49 => x49)) + ", " + "detailType=" + (value.DetailType is null ? "null" : value.DetailType) + ", " + "detail=" + (value.Detail is null ? "null" : value.Detail) + ", " + "eventBusName=" + (value.EventBusName is null ? "null" : value.EventBusName) + ", " + "traceHeader=" + (value.TraceHeader is null ? "null" : value.TraceHeader) + ")";
+
     internal static string Render_PutPermissionRequest(PutPermissionRequest value) =>
         "PutPermissionRequest(" + "eventBusName=" + (value.EventBusName is null ? "null" : value.EventBusName) + ", " + "action=" + (value.Action is null ? "null" : value.Action) + ", " + "principal=" + (value.Principal is null ? "null" : value.Principal) + ", " + "statementId=" + (value.StatementId is null ? "null" : value.StatementId) + ", " + "condition=" + (value.Condition is null ? "null" : Render_Condition(value.Condition)) + ", " + "policy=" + (value.Policy is null ? "null" : value.Policy) + ")";
 
     internal static string Render_PutRuleRequest(PutRuleRequest value) =>
-        "PutRuleRequest(" + "name=" + (value.Name is null ? "null" : value.Name) + ", " + "scheduleExpression=" + (value.ScheduleExpression is null ? "null" : value.ScheduleExpression) + ", " + "eventPattern=" + (value.EventPattern is null ? "null" : value.EventPattern) + ", " + "state=" + (value.State is null ? "null" : value.State) + ", " + "description=" + (value.Description is null ? "null" : value.Description) + ", " + "roleArn=" + (value.RoleArn is null ? "null" : value.RoleArn) + ", " + "tags=" + (value.Tags is null ? "null" : JavaRendering.List(value.Tags, x42 => Render_Tag(x42))) + ", " + "eventBusName=" + (value.EventBusName is null ? "null" : value.EventBusName) + ")";
+        "PutRuleRequest(" + "name=" + (value.Name is null ? "null" : value.Name) + ", " + "scheduleExpression=" + (value.ScheduleExpression is null ? "null" : value.ScheduleExpression) + ", " + "eventPattern=" + (value.EventPattern is null ? "null" : value.EventPattern) + ", " + "state=" + (value.State is null ? "null" : value.State) + ", " + "description=" + (value.Description is null ? "null" : value.Description) + ", " + "roleArn=" + (value.RoleArn is null ? "null" : value.RoleArn) + ", " + "tags=" + (value.Tags is null ? "null" : JavaRendering.List(value.Tags, x50 => Render_Tag(x50))) + ", " + "eventBusName=" + (value.EventBusName is null ? "null" : value.EventBusName) + ")";
 
     internal static string Render_PutTargetsRequest(PutTargetsRequest value) =>
-        "PutTargetsRequest(" + "rule=" + (value.Rule is null ? "null" : value.Rule) + ", " + "eventBusName=" + (value.EventBusName is null ? "null" : value.EventBusName) + ", " + "targets=" + (value.Targets is null ? "null" : JavaRendering.List(value.Targets, x43 => Render_Target(x43))) + ")";
+        "PutTargetsRequest(" + "rule=" + (value.Rule is null ? "null" : value.Rule) + ", " + "eventBusName=" + (value.EventBusName is null ? "null" : value.EventBusName) + ", " + "targets=" + (value.Targets is null ? "null" : JavaRendering.List(value.Targets, x51 => Render_Target(x51))) + ")";
 
     internal static string Render_RedshiftDataParameters(RedshiftDataParameters value) =>
-        "RedshiftDataParameters(" + "secretManagerArn=" + (value.SecretManagerArn is null ? "null" : value.SecretManagerArn) + ", " + "database=" + (value.Database is null ? "null" : value.Database) + ", " + "dbUser=" + (value.DbUser is null ? "null" : value.DbUser) + ", " + "sql=" + (value.Sql is null ? "null" : value.Sql) + ", " + "statementName=" + (value.StatementName is null ? "null" : value.StatementName) + ", " + "withEvent=" + (value.WithEvent is null ? "null" : JavaRendering.Boolean(value.WithEvent.Value)) + ", " + "sqls=" + (value.Sqls is null ? "null" : JavaRendering.List(value.Sqls, x44 => x44)) + ")";
+        "RedshiftDataParameters(" + "secretManagerArn=" + (value.SecretManagerArn is null ? "null" : value.SecretManagerArn) + ", " + "database=" + (value.Database is null ? "null" : value.Database) + ", " + "dbUser=" + (value.DbUser is null ? "null" : value.DbUser) + ", " + "sql=" + (value.Sql is null ? "null" : value.Sql) + ", " + "statementName=" + (value.StatementName is null ? "null" : value.StatementName) + ", " + "withEvent=" + (value.WithEvent is null ? "null" : JavaRendering.Boolean(value.WithEvent.Value)) + ", " + "sqls=" + (value.Sqls is null ? "null" : JavaRendering.List(value.Sqls, x52 => x52)) + ")";
 
     internal static string Render_RemovePermissionRequest(RemovePermissionRequest value) =>
         "RemovePermissionRequest(" + "statementId=" + (value.StatementId is null ? "null" : value.StatementId) + ", " + "removeAllPermissions=" + (value.RemoveAllPermissions is null ? "null" : JavaRendering.Boolean(value.RemoveAllPermissions.Value)) + ", " + "eventBusName=" + (value.EventBusName is null ? "null" : value.EventBusName) + ")";
 
     internal static string Render_RemoveTargetsRequest(RemoveTargetsRequest value) =>
-        "RemoveTargetsRequest(" + "rule=" + (value.Rule is null ? "null" : value.Rule) + ", " + "eventBusName=" + (value.EventBusName is null ? "null" : value.EventBusName) + ", " + "ids=" + (value.Ids is null ? "null" : JavaRendering.List(value.Ids, x45 => x45)) + ", " + "force=" + (value.Force is null ? "null" : JavaRendering.Boolean(value.Force.Value)) + ")";
+        "RemoveTargetsRequest(" + "rule=" + (value.Rule is null ? "null" : value.Rule) + ", " + "eventBusName=" + (value.EventBusName is null ? "null" : value.EventBusName) + ", " + "ids=" + (value.Ids is null ? "null" : JavaRendering.List(value.Ids, x53 => x53)) + ", " + "force=" + (value.Force is null ? "null" : JavaRendering.Boolean(value.Force.Value)) + ")";
 
     internal static string Render_ReplayDestination(ReplayDestination value) =>
-        "ReplayDestination(" + "arn=" + (value.Arn is null ? "null" : value.Arn) + ", " + "filterArns=" + (value.FilterArns is null ? "null" : JavaRendering.List(value.FilterArns, x46 => x46)) + ")";
+        "ReplayDestination(" + "arn=" + (value.Arn is null ? "null" : value.Arn) + ", " + "filterArns=" + (value.FilterArns is null ? "null" : JavaRendering.List(value.FilterArns, x54 => x54)) + ")";
 
     internal static string Render_ReplicationConfig(ReplicationConfig value) =>
         "ReplicationConfig(" + "state=" + (value.State is null ? "null" : value.State) + ")";
@@ -3997,16 +4034,16 @@ internal static class EventBridgeRequestValidation
         "RoutingConfig(" + "failoverConfig=" + (value.FailoverConfig is null ? "null" : Render_FailoverConfig(value.FailoverConfig)) + ")";
 
     internal static string Render_RunCommandParameters(RunCommandParameters value) =>
-        "RunCommandParameters(" + "runCommandTargets=" + (value.RunCommandTargets is null ? "null" : JavaRendering.List(value.RunCommandTargets, x47 => Render_RunCommandTarget(x47))) + ")";
+        "RunCommandParameters(" + "runCommandTargets=" + (value.RunCommandTargets is null ? "null" : JavaRendering.List(value.RunCommandTargets, x55 => Render_RunCommandTarget(x55))) + ")";
 
     internal static string Render_RunCommandTarget(RunCommandTarget value) =>
-        "RunCommandTarget(" + "key=" + (value.Key is null ? "null" : value.Key) + ", " + "values=" + (value.Values is null ? "null" : JavaRendering.List(value.Values, x48 => x48)) + ")";
+        "RunCommandTarget(" + "key=" + (value.Key is null ? "null" : value.Key) + ", " + "values=" + (value.Values is null ? "null" : JavaRendering.List(value.Values, x56 => x56)) + ")";
 
     internal static string Render_SageMakerPipelineParameter(SageMakerPipelineParameter value) =>
         "SageMakerPipelineParameter(" + "name=" + (value.Name is null ? "null" : value.Name) + ", " + "value=" + (value.Value is null ? "null" : value.Value) + ")";
 
     internal static string Render_SageMakerPipelineParameters(SageMakerPipelineParameters value) =>
-        "SageMakerPipelineParameters(" + "pipelineParameterList=" + (value.PipelineParameterList is null ? "null" : JavaRendering.List(value.PipelineParameterList, x49 => Render_SageMakerPipelineParameter(x49))) + ")";
+        "SageMakerPipelineParameters(" + "pipelineParameterList=" + (value.PipelineParameterList is null ? "null" : JavaRendering.List(value.PipelineParameterList, x57 => Render_SageMakerPipelineParameter(x57))) + ")";
 
     internal static string Render_Secondary(Secondary value) =>
         "Secondary(" + "route=" + (value.Route is null ? "null" : value.Route) + ")";
@@ -4021,7 +4058,7 @@ internal static class EventBridgeRequestValidation
         "Tag(" + "key=" + (value.Key is null ? "null" : value.Key) + ", " + "value=" + (value.Value is null ? "null" : value.Value) + ")";
 
     internal static string Render_TagResourceRequest(TagResourceRequest value) =>
-        "TagResourceRequest(" + "resourceARN=" + (value.ResourceARN is null ? "null" : value.ResourceARN) + ", " + "tags=" + (value.Tags is null ? "null" : JavaRendering.List(value.Tags, x50 => Render_Tag(x50))) + ")";
+        "TagResourceRequest(" + "resourceARN=" + (value.ResourceARN is null ? "null" : value.ResourceARN) + ", " + "tags=" + (value.Tags is null ? "null" : JavaRendering.List(value.Tags, x58 => Render_Tag(x58))) + ")";
 
     internal static string Render_Target(Target value) =>
         "Target(" + "id=" + (value.Id is null ? "null" : value.Id) + ", " + "arn=" + (value.Arn is null ? "null" : value.Arn) + ", " + "roleArn=" + (value.RoleArn is null ? "null" : value.RoleArn) + ", " + "input=" + (value.Input is null ? "null" : value.Input) + ", " + "inputPath=" + (value.InputPath is null ? "null" : value.InputPath) + ", " + "inputTransformer=" + (value.InputTransformer is null ? "null" : Render_InputTransformer(value.InputTransformer)) + ", " + "kinesisParameters=" + (value.KinesisParameters is null ? "null" : Render_KinesisParameters(value.KinesisParameters)) + ", " + "runCommandParameters=" + (value.RunCommandParameters is null ? "null" : Render_RunCommandParameters(value.RunCommandParameters)) + ", " + "ecsParameters=" + (value.EcsParameters is null ? "null" : Render_EcsParameters(value.EcsParameters)) + ", " + "batchParameters=" + (value.BatchParameters is null ? "null" : Render_BatchParameters(value.BatchParameters)) + ", " + "sqsParameters=" + (value.SqsParameters is null ? "null" : Render_SqsParameters(value.SqsParameters)) + ", " + "httpParameters=" + (value.HttpParameters is null ? "null" : Render_HttpParameters(value.HttpParameters)) + ", " + "redshiftDataParameters=" + (value.RedshiftDataParameters is null ? "null" : Render_RedshiftDataParameters(value.RedshiftDataParameters)) + ", " + "sageMakerPipelineParameters=" + (value.SageMakerPipelineParameters is null ? "null" : Render_SageMakerPipelineParameters(value.SageMakerPipelineParameters)) + ", " + "deadLetterConfig=" + (value.DeadLetterConfig is null ? "null" : Render_DeadLetterConfig(value.DeadLetterConfig)) + ", " + "retryPolicy=" + (value.RetryPolicy is null ? "null" : Render_RetryPolicy(value.RetryPolicy)) + ", " + "appSyncParameters=" + (value.AppSyncParameters is null ? "null" : Render_AppSyncParameters(value.AppSyncParameters)) + ")";
@@ -4030,7 +4067,7 @@ internal static class EventBridgeRequestValidation
         "TestEventPatternRequest(" + "eventPattern=" + (value.EventPattern is null ? "null" : value.EventPattern) + ", " + "event=" + (value.Event is null ? "null" : value.Event) + ")";
 
     internal static string Render_UntagResourceRequest(UntagResourceRequest value) =>
-        "UntagResourceRequest(" + "resourceARN=" + (value.ResourceARN is null ? "null" : value.ResourceARN) + ", " + "tagKeys=" + (value.TagKeys is null ? "null" : JavaRendering.List(value.TagKeys, x51 => x51)) + ")";
+        "UntagResourceRequest(" + "resourceARN=" + (value.ResourceARN is null ? "null" : value.ResourceARN) + ", " + "tagKeys=" + (value.TagKeys is null ? "null" : JavaRendering.List(value.TagKeys, x59 => x59)) + ")";
 
     internal static string Render_UpdateApiDestinationRequest(UpdateApiDestinationRequest value) =>
         "UpdateApiDestinationRequest(" + "name=" + (value.Name is null ? "null" : value.Name) + ", " + "description=" + (value.Description is null ? "null" : value.Description) + ", " + "connectionArn=" + (value.ConnectionArn is null ? "null" : value.ConnectionArn) + ", " + "invocationEndpoint=" + (value.InvocationEndpoint is null ? "null" : value.InvocationEndpoint) + ", " + "httpMethod=" + (value.HttpMethod is null ? "null" : value.HttpMethod) + ", " + "invocationRateLimitPerSecond=" + (value.InvocationRateLimitPerSecond is null ? "null" : JavaRendering.Number(value.InvocationRateLimitPerSecond.Value)) + ")";
@@ -4057,7 +4094,7 @@ internal static class EventBridgeRequestValidation
         "UpdateConnectionRequest(" + "name=" + (value.Name is null ? "null" : value.Name) + ", " + "description=" + (value.Description is null ? "null" : value.Description) + ", " + "authorizationType=" + (value.AuthorizationType is null ? "null" : value.AuthorizationType) + ", " + "authParameters=" + (value.AuthParameters is null ? "null" : Render_UpdateConnectionAuthRequestParameters(value.AuthParameters)) + ", " + "invocationConnectivityParameters=" + (value.InvocationConnectivityParameters is null ? "null" : Render_ConnectivityResourceParameters(value.InvocationConnectivityParameters)) + ", " + "kmsKeyIdentifier=" + (value.KmsKeyIdentifier is null ? "null" : value.KmsKeyIdentifier) + ")";
 
     internal static string Render_UpdateEndpointRequest(UpdateEndpointRequest value) =>
-        "UpdateEndpointRequest(" + "name=" + (value.Name is null ? "null" : value.Name) + ", " + "description=" + (value.Description is null ? "null" : value.Description) + ", " + "routingConfig=" + (value.RoutingConfig is null ? "null" : Render_RoutingConfig(value.RoutingConfig)) + ", " + "replicationConfig=" + (value.ReplicationConfig is null ? "null" : Render_ReplicationConfig(value.ReplicationConfig)) + ", " + "eventBuses=" + (value.EventBuses is null ? "null" : JavaRendering.List(value.EventBuses, x52 => Render_EndpointEventBus(x52))) + ", " + "roleArn=" + (value.RoleArn is null ? "null" : value.RoleArn) + ")";
+        "UpdateEndpointRequest(" + "name=" + (value.Name is null ? "null" : value.Name) + ", " + "description=" + (value.Description is null ? "null" : value.Description) + ", " + "routingConfig=" + (value.RoutingConfig is null ? "null" : Render_RoutingConfig(value.RoutingConfig)) + ", " + "replicationConfig=" + (value.ReplicationConfig is null ? "null" : Render_ReplicationConfig(value.ReplicationConfig)) + ", " + "eventBuses=" + (value.EventBuses is null ? "null" : JavaRendering.List(value.EventBuses, x60 => Render_EndpointEventBus(x60))) + ", " + "roleArn=" + (value.RoleArn is null ? "null" : value.RoleArn) + ")";
 
     internal static string Render_UpdateEventBusRequest(UpdateEventBusRequest value) =>
         "UpdateEventBusRequest(" + "name=" + (value.Name is null ? "null" : value.Name) + ", " + "kmsKeyIdentifier=" + (value.KmsKeyIdentifier is null ? "null" : value.KmsKeyIdentifier) + ", " + "description=" + (value.Description is null ? "null" : value.Description) + ", " + "deadLetterConfig=" + (value.DeadLetterConfig is null ? "null" : Render_DeadLetterConfig(value.DeadLetterConfig)) + ", " + "logConfig=" + (value.LogConfig is null ? "null" : Render_LogConfig(value.LogConfig)) + ")";
@@ -4095,17 +4132,19 @@ internal static class EventBridgeRequestValidation
     private static System.Text.RegularExpressions.Regex? _pattern22;
     private static System.Text.RegularExpressions.Regex Pattern22 => _pattern22 ??= new("^(?:^arn:aws([a-z]|\\-)*:route53:::healthcheck/[\\-a-z0-9]+$)\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static System.Text.RegularExpressions.Regex? _pattern23;
-    private static System.Text.RegularExpressions.Regex Pattern23 => _pattern23 ??= new("^(?:(\\d{12}|\\*))\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static System.Text.RegularExpressions.Regex Pattern23 => _pattern23 ??= new("^(?:(arn:aws[\\w-]*:events:[a-z]+-[a-z]+-[\\w-]+:[0-9]{12}:event-bus\\/)?[\\.\\-_A-Za-z0-9]+)\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static System.Text.RegularExpressions.Regex? _pattern24;
-    private static System.Text.RegularExpressions.Regex Pattern24 => _pattern24 ??= new("^(?:[a-zA-Z0-9-_]+)\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static System.Text.RegularExpressions.Regex Pattern24 => _pattern24 ??= new("^(?:(\\d{12}|\\*))\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static System.Text.RegularExpressions.Regex? _pattern25;
-    private static System.Text.RegularExpressions.Regex Pattern25 => _pattern25 ??= new("^(?:events:[a-zA-Z]+)\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static System.Text.RegularExpressions.Regex Pattern25 => _pattern25 ??= new("^(?:[a-zA-Z0-9-_]+)\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static System.Text.RegularExpressions.Regex? _pattern26;
-    private static System.Text.RegularExpressions.Regex Pattern26 => _pattern26 ??= new("^(?:(^arn:aws([a-z]|\\-)*:secretsmanager:[a-z0-9-.]+:.*)|(\\$(\\.[\\w_-]+(\\[(\\d+|\\*)\\])*)*))\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static System.Text.RegularExpressions.Regex Pattern26 => _pattern26 ??= new("^(?:events:[a-zA-Z]+)\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static System.Text.RegularExpressions.Regex? _pattern27;
-    private static System.Text.RegularExpressions.Regex Pattern27 => _pattern27 ??= new("^(?:^[\\p{L}\\p{Z}\\p{N}_.:/=+\\-@]*$)\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static System.Text.RegularExpressions.Regex Pattern27 => _pattern27 ??= new("^(?:(^arn:aws([a-z]|\\-)*:secretsmanager:[a-z0-9-.]+:.*)|(\\$(\\.[\\w_-]+(\\[(\\d+|\\*)\\])*)*))\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static System.Text.RegularExpressions.Regex? _pattern28;
-    private static System.Text.RegularExpressions.Regex Pattern28 => _pattern28 ??= new("^(?:^[a-zA-Z0-9](-*[a-zA-Z0-9])*$)\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static System.Text.RegularExpressions.Regex Pattern28 => _pattern28 ??= new("^(?:^[\\p{L}\\p{Z}\\p{N}_.:/=+\\-@]*$)\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static System.Text.RegularExpressions.Regex? _pattern29;
+    private static System.Text.RegularExpressions.Regex Pattern29 => _pattern29 ??= new("^(?:^[a-zA-Z0-9](-*[a-zA-Z0-9])*$)\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static System.Text.RegularExpressions.Regex? _pattern3;
     private static System.Text.RegularExpressions.Regex Pattern3 => _pattern3 ??= new("^(?:^[!#$%&'*+-.^_`|~0-9a-zA-Z]+$)\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static System.Text.RegularExpressions.Regex? _pattern4;

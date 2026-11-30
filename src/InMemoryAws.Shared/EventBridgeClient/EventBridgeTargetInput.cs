@@ -73,7 +73,8 @@ internal static class EventBridgeTargetInput
         if (target.InputTransformer is { } transformer)
         {
             var body = Transform(transformer, rule, @event);
-            return new EventBridgeTargetPayload(body, EventBridgeJson.IsValid(body, out _, out _, out _));
+            // Quoted lines of plain text (the documented multi-line form) are sent as they render.
+            return new EventBridgeTargetPayload(body, EventBridgeJson.IsValid(body, out _, out _, out _) || IsQuotedLines(body));
         }
         return new EventBridgeTargetPayload(EventBridgeJson.Serialize(@event.Envelope), IsValidJson: true);
     }

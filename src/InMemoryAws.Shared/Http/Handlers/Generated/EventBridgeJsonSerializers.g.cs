@@ -2954,7 +2954,7 @@ internal static class EventBridgeJsonSerializers
                 {
                     writer.WritePropertyName("InputTransformer");
                     writer.WriteStartObject();
-                    if (item.InputTransformer.InputPathsMap != null && item.InputTransformer.InputPathsMap.Count > 0)
+                    if (item.InputTransformer.InputPathsMap != null)
                     {
                         writer.WritePropertyName("InputPathsMap");
                         writer.WriteStartObject();
@@ -3173,7 +3173,7 @@ internal static class EventBridgeJsonSerializers
                         }
                         writer.WriteEndArray();
                     }
-                    if (item.HttpParameters.HeaderParameters != null && item.HttpParameters.HeaderParameters.Count > 0)
+                    if (item.HttpParameters.HeaderParameters != null)
                     {
                         writer.WritePropertyName("HeaderParameters");
                         writer.WriteStartObject();
@@ -3183,7 +3183,7 @@ internal static class EventBridgeJsonSerializers
                         }
                         writer.WriteEndObject();
                     }
-                    if (item.HttpParameters.QueryStringParameters != null && item.HttpParameters.QueryStringParameters.Count > 0)
+                    if (item.HttpParameters.QueryStringParameters != null)
                     {
                         writer.WritePropertyName("QueryStringParameters");
                         writer.WriteStartObject();
@@ -3618,6 +3618,8 @@ internal static class EventBridgeJsonSerializers
                                 _ns83.InputPathsMap[_p84.Name] = _p84.Value.GetString()!;
                             }
                         }
+                        else
+                            _ns83.InputPathsMap = null;
                         if (_e83.TryGetProperty("InputTemplate", out var _e85))
                             _ns83.InputTemplate = _e85.GetString();
                         entry77.InputTransformer = _ns83;
@@ -3807,6 +3809,8 @@ internal static class EventBridgeJsonSerializers
                                 _ns129.HeaderParameters[_p131.Name] = _p131.Value.GetString()!;
                             }
                         }
+                        else
+                            _ns129.HeaderParameters = null;
                         if (_e129.TryGetProperty("QueryStringParameters", out var _e132) && _e132.ValueKind == JsonValueKind.Object)
                         {
                             _ns129.QueryStringParameters = new Dictionary<string, string>();
@@ -3815,6 +3819,8 @@ internal static class EventBridgeJsonSerializers
                                 _ns129.QueryStringParameters[_p132.Name] = _p132.Value.GetString()!;
                             }
                         }
+                        else
+                            _ns129.QueryStringParameters = null;
                         entry77.HttpParameters = _ns129;
                     }
                     if (item.TryGetProperty("RedshiftDataParameters", out var _e133) && _e133.ValueKind == JsonValueKind.Object)
