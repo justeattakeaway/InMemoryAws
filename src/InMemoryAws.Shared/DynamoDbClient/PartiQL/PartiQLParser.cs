@@ -1,3 +1,4 @@
+using System.Text;
 using InMemoryAws.DynamoDb.Expressions;
 
 namespace InMemoryAws.DynamoDb.PartiQL;
@@ -200,6 +201,35 @@ internal sealed class PartiQLParser
 
     private static DynamoDbException Refused(string detail) => DynamoDbErrors.Validation($"Invalid Statement: {detail}");
 
+    /// <summary>A parameter's map keys, at any depth, are attribute names: none empty, none past 65535 bytes.</summary>
+    private static void CheckMapKeys(DynamoValue value)
+    {
+        if (value.Type == DynamoType.M)
+        {
+            foreach (var (name, nested) in value.M)
+            {
+                if (name.Length == 0)
+                {
+                    throw DynamoDbErrors.Validation("Empty attribute name");
+                }
+
+                if (Encoding.UTF8.GetByteCount(name) > 65535)
+                {
+                    throw DynamoDbErrors.Validation("Attribute name is too large, must be less than 65536 bytes");
+                }
+
+                CheckMapKeys(nested);
+            }
+        }
+        else if (value.Type == DynamoType.L)
+        {
+            foreach (var nested in value.L)
+            {
+                CheckMapKeys(nested);
+            }
+        }
+    }
+
     public static PartiQLStatement Parse(string statement, List<DynamoValue>? parameters)
     {
         var parsed = ParseDeferringSourceChecks(statement, parameters);
@@ -227,6 +257,7 @@ internal sealed class PartiQLParser
                 throw DynamoDbErrors.Validation("Nesting Levels have exceeded supported limits");
             }
 
+            CheckMapKeys(parameter);
             oversized |= parameter.Size() > DynamoValueRules.MaxItemBytes;
             if (HoldsEmptyNumber(parameter))
             {

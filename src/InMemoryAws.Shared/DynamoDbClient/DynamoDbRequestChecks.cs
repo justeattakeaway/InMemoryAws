@@ -125,7 +125,17 @@ internal static class DynamoDbRequestChecks
         _ = request;
     }
 
-    public static void Check(DeleteItemRequest request, List<string> violations) => CheckReturnValues(request.ReturnValues, violations);
+    public static void Check(DeleteItemRequest request, List<string> violations)
+    {
+        // An expression attribute name past its length is refused in DynamoDB's own words, naming its placeholder.
+        var tooLong = violations.FindIndex(v => v.EndsWith("' at 'expressionAttributeNames' failed to satisfy constraint: Map value must satisfy constraint: [Member must have length less than or equal to 65535]", StringComparison.Ordinal));
+        if (tooLong >= 0 && LongNamePlaceholder(request.ExpressionAttributeNames) is { } placeholder)
+        {
+            violations[tooLong] = $"Attribute name is too large, must be less than 65536 bytes for key {placeholder}";
+        }
+
+        CheckReturnValues(request.ReturnValues, violations);
+    }
 
     public static void Check(QueryRequest request, List<string> violations)
     {
@@ -189,6 +199,21 @@ internal static class DynamoDbRequestChecks
         }
 
         AwsValidation.ThrowIfAny(clauses);
+
+        // An attribute name past its length, in AttributesToGet or as an expression attribute
+        // name, is refused bare, in DynamoDB's own words.
+        foreach (var keys in requestItems.Values)
+        {
+            if (keys.AttributesToGet?.Any(name => name.Length > MaxAttributeNameLength) == true)
+            {
+                throw DynamoDbErrors.Validation("Attribute name is too large, must be less than 65536 bytes");
+            }
+
+            if (LongNamePlaceholder(keys.ExpressionAttributeNames) is { } placeholder)
+            {
+                throw DynamoDbErrors.Validation($"Attribute name is too large, must be less than 65536 bytes for key {placeholder}");
+            }
+        }
 
         // A key that is no table name is checked against the table name's own constraints,
         // and BatchGetItem echoes the request map as the JSON it arrived as.
@@ -315,6 +340,12 @@ internal static class DynamoDbRequestChecks
             && resource[1].Length > 0
             && resource[3].Length > 0;
     }
+
+    private const int MaxAttributeNameLength = 65535;
+
+    /// <summary>The first expression attribute name placeholder whose attribute name is past its length, or null.</summary>
+    private static string? LongNamePlaceholder(Dictionary<string, string>? names) =>
+        names?.FirstOrDefault(entry => entry.Value.Length > MaxAttributeNameLength).Key;
 
     private static bool IsNotTableName(string key) =>
         !key.StartsWith("arn:", StringComparison.Ordinal)
