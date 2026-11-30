@@ -38,6 +38,14 @@ internal sealed partial class S3Bucket
 
     public DateTime Created { get; }
 
+    /// <summary>
+    /// When the bucket's configuration was last written (any PutBucket*, DeleteBucket* or public access
+    /// block request), to the second; null until then. A regional endpoint's ListBuckets reports it as
+    /// the bucket's CreationDate, as S3 documents ("the creation date can change when you make changes
+    /// to your bucket"); the <c>us-east-1</c> endpoint keeps <see cref="Created"/>.
+    /// </summary>
+    public DateTime? ConfigurationWritten { get; set; }
+
     /// <summary>The bucket's ARN: <c>arn:aws:s3:::name</c>.</summary>
     public string Arn => "arn:aws:s3:::" + Name;
 

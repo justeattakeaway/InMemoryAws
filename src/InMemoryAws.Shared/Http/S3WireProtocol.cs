@@ -87,6 +87,7 @@ internal static partial class S3WireProtocol
                 else
                 {
                     await DispatchAsync(operation, request, client, response, cancellationToken).ConfigureAwait(false);
+                    client.NoteConfigurationWrite(operation);
                 }
 
                 InternalS3Client.AddCorsHeaders(request, cloud, response);
