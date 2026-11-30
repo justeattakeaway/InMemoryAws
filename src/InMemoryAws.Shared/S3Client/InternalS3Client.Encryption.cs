@@ -8,6 +8,18 @@ internal sealed partial class InternalS3Client
     private static readonly string[] SseAlgorithms = ["AES256", "aws:kms", "aws:kms:dsse"];
 
     /// <summary>
+    /// Refuses an object write's <c>x-amz-server-side-encryption</c> that names no algorithm S3 has,
+    /// in the case S3 spells it (<c>aes256</c> is not <c>AES256</c>).
+    /// </summary>
+    private static void CheckServerSideEncryptionHeader(string? algorithm)
+    {
+        if (algorithm is not null && Array.IndexOf(SseAlgorithms, algorithm) < 0)
+        {
+            throw S3Errors.InvalidArgument("The encryption method specified is not supported", "x-amz-server-side-encryption", algorithm);
+        }
+    }
+
+    /// <summary>
     /// Sets the bucket's default encryption. A rule that names no <c>BlockedEncryptionTypes</c> keeps
     /// the bucket's current block on SSE-C uploads.
     /// </summary>

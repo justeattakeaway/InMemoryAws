@@ -5,13 +5,13 @@ namespace InMemoryAws.S3;
 
 /// <summary>
 /// The checksums S3 computes and checks (<c>x-amz-checksum-*</c>): CRC32, CRC32C and CRC64NVME, and
-/// the SHA-1 and SHA-256 digests, each sent as the base64 of its big-endian bytes; and MD5, which
-/// S3 uses for ETags and <c>Content-MD5</c>.
+/// the MD5, SHA-1, SHA-256 and SHA-512 digests, each sent as the base64 of its big-endian bytes. MD5
+/// is also what S3 uses for ETags and <c>Content-MD5</c>.
 /// </summary>
 internal static class S3Checksums
 {
     /// <summary>The algorithms S3 accepts, as <c>x-amz-checksum-algorithm</c> names them.</summary>
-    public static readonly string[] Algorithms = ["CRC32", "CRC32C", "CRC64NVME", "SHA1", "SHA256"];
+    public static readonly string[] Algorithms = ["CRC32", "CRC32C", "CRC64NVME", "MD5", "SHA1", "SHA256", "SHA512"];
 
     private static readonly uint[] Crc32CTable = BuildCrc32Table(0x82F63B78u);
     private static readonly ulong[] Crc64NvmeTable = BuildCrc64Table(0x9A6C9329AC4BC9B5ul);
@@ -59,6 +59,14 @@ internal static class S3Checksums
 
             case "SHA256":
                 return SHA256.HashData(data.ToArray());
+
+            case "SHA512":
+                return SHA512.HashData(data.ToArray());
+
+            case "MD5":
+#pragma warning disable CA5351 // S3 offers MD5 checksums; this is not used for security.
+                return MD5.HashData(data.ToArray());
+#pragma warning restore CA5351
 
             default:
                 throw new ArgumentOutOfRangeException(nameof(algorithm), algorithm, "Unknown checksum algorithm.");
