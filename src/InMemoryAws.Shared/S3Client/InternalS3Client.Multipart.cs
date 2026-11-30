@@ -1,5 +1,6 @@
 #pragma warning disable CA1308 // S3 writes metadata names and checksum algorithms in lower case.
 using System.Globalization;
+using System.Net;
 using System.Text;
 using InMemoryAws.S3.Model;
 
