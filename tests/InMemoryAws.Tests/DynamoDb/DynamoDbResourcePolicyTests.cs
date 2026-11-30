@@ -43,11 +43,16 @@ public sealed class DynamoDbResourcePolicyTests
 
     private static Dictionary<string, AttributeValue> Key(string pk) => new() { ["pk"] = new AttributeValue(pk) };
 
+    /// <summary>
+    /// Attaches the statements as the table's policy. Several deny the caller everything, which
+    /// DynamoDB refuses unless the request confirms that it removes the caller's own access.
+    /// </summary>
     private static Task<PutResourcePolicyResponse> PutPolicyAsync(AmazonDynamoDBClient client, string tableArn, params object[] statements) =>
         client.PutResourcePolicyAsync(new PutResourcePolicyRequest
         {
             ResourceArn = tableArn,
             Policy = JsonSerializer.Serialize(new Dictionary<string, object> { ["Version"] = "2012-10-17", ["Statement"] = statements }),
+            ConfirmRemoveSelfResourceAccess = true,
         });
 
     private static Dictionary<string, object> Deny(object principal, object action, object resource) => new()

@@ -51,8 +51,20 @@ internal sealed partial class InternalS3Client
     /// </summary>
     private static void CheckCopySourceSseCustomerKey(S3ObjectVersion source, Http.S3WireRequest request)
     {
+        var algorithm = request.Header("x-amz-copy-source-server-side-encryption-customer-algorithm");
+        if (algorithm is not null && algorithm != "AES256")
+        {
+            // Worded otherwise than the same refusal of the destination's algorithm.
+            throw new S3Exception(
+                "InvalidEncryptionAlgorithmError",
+                "The Encryption request you specified is not valid. Supported value: AES256.",
+                System.Net.HttpStatusCode.BadRequest,
+                ("ArgumentName", "x-amz-copy-source-server-side-encryption-customer-algorithm"),
+                ("ArgumentValue", algorithm));
+        }
+
         var given = SseCustomerKeyMd5(
-            request.Header("x-amz-copy-source-server-side-encryption-customer-algorithm"),
+            algorithm,
             request.Header("x-amz-copy-source-server-side-encryption-customer-key"),
             request.Header("x-amz-copy-source-server-side-encryption-customer-key-MD5"));
         if (source.SseCustomerKeyMd5 is null)

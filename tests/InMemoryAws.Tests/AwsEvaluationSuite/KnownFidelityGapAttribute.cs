@@ -20,6 +20,13 @@ public enum FidelityGap
     EventBridgeUngrantedTargets,
 
     /// <summary>
+    /// A queue whose policy grants SNS nothing (or that has no policy at all) still receives SNS's
+    /// deliveries, kept deliberately: most test setups add no policy. A policy that denies SNS, or
+    /// admits it only for other topics, is enforced.
+    /// </summary>
+    SnsUngrantedQueues,
+
+    /// <summary>
     /// <c>aws:SecureTransport</c> is always true, so a policy denying plain HTTP refuses nothing: the
     /// library stands in for the services' HTTPS endpoints even when its server listens on plain HTTP,
     /// and a deny-unless-TLS guardrail (CDK's <c>enforceSSL</c>) must not lock its clients out.
@@ -40,6 +47,12 @@ public enum FidelityGap
 
     /// <summary>A one-off DynamoDB difference: a message's wording, the order of checks, an edge case.</summary>
     DynamoDbDetail,
+
+    /// <summary>
+    /// An S3 object's bytes are held in one array, so an object can't pass about 2 GiB: the 5 GiB
+    /// limits of CopyObject and UploadPartCopy can't be reached, nor objects that large stored.
+    /// </summary>
+    S3ObjectSize,
 }
 
 /// <summary>

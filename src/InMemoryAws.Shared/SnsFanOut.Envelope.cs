@@ -20,6 +20,7 @@ internal sealed partial class SnsFanOut
             message.Body,
             SnsHttpDelivery.UnsubscribeUrl(_cloud, subscription),
             message.Attributes,
-            message.Stamp);
+            message.Stamp,
+            message.Replayed);
     }
 }

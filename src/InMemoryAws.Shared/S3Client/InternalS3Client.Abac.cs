@@ -3,8 +3,9 @@ using InMemoryAws.S3.Model;
 namespace InMemoryAws.S3;
 
 /// <summary>
-/// A bucket's attribute-based access control status (Put/GetBucketAbac). The cloud keeps the status;
-/// it evaluates no identity policies, so the status changes no request's outcome.
+/// A bucket's attribute-based access control status (Put/GetBucketAbac). The cloud keeps the status
+/// and evaluates no identity policies; an enabled status only hands the bucket's tags to the
+/// TagResource API, so PutBucketTagging is refused.
 /// </summary>
 internal sealed partial class InternalS3Client
 {

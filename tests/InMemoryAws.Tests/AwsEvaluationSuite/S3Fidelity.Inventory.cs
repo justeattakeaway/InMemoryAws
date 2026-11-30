@@ -14,7 +14,7 @@ namespace InMemoryAws.Tests.AwsEvaluationSuite;
 public static partial class S3Fidelity
 {
     /// <summary>
-    /// <c>{"Id": id, "IsEnabled": enabled, "IncludedObjectVersions": "Current", "Schedule": {"Frequency":
+    /// <c>{"Id": id, "IsEnabled": enabled, "IncludedObjectVersions": versions, "Schedule": {"Frequency":
     /// frequency}, "Destination": {"S3BucketDestination": {"Bucket": destinationArn, "Format": "CSV"}}}</c>,
     /// with the destination's <c>AccountId</c> and <c>Prefix</c>, the source <c>Filter</c>'s prefix and
     /// <c>OptionalFields</c> only when given.
@@ -27,7 +27,8 @@ public static partial class S3Fidelity
         string? destinationPrefix = null,
         string? accountId = null,
         string frequency = "Daily",
-        IEnumerable<string>? optionalFields = null)
+        IEnumerable<string>? optionalFields = null,
+        string includedObjectVersions = "Current")
     {
         var destination = new InventoryS3BucketDestination { BucketName = destinationArn, InventoryFormat = InventoryFormat.CSV };
         if (accountId is not null)
@@ -44,7 +45,7 @@ public static partial class S3Fidelity
         {
             InventoryId = id,
             IsEnabled = enabled,
-            IncludedObjectVersions = InventoryIncludedObjectVersions.Current,
+            IncludedObjectVersions = new InventoryIncludedObjectVersions(includedObjectVersions),
             // The constructor keeps the value as given, so an unsupported frequency reaches the service.
             Schedule = new InventorySchedule { Frequency = new InventoryFrequency(frequency) },
             Destination = new InventoryDestination { S3BucketDestination = destination },

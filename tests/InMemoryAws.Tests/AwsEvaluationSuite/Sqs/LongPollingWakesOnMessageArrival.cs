@@ -55,7 +55,7 @@ public sealed class LongPollingWakesOnMessageArrival
         }
 
         var future = Task.Run(LongPoll);
-        var signalled = await Task.WhenAny(requestDispatched.Task, FidelityTime.Delay(TimeSpan.FromSeconds(BudgetS(ctx, 10)))) == requestDispatched.Task;
+        var signalled = await FidelityTime.WaitAsync(requestDispatched.Task, TimeSpan.FromSeconds(BudgetS(ctx, 10)));
         Ensure(signalled, "long-poll thread never dispatched its ReceiveMessage request");
         await sqs.SendMessageAsync(new SendMessageRequest { QueueUrl = url, MessageBody = "wake-up-the-long-poller" });
         var (elapsed, messages) = await future.WaitAsync(TimeSpan.FromSeconds(BudgetS(ctx, waitTime + 30)));

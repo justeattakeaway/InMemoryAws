@@ -49,6 +49,9 @@ internal sealed partial class SnsFanOut
         /// copy <c>with</c> makes of the message, such as a FIFO topic's sequenced one).
         /// </summary>
         public SnsNotificationStamp Stamp { get; init; } = new();
+
+        /// <summary>Whether this is a copy an archive replay delivers: its envelope says <c>"Replayed": "true"</c>.</summary>
+        public bool Replayed { get; init; }
     }
 
     public PublishResponse Execute(PublishRequest request)

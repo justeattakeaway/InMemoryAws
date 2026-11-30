@@ -55,7 +55,7 @@ internal sealed partial class SnsFanOut
         {
             foreach (var message in fifo.Archived(start, end, _cloud.TimeProvider.GetUtcNow()))
             {
-                DeliverTo(subscription, message);
+                DeliverTo(subscription, message with { Replayed = true });
             }
 
             subscription.ReplayStatus = SnsReplayPolicy.Completed;

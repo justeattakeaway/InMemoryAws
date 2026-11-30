@@ -32,6 +32,14 @@ public static partial class S3Fidelity
         return new IntelligentTieringFilter { IntelligentTieringFilterPredicate = new IntelligentTieringAndOperator(operands) };
     }
 
+    /// <summary><c>{"Prefix": prefix}</c>.</summary>
+    public static IntelligentTieringFilter TieringPrefixFilter(string prefix) =>
+        new() { IntelligentTieringFilterPredicate = new IntelligentTieringPrefixPredicate(prefix) };
+
+    /// <summary><c>{"Tag": {"Key": key, "Value": value}}</c>.</summary>
+    public static IntelligentTieringFilter TieringTagFilter(string key, string value) =>
+        new() { IntelligentTieringFilterPredicate = new IntelligentTieringTagPredicate(new Tag { Key = key, Value = value }) };
+
     /// <summary>
     /// <c>s3.put_bucket_intelligent_tiering_configuration(Bucket=bucket, Id=id, IntelligentTieringConfiguration=configuration)</c>,
     /// the <c>Id</c> parameter being the document's unless <paramref name="id"/> is given.
@@ -56,6 +64,52 @@ public static partial class S3Fidelity
             .IntelligentTieringConfiguration;
     }
 
+    /// <summary><c>s3.list_bucket_intelligent_tiering_configurations(Bucket=bucket[, ContinuationToken=token])</c>, one page.</summary>
+    public static Task<ListBucketIntelligentTieringConfigurationsResponse> ListTieringPage(IAmazonS3 s3, string bucket, string? continuationToken = null)
+    {
+        ArgumentNullException.ThrowIfNull(s3);
+        return s3.ListBucketIntelligentTieringConfigurationsAsync(new ListBucketIntelligentTieringConfigurationsRequest { BucketName = bucket, ContinuationToken = continuationToken });
+    }
+
+    /// <summary><c>[e["Id"] for e in _list_page(s3, bucket).get("IntelligentTieringConfigurationList") or []]</c>: one page's Ids, in list order.</summary>
+    public static async Task<List<string>> TieringPageIds(IAmazonS3 s3, string bucket) =>
+        [.. ((await ListTieringPage(s3, bucket)).IntelligentTieringConfigurationList ?? []).Select(c => c.IntelligentTieringId)];
+
+    /// <summary><c>_list_page(s3, bucket, ...)</c>: a ListBucketIntelligentTieringConfigurations page as boto3 hands it over without its <c>ResponseMetadata</c>.</summary>
+    public static Dictionary<string, object?> Boto(ListBucketIntelligentTieringConfigurationsResponse response)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+        var body = new Dictionary<string, object?>(StringComparer.Ordinal);
+        if (response.ContinuationToken is { } token)
+        {
+            body["ContinuationToken"] = token;
+        }
+
+        if (response.IntelligentTieringConfigurationList is { } list)
+        {
+            body["IntelligentTieringConfigurationList"] = list.Select(c => (object?)Boto(c)).ToList();
+        }
+
+        if (response.IsTruncated is { } truncated)
+        {
+            body["IsTruncated"] = truncated;
+        }
+
+        if (response.NextContinuationToken is { } next)
+        {
+            body["NextContinuationToken"] = next;
+        }
+
+        return body;
+    }
+
+    /// <summary><c>s3.delete_bucket_intelligent_tiering_configuration(Bucket=bucket, Id=id)</c>.</summary>
+    public static Task<DeleteBucketIntelligentTieringConfigurationResponse> DeleteTiering(IAmazonS3 s3, string bucket, string id)
+    {
+        ArgumentNullException.ThrowIfNull(s3);
+        return s3.DeleteBucketIntelligentTieringConfigurationAsync(new DeleteBucketIntelligentTieringConfigurationRequest { BucketName = bucket, IntelligentTieringId = id });
+    }
+
     /// <summary>Every S3 Intelligent-Tiering configuration on the bucket, in list order, following the continuation token.</summary>
     public static async Task<List<IntelligentTieringConfiguration>> TieringConfigs(IAmazonS3 s3, string bucket)
     {
@@ -73,6 +127,25 @@ public static partial class S3Fidelity
 
             token = page.NextContinuationToken;
         }
+    }
+
+    /// <summary>
+    /// The rejection checks' positive control: <paramref name="control"/> is put, and must read back
+    /// verbatim before the refused document is sent.
+    /// </summary>
+    public static async Task PutTieringControl(IAmazonS3 s3, string bucket, IntelligentTieringConfiguration control)
+    {
+        ArgumentNullException.ThrowIfNull(control);
+        await PutTiering(s3, bucket, control);
+        var stored = Boto(await GetTiering(s3, bucket, control.IntelligentTieringId));
+        FidelityAssert.Ensure(Py.Equal(stored, Boto(control)), $"the positive control must be accepted and read back verbatim; got {Py.Repr(stored)}");
+    }
+
+    /// <summary>The rejection checks' closing assertion: the bucket lists only the control's Id, so the refused Put stored nothing.</summary>
+    public static async Task EnsureTieringStoredNothing(IAmazonS3 s3, string bucket, string controlId)
+    {
+        var ids = await TieringPageIds(s3, bucket);
+        FidelityAssert.Ensure(ids.SequenceEqual([controlId]), $"a refused Put must store nothing; the bucket lists {Py.Repr(ids)}");
     }
 
     /// <summary>

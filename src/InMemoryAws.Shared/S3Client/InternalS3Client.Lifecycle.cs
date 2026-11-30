@@ -18,6 +18,9 @@ internal sealed partial class InternalS3Client
     /// <summary>The value S3 answers for <c>x-amz-transition-default-minimum-object-size</c> when none was sent.</summary>
     private const string DefaultTransitionMinimumObjectSize = "all_storage_classes_128K";
 
+    /// <summary>The values <c>x-amz-transition-default-minimum-object-size</c> may take, as S3 spells them.</summary>
+    private static readonly string[] TransitionMinimumObjectSizes = [DefaultTransitionMinimumObjectSize, "varies_by_storage_class"];
+
     /// <summary>
     /// The storage classes a <c>Transition</c> may move objects to, in the order S3's transition
     /// waterfall allows (an object only moves down it).
@@ -30,15 +33,19 @@ internal sealed partial class InternalS3Client
 
     public override Task<PutBucketLifecycleConfigurationOutput> PutBucketLifecycleConfigurationAsync(PutBucketLifecycleConfigurationRequest request, CancellationToken cancellationToken)
     {
-        var minimumSize = request.TransitionDefaultMinimumObjectSize ?? DefaultTransitionMinimumObjectSize;
-        if (minimumSize is not ("all_storage_classes_128K" or "varies_by_storage_class"))
-        {
-            throw S3Errors.InvalidRequest("Invalid TransitionDefaultMinimumObjectSize found");
-        }
+        // S3 matches the value regardless of case and stores its canonical spelling.
+        var sentSize = request.TransitionDefaultMinimumObjectSize ?? DefaultTransitionMinimumObjectSize;
+        var minimumSize = TransitionMinimumObjectSizes.FirstOrDefault(v => string.Equals(v, sentSize, StringComparison.OrdinalIgnoreCase))
+            ?? throw S3Errors.InvalidRequest("Invalid TransitionDefaultMinimumObjectSize found: " + sentSize);
 
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
+            if (bucket.IsDirectory && request.TransitionDefaultMinimumObjectSize is not null)
+            {
+                throw S3Errors.NotImplemented();
+            }
+
             CheckLifecycleDocument(Request?.LoadXml());
             var rules = request.LifecycleConfiguration?.Rules;
             if (rules is null || rules.Count is 0 or > 1000)
@@ -47,9 +54,22 @@ internal sealed partial class InternalS3Client
             }
 
             CheckLifecycleRules(rules);
+            if (bucket.IsDirectory)
+            {
+                CheckDirectoryLifecycleRules(rules);
+            }
+
+            // S3 mints an ID for a rule sent without one, and keeps it.
+            foreach (var rule in rules)
+            {
+                rule.ID ??= Convert.ToBase64String(Encoding.UTF8.GetBytes(Guid.NewGuid().ToString()));
+            }
+
             bucket.LifecycleRules = rules;
-            bucket.TransitionDefaultMinimumObjectSize = minimumSize;
-            return Task.FromResult(new PutBucketLifecycleConfigurationOutput { TransitionDefaultMinimumObjectSize = minimumSize });
+
+            // A directory bucket has no storage classes to transition to, so no transition minimum.
+            bucket.TransitionDefaultMinimumObjectSize = bucket.IsDirectory ? null : minimumSize;
+            return Task.FromResult(new PutBucketLifecycleConfigurationOutput { TransitionDefaultMinimumObjectSize = bucket.TransitionDefaultMinimumObjectSize });
         }
     }
 
@@ -62,7 +82,7 @@ internal sealed partial class InternalS3Client
             return Task.FromResult(new GetBucketLifecycleConfigurationOutput
             {
                 Rules = rules,
-                TransitionDefaultMinimumObjectSize = bucket.TransitionDefaultMinimumObjectSize ?? DefaultTransitionMinimumObjectSize,
+                TransitionDefaultMinimumObjectSize = bucket.IsDirectory ? null : bucket.TransitionDefaultMinimumObjectSize ?? DefaultTransitionMinimumObjectSize,
             });
         }
     }
@@ -79,7 +99,42 @@ internal sealed partial class InternalS3Client
     }
 
     private static S3Exception NoSuchLifecycleConfiguration(S3Bucket bucket) =>
-        S3Errors.NoSuchConfiguration("NoSuchLifecycleConfiguration", "The lifecycle configuration does not exist", bucket.Name);
+        S3Errors.NoSuchConfiguration(
+            "NoSuchLifecycleConfiguration",
+            bucket.IsDirectory ? "The bucket lifecycle configuration does not exist" : "The lifecycle configuration does not exist",
+            bucket.Name);
+
+    /// <summary>
+    /// What a directory bucket's lifecycle can't do: its objects only expire, by age (<c>Days</c>), and
+    /// its rules filter by prefix and size only. Anything else is <c>NotImplemented</c>.
+    /// </summary>
+    private static void CheckDirectoryLifecycleRules(List<LifecycleRule> rules)
+    {
+        foreach (var rule in rules)
+        {
+            if (rule.Transitions is { Count: > 0 } || rule.NoncurrentVersionTransitions is { Count: > 0 })
+            {
+                throw DirectoryLifecycleNotImplemented("Transition rules are not supported in S3 Express lifecycle configurations.");
+            }
+
+            if (rule.NoncurrentVersionExpiration is not null || rule.Expiration?.ExpiredObjectDeleteMarker is not null)
+            {
+                throw DirectoryLifecycleNotImplemented("Noncurrent version and delete marker expiration rules are not supported in S3 Express lifecycle configurations.");
+            }
+
+            if (rule.Expiration?.Date is not null)
+            {
+                throw DirectoryLifecycleNotImplemented("Expiration based on Date is not supported in S3 Express lifecycle configurations.");
+            }
+
+            if (HasTagFilter(rule.Filter))
+            {
+                throw DirectoryLifecycleNotImplemented("Tag filters are not supported in S3 Express lifecycle configurations.");
+            }
+        }
+
+        static S3Exception DirectoryLifecycleNotImplemented(string message) => new("NotImplemented", message, System.Net.HttpStatusCode.NotImplemented);
+    }
 
     /// <summary>
     /// The <c>x-amz-expiration</c> header for a version: the earliest expiry of the enabled rules
@@ -234,6 +289,12 @@ internal sealed partial class InternalS3Client
     /// <summary>Checks a lifecycle configuration's rules as S3 does, with its codes and messages.</summary>
     private static void CheckLifecycleRules(List<LifecycleRule> rules)
     {
+        // One document is lifecycle V1 (rules scoped by the rule-level Prefix) or V2 (by a Filter), not both.
+        if (rules.Any(r => r.Prefix is not null && r.Filter is null) && rules.Any(r => r.Filter is not null && r.Prefix is null))
+        {
+            throw S3Errors.InvalidRequest("Filter element can only be used in Lifecycle V2.");
+        }
+
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var rule in rules)
         {
@@ -287,6 +348,22 @@ internal sealed partial class InternalS3Client
                 {
                     throw S3Errors.InvalidArgument("ExpiredObjectDeleteMarker cannot be specified with Days or Date in a Lifecycle Expiration Policy.");
                 }
+
+                // A delete marker has no tags and no size, so a filter on either can't select one.
+                if (expiration.ExpiredObjectDeleteMarker is not null)
+                {
+                    if (HasTagFilter(rule.Filter))
+                    {
+                        throw S3Errors.InvalidRequest("ExpiredObjectDeleteMarker cannot be specified with Tags.");
+                    }
+
+                    if (HasSizeFilter(rule.Filter))
+                    {
+                        throw S3Errors.InvalidRequest("ExpiredObjectDeleteMarker cannot be specified with Object Size.");
+                    }
+                }
+
+                CheckMidnight(expiration.Date);
             }
 
             if (rule.AbortIncompleteMultipartUpload is { } abort)
@@ -296,12 +373,12 @@ internal sealed partial class InternalS3Client
                     throw S3Errors.InvalidArgument("'DaysAfterInitiation' for AbortIncompleteMultipartUpload action must be a positive integer");
                 }
 
-                if (rule.Filter?.Tag is not null || rule.Filter?.And?.Tags is { Count: > 0 })
+                if (HasTagFilter(rule.Filter))
                 {
                     throw S3Errors.InvalidRequest("AbortIncompleteMultipartUpload cannot be specified with Tags.");
                 }
 
-                if ((rule.Filter?.ObjectSizeGreaterThan ?? rule.Filter?.ObjectSizeLessThan ?? rule.Filter?.And?.ObjectSizeGreaterThan ?? rule.Filter?.And?.ObjectSizeLessThan) is not null)
+                if (HasSizeFilter(rule.Filter))
                 {
                     throw S3Errors.InvalidRequest("AbortIncompleteMultipartUpload cannot be specified with Object Size.");
                 }
@@ -319,6 +396,12 @@ internal sealed partial class InternalS3Client
 
             foreach (var transition in rule.NoncurrentVersionTransitions ?? [])
             {
+                // StorageClass is required by S3's schema.
+                if (transition.StorageClass is null)
+                {
+                    throw S3Errors.MalformedXml();
+                }
+
                 if (Array.IndexOf(TransitionClasses, transition.StorageClass) < 0)
                 {
                     throw S3Errors.InvalidArgument("Invalid target Storage class for NoncurrentVersionTransition action");
@@ -360,9 +443,9 @@ internal sealed partial class InternalS3Client
         }
     }
 
-    /// <summary>The filter as S3 names it in its transition messages: <c>(prefix=logs/)</c>.</summary>
+    /// <summary>The filter as S3 names it in its transition messages: <c>(prefix=logs/)</c>, or <c>()</c> with no prefix.</summary>
     private static string LifecycleFilterName(LifecycleRule rule) =>
-        $"(prefix={rule.Prefix ?? rule.Filter?.Prefix ?? rule.Filter?.And?.Prefix ?? string.Empty})";
+        (rule.Prefix ?? rule.Filter?.Prefix ?? rule.Filter?.And?.Prefix) is { } prefix ? $"(prefix={prefix})" : "()";
 
     /// <summary>
     /// A rule's noncurrent-version transitions, in <c>NoncurrentDays</c> order, move down the same
@@ -382,6 +465,41 @@ internal sealed partial class InternalS3Client
                     $"'NoncurrentDays' in the 'NoncurrentVersionTransition' action for StorageClass '{earlier.StorageClass}' for filter '{filter}' must be greater than "
                     + $"'NoncurrentDays' in the 'NoncurrentVersionTransition' action for StorageClass '{later.StorageClass}' for filter '{filter}'");
             }
+
+            var minimum = MinimumStorageDays(earlier.StorageClass);
+            if (later.NoncurrentDays!.Value - earlier.NoncurrentDays!.Value < minimum)
+            {
+                throw S3Errors.InvalidArgument(
+                    $"'NoncurrentDays' in the 'NoncurrentVersionTransition' action for StorageClass '{later.StorageClass}' for filter '{filter}' must be "
+                    + $"{minimum.ToString(CultureInfo.InvariantCulture)} days more than 'filter '{filter}'' in the 'NoncurrentVersionTransition' action for StorageClass '{earlier.StorageClass}'");
+            }
+        }
+    }
+
+    /// <summary>
+    /// How long an object must stay in a class before a later transition takes it on: 30 days for
+    /// <c>STANDARD_IA</c> and <c>ONEZONE_IA</c>, 90 for <c>GLACIER_IR</c> and <c>GLACIER</c>.
+    /// </summary>
+    private static int MinimumStorageDays(string? storageClass) => storageClass switch
+    {
+        "STANDARD_IA" or "ONEZONE_IA" => 30,
+        "GLACIER_IR" or "GLACIER" => 90,
+        _ => 0,
+    };
+
+    /// <summary>Whether a rule's filter selects by tag (a bare <c>Tag</c>, or tags in its <c>And</c>).</summary>
+    private static bool HasTagFilter(LifecycleRuleFilter? filter) => filter?.Tag is not null || filter?.And?.Tags is { Count: > 0 };
+
+    /// <summary>Whether a rule's filter selects by object size, bare or in its <c>And</c>.</summary>
+    private static bool HasSizeFilter(LifecycleRuleFilter? filter) =>
+        (filter?.ObjectSizeGreaterThan ?? filter?.ObjectSizeLessThan ?? filter?.And?.ObjectSizeGreaterThan ?? filter?.And?.ObjectSizeLessThan) is not null;
+
+    /// <summary>A lifecycle action's <c>Date</c> is a midnight UTC.</summary>
+    private static void CheckMidnight(DateTime? date)
+    {
+        if (date is { } at && (at.Kind == DateTimeKind.Local ? at.ToUniversalTime() : at).TimeOfDay != TimeSpan.Zero)
+        {
+            throw S3Errors.InvalidArgument("'Date' must be at midnight GMT");
         }
     }
 
@@ -414,6 +532,40 @@ internal sealed partial class InternalS3Client
         if (members > 1)
         {
             throw S3Errors.MalformedXml();
+        }
+
+        // A tag needs both its Key and its Value (an empty Value is one), by S3's schema.
+        if (filter.Tag is { } tag && (tag.Key is null || tag.Value is null)
+            || filter.And?.Tags?.Any(t => t.Key is null || t.Value is null) == true)
+        {
+            throw S3Errors.MalformedXml();
+        }
+
+        // An And combines two or more predicates (an empty Prefix counts as one).
+        if (filter.And is { } combined
+            && (combined.Prefix is null ? 0 : 1) + (combined.Tags?.Count ?? 0) + (combined.ObjectSizeGreaterThan is null ? 0 : 1) + (combined.ObjectSizeLessThan is null ? 0 : 1) < 2)
+        {
+            throw S3Errors.MalformedXml();
+        }
+
+        // A tag filter's key and value have an object tag's lengths: 1 to 128 and 0 to 256 characters.
+        var filterTags = new List<Tag>(filter.And?.Tags ?? []);
+        if (filter.Tag is { } single)
+        {
+            filterTags.Add(single);
+        }
+
+        foreach (var filterTag in filterTags)
+        {
+            if (filterTag.Key!.Length is < 1 or > 128)
+            {
+                throw S3Errors.InvalidRequest("A Tag's Key must be a length between 1 and 128.");
+            }
+
+            if (filterTag.Value!.Length > 256)
+            {
+                throw S3Errors.InvalidRequest("A Tag's Value must be a length between 0 and 256.");
+            }
         }
 
         if (filter.ObjectSizeGreaterThan < 0 || filter.ObjectSizeLessThan <= 0)
@@ -453,27 +605,31 @@ internal sealed partial class InternalS3Client
 
         foreach (var transition in transitions)
         {
+            // StorageClass is required by S3's schema.
+            if (transition.StorageClass is null)
+            {
+                throw S3Errors.MalformedXml();
+            }
+
             if (Array.IndexOf(TransitionClasses, transition.StorageClass) < 0)
             {
                 throw S3Errors.InvalidArgument("Invalid target Storage class for Transition action");
             }
 
+            // S3 has no floor on Days for any class (STANDARD_IA after 1 day is accepted).
             if (transition.Days is { } days)
             {
                 if (days < 0)
                 {
                     throw S3Errors.InvalidArgument("'Days' in Transition action must be nonnegative");
                 }
-
-                if (transition.StorageClass is "STANDARD_IA" or "ONEZONE_IA" && days < 30)
-                {
-                    throw S3Errors.InvalidArgument($"'Days' in Transition action must be greater than or equal to 30 for storageClass '{transition.StorageClass}'");
-                }
             }
             else if (transition.Date is null)
             {
                 throw S3Errors.MalformedXml();
             }
+
+            CheckMidnight(transition.Date);
         }
 
         var filter = LifecycleFilterName(rule);
@@ -489,12 +645,7 @@ internal sealed partial class InternalS3Client
                     + $"'Days' in the 'Transition' action for StorageClass '{later.StorageClass}' for filter '{filter}'");
             }
 
-            var minimum = earlier.StorageClass switch
-            {
-                "STANDARD_IA" or "ONEZONE_IA" => 30,
-                "GLACIER_IR" or "GLACIER" => 90,
-                _ => 0,
-            };
+            var minimum = MinimumStorageDays(earlier.StorageClass);
             if (later.Days!.Value - earlier.Days!.Value < minimum)
             {
                 throw S3Errors.InvalidArgument(

@@ -26,6 +26,13 @@ internal sealed partial class S3Bucket
     public bool AclsDisabled => ObjectOwnership == "BucketOwnerEnforced";
 }
 
+/// <summary>The ACL CreateMultipartUpload asked for, which the completed object gets.</summary>
+internal sealed partial class S3MultipartUpload
+{
+    /// <summary>The ACL the object gets; null for the default, the owner's <c>FULL_CONTROL</c>.</summary>
+    public List<Grant>? Acl { get; set; }
+}
+
 /// <summary>An object version's ACL, which PutObjectAcl changes in place.</summary>
 internal sealed partial class S3ObjectVersion
 {
@@ -41,14 +48,18 @@ internal sealed partial class S3ObjectVersion
 /// ACLs are kept and answered for, and checked as S3 checks them when they are written: a bucket whose
 /// Object Ownership is <c>BucketOwnerEnforced</c> refuses every ACL but the owner's own, and Block
 /// Public Access's <c>BlockPublicAcls</c> refuses a public one first. They grant nothing to other
-/// principals: the library models no other accounts, and anonymous access is governed by the bucket
-/// policy.
+/// principals: the library models no other accounts, and an unsigned request is served as the account,
+/// unless an <c>AllUsers</c> grant it would use is set aside by <c>IgnorePublicAcls</c> (see
+/// <c>RefuseMaskedPublicAccess</c>), which also leaves public grants out of GetBucketAcl and GetObjectAcl.
 /// </remarks>
 internal sealed partial class InternalS3Client
 {
     private const string AllUsersGroup = "http://acs.amazonaws.com/groups/global/AllUsers";
     private const string AuthenticatedUsersGroup = "http://acs.amazonaws.com/groups/global/AuthenticatedUsers";
     private const string LogDeliveryGroup = "http://acs.amazonaws.com/groups/s3/LogDelivery";
+
+    /// <summary>The most grants one ACL holds.</summary>
+    private const int MaxAclGrants = 100;
 
     private static readonly HashSet<string> ObjectOwnerships = new(StringComparer.Ordinal)
     {
@@ -80,7 +91,8 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// Applies CreateBucket's Object Ownership and ACL to the new bucket. An ACL granting anyone but
-    /// the owner is refused on a bucket whose ACLs are disabled.
+    /// the owner is refused on a bucket whose ACLs are disabled, and a public one by the new bucket's
+    /// Block Public Access.
     /// </summary>
 #pragma warning disable CA1822 // The partial method is declared on the instance.
     partial void OnBucketCreated(S3Bucket bucket, CreateBucketRequest request)
@@ -102,9 +114,16 @@ internal sealed partial class InternalS3Client
             return;
         }
 
-        if (bucket.AclsDisabled && !GrantsOnlyTo(acl, bucket.OwnerId))
+        if (bucket.AclsDisabled && !IsOwnerFullControl(acl, bucket.OwnerId))
         {
             throw InvalidBucketAclWithObjectOwnership();
+        }
+
+        // A new bucket blocks public ACLs (S3's default Block Public Access), so a public ACL is refused
+        // once ACLs are enabled, and the bucket is not created.
+        if (bucket.PublicAccessBlock?.BlockPublicAcls == true && IsPublicAcl(acl))
+        {
+            throw new S3Exception("InvalidBucketAclWithBlockPublicAccessError", "Bucket cannot have public ACLs set with BlockPublicAccess enabled", HttpStatusCode.BadRequest);
         }
 
         bucket.Acl = acl;
@@ -112,15 +131,23 @@ internal sealed partial class InternalS3Client
 
     public override Task<PutBucketOwnershipControlsOutput> PutBucketOwnershipControlsAsync(PutBucketOwnershipControlsRequest request, CancellationToken cancellationToken)
     {
-        var rules = request.OwnershipControls?.Rules;
-        if (rules is not { Count: 1 } || rules[0].ObjectOwnership is not { } ownership || !ObjectOwnerships.Contains(ownership))
-        {
-            throw S3Errors.MalformedXml();
-        }
-
         lock (Store.Gate)
         {
+            // The bucket and the caller (ExpectedBucketOwner) are checked before the document: a foreign
+            // expected owner is AccessDenied even for a malformed one.
             var bucket = GetBucket(request.Bucket);
+            var rules = request.OwnershipControls?.Rules;
+            if (rules is not { Count: 1 } || rules[0].ObjectOwnership is not { } ownership || !ObjectOwnerships.Contains(ownership))
+            {
+                throw S3Errors.MalformedXml();
+            }
+
+            // A directory bucket's ACLs are always off.
+            if (bucket.IsDirectory && ownership != "BucketOwnerEnforced")
+            {
+                throw S3Errors.FunctionalityNotImplemented();
+            }
+
             if (ownership == "BucketOwnerEnforced" && bucket.Acl is { } acl && !GrantsOnlyTo(acl, bucket.OwnerId))
             {
                 throw InvalidBucketAclWithObjectOwnership();
@@ -168,7 +195,7 @@ internal sealed partial class InternalS3Client
             return Task.FromResult(new GetBucketAclOutput
             {
                 Owner = Owner(bucket.OwnerId),
-                Grants = DescribeAcl(bucket.Acl, bucket.OwnerId),
+                Grants = DescribeAcl(VisibleAcl(bucket, bucket.Acl), bucket.OwnerId),
             });
         }
     }
@@ -196,11 +223,14 @@ internal sealed partial class InternalS3Client
         {
             var bucket = GetBucket(request.Bucket);
             var version = AclVersion(bucket, request.Key, request.VersionId);
-            var owner = version.OwnerId.Length > 0 ? version.OwnerId : bucket.OwnerId;
+
+            // With ACLs disabled the bucket owner owns every object and holds full control alone; each
+            // version keeps its ACL, which reads again once ACLs are enabled.
+            var owner = bucket.AclsDisabled || version.OwnerId.Length == 0 ? bucket.OwnerId : version.OwnerId;
             return Task.FromResult(new GetObjectAclOutput
             {
                 Owner = Owner(owner),
-                Grants = DescribeAcl(version.Acl, owner),
+                Grants = DescribeAcl(bucket.AclsDisabled ? null : VisibleAcl(bucket, version.Acl), owner),
             });
         }
     }
@@ -220,6 +250,7 @@ internal sealed partial class InternalS3Client
             CheckAclWrite(bucket, acl, "PutObjectAcl", $"{bucket.Arn}/{key}", refuseAll: true);
             var version = AclVersion(bucket, key, request.VersionId);
             version.Acl = acl;
+            ReplicateAcl(bucket, version);
             OnObjectAclPut(bucket, version);
             return Task.FromResult(new PutObjectAclOutput());
         }
@@ -230,7 +261,7 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// Sets or clears the bucket's server access logging. The target bucket must exist, in the same
-    /// region; logs are never written.
+    /// region, and take target grants only while its ACLs are enabled; logs are never written.
     /// </summary>
     public override Task<PutBucketLoggingOutput> PutBucketLoggingAsync(PutBucketLoggingRequest request, CancellationToken cancellationToken)
     {
@@ -249,7 +280,8 @@ internal sealed partial class InternalS3Client
                 throw S3Errors.MalformedXml();
             }
 
-            if (!Store.Buckets.TryGetValue(targetName, out var target))
+            // A directory bucket can't take server access logs: S3 doesn't find it as a logging target.
+            if (!Store.Buckets.TryGetValue(targetName, out var target) || target.IsDirectory)
             {
                 throw new S3Exception(
                     "InvalidTargetBucketForLogging",
@@ -266,6 +298,11 @@ internal sealed partial class InternalS3Client
                     HttpStatusCode.Forbidden,
                     ("TargetBucketLocation", target.Region),
                     ("SourceBucketLocation", bucket.Region));
+            }
+
+            if (enabled.TargetGrants is { Count: > 0 } && target.AclsDisabled)
+            {
+                throw new S3Exception("AccessControlListNotSupported", "Target grants not allowed for bucket owner enforced buckets", HttpStatusCode.BadRequest);
             }
 
             bucket.Logging = new LoggingEnabled
@@ -290,10 +327,10 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// The ACL a write's <c>x-amz-acl</c> and <c>x-amz-grant-*</c> headers ask for (PutObject, CopyObject
-    /// and CreateMultipartUpload), checked as S3 checks it: a public ACL under <c>BlockPublicAcls</c>,
-    /// and on a bucket whose ACLs are disabled any ACL granting more than the owner's full control.
+    /// and CreateMultipartUpload), checked as S3 checks it: on a bucket whose ACLs are disabled any ACL
+    /// other than the owner's full control, then a public ACL under <c>BlockPublicAcls</c>.
     /// </summary>
-    private void CheckWriteAclHeaders(S3Bucket bucket, Http.S3WireRequest request, string action, string resource)
+    private void CheckWriteAclHeaders(S3Bucket bucket, Http.S3WireRequest request, string operation, string action, string resource)
     {
         var acl = RequestedAcl(
             request.Header("x-amz-acl"),
@@ -306,32 +343,83 @@ internal sealed partial class InternalS3Client
             bucket.OwnerId);
         if (acl is not null)
         {
-            CheckAclWrite(bucket, acl, action, resource, refuseAll: false);
+            // An object write's ACL meets the bucket's disabled ACLs before Block Public Access (where
+            // PutObjectAcl and PutBucketAcl meet Block Public Access first).
+            if (bucket.AclsDisabled && !IsOwnerFullControl(acl, bucket.OwnerId))
+            {
+                throw new S3Exception("AccessControlListNotSupported", "The bucket does not allow ACLs", HttpStatusCode.BadRequest);
+            }
+
+            CheckAclWrite(bucket, acl, action, resource, refuseAll: false, nameCaller: operation != "CreateMultipartUpload");
         }
     }
 
     /// <summary>
-    /// Refuses an ACL write: a public ACL while Block Public Access blocks public ACLs, then, on a
-    /// bucket whose ACLs are disabled, any ACL (<paramref name="refuseAll"/>) or one granting anyone but
-    /// the owner.
+    /// The ACL a write (PutObject, CopyObject, CreateMultipartUpload) gives the object it writes, from
+    /// its <c>x-amz-acl</c> and <c>x-amz-grant-*</c> headers, which <see cref="CheckWriteAclHeaders"/>
+    /// has admitted; null for the default, and on a bucket whose ACLs are disabled.
     /// </summary>
-    private void CheckAclWrite(S3Bucket bucket, List<Grant> acl, string action, string resource, bool refuseAll)
+    private List<Grant>? WriteAcl(S3Bucket bucket) =>
+        Request is not { } request || bucket.AclsDisabled
+            ? null
+            : RequestedAcl(
+                request.Header("x-amz-acl"),
+                request.Header("x-amz-grant-read"),
+                request.Header("x-amz-grant-write"),
+                request.Header("x-amz-grant-read-acp"),
+                request.Header("x-amz-grant-write-acp"),
+                request.Header("x-amz-grant-full-control"),
+                null,
+                bucket.OwnerId);
+
+    /// <summary>
+    /// Whether an anonymous caller may write <paramref name="key"/>: the bucket policy grants everyone
+    /// <c>s3:PutObject</c> on it, or the bucket's ACL grants everyone <c>WRITE</c> while ACLs count.
+    /// </summary>
+    private bool WritableAnonymously(S3Bucket bucket, string key)
+    {
+        if (ResourcePolicy.Parse(ResourcePolicyKind.Bucket, bucket.Policy) is { } policy)
+        {
+            var anonymous = PolicyRequest("PutObject", $"{bucket.Arn}/{key}") with { PrincipalAccount = null, PrincipalArn = null };
+            if (GrantsAnonymously(bucket, policy, anonymous))
+            {
+                return true;
+            }
+        }
+
+        return !bucket.AclsDisabled
+            && bucket.PublicAccessBlock?.IgnorePublicAcls != true
+            && (bucket.Acl ?? []).Exists(g => g.Grantee?.Type == "Group" && g.Grantee.URI == AllUsersGroup && g.Permission is "WRITE" or "FULL_CONTROL");
+    }
+
+    /// <summary>
+    /// Refuses an ACL write: a public ACL while Block Public Access blocks public ACLs, then, on a
+    /// bucket whose ACLs are disabled, any ACL (<paramref name="refuseAll"/>) or one that is more or
+    /// less than the owner's full control. CreateMultipartUpload's Block Public Access refusal names no
+    /// caller or resource (<paramref name="nameCaller"/> false).
+    /// </summary>
+    private void CheckAclWrite(S3Bucket bucket, List<Grant> acl, string action, string resource, bool refuseAll, bool nameCaller = true)
     {
         if (bucket.PublicAccessBlock?.BlockPublicAcls == true && IsPublicAcl(acl))
         {
-            throw S3Errors.AccessDenied(
-                $"User: {CallerArn} is not authorized to perform: s3:{action} on resource: \"{resource}\" " +
-                "because public ACLs are prevented by the BlockPublicAcls setting in S3 Block Public Access.");
+            const string reason = "public ACLs are prevented by the BlockPublicAcls setting in S3 Block Public Access.";
+            throw S3Errors.AccessDenied(nameCaller
+                ? $"User: {CallerArn} is not authorized to perform: s3:{action} on resource: \"{resource}\" because {reason}"
+                : reason);
         }
 
-        if (bucket.AclsDisabled && (refuseAll || !GrantsOnlyTo(acl, bucket.OwnerId)))
+        if (bucket.AclsDisabled && (refuseAll || !IsOwnerFullControl(acl, bucket.OwnerId)))
         {
             throw new S3Exception("AccessControlListNotSupported", "The bucket does not allow ACLs", HttpStatusCode.BadRequest);
         }
     }
 
-    /// <summary>The object version an ACL request addresses: <c>NoSuchKey</c> for a missing key or a deleted one.</summary>
-    private static S3ObjectVersion AclVersion(S3Bucket bucket, string? keyName, string? versionId)
+    /// <summary>
+    /// The object version an ACL request addresses: <c>NoSuchKey</c> for a missing key or a deleted one,
+    /// and <c>MethodNotAllowed</c> (flagged with <c>x-amz-delete-marker</c>) for a delete marker named
+    /// by version id.
+    /// </summary>
+    private S3ObjectVersion AclVersion(S3Bucket bucket, string? keyName, string? versionId)
     {
         var key = CheckKey(keyName);
         if (versionId is not null)
@@ -340,7 +428,9 @@ internal sealed partial class InternalS3Client
             var version = bucket.Version(key, versionId) ?? throw S3Errors.NoSuchVersion(key, versionId);
             if (version.IsDeleteMarker)
             {
-                throw S3Errors.MethodNotAllowed("GET", "DeleteMarker");
+                throw S3Errors.MethodNotAllowed(Request?.Method ?? "GET", "DeleteMarker")
+                    .WithHeader("x-amz-delete-marker", "true")
+                    .WithHeader("x-amz-version-id", version.VersionId);
             }
 
             return version;
@@ -407,6 +497,12 @@ internal sealed partial class InternalS3Client
         if (policy is null)
         {
             return null;
+        }
+
+        // An access control policy names its owner and holds at most 100 grants.
+        if (policy.Owner is null || policy.Grants is { Count: > MaxAclGrants })
+        {
+            throw MalformedAcl();
         }
 
         var documented = new List<Grant>();
@@ -500,7 +596,27 @@ internal sealed partial class InternalS3Client
 
     /// <summary>Whether an ACL grants anything to everyone or to every AWS account (a public ACL).</summary>
     private static bool IsPublicAcl(List<Grant> acl) =>
-        acl.Exists(g => g.Grantee?.Type == "Group" && g.Grantee.URI is AllUsersGroup or AuthenticatedUsersGroup);
+        acl.Exists(IsPublicGrant);
+
+    /// <summary>Whether a grant is to everyone or to every AWS account.</summary>
+    private static bool IsPublicGrant(Grant grant) =>
+        grant.Grantee?.Type == "Group" && grant.Grantee.URI is AllUsersGroup or AuthenticatedUsersGroup;
+
+    /// <summary>
+    /// The ACL GetBucketAcl and GetObjectAcl report: while Block Public Access ignores public ACLs, the
+    /// stored public grants are left out (and reappear, unchanged, once it stops ignoring them).
+    /// </summary>
+    private static List<Grant>? VisibleAcl(S3Bucket bucket, List<Grant>? acl) =>
+        acl is not null && bucket.PublicAccessBlock?.IgnorePublicAcls == true && IsPublicAcl(acl)
+            ? acl.FindAll(g => !IsPublicGrant(g))
+            : acl;
+
+    /// <summary>
+    /// Whether an ACL amounts to the owner's full control, all a bucket whose ACLs are disabled accepts:
+    /// a <c>FULL_CONTROL</c> grant to <paramref name="ownerId"/>, and nothing to anyone else.
+    /// </summary>
+    private static bool IsOwnerFullControl(List<Grant> acl, string ownerId) =>
+        GrantsOnlyTo(acl, ownerId) && acl.Exists(g => g.Permission == "FULL_CONTROL");
 
     /// <summary>Whether an ACL grants nothing to anyone but <paramref name="ownerId"/>.</summary>
     private static bool GrantsOnlyTo(List<Grant> acl, string ownerId) =>

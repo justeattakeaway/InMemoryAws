@@ -90,7 +90,8 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// Why S3 could not validate a destination, or null when it can deliver there: the queue or topic
-    /// must exist and grant S3 the right to deliver for this bucket. Lambda is not emulated.
+    /// must exist and grant S3 the right to deliver for this bucket, and a queue must not be encrypted
+    /// with the AWS managed key. Lambda is not emulated.
     /// </summary>
     private string? DestinationProblem(S3Bucket bucket, string kind, string arn)
     {
@@ -104,6 +105,7 @@ internal sealed partial class InternalS3Client
 
                 var queuePolicy = ResourcePolicy.Parse(ResourcePolicyKind.Queue, queue.Attributes?.GetValueOrDefault(InternalQueueAttributeName.Policy));
                 return queuePolicy?.GrantsServiceRequest(S3Request(SqsActionName.SendMessage, queue.Arn, bucket)) == true
+                        && !UsesAwsManagedSqsKey(queue)
                     ? null
                     : "Permissions on the destination queue do not allow S3 to publish notifications from this bucket";
             case "Topic":
@@ -118,6 +120,18 @@ internal sealed partial class InternalS3Client
             default:
                 return $"Not authorized to invoke function [{arn}]";
         }
+    }
+
+    /// <summary>
+    /// Whether the queue is encrypted with the AWS managed key <c>alias/aws/sqs</c>, whose key policy
+    /// admits only callers in the account: S3 cannot encrypt to it, so such a queue never validates.
+    /// </summary>
+    private static bool UsesAwsManagedSqsKey(SqsQueueResource queue)
+    {
+        var keyId = queue.Attributes?.GetValueOrDefault(InternalQueueAttributeName.KmsMasterKeyId);
+        return keyId is not null
+            && (string.Equals(keyId, InternalSqsClient.AwsManagedSqsKeyAlias, StringComparison.Ordinal)
+                || (keyId.StartsWith("arn:", StringComparison.Ordinal) && keyId.EndsWith(":" + InternalSqsClient.AwsManagedSqsKeyAlias, StringComparison.Ordinal)));
     }
 
     private static ResourcePolicy? TopicPolicy(SnsTopicResource topic)
@@ -144,14 +158,20 @@ internal sealed partial class InternalS3Client
         };
 
     /// <summary>
-    /// Sends a message to a queue or topic destination. A destination that is gone, or whose policy
-    /// no longer admits S3, drops it.
+    /// Sends a message to a queue or topic destination. A destination that is gone, whose policy no
+    /// longer admits S3, or a queue now encrypted with the AWS managed key, drops it.
     /// </summary>
     private void Send(S3Bucket bucket, string kind, string arn, string body)
     {
         switch (kind)
         {
             case "Queue":
+                if (_cloud.TryGetQueueByArn(arn, out var queue) && UsesAwsManagedSqsKey(queue))
+                {
+                    // S3 cannot use the AWS managed key to encrypt the message.
+                    break;
+                }
+
                 SqsServiceDelivery.Deliver(_cloud, new SqsServiceDelivery.Request(arn, SqsServiceDelivery.S3Principal, bucket.Arn, body)
                 {
                     SourceAccount = _cloud.CurrentAccountId,
@@ -221,6 +241,8 @@ internal sealed partial class InternalS3Client
             Sequencer = created || removed ? NextSequencer(bucket) : null,
             Reason = reason,
             StorageClass = version.StorageClass,
+            RestoreExpiry = eventName == "ObjectRestore:Completed" ? version.Restore?.ExpiresAt : null,
+            Retention = eventName == "ObjectRetention:Put" ? (version.RetentionMode, version.RetainUntil) : null,
         };
 
         foreach (var topic in configuration.TopicConfigurations ?? [])

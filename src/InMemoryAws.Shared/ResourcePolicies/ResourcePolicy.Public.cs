@@ -66,10 +66,11 @@ internal sealed partial class ResourcePolicy
             return true;
         }
 
+        // An ...IfExists operator admits a request that lacks the key, and a ForAllValues: or
+        // ForAnyValue: set operator never holds a single-valued key to a value, so neither fixes anything.
         foreach (var (op, block) in condition)
         {
-            var name = op.EndsWith("IfExists", StringComparison.Ordinal) ? op[..^"IfExists".Length] : op;
-            if (!FixingOperators.Contains(name) || block is not JsonObject keys)
+            if (!FixingOperators.Contains(op) || block is not JsonObject keys)
             {
                 continue;
             }
@@ -77,7 +78,7 @@ internal sealed partial class ResourcePolicy
             foreach (var (key, values) in keys)
             {
                 var listed = Values(values).ToList();
-                if (FixingKeys.Contains(key) && listed.Count > 0 && listed.TrueForAll(v => FixesValue(name, v)))
+                if (FixingKeys.Contains(key) && listed.Count > 0 && listed.TrueForAll(v => FixesValue(op, key, v)))
                 {
                     return false;
                 }
@@ -87,9 +88,21 @@ internal sealed partial class ResourcePolicy
         return true;
     }
 
-    /// <summary>Whether a condition value names a fixed value rather than a wildcard or a wide network.</summary>
-    private static bool FixesValue(string op, string value)
+    /// <summary>
+    /// Whether a condition value names a fixed value rather than a wildcard or a wide network. An
+    /// <c>aws:userid</c> of the form <c>&lt;role id&gt;:*</c> fixes the role (any of its sessions).
+    /// </summary>
+    private static bool FixesValue(string op, string key, string value)
     {
+        if (op == "StringLike"
+            && string.Equals(key, "aws:userid", StringComparison.OrdinalIgnoreCase)
+            && value.EndsWith(":*", StringComparison.Ordinal)
+            && value.Length > 2
+            && value.IndexOfAny(Wildcards, 0, value.Length - 2) < 0)
+        {
+            return true;
+        }
+
         if (op == "IpAddress")
         {
             var slash = value.IndexOf('/', StringComparison.Ordinal);

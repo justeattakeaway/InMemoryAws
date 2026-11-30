@@ -51,6 +51,13 @@ internal static class LegacyConditions
             return;
         }
 
+        // A known operator in another case passes DynamoDB's own (case-blind) lookup, and is then
+        // refused by the model's case-sensitive enum.
+        if (string.Equals(conditionalOperator, "AND", StringComparison.OrdinalIgnoreCase) || string.Equals(conditionalOperator, "OR", StringComparison.OrdinalIgnoreCase))
+        {
+            throw DynamoDbErrors.ValidationClause(AwsValidation.Clause(conditionalOperator, "conditionalOperator", "Member must satisfy enum value set: [AND, OR]"));
+        }
+
         const string clause = "Failed to satisfy constraint: Member must satisfy enum value set: [ALL, OR]";
         throw companionMember == "Expected" ? DynamoDbErrors.ValidationClause(clause) : DynamoDbErrors.Validation(clause);
     }

@@ -66,7 +66,7 @@ public sealed class ConcurrentFifoDedupRace
                 return (object)exc;
             }
         })).ToList();
-        await Task.WhenAny(Task.WhenAll(tasks), FidelityTime.Delay(TimeSpan.FromSeconds(timeoutS)));
+        await FidelityTime.WaitAsync(Task.WhenAll(tasks), TimeSpan.FromSeconds(timeoutS));
         return [.. tasks.Select(t => t.IsCompletedSuccessfully ? t.Result : new TimeoutException())];
     }
 

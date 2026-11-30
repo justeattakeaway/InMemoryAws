@@ -10,7 +10,7 @@ namespace InMemoryAws.Tests.AwsEvaluationSuite;
 /// seeds it with BatchWriteItem, then grades Scan, Query or GetItem against what the seed implies.
 /// The Python checks inline the same few helpers in every file; these are those helpers, and each
 /// family's estate (its seed and table shape) builds on them: <see cref="FrcEstate"/>,
-/// <see cref="GsiEstate"/>, <see cref="SfaEstate"/>.
+/// <see cref="GsiEstate"/>, <see cref="SfaEstate"/>, <see cref="SsEstate"/>, <see cref="WfEstate"/>.
 /// </summary>
 public static class SeededTable
 {
@@ -79,15 +79,16 @@ public static class SeededTable
     /// <paramref name="configure"/> says otherwise, with the items and the summed Count and
     /// ScannedCount. Paginated, because Count and ScannedCount are per page. <paramref name="configure"/>
     /// sets the request's other members (the helper sets <c>TableName</c> and <c>ExclusiveStartKey</c>).
+    /// The walk starts at <paramref name="start"/> when given (a <c>_scan_all(ddb, start=...)</c>).
     /// </summary>
-    public static async Task<ScanPages> ScanAll(IAmazonDynamoDB ddb, string table, Action<ScanRequest>? configure = null)
+    public static async Task<ScanPages> ScanAll(
+        IAmazonDynamoDB ddb, string table, Action<ScanRequest>? configure = null, Dictionary<string, AttributeValue>? start = null)
     {
         ArgumentNullException.ThrowIfNull(ddb);
         var items = new List<Dictionary<string, AttributeValue>>();
         var pages = new List<ScanPage>();
         var count = 0;
         var scanned = 0;
-        Dictionary<string, AttributeValue>? start = null;
         while (true)
         {
             var request = new ScanRequest { TableName = table, ConsistentRead = true };
@@ -186,6 +187,9 @@ public sealed record ScanPages(List<Dictionary<string, AttributeValue>> Items, i
 {
     /// <summary>The pages as the Python's <c>res["pages"]</c> repr: <c>[(Count, ScannedCount, has Items), ...]</c>.</summary>
     public string PagesRepr => "[" + string.Join(", ", Pages.Select(p => p.ToString())) + "]";
+
+    /// <summary>The pages as <c>[(Count, ScannedCount), ...]</c>, for checks whose <c>_scan</c> records only the counts.</summary>
+    public string CountsRepr => "[" + string.Join(", ", Pages.Select(p => $"({p.Count}, {p.Scanned})")) + "]";
 }
 
 /// <summary>One Scan page: its Count, its ScannedCount, and whether it carried an <c>Items</c> key.</summary>

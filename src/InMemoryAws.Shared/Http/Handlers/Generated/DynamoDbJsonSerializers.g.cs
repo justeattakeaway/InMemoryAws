@@ -15626,8 +15626,8 @@ internal static partial class DynamoDbJsonSerializers
             var memberPath = (path.Length == 0 ? "action" : path + "." + "action");
             if (value.Action is not null)
             {
-                if (!string.Equals(value.Action, "ADD", StringComparison.Ordinal) && !string.Equals(value.Action, "PUT", StringComparison.Ordinal) && !string.Equals(value.Action, "DELETE", StringComparison.Ordinal))
-                    violations.Add(AwsValidation.Clause(value.Action, memberPath, "Member must satisfy enum value set: [ADD, PUT, DELETE]"));
+                if (!string.Equals(value.Action, "ADD", StringComparison.Ordinal) && !string.Equals(value.Action, "DELETE", StringComparison.Ordinal) && !string.Equals(value.Action, "PUT", StringComparison.Ordinal))
+                    violations.Add(AwsValidation.Clause(value.Action, memberPath, "Member must satisfy enum value set: [ADD, DELETE, PUT]"));
             }
         }
     }
@@ -15896,8 +15896,8 @@ internal static partial class DynamoDbJsonSerializers
             }
             if (value.ComparisonOperator is not null)
             {
-                if (!string.Equals(value.ComparisonOperator, "EQ", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "NE", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "IN", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "LE", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "LT", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "GE", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "GT", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "BETWEEN", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "NOT_NULL", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "NULL", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "CONTAINS", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "NOT_CONTAINS", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "BEGINS_WITH", StringComparison.Ordinal))
-                    violations.Add(AwsValidation.Clause(value.ComparisonOperator, memberPath, "Member must satisfy enum value set: [EQ, NE, IN, LE, LT, GE, GT, BETWEEN, NOT_NULL, NULL, CONTAINS, NOT_CONTAINS, BEGINS_WITH]"));
+                if (!string.Equals(value.ComparisonOperator, "IN", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "NULL", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "BETWEEN", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "LT", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "NOT_CONTAINS", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "EQ", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "GT", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "NOT_NULL", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "NE", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "LE", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "BEGINS_WITH", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "GE", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "CONTAINS", StringComparison.Ordinal))
+                    violations.Add(AwsValidation.Clause(value.ComparisonOperator, memberPath, "Member must satisfy enum value set: [IN, NULL, BETWEEN, LT, NOT_CONTAINS, EQ, GT, NOT_NULL, NE, LE, BEGINS_WITH, GE, CONTAINS]"));
             }
         }
     }
@@ -16313,8 +16313,8 @@ internal static partial class DynamoDbJsonSerializers
             }
             if (value.DistanceFunction is not null)
             {
-                if (!string.Equals(value.DistanceFunction, "COSINE", StringComparison.Ordinal) && !string.Equals(value.DistanceFunction, "DOT_PRODUCT", StringComparison.Ordinal) && !string.Equals(value.DistanceFunction, "EUCLIDEAN", StringComparison.Ordinal))
-                    violations.Add(AwsValidation.Clause(value.DistanceFunction, memberPath, "Member must satisfy enum value set: [COSINE, DOT_PRODUCT, EUCLIDEAN]"));
+                if (!string.Equals(value.DistanceFunction, "DOT_PRODUCT", StringComparison.Ordinal) && !string.Equals(value.DistanceFunction, "COSINE", StringComparison.Ordinal) && !string.Equals(value.DistanceFunction, "EUCLIDEAN", StringComparison.Ordinal))
+                    violations.Add(AwsValidation.Clause(value.DistanceFunction, memberPath, "Member must satisfy enum value set: [DOT_PRODUCT, COSINE, EUCLIDEAN]"));
             }
         }
         {
@@ -17116,8 +17116,8 @@ internal static partial class DynamoDbJsonSerializers
             var memberPath = (path.Length == 0 ? "comparisonOperator" : path + "." + "comparisonOperator");
             if (value.ComparisonOperator is not null)
             {
-                if (!string.Equals(value.ComparisonOperator, "EQ", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "NE", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "IN", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "LE", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "LT", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "GE", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "GT", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "BETWEEN", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "NOT_NULL", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "NULL", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "CONTAINS", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "NOT_CONTAINS", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "BEGINS_WITH", StringComparison.Ordinal))
-                    violations.Add(AwsValidation.Clause(value.ComparisonOperator, memberPath, "Member must satisfy enum value set: [EQ, NE, IN, LE, LT, GE, GT, BETWEEN, NOT_NULL, NULL, CONTAINS, NOT_CONTAINS, BEGINS_WITH]"));
+                if (!string.Equals(value.ComparisonOperator, "IN", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "NULL", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "BETWEEN", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "LT", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "NOT_CONTAINS", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "EQ", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "GT", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "NOT_NULL", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "NE", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "LE", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "BEGINS_WITH", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "GE", StringComparison.Ordinal) && !string.Equals(value.ComparisonOperator, "CONTAINS", StringComparison.Ordinal))
+                    violations.Add(AwsValidation.Clause(value.ComparisonOperator, memberPath, "Member must satisfy enum value set: [IN, NULL, BETWEEN, LT, NOT_CONTAINS, EQ, GT, NOT_NULL, NE, LE, BEGINS_WITH, GE, CONTAINS]"));
             }
         }
     }
@@ -17844,8 +17844,8 @@ internal static partial class DynamoDbJsonSerializers
             var memberPath = (path.Length == 0 ? "backupType" : path + "." + "backupType");
             if (value.BackupType is not null)
             {
-                if (!string.Equals(value.BackupType, "USER", StringComparison.Ordinal) && !string.Equals(value.BackupType, "SYSTEM", StringComparison.Ordinal) && !string.Equals(value.BackupType, "AWS_BACKUP", StringComparison.Ordinal) && !string.Equals(value.BackupType, "ALL", StringComparison.Ordinal))
-                    violations.Add(AwsValidation.Clause(value.BackupType, memberPath, "Member must satisfy enum value set: [USER, SYSTEM, AWS_BACKUP, ALL]"));
+                if (!string.Equals(value.BackupType, "ALL", StringComparison.Ordinal) && !string.Equals(value.BackupType, "AWS_BACKUP", StringComparison.Ordinal) && !string.Equals(value.BackupType, "USER", StringComparison.Ordinal) && !string.Equals(value.BackupType, "SYSTEM", StringComparison.Ordinal))
+                    violations.Add(AwsValidation.Clause(value.BackupType, memberPath, "Member must satisfy enum value set: [ALL, AWS_BACKUP, USER, SYSTEM]"));
             }
         }
     }
@@ -18226,8 +18226,8 @@ internal static partial class DynamoDbJsonSerializers
             var memberPath = (path.Length == 0 ? "projectionType" : path + "." + "projectionType");
             if (value.ProjectionType is not null)
             {
-                if (!string.Equals(value.ProjectionType, "ALL", StringComparison.Ordinal) && !string.Equals(value.ProjectionType, "KEYS_ONLY", StringComparison.Ordinal) && !string.Equals(value.ProjectionType, "INCLUDE", StringComparison.Ordinal))
-                    violations.Add(AwsValidation.Clause(value.ProjectionType, memberPath, "Member must satisfy enum value set: [ALL, KEYS_ONLY, INCLUDE]"));
+                if (!string.Equals(value.ProjectionType, "ALL", StringComparison.Ordinal) && !string.Equals(value.ProjectionType, "INCLUDE", StringComparison.Ordinal) && !string.Equals(value.ProjectionType, "KEYS_ONLY", StringComparison.Ordinal))
+                    violations.Add(AwsValidation.Clause(value.ProjectionType, memberPath, "Member must satisfy enum value set: [ALL, INCLUDE, KEYS_ONLY]"));
             }
         }
     }
@@ -19389,8 +19389,8 @@ internal static partial class DynamoDbJsonSerializers
             var memberPath = (path.Length == 0 ? "streamViewType" : path + "." + "streamViewType");
             if (value.StreamViewType is not null)
             {
-                if (!string.Equals(value.StreamViewType, "NEW_IMAGE", StringComparison.Ordinal) && !string.Equals(value.StreamViewType, "OLD_IMAGE", StringComparison.Ordinal) && !string.Equals(value.StreamViewType, "NEW_AND_OLD_IMAGES", StringComparison.Ordinal) && !string.Equals(value.StreamViewType, "KEYS_ONLY", StringComparison.Ordinal))
-                    violations.Add(AwsValidation.Clause(value.StreamViewType, memberPath, "Member must satisfy enum value set: [NEW_IMAGE, OLD_IMAGE, NEW_AND_OLD_IMAGES, KEYS_ONLY]"));
+                if (!string.Equals(value.StreamViewType, "OLD_IMAGE", StringComparison.Ordinal) && !string.Equals(value.StreamViewType, "KEYS_ONLY", StringComparison.Ordinal) && !string.Equals(value.StreamViewType, "NEW_AND_OLD_IMAGES", StringComparison.Ordinal) && !string.Equals(value.StreamViewType, "NEW_IMAGE", StringComparison.Ordinal))
+                    violations.Add(AwsValidation.Clause(value.StreamViewType, memberPath, "Member must satisfy enum value set: [OLD_IMAGE, KEYS_ONLY, NEW_AND_OLD_IMAGES, NEW_IMAGE]"));
             }
         }
         {
@@ -20487,8 +20487,8 @@ internal static partial class DynamoDbJsonSerializers
             }
             if (value.DistanceFunction is not null)
             {
-                if (!string.Equals(value.DistanceFunction, "COSINE", StringComparison.Ordinal) && !string.Equals(value.DistanceFunction, "DOT_PRODUCT", StringComparison.Ordinal) && !string.Equals(value.DistanceFunction, "EUCLIDEAN", StringComparison.Ordinal))
-                    violations.Add(AwsValidation.Clause(value.DistanceFunction, memberPath, "Member must satisfy enum value set: [COSINE, DOT_PRODUCT, EUCLIDEAN]"));
+                if (!string.Equals(value.DistanceFunction, "DOT_PRODUCT", StringComparison.Ordinal) && !string.Equals(value.DistanceFunction, "COSINE", StringComparison.Ordinal) && !string.Equals(value.DistanceFunction, "EUCLIDEAN", StringComparison.Ordinal))
+                    violations.Add(AwsValidation.Clause(value.DistanceFunction, memberPath, "Member must satisfy enum value set: [DOT_PRODUCT, COSINE, EUCLIDEAN]"));
             }
         }
         {

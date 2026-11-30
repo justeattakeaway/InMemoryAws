@@ -1,6 +1,7 @@
 #pragma warning disable CA1308 // S3 writes metadata names and checksum algorithms in lower case.
 using System.Globalization;
 using System.Net;
+using System.Text;
 using InMemoryAws.S3.Model;
 
 namespace InMemoryAws.S3;
@@ -47,10 +48,27 @@ internal sealed partial class InternalS3Client
         CheckMetadataSize(metadata);
         var tags = ParseTagHeader(request.Tagging);
         var storageClass = CheckStorageClass(request.StorageClass);
+        if ((request.SSECustomerAlgorithm is not null || request.SSECustomerKey is not null) && request.ServerSideEncryption is not null)
+        {
+            throw S3Errors.InvalidArgument(
+                "Server Side Encryption with Customer provided key is incompatible with the encryption method specified",
+                "x-amz-server-side-encryption",
+                request.ServerSideEncryption);
+        }
+
+        CheckEncryptionContext(request.SSEKMSEncryptionContext);
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             var key = CheckKey(request.Key);
+            CheckDirectoryWrite(bucket, request.ServerSideEncryption, request.SSECustomerAlgorithm ?? request.SSECustomerKey, request.SSEKMSEncryptionContext);
+
+            // Without encryption headers, the upload is encrypted as a PutObject would be: by the
+            // bucket's default, or in a directory bucket by the session's. A Bucket Key that is off is
+            // not reported at all.
+            var headerless = request.SSECustomerAlgorithm is null ? HeaderlessEncryption(bucket) : default;
+            var sse = request.ServerSideEncryption ?? headerless.Algorithm ?? "AES256";
+            var bucketKey = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? headerless.BucketKeyEnabled : null);
             var upload = new S3MultipartUpload
             {
                 UploadId = NewUploadId(),
@@ -65,14 +83,16 @@ internal sealed partial class InternalS3Client
                 WebsiteRedirectLocation = request.WebsiteRedirectLocation,
                 Metadata = metadata,
                 StorageClass = storageClass,
-                ServerSideEncryption = request.ServerSideEncryption ?? "AES256",
-                SseKmsKeyId = request.SSEKMSKeyId,
-                BucketKeyEnabled = request.BucketKeyEnabled,
+                ServerSideEncryption = sse,
+                SseKmsKeyId = SseKmsKeyArn(bucket, sse, request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? headerless.KmsKeyId : null)),
+                BucketKeyEnabled = bucketKey == true ? true : null,
+                SseKmsEncryptionContext = request.SSEKMSEncryptionContext,
                 SseCustomerKeyMd5 = request.SSECustomerKeyMD5,
                 Tags = tags,
                 ChecksumAlgorithm = algorithm,
                 ChecksumType = algorithm is null ? null : checksumType,
                 OwnerId = OwnerId,
+                Acl = WriteAcl(bucket),
             };
             OnUploadCreated(bucket, upload, request);
             ApplyAbortRule(bucket, upload);
@@ -87,6 +107,7 @@ internal sealed partial class InternalS3Client
                 BucketKeyEnabled = upload.BucketKeyEnabled,
                 SSECustomerAlgorithm = request.SSECustomerAlgorithm,
                 SSECustomerKeyMD5 = request.SSECustomerKeyMD5,
+                SSEKMSEncryptionContext = upload.SseKmsEncryptionContext,
                 ChecksumAlgorithm = upload.ChecksumAlgorithm,
                 ChecksumType = upload.ChecksumType,
                 AbortDate = upload.AbortDate,
@@ -108,6 +129,11 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
+            if (bucket.IsDirectory && request.ContentMD5 is not null)
+            {
+                throw new S3Exception("NotImplemented", "This bucket does not support Content Md5 header.", HttpStatusCode.NotImplemented);
+            }
+
             var upload = GetUpload(bucket, request.Key, request.UploadId);
             if (upload.ChecksumAlgorithm is { } expected && algorithm is not null && algorithm != expected)
             {
@@ -183,21 +209,63 @@ internal sealed partial class InternalS3Client
             var key = CheckKey(request.Key);
             if (request.UploadId is { } completedId && bucket.CompletedUploads.Contains(completedId) && !bucket.Uploads.ContainsKey(completedId))
             {
-                throw S3Errors.NoSuchUpload(completedId);
+                throw bucket.IsDirectory ? S3Errors.DirectoryNoSuchUpload(completedId) : S3Errors.NoSuchUpload(completedId);
             }
 
             var upload = GetUpload(bucket, key, request.UploadId);
-            var listed = request.MultipartUpload?.Parts;
-            if (listed is null || listed.Count == 0)
+
+            // No body at all is a request for no parts; a body whose part list is empty, or whose entry
+            // lacks its number or its ETag, fails the schema.
+            if (request.MultipartUpload is null)
             {
-                throw new S3Exception("MalformedXML", "The XML you provided was not well-formed or did not validate against our published schema", HttpStatusCode.BadRequest);
+                throw S3Errors.InvalidRequest("You must specify at least one part");
+            }
+
+            var listed = request.MultipartUpload.Parts;
+            if (listed is null || listed.Count == 0 || listed.Any(p => p.PartNumber is null || p.ETag is null))
+            {
+                throw S3Errors.MalformedXml();
+            }
+
+            // Part checksums are only taken for an SSE-C upload from a request that sends its key.
+            if (upload.SseCustomerKeyMd5 is not null
+                && listed.Any(p => S3Checksums.Algorithms.Any(a => GetChecksum(p, a) is not null))
+                && SseCustomerKeyMd5(request.SSECustomerAlgorithm, request.SSECustomerKey, request.SSECustomerKeyMD5) is null)
+            {
+                throw S3Errors.InvalidRequest(
+                    "The object was stored using a form of Server Side Encryption. Correct SSE-C request parameters are required for this request when specifying checksums for each part.");
+            }
+
+            if (request.ChecksumType is not (null or "COMPOSITE" or "FULL_OBJECT"))
+            {
+                throw S3Errors.InvalidRequest("Value for x-amz-checksum-type header is invalid.");
+            }
+
+            // An object checksum the upload wasn't created for (with none, any but the default CRC64NVME).
+            foreach (var algorithm in S3Checksums.Algorithms)
+            {
+                if (GetChecksum(request, algorithm) is not null && algorithm != (upload.ChecksumAlgorithm ?? "CRC64NVME"))
+                {
+                    throw S3Errors.InvalidRequest(
+                        $"Checksum Type mismatch occurred, expected checksum Type: {upload.ChecksumAlgorithm?.ToLowerInvariant() ?? "null"}, actual checksum Type: {algorithm.ToLowerInvariant()}");
+                }
             }
 
             var parts = new List<S3UploadedPart>();
             var previous = 0;
+            S3Exception InvalidPart(int number, string? etag) => bucket.IsDirectory
+                ? S3Errors.DirectoryInvalidPart(upload.UploadId, number, etag)
+                : S3Errors.InvalidPart(upload.UploadId, number, etag);
             foreach (var item in listed)
             {
                 var number = item.PartNumber ?? throw S3Errors.MalformedXml();
+
+                // A directory bucket also wants the parts numbered 1, 2, 3, ... with no gap.
+                if (bucket.IsDirectory && number != previous + 1)
+                {
+                    throw S3Errors.DirectoryInvalidPartOrder(upload.UploadId);
+                }
+
                 if (number <= previous)
                 {
                     throw S3Errors.InvalidPartOrder(upload.UploadId);
@@ -206,7 +274,7 @@ internal sealed partial class InternalS3Client
                 previous = number;
                 if (!upload.Parts.TryGetValue(number, out var part) || item.ETag is null || !ETagMatches(item.ETag, part.ETag))
                 {
-                    throw S3Errors.InvalidPart(upload.UploadId, number, item.ETag);
+                    throw InvalidPart(number, item.ETag);
                 }
 
                 foreach (var algorithm in S3Checksums.Algorithms)
@@ -214,7 +282,7 @@ internal sealed partial class InternalS3Client
                     if (GetChecksum(item, algorithm) is { } given
                         && (!part.Checksums.TryGetValue(algorithm, out var stored) || stored != given))
                     {
-                        throw S3Errors.InvalidPart(upload.UploadId, number, item.ETag);
+                        throw InvalidPart(number, item.ETag);
                     }
                 }
 
@@ -273,6 +341,7 @@ internal sealed partial class InternalS3Client
                 ServerSideEncryption = upload.ServerSideEncryption,
                 SseKmsKeyId = upload.SseKmsKeyId,
                 BucketKeyEnabled = upload.BucketKeyEnabled,
+                SseKmsEncryptionContext = upload.SseKmsEncryptionContext,
                 SseCustomerKeyMd5 = upload.SseCustomerKeyMd5,
                 ChecksumAlgorithm = checksumAlgorithm,
                 Checksum = checksum,
@@ -280,6 +349,7 @@ internal sealed partial class InternalS3Client
                 Parts = storedParts,
                 Tags = upload.Tags,
                 OwnerId = upload.OwnerId,
+                Acl = upload.Acl,
             };
             OnUploadCompleting(bucket, upload, version);
             bucket.Uploads.Remove(upload.UploadId);
@@ -289,7 +359,7 @@ internal sealed partial class InternalS3Client
             ReplicateWrite(bucket, version);
             var output = new CompleteMultipartUploadOutput
             {
-                Location = $"https://{bucket.Name}.s3.{bucket.Region}.amazonaws.com/{Uri.EscapeDataString(key).Replace("%2F", "/", StringComparison.Ordinal)}",
+                Location = $"https://{bucket.Name}.s3.{bucket.Region}.amazonaws.com/{FormEncode(key)}",
                 Bucket = bucket.Name,
                 Key = key,
                 ETag = version.ETag,
@@ -382,6 +452,11 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
+            if (bucket.IsDirectory && !string.IsNullOrEmpty(request.Prefix) && request.Prefix![request.Prefix.Length - 1] != '/')
+            {
+                throw S3Errors.InvalidRequest(DirectoryUnterminatedPrefix);
+            }
+
             var output = new ListMultipartUploadsOutput
             {
                 Bucket = bucket.Name,
@@ -523,7 +598,7 @@ internal sealed partial class InternalS3Client
     {
         if (uploadId is null || !bucket.Uploads.TryGetValue(uploadId, out var upload) || upload.Key != key)
         {
-            throw S3Errors.NoSuchUpload(uploadId);
+            throw bucket.IsDirectory ? S3Errors.DirectoryNoSuchUpload(uploadId) : S3Errors.NoSuchUpload(uploadId);
         }
 
         return upload;
@@ -579,9 +654,39 @@ internal sealed partial class InternalS3Client
 
         if (last >= size)
         {
-            throw S3Errors.InvalidRequest($"The specified copy range is invalid for the source object size");
+            throw S3Errors.InvalidArgument(
+                $"Range specified is not valid for source object of size: {size.ToString(CultureInfo.InvariantCulture)}",
+                "x-amz-copy-source-range",
+                range);
         }
 
         return (first, last - first + 1);
+    }
+
+    /// <summary>
+    /// A key as CompleteMultipartUpload's <c>Location</c> writes it: form-encoded, so every byte but an
+    /// unreserved character is percent-encoded (the slash included) and a space is a plus sign.
+    /// </summary>
+    private static string FormEncode(string key)
+    {
+        var text = new StringBuilder();
+        foreach (var b in Encoding.UTF8.GetBytes(key))
+        {
+            var c = (char)b;
+            if (c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-' or '_' or '.' or '~')
+            {
+                text.Append(c);
+            }
+            else if (c == ' ')
+            {
+                text.Append('+');
+            }
+            else
+            {
+                text.Append('%').Append(b.ToString("X2", CultureInfo.InvariantCulture));
+            }
+        }
+
+        return text.ToString();
     }
 }

@@ -71,6 +71,9 @@ public sealed class FidelityContext : IAsyncDisposable
 
     private static readonly AsyncLocal<FidelityContext?> CurrentContext = new();
 
+    /// <summary>Set inside an SDK call of a context's client, whose HTTP request the call already counts.</summary>
+    private static readonly AsyncLocal<bool> InSdkCall = new();
+
     private readonly List<Func<Task>> _cleanups = [];
     private readonly Dictionary<string, AmazonSQSClient> _clients = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AmazonSimpleNotificationServiceClient> _snsClients = new(StringComparer.Ordinal);
@@ -91,12 +94,15 @@ public sealed class FidelityContext : IAsyncDisposable
     private readonly IDisposable _noTraceContext;
     private readonly Dictionary<object, DateTimeOffset> _delayDeadlines = [];
     private readonly System.Diagnostics.Stopwatch _realClock = System.Diagnostics.Stopwatch.StartNew();
+    private readonly Lock _pumpGate = new();
     private long _lastActivityTicks;
     private int _requestsInFlight;
+    private int _callsInFlight;
     private int _concurrentSections;
 
     public FidelityContext(int budgetMilliseconds = BudgetMilliseconds, CancellationToken cancellationToken = default)
     {
+        SdkCallCustomizer.EnsureRegistered();
         _budget = TimeSpan.FromMilliseconds(budgetMilliseconds);
         CancellationToken = cancellationToken;
         Time = new FakeTimeProvider(DateTimeOffset.UtcNow);
@@ -350,6 +356,10 @@ public sealed class FidelityContext : IAsyncDisposable
     /// <param name="accessKey">The access key the client signs with.</param>
     /// <param name="plainHttp">True for an <c>endpoint_url</c> with the <c>http</c> scheme: requests go without TLS.</param>
     /// <param name="disableS3ExpressSessionAuth">botocore's <c>disable_s3_express_session_auth</c>.</param>
+    /// <param name="fresh">
+    /// True for a client of its own, never cached (a check's <c>ctx.client("s3", config=Config(connect_timeout=30))</c>):
+    /// it holds no S3 Express session another client opened.
+    /// </param>
     public AmazonS3Client S3Client(
         string? region = null,
         bool pathStyle = false,
@@ -358,10 +368,13 @@ public sealed class FidelityContext : IAsyncDisposable
         RequestChecksumCalculation? requestChecksumCalculation = null,
         string accessKey = "test",
         bool plainHttp = false,
-        bool disableS3ExpressSessionAuth = false)
+        bool disableS3ExpressSessionAuth = false,
+        bool fresh = false)
     {
         region ??= Region;
-        var key = $"{region}|{pathStyle}|{unsigned}|{maxAttempts}|{requestChecksumCalculation}|{accessKey}|{plainHttp}|{disableS3ExpressSessionAuth}";
+        var key = fresh
+            ? Guid.NewGuid().ToString("N")
+            : $"{region}|{pathStyle}|{unsigned}|{maxAttempts}|{requestChecksumCalculation}|{accessKey}|{plainHttp}|{disableS3ExpressSessionAuth}";
         if (_s3Clients.TryGetValue(key, out var existing))
         {
             return existing;
@@ -388,6 +401,72 @@ public sealed class FidelityContext : IAsyncDisposable
         var client = new AmazonS3Client(credentials, config);
         sessions.Client = client;
         _s3Clients[key] = client;
+        return client;
+    }
+
+    /// <summary>
+    /// <c>ctx.client("s3")</c> with a handler on botocore's <c>before-sign.s3.*</c> event: a new S3
+    /// client (never cached) that runs <paramref name="beforeSign"/> on every request (every attempt)
+    /// once it is marshalled, its checksum headers included, and just before it is signed, so the hook
+    /// can read the body and rewrite headers as the checks' <c>before-sign</c> and <c>before-call</c>
+    /// handlers do. The hook sees each operation's request; it filters by
+    /// <see cref="Amazon.Runtime.Internal.IRequest.OriginalRequest"/> itself.
+    /// </summary>
+    public AmazonS3Client S3ClientBeforeSign(Action<Amazon.Runtime.Internal.IRequest> beforeSign)
+    {
+        var config = new AmazonS3Config
+        {
+            RegionEndpoint = Amazon.RegionEndpoint.GetBySystemName(Region),
+            RetryMode = RequestRetryMode.Standard,
+            MaxErrorRetry = 2,
+            HttpClientFactory = new VirtualTimeHttpClientFactory(_s3Handler),
+        };
+        var sessions = new VirtualTimeS3ExpressSessions(Time);
+        config.S3ExpressCredentialProvider = sessions;
+        var client = new BeforeSignS3Client(new BasicAWSCredentials("test", "test"), config, beforeSign);
+        sessions.Client = client;
+        OnCleanup(() =>
+        {
+            client.Dispose();
+            return Task.CompletedTask;
+        });
+        return client;
+    }
+
+    /// <summary>
+    /// <c>ctx.client("s3")</c> with a handler on botocore's <c>before-send.s3.*</c> event: a new S3
+    /// client (never cached) that runs <paramref name="beforeSend"/> on every HTTP request it sends,
+    /// signed and ready for the wire, so the hook can replace what goes out (its body) as the checks'
+    /// <c>before-send</c> handlers do. <paramref name="afterReceive"/>, when given, sees each response
+    /// (its body buffered) before the SDK reads it, for what botocore keeps of an error and the .NET SDK
+    /// drops. <paramref name="requestChecksumCalculation"/> is botocore's <c>request_checksum_calculation</c>.
+    /// </summary>
+    public AmazonS3Client S3ClientBeforeSend(
+        Func<HttpRequestMessage, Task> beforeSend,
+        RequestChecksumCalculation? requestChecksumCalculation = null,
+        Func<HttpResponseMessage, Task>? afterReceive = null)
+    {
+        var config = new AmazonS3Config
+        {
+            RegionEndpoint = Amazon.RegionEndpoint.GetBySystemName(Region),
+            RetryMode = RequestRetryMode.Standard,
+            MaxErrorRetry = 2,
+            HttpClientFactory = new BeforeSendHttpClientFactory(new BeforeSendHandler(beforeSend, afterReceive) { InnerHandler = _s3Handler }),
+        };
+        if (requestChecksumCalculation is { } calculation)
+        {
+            config.RequestChecksumCalculation = calculation;
+        }
+
+        var sessions = new VirtualTimeS3ExpressSessions(Time);
+        config.S3ExpressCredentialProvider = sessions;
+        var client = new AmazonS3Client(new BasicAWSCredentials("test", "test"), config);
+        sessions.Client = client;
+        OnCleanup(() =>
+        {
+            client.Dispose();
+            return Task.CompletedTask;
+        });
         return client;
     }
 
@@ -532,23 +611,41 @@ public sealed class FidelityContext : IAsyncDisposable
         // Completed off the pump's thread, so the check never runs inside a clock advance.
         var due = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var token = new object();
-        lock (_delayDeadlines)
-        {
-            _delayDeadlines[token] = Time.GetUtcNow() + delay;
-        }
+        ITimer timer;
 
-        MarkActivity();
-
-        try
+        // The deadline the pump steps to and the timer's are set at the same instant, under the gate
+        // every clock advance takes: were the clock to move between the two, the timer would fall due
+        // after the deadline, and the pump, which never steps past a due deadline, would wait forever.
+        lock (_pumpGate)
         {
+            _lastActivityTicks = _realClock.Elapsed.Ticks;
+            lock (_delayDeadlines)
+            {
+                _delayDeadlines[token] = Time.GetUtcNow() + delay;
+            }
+
             // The check acts as soon as its delay ends: hold the clock for it, as for a request, so the
             // pump doesn't move time on before a busy thread pool has run the continuation.
-            using var timer = Time.CreateTimer(_ =>
+            timer = Time.CreateTimer(_ =>
             {
                 MarkActivity();
                 due.TrySetResult();
             }, null, delay, Timeout.InfiniteTimeSpan);
-            await using var registration = cancellationToken.Register(() => due.TrySetCanceled(cancellationToken));
+        }
+
+        try
+        {
+            using var disposeTimer = timer;
+            // A cancelled delay stops holding the clock at once, not when its continuation runs.
+            await using var registration = cancellationToken.Register(() =>
+            {
+                lock (_delayDeadlines)
+                {
+                    _delayDeadlines.Remove(token);
+                }
+
+                due.TrySetCanceled(cancellationToken);
+            });
             await due.Task;
         }
         finally
@@ -578,42 +675,94 @@ public sealed class FidelityContext : IAsyncDisposable
                 return;
             }
 
-            var now = _realClock.Elapsed;
-            var sinceActivity = now - TimeSpan.FromTicks(Interlocked.Read(ref _lastActivityTicks));
-            if (sinceActivity < PumpQuietPeriod)
+            // Deciding and advancing under the gate the check's activity takes, so the check can't
+            // start a step between the two: a pump that is descheduled after deciding would
+            // otherwise move the clock under a request that started meanwhile.
+            lock (_pumpGate)
             {
-                // The check is busy between steps: hold the clock, and don't bank the real time.
+                var now = _realClock.Elapsed;
+                var sinceActivity = now - TimeSpan.FromTicks(_lastActivityTicks);
+
+                // A call in flight is the check working, however long a busy machine takes over it,
+                // unless it is a long poll blocked waiting on time. (A long poll counts as both, so
+                // calls beyond the blocked ones are the ones still working.)
+                var working = _callsInFlight > Cloud.WaitingReceiveCount;
+                if (working || sinceActivity < PumpQuietPeriod)
+                {
+                    // The check is busy between steps: hold the clock, and don't bank the real time.
+                    last = now;
+                    continue;
+                }
+
+                var step = TimeSpan.FromTicks(Math.Min((now - last).Ticks * PumpRate, MaxPumpStep.Ticks));
                 last = now;
-                continue;
+
+                DateTimeOffset? deadline;
+                lock (_delayDeadlines)
+                {
+                    deadline = _delayDeadlines.Count > 0 ? _delayDeadlines.Values.Min() : null;
+                }
+
+                if (Cloud.EarliestWaitingReceiveDeadline is { } receiveDeadline && (deadline is null || receiveDeadline < deadline))
+                {
+                    deadline = receiveDeadline;
+                }
+
+                if (deadline is null)
+                {
+                    // Nothing is waiting on time.
+                    continue;
+                }
+
+                var untilDeadline = deadline.Value - Time.GetUtcNow();
+                if (untilDeadline <= TimeSpan.Zero)
+                {
+                    // A wait is due and its waiter hasn't run yet: moving on would make it end late.
+                    continue;
+                }
+
+                Time.Advance(untilDeadline < step ? untilDeadline : step);
             }
-
-            var step = TimeSpan.FromTicks(Math.Min((now - last).Ticks * PumpRate, MaxPumpStep.Ticks));
-            last = now;
-
-            DateTimeOffset? deadline;
-            lock (_delayDeadlines)
-            {
-                deadline = _delayDeadlines.Count > 0 ? _delayDeadlines.Values.Min() : null;
-            }
-
-            if (Cloud.EarliestWaitingReceiveDeadline is { } receiveDeadline && (deadline is null || receiveDeadline < deadline))
-            {
-                deadline = receiveDeadline;
-            }
-
-            if (deadline is null)
-            {
-                // Nothing is waiting on time.
-                continue;
-            }
-
-            var untilDeadline = deadline.Value - Time.GetUtcNow();
-            Time.Advance(untilDeadline > TimeSpan.Zero && untilDeadline < step ? untilDeadline : step);
         }
     }
 
     /// <summary>Records that the check did something, so the pump holds the clock for <see cref="PumpQuietPeriod"/>.</summary>
-    private void MarkActivity() => Interlocked.Exchange(ref _lastActivityTicks, _realClock.Elapsed.Ticks);
+    internal void MarkActivity()
+    {
+        lock (_pumpGate)
+        {
+            _lastActivityTicks = _realClock.Elapsed.Ticks;
+        }
+    }
+
+    /// <summary>Holds the clock until the matching <see cref="ExitCall"/>, unless the call blocks in a long poll.</summary>
+    private void EnterCall()
+    {
+        lock (_pumpGate)
+        {
+            _lastActivityTicks = _realClock.Elapsed.Ticks;
+            _callsInFlight++;
+        }
+    }
+
+    private void ExitCall()
+    {
+        lock (_pumpGate)
+        {
+            _callsInFlight--;
+            _lastActivityTicks = _realClock.Elapsed.Ticks;
+        }
+    }
+
+    /// <summary>Charges a request its <see cref="RequestLatency"/>, as activity, so no pump step lands between the two.</summary>
+    private void ChargeRequest()
+    {
+        lock (_pumpGate)
+        {
+            _lastActivityTicks = _realClock.Elapsed.Ticks;
+            Time.Advance(RequestLatency);
+        }
+    }
 
     /// <summary><c>ctx.time_left()</c>: virtual time until the runner's budget for this check runs out.</summary>
     public TimeSpan TimeLeft()
@@ -730,14 +879,22 @@ public sealed class FidelityContext : IAsyncDisposable
     private sealed class RequestLatencyHandler(FidelityContext context, AwsServiceType service)
         : DelegatingHandler(new InMemoryAwsHttpMessageHandler(context.Cloud, service))
     {
+        public FidelityContext Context => context;
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            context.MarkActivity();
-            context.Time.Advance(RequestLatency);
+            // An SDK call already counts as a call in flight; a raw HTTP request is one of its own.
+            var call = !InSdkCall.Value;
+            if (call)
+            {
+                context.EnterCall();
+            }
+
             var concurrent = Interlocked.Increment(ref context._requestsInFlight) > 1
                 || Volatile.Read(ref context._concurrentSections) > 0;
             try
             {
+                context.ChargeRequest();
                 if (concurrent)
                 {
                     // Against SQS, concurrent calls overlap because each takes real time on the
@@ -758,7 +915,14 @@ public sealed class FidelityContext : IAsyncDisposable
             finally
             {
                 Interlocked.Decrement(ref context._requestsInFlight);
-                context.MarkActivity();
+                if (call)
+                {
+                    context.ExitCall();
+                }
+                else
+                {
+                    context.MarkActivity();
+                }
             }
         }
     }
@@ -809,8 +973,131 @@ public sealed class FidelityContext : IAsyncDisposable
         public void Dispose() => _gate.Dispose();
     }
 
+    /// <summary>An S3 client whose pipeline runs a hook on each request just before the signer.</summary>
+    private sealed class BeforeSignS3Client(AWSCredentials credentials, AmazonS3Config config, Action<Amazon.Runtime.Internal.IRequest> beforeSign)
+        : AmazonS3Client(credentials, config)
+    {
+        protected override void CustomizeRuntimePipeline(Amazon.Runtime.Internal.RuntimePipeline pipeline)
+        {
+            base.CustomizeRuntimePipeline(pipeline);
+            pipeline.AddHandlerBefore<Amazon.Runtime.Internal.Signer>(new BeforeSignHandler(beforeSign));
+        }
+    }
+
+    /// <summary>
+    /// Counts each SDK call of a context's clients as a call in flight from the moment it is made to
+    /// the moment it returns, so the clock holds while the SDK marshals, signs, retries and unmarshals
+    /// as well as while the cloud serves the request: on a busy machine those can take tens of
+    /// milliseconds, which the pump would otherwise turn into seconds. Registered once with the SDK;
+    /// other clients' calls pass straight through.
+    /// </summary>
+    private sealed class SdkCallCustomizer : Amazon.Runtime.Internal.IRuntimePipelineCustomizer
+    {
+        private static readonly Lazy<SdkCallCustomizer> Registration = new(() =>
+        {
+            var customizer = new SdkCallCustomizer();
+            Amazon.Runtime.Internal.RuntimePipelineCustomizerRegistry.Instance.Register(customizer);
+            return customizer;
+        });
+
+        public string UniqueName => "InMemoryAws.Tests:FidelityContext.SdkCalls";
+
+        public static void EnsureRegistered() => _ = Registration.Value;
+
+        // Outermost, so the call counts from before marshalling to after unmarshalling.
+        public void Customize(Type type, Amazon.Runtime.Internal.RuntimePipeline pipeline) => pipeline.AddHandler(new SdkCallHandler());
+    }
+
+    private sealed class SdkCallHandler : Amazon.Runtime.Internal.PipelineHandler
+    {
+        public override void InvokeSync(IExecutionContext executionContext)
+        {
+            if (Context(executionContext) is not { } context)
+            {
+                base.InvokeSync(executionContext);
+                return;
+            }
+
+            context.EnterCall();
+            var outer = InSdkCall.Value;
+            InSdkCall.Value = true;
+            try
+            {
+                base.InvokeSync(executionContext);
+            }
+            finally
+            {
+                InSdkCall.Value = outer;
+                context.ExitCall();
+            }
+        }
+
+        public override Task<T> InvokeAsync<T>(IExecutionContext executionContext) =>
+            Context(executionContext) is { } context ? InvokeCountedAsync<T>(context, executionContext) : base.InvokeAsync<T>(executionContext);
+
+        private async Task<T> InvokeCountedAsync<T>(FidelityContext context, IExecutionContext executionContext)
+            where T : Amazon.Runtime.AmazonWebServiceResponse, new()
+        {
+            context.EnterCall();
+            InSdkCall.Value = true;
+            try
+            {
+                return await base.InvokeAsync<T>(executionContext);
+            }
+            finally
+            {
+                context.ExitCall();
+            }
+        }
+
+        private static FidelityContext? Context(IExecutionContext executionContext) =>
+            (executionContext.RequestContext.ClientConfig.HttpClientFactory as VirtualTimeHttpClientFactory)?.Context;
+    }
+
+    private sealed class BeforeSignHandler(Action<Amazon.Runtime.Internal.IRequest> beforeSign) : Amazon.Runtime.Internal.PipelineHandler
+    {
+        public override void InvokeSync(IExecutionContext executionContext)
+        {
+            beforeSign(executionContext.RequestContext.Request);
+            base.InvokeSync(executionContext);
+        }
+
+        public override Task<T> InvokeAsync<T>(IExecutionContext executionContext)
+        {
+            beforeSign(executionContext.RequestContext.Request);
+            return base.InvokeAsync<T>(executionContext);
+        }
+    }
+
+    private sealed class BeforeSendHandler(Func<HttpRequestMessage, Task> beforeSend, Func<HttpResponseMessage, Task>? afterReceive) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await beforeSend(request);
+            var response = await base.SendAsync(request, cancellationToken);
+            if (afterReceive is not null)
+            {
+                await response.Content.LoadIntoBufferAsync(cancellationToken);
+                await afterReceive(response);
+            }
+
+            return response;
+        }
+    }
+
+    private sealed class BeforeSendHttpClientFactory(HttpMessageHandler handler) : HttpClientFactory
+    {
+        public override HttpClient CreateHttpClient(IClientConfig clientConfig) => new(handler, disposeHandler: false);
+
+        public override bool UseSDKHttpClientCaching(IClientConfig clientConfig) => false;
+
+        public override bool DisposeHttpClientsAfterUse(IClientConfig clientConfig) => false;
+    }
+
     private sealed class VirtualTimeHttpClientFactory(RequestLatencyHandler handler) : HttpClientFactory
     {
+        public FidelityContext Context => handler.Context;
+
         public override HttpClient CreateHttpClient(IClientConfig clientConfig) => new(handler, disposeHandler: false);
 
         public override bool UseSDKHttpClientCaching(IClientConfig clientConfig) => false;

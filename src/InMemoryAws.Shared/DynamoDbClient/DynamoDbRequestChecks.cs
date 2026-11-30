@@ -38,17 +38,103 @@ internal static class DynamoDbRequestChecks
         var tooLong = violations.FindIndex(v => v.EndsWith("' at 'item' failed to satisfy constraint: Map keys must satisfy constraint: [Member must have length less than or equal to 65535]", StringComparison.Ordinal));
         if (tooLong >= 0)
         {
-            violations[tooLong] = "Attribute name is too large, must be less than 65536 bytes";
+            violations[tooLong] = NameTooLarge;
+        }
+
+        // So is a map key at any depth of the item's values, empty or past its length.
+        if (MapKeyRefusal(request.Item?.Values) is { } mapKey)
+        {
+            violations.Add(mapKey);
         }
 
         CheckReturnValues(request.ReturnValues, violations);
     }
 
-    public static void Check(CreateTableRequest request, List<string> violations) => StateAttributeTypes(violations);
+    public static void Check(CreateTableRequest request, List<string> violations)
+    {
+        // A tag value past 256 characters is refused on its own, in DynamoDB's tagging words.
+        if (request.Tags?.FirstOrDefault(t => t.Value is { Length: > 256 }) is { } tooLong)
+        {
+            throw DynamoDbErrors.Validation($"The Tag Value provided is invalid, Value: {tooLong.Value}");
+        }
+
+        StateAttributeTypes(violations);
+    }
+
+    public static void Check(ListTagsOfResourceRequest request, List<string> violations)
+    {
+        _ = request;
+        // A ResourceArn is held to the ARN rules (TableForResource), not to the model's length bounds.
+        violations.RemoveAll(v => v.Contains("' at 'resourceArn' failed to satisfy constraint: Member must have length ", StringComparison.Ordinal));
+    }
+
+    public static void Check(UntagResourceRequest request, List<string> violations)
+    {
+        _ = violations;
+        // A tag key outside its length bounds is refused in DynamoDB's tagging words.
+        if (request.TagKeys?.FirstOrDefault(k => k is not { Length: >= 1 and <= MaxTagKeyLength }) is { } invalid)
+        {
+            throw DynamoDbErrors.Validation($"The Tag Key provided is invalid, Key: {invalid}");
+        }
+    }
+
+    public static void Check(CreateBackupRequest request, List<string> violations)
+    {
+        // An empty TableName is held to the table-name rules, not the ARN's minimum length.
+        var empty = violations.FindIndex(v => v == AwsValidation.Clause(string.Empty, "tableName", "Member must have length greater than or equal to 1"));
+        if (empty >= 0)
+        {
+            violations[empty] = AwsValidation.Clause(string.Empty, "tableName", "Member must have length greater than or equal to 3");
+            violations.Insert(empty + 1, AwsValidation.Clause(string.Empty, "tableName", "Member must satisfy regular expression pattern: [a-zA-Z0-9_.-]+"));
+        }
+    }
+
+    public static void Check(DeleteBackupRequest request, List<string> violations)
+    {
+        _ = violations;
+        // A BackupArn that is not a backup's ARN is refused as such, whatever its length.
+        if (request.BackupArn is { } arn && !IsTableSubresourceArn(arn, "backup"))
+        {
+            throw DynamoDbErrors.Validation("Invalid Backup ARN");
+        }
+    }
+
+    public static void Check(DescribeImportRequest request, List<string> violations)
+    {
+        // An ImportArn outside its length bounds, or not an import's ARN, is refused as an invalid ARN.
+        if (request.ImportArn is { } arn && (violations.Count > 0 || !IsTableSubresourceArn(arn, "import")))
+        {
+            throw DynamoDbErrors.Validation("Invalid Import ARN");
+        }
+    }
+
+    public static void Check(DescribeContributorInsightsRequest request, List<string> violations)
+    {
+        _ = violations;
+        // An IndexName of the wrong length is refused in DynamoDB's words; its characters as the model states them.
+        if (request.IndexName is { Length: < 3 or > 255 })
+        {
+            throw DynamoDbErrors.Validation("IndexName must be at least 3 characters long and at most 255 characters long");
+        }
+    }
 
     public static void Check(UpdateTableRequest request, List<string> violations) => StateAttributeTypes(violations);
 
-    public static void Check(UpdateItemRequest request, List<string> violations) => CheckReturnValues(request.ReturnValues, violations);
+    public static void Check(UpdateItemRequest request, List<string> violations)
+    {
+        // AttributeUpdates names an attribute past its length, or no attribute at all, in DynamoDB's own words.
+        var tooLong = violations.FindIndex(v => v.EndsWith("' at 'attributeUpdates' failed to satisfy constraint: Map keys must satisfy constraint: [Member must have length less than or equal to 65535]", StringComparison.Ordinal));
+        if (tooLong >= 0)
+        {
+            violations[tooLong] = "Attribute name is too large, must be less than 65536 bytes";
+        }
+        else if (request.AttributeUpdates?.ContainsKey(string.Empty) == true)
+        {
+            violations.Add("Empty attribute name");
+        }
+
+        CheckReturnValues(request.ReturnValues, violations);
+    }
 
     /// <summary>SearchVectors states a <c>ReturnConsumedCapacity</c> outside its enum bare, not in the validation envelope.</summary>
     public static void Check(SearchVectorsRequest request, List<string> violations)
@@ -62,7 +148,17 @@ internal static class DynamoDbRequestChecks
         _ = request;
     }
 
-    public static void Check(DeleteItemRequest request, List<string> violations) => CheckReturnValues(request.ReturnValues, violations);
+    public static void Check(DeleteItemRequest request, List<string> violations)
+    {
+        // An expression attribute name past its length is refused in DynamoDB's own words, naming its placeholder.
+        var tooLong = violations.FindIndex(v => v.EndsWith("' at 'expressionAttributeNames' failed to satisfy constraint: Map value must satisfy constraint: [Member must have length less than or equal to 65535]", StringComparison.Ordinal));
+        if (tooLong >= 0 && LongNamePlaceholder(request.ExpressionAttributeNames) is { } placeholder)
+        {
+            violations[tooLong] = $"Attribute name is too large, must be less than 65536 bytes for key {placeholder}";
+        }
+
+        CheckReturnValues(request.ReturnValues, violations);
+    }
 
     public static void Check(QueryRequest request, List<string> violations)
     {
@@ -78,7 +174,7 @@ internal static class DynamoDbRequestChecks
         }
 
         AwsValidation.ThrowIfAny(clauses);
-        _ = violations;
+        ThrowComparisonOperatorBare(violations, "keyConditions");
     }
 
     /// <summary>Scan states a <c>TotalSegments</c> over its maximum in the item-request form: the wire name, no value.</summary>
@@ -90,7 +186,13 @@ internal static class DynamoDbRequestChecks
             violations[tooMany] = WireClause("TotalSegments", "Member must have value less than or equal to 1000000");
         }
 
-        _ = request;
+        ThrowComparisonOperatorBare(violations, "scanFilter");
+
+        // A map key inside a ScanFilter value, empty or past its length, is refused bare.
+        if (MapKeyRefusal(request.ScanFilter?.Values.SelectMany(c => c.AttributeValueList ?? [])) is { } mapKey)
+        {
+            throw DynamoDbErrors.Validation(mapKey);
+        }
     }
 
     public static void Check(BatchGetItemRequest request, List<string> violations)
@@ -126,6 +228,21 @@ internal static class DynamoDbRequestChecks
         }
 
         AwsValidation.ThrowIfAny(clauses);
+
+        // An attribute name past its length, in AttributesToGet or as an expression attribute
+        // name, is refused bare, in DynamoDB's own words.
+        foreach (var keys in requestItems.Values)
+        {
+            if (keys.AttributesToGet?.Any(name => name.Length > MaxAttributeNameLength) == true)
+            {
+                throw DynamoDbErrors.Validation("Attribute name is too large, must be less than 65536 bytes");
+            }
+
+            if (LongNamePlaceholder(keys.ExpressionAttributeNames) is { } placeholder)
+            {
+                throw DynamoDbErrors.Validation($"Attribute name is too large, must be less than 65536 bytes for key {placeholder}");
+            }
+        }
 
         // A key that is no table name is checked against the table name's own constraints,
         // and BatchGetItem echoes the request map as the JSON it arrived as.
@@ -175,7 +292,26 @@ internal static class DynamoDbRequestChecks
                 : "Member must have length less than or equal to 100"));
         }
 
+        // A Get's TableName outside the member's bounds is named by its zero-based index, in the
+        // item-request form; within them, a name that is no ARN meets the table-name rules later.
+        for (var i = 0; i < (request.TransactItems?.Count ?? 0); i++)
+        {
+            if (request.TransactItems![i].Get?.TableName is { Length: < 1 or > 1024 } name)
+            {
+                clauses.Add(WireClause($"TransactItems.{i.ToString(CultureInfo.InvariantCulture)}.member.Get.TableName", name.Length < 1
+                    ? "Member must have length greater than or equal to 1"
+                    : "Member must have length less than or equal to 1024"));
+            }
+        }
+
         AwsValidation.ThrowIfAny(clauses);
+
+        // An expression attribute name past its length is refused bare, naming its placeholder.
+        foreach (var item in request.TransactItems ?? [])
+        {
+            ThrowIfLongName(item.Get?.ExpressionAttributeNames);
+        }
+
         _ = violations;
     }
 
@@ -196,7 +332,49 @@ internal static class DynamoDbRequestChecks
                 : "Member must have length less than or equal to 36"));
         }
 
+        // A TableName past its length names its item by a zero-based index.
+        for (var i = 0; i < (request.TransactItems?.Count ?? 0); i++)
+        {
+            var item = request.TransactItems![i];
+            foreach (var (kind, tableName) in new[]
+            {
+                ("ConditionCheck", item.ConditionCheck?.TableName),
+                ("Put", item.Put?.TableName),
+                ("Delete", item.Delete?.TableName),
+                ("Update", item.Update?.TableName),
+            })
+            {
+                if (tableName is { Length: > MaxTableArnLength })
+                {
+                    clauses.Add(WireClause(
+                        $"TransactItems.{i.ToString(System.Globalization.CultureInfo.InvariantCulture)}.member.{kind}.TableName",
+                        "Member must have length less than or equal to 1024"));
+                }
+            }
+        }
+
         AwsValidation.ThrowIfAny(clauses);
+
+        // Each action's attribute names are refused bare, in DynamoDB's own words: an expression
+        // attribute name past its length (naming its placeholder), then a map key, at any depth of
+        // the Put's item or of an expression attribute value, that is empty or past its length.
+        foreach (var item in request.TransactItems ?? [])
+        {
+            ThrowIfLongName(item.Put?.ExpressionAttributeNames ?? item.Delete?.ExpressionAttributeNames
+                ?? item.Update?.ExpressionAttributeNames ?? item.ConditionCheck?.ExpressionAttributeNames);
+            var values = new[]
+            {
+                item.Put?.Item,
+                item.Put?.ExpressionAttributeValues,
+                item.Delete?.ExpressionAttributeValues,
+                item.Update?.ExpressionAttributeValues,
+                item.ConditionCheck?.ExpressionAttributeValues,
+            }.SelectMany(map => map?.Values ?? Enumerable.Empty<DynamoValue>());
+            if (MapKeyRefusal(values) is { } mapKey)
+            {
+                throw DynamoDbErrors.Validation(mapKey);
+            }
+        }
 
         if (request.TransactItems?.Any(i => i.ConditionCheck is null && i.Put is null && i.Delete is null && i.Update is null) == true)
         {
@@ -229,6 +407,102 @@ internal static class DynamoDbRequestChecks
             }
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="arn"/> is shaped as the ARN of one of a table's
+    /// <paramref name="kind"/> resources: <c>arn:{partition}:dynamodb:{region}:{account}:table/{table}/{kind}/{id}</c>.
+    /// </summary>
+    private static bool IsTableSubresourceArn(string arn, string kind)
+    {
+        var fields = arn.Split([':'], 6);
+        if (fields.Length != 6
+            || !string.Equals(fields[0], "arn", StringComparison.Ordinal)
+            || !string.Equals(fields[2], "dynamodb", StringComparison.Ordinal)
+            || fields.Skip(1).Take(4).Any(f => f.Length == 0))
+        {
+            return false;
+        }
+
+        var resource = fields[5].Split('/');
+        return resource.Length == 4
+            && string.Equals(resource[0], "table", StringComparison.Ordinal)
+            && string.Equals(resource[2], kind, StringComparison.Ordinal)
+            && resource[1].Length > 0
+            && resource[3].Length > 0;
+    }
+
+    private const int MaxAttributeNameLength = 65535;
+
+    private const string NameTooLarge = "Attribute name is too large, must be less than 65536 bytes";
+
+    /// <summary>
+    /// The refusal of the first map key, at any depth of <paramref name="values"/>, that is no
+    /// attribute name: empty, or past 65535 UTF-8 bytes. Null when every key is one.
+    /// </summary>
+    private static string? MapKeyRefusal(IEnumerable<DynamoValue>? values)
+    {
+        foreach (var value in values ?? [])
+        {
+            if (value.Type == DynamoType.M)
+            {
+                foreach (var (name, nested) in value.M)
+                {
+                    if (name.Length == 0)
+                    {
+                        return "Empty attribute name";
+                    }
+
+                    if (Encoding.UTF8.GetByteCount(name) > MaxAttributeNameLength)
+                    {
+                        return NameTooLarge;
+                    }
+                }
+
+                if (MapKeyRefusal(value.M.Values) is { } refusal)
+                {
+                    return refusal;
+                }
+            }
+            else if (value.Type == DynamoType.L && MapKeyRefusal(value.L) is { } refusal)
+            {
+                return refusal;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Refuses, bare, an expression attribute name past its length, naming its placeholder.</summary>
+    private static void ThrowIfLongName(Dictionary<string, string>? names)
+    {
+        if (LongNamePlaceholder(names) is { } placeholder)
+        {
+            throw DynamoDbErrors.Validation($"{NameTooLarge} for key {placeholder}");
+        }
+    }
+
+    /// <summary>
+    /// A legacy condition map (<paramref name="member"/>: <c>keyConditions</c>, <c>scanFilter</c>) whose
+    /// <c>ComparisonOperator</c> is outside its enum is refused bare, not in the validation envelope.
+    /// </summary>
+    private static void ThrowComparisonOperatorBare(List<string> violations, string member)
+    {
+        var clause = violations.Find(v =>
+            v.Contains($"' at '{member}.", StringComparison.Ordinal)
+            && v.Contains(".member.comparisonOperator' failed to satisfy constraint: Member must satisfy enum value set: ", StringComparison.Ordinal));
+        if (clause is not null)
+        {
+            throw DynamoDbErrors.Validation(clause);
+        }
+    }
+
+    private const int MaxTableArnLength = 1024;
+
+    private const int MaxTagKeyLength = 128;
+
+    /// <summary>The first expression attribute name placeholder whose attribute name is past its length, or null.</summary>
+    private static string? LongNamePlaceholder(Dictionary<string, string>? names) =>
+        names?.FirstOrDefault(entry => entry.Value.Length > MaxAttributeNameLength).Key;
 
     private static bool IsNotTableName(string key) =>
         !key.StartsWith("arn:", StringComparison.Ordinal)

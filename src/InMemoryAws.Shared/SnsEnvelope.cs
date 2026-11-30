@@ -29,7 +29,7 @@ internal static class SnsEnvelope
     /// <summary>
     /// A <c>Notification</c>: Type, MessageId, SequenceNumber (from a FIFO topic), TopicArn, Subject
     /// (when given), Message, Timestamp, SignatureVersion, Signature, SigningCertURL, UnsubscribeURL,
-    /// then MessageAttributes (when any).
+    /// Replayed (for a copy an archive replay delivers), then MessageAttributes (when any).
     /// </summary>
     public static string Notification(
         InMemoryAwsCloud cloud,
@@ -41,9 +41,10 @@ internal static class SnsEnvelope
         string message,
         string unsubscribeUrl,
         Dictionary<string, MessageAttributeValue>? attributes,
-        SnsNotificationStamp stamp)
+        SnsNotificationStamp stamp,
+        bool replayed = false)
     {
-        var members = new List<KeyValuePair<string, string>>(11)
+        var members = new List<KeyValuePair<string, string>>(12)
         {
             new("Type", "Notification"),
             new("MessageId", messageId),
@@ -63,6 +64,11 @@ internal static class SnsEnvelope
         members.Add(new("Timestamp", stamp.Timestamp(cloud)));
         AddSignature(members, signatureVersion, stamp.Signature(signatureVersion, message, () => Sign(cloud, members, signatureVersion)));
         members.Add(new("UnsubscribeURL", unsubscribeUrl));
+        if (replayed)
+        {
+            // Not signed: an archive replay marks its copy without changing what was signed.
+            members.Add(new("Replayed", "true"));
+        }
 
         return Write(members, attributes);
     }

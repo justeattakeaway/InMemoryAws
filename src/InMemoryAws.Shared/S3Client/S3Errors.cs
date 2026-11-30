@@ -54,6 +54,14 @@ internal static class S3Errors
     public static S3Exception NoSuchUpload(string? uploadId) =>
         new("NoSuchUpload", "The specified upload does not exist. The upload ID may be invalid, or the upload may have been aborted or completed.", HttpStatusCode.NotFound, ("UploadId", uploadId));
 
+    /// <summary>A directory bucket's NoSuchUpload, worded as S3 Express words it.</summary>
+    public static S3Exception DirectoryNoSuchUpload(string? uploadId) =>
+        new("NoSuchUpload", "The specified multipart upload does not exist. The upload ID might be invalid, or the multipart upload might have been aborted or completed.", HttpStatusCode.NotFound, ("UploadId", uploadId));
+
+    /// <summary>A directory bucket's NoSuchBucket, worded as S3 Express words it (with a full stop).</summary>
+    public static S3Exception DirectoryNoSuchBucket(string? bucket) =>
+        new("NoSuchBucket", "The specified bucket does not exist.", HttpStatusCode.NotFound, ("BucketName", bucket));
+
     public static S3Exception BucketAlreadyOwnedByYou(string bucket) =>
         new("BucketAlreadyOwnedByYou", "Your previous request to create the named bucket succeeded and you already own it.", HttpStatusCode.Conflict, ("BucketName", bucket));
 
@@ -77,6 +85,10 @@ internal static class S3Errors
         new("MalformedXML", "The XML you provided was not well-formed or did not validate against our published schema", HttpStatusCode.BadRequest);
 
     /// <summary>An operation, or a feature of one, the cloud doesn't emulate.</summary>
+    /// <summary>What a directory bucket answers a request for a feature it doesn't have (bucket ACLs, ACL-enabled ownership).</summary>
+    public static S3Exception FunctionalityNotImplemented() =>
+        new("NotImplemented", "The information you provided implies functionality that is not implemented.", HttpStatusCode.NotImplemented);
+
     public static S3Exception NotImplemented(string? operation = null)
     {
         _ = operation;
@@ -102,7 +114,7 @@ internal static class S3Errors
         new("BadDigest", message, HttpStatusCode.BadRequest);
 
     public static S3Exception InvalidDigest() =>
-        new("InvalidDigest", "The Content-MD5 you specified is not valid.", HttpStatusCode.BadRequest);
+        new("InvalidDigest", "The Content-MD5 you specified was invalid.", HttpStatusCode.BadRequest);
 
     public static S3Exception InvalidPart(string uploadId, int partNumber, string? etag) =>
         new("InvalidPart", "One or more of the specified parts could not be found.  The part may not have been uploaded, or the specified entity tag may not match the part's entity tag.", HttpStatusCode.BadRequest,
@@ -110,6 +122,15 @@ internal static class S3Errors
 
     public static S3Exception InvalidPartOrder(string uploadId) =>
         new("InvalidPartOrder", "The list of parts was not in ascending order. Parts must be ordered by part number.", HttpStatusCode.BadRequest, ("UploadId", uploadId));
+
+    /// <summary>A directory bucket's InvalidPart, worded as S3 Express words it.</summary>
+    public static S3Exception DirectoryInvalidPart(string uploadId, int partNumber, string? etag) =>
+        new("InvalidPart", "One or more of the specified parts could not be found. The part might not have been uploaded, or the specified entity tag might not have matched the part's entity tag.", HttpStatusCode.BadRequest,
+            ("UploadId", uploadId), ("PartNumber", partNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("ETag", etag));
+
+    /// <summary>A directory bucket's InvalidPartOrder: its parts must also be numbered consecutively from 1.</summary>
+    public static S3Exception DirectoryInvalidPartOrder(string uploadId) =>
+        new("InvalidPartOrder", "The list of parts was not in ascending order or did not have consecutive part numbers. The parts list must be specified in order by part number, and must not have any gaps.", HttpStatusCode.BadRequest, ("UploadId", uploadId));
 
     public static S3Exception EntityTooSmall(long proposedSize, int partNumber, string etag) =>
         new("EntityTooSmall", "Your proposed upload is smaller than the minimum allowed size", HttpStatusCode.BadRequest,

@@ -271,8 +271,8 @@ internal sealed class SnsTopicResource
     public PublishBatchResponse PublishBatch(PublishBatchRequest request) => _fanOut.ExecuteBatch(request);
 
     /// <summary>
-    /// A topic accepting more than 256 KiB only supports SQS subscriptions (AWS also allows Firehose
-    /// and Lambda, neither of which this cloud supports), so raising <c>MaximumMessageSize</c> above
+    /// A topic accepting more than 256 KiB only supports SQS and Lambda subscriptions (AWS also allows
+    /// Firehose, which this cloud doesn't support), so raising <c>MaximumMessageSize</c> above
     /// 256 KiB is refused while it has any other. AWS checks only the protocols here: raising the limit
     /// on a topic that already has more than 100 subscriptions is allowed, and only the next
     /// <see cref="Subscribe"/> is turned away. The caller holds <see cref="SubscriptionGate"/> until it
@@ -283,7 +283,7 @@ internal sealed class SnsTopicResource
         lock (SubscriptionGate)
         {
             // Unconfirmed HTTP/S and email subscriptions count too, as on AWS.
-            if (_subscriptions.Values.FirstOrDefault(s => !s.IsSqs) is { } unsupported)
+            if (_subscriptions.Values.FirstOrDefault(s => !SupportsLargeMessages(s.Protocol)) is { } unsupported)
             {
                 throw new InternalInvalidParameterException(UnsupportedProtocolMessage(unsupported.Protocol));
             }
@@ -346,6 +346,8 @@ internal sealed class SnsTopicResource
         }
     }
 
+    private static bool SupportsLargeMessages(string protocol) => protocol is "sqs" or "lambda";
+
     internal static string UnsupportedProtocolMessage(string protocol) =>
         $"Invalid parameter: {SnsTopicAttributes.MaximumMessageSize} greater than {DefaultMaximumMessageSize} bytes " +
         $"is not supported for the following protocol: [{protocol}]";
@@ -357,7 +359,7 @@ internal sealed class SnsTopicResource
 
     /// <summary>
     /// The subscription side of the large-message constraint: a topic that accepts more than 256 KiB
-    /// takes only SQS subscriptions (of the protocols this cloud serves), at most a hundred. Under the gate.
+    /// takes only SQS and Lambda subscriptions (of the protocols this cloud serves), at most a hundred. Under the gate.
     /// </summary>
     private void EnsureRoomFor(string protocol)
     {
@@ -366,7 +368,7 @@ internal sealed class SnsTopicResource
             return;
         }
 
-        if (protocol is not "sqs")
+        if (!SupportsLargeMessages(protocol))
         {
             throw new InternalInvalidParameterException(UnsupportedProtocolMessage(protocol));
         }

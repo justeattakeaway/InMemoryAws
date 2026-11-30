@@ -17,12 +17,18 @@ internal sealed partial class InternalS3Client
     /// <summary>How many configurations one List call answers.</summary>
     private const int BucketConfigurationPageSize = 100;
 
+    /// <summary>
+    /// Stores a metrics configuration. Its filter, when sent, is exactly one of a prefix, a tag, an
+    /// access point ARN or an <c>And</c> of at least two predicates; anything else, like ids that
+    /// disagree, fails S3's schema check as <c>MalformedXML</c>.
+    /// </summary>
     public override Task<PutBucketMetricsConfigurationOutput> PutBucketMetricsConfigurationAsync(PutBucketMetricsConfigurationRequest request, CancellationToken cancellationToken)
     {
         var configuration = request.MetricsConfiguration ?? throw S3Errors.MalformedXml();
         CheckConfigurationIds(request.Id, configuration.Id);
         if (configuration.Filter is { } filter
-            && (filter.Prefix is null ? 0 : 1) + (filter.Tag is null ? 0 : 1) + (filter.AccessPointArn is null ? 0 : 1) + (filter.And is null ? 0 : 1) > 1)
+            && ((filter.Prefix is null ? 0 : 1) + (filter.Tag is null ? 0 : 1) + (filter.AccessPointArn is null ? 0 : 1) + (filter.And is null ? 0 : 1) != 1
+                || (filter.And is { } and && (and.Prefix is null ? 0 : 1) + (and.Tags?.Count ?? 0) + (and.AccessPointArn is null ? 0 : 1) < 2)))
         {
             throw S3Errors.MalformedXml();
         }
@@ -111,26 +117,28 @@ internal sealed partial class InternalS3Client
     }
 
     /// <summary>
-    /// Stores an S3 Intelligent-Tiering configuration: enabled or disabled, filtered on no empty tag
-    /// key, with one or two tierings, each to a distinct archive tier after its days (90 to 730 for <c>ARCHIVE_ACCESS</c>, 180 to
-    /// 730 for <c>DEEP_ARCHIVE_ACCESS</c>).
+    /// Stores an S3 Intelligent-Tiering configuration: an id of 1 to 64 characters, the same in the
+    /// query and the document, enabled or disabled, filtered on a non-empty prefix, a tag, or an
+    /// <c>And</c> of at least two predicates with distinct tag keys (no tag key empty), with one or two
+    /// tierings, each to a distinct archive tier after its days (90 to 730 for <c>ARCHIVE_ACCESS</c>,
+    /// 180 to 730 for <c>DEEP_ARCHIVE_ACCESS</c>, which must come later than <c>ARCHIVE_ACCESS</c>).
     /// </summary>
     public override Task<PutBucketIntelligentTieringConfigurationOutput> PutBucketIntelligentTieringConfigurationAsync(PutBucketIntelligentTieringConfigurationRequest request, CancellationToken cancellationToken)
     {
         var configuration = request.IntelligentTieringConfiguration ?? throw S3Errors.MalformedXml();
+        CheckConfigurationIdFormat(request.Id, "Config Id should be more than 1 character and less than 64 characters in length.");
         CheckConfigurationIds(request.Id, configuration.Id);
         if (configuration.Status is not ("Enabled" or "Disabled") || configuration.Tierings is not { Count: > 0 and <= 2 } tierings)
         {
             throw S3Errors.MalformedXml();
         }
 
-        if (configuration.Filter is { } filter
-            && (filter.Tag is { Key: null or "" } || (filter.And?.Tags?.Any(t => string.IsNullOrEmpty(t.Key)) ?? false)))
+        if (configuration.Filter is { } filter)
         {
-            throw new S3Exception("InvalidTag", "Tag Key cannot be null or empty.", HttpStatusCode.BadRequest);
+            CheckIntelligentTieringFilter(filter);
         }
 
-        var tiers = new HashSet<string>(StringComparer.Ordinal);
+        var tiers = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var tiering in tierings)
         {
             var (low, high) = tiering.AccessTier switch
@@ -139,9 +147,12 @@ internal sealed partial class InternalS3Client
                 "DEEP_ARCHIVE_ACCESS" => (180, 730),
                 _ => throw S3Errors.MalformedXml(),
             };
-            if (!tiers.Add(tiering.AccessTier!))
+            if (tiers.ContainsKey(tiering.AccessTier!))
             {
-                throw S3Errors.InvalidArgument("The Intelligent-Tiering configuration contains a duplicate access tier.");
+                throw new S3Exception(
+                    "InvalidAccessTier",
+                    $"All Access Tiers in a configuration must be unique. Found duplicate entry for {tiering.AccessTier}.",
+                    HttpStatusCode.BadRequest);
             }
 
             if (tiering.Days is not { } days || days < low)
@@ -153,6 +164,16 @@ internal sealed partial class InternalS3Client
             {
                 throw new S3Exception("InvalidAccessTier", $"Days specified in {tiering.AccessTier} tier should not be more than {high}.", HttpStatusCode.BadRequest);
             }
+
+            tiers[tiering.AccessTier!] = days;
+        }
+
+        if (tiers.TryGetValue("ARCHIVE_ACCESS", out var archive) && tiers.TryGetValue("DEEP_ARCHIVE_ACCESS", out var deepArchive) && deepArchive <= archive)
+        {
+            throw new S3Exception(
+                "InvalidAccessTier",
+                "Days specified in DEEP_ARCHIVE_ACCESS should be greater than days specified in ARCHIVE_ACCESS",
+                HttpStatusCode.BadRequest);
         }
 
         PutConfiguration(request.Bucket, b => b.IntelligentTieringConfigurations, request.Id!, configuration);
@@ -184,24 +205,60 @@ internal sealed partial class InternalS3Client
     }
 
     /// <summary>
-    /// A configuration's id, in the query and in the body, as S3's schema has it: 1 to 64 letters,
-    /// digits, periods, dashes and underscores, the same in both places.
+    /// An S3 Intelligent-Tiering filter as S3 checks it: no empty tag key (<c>InvalidTag</c>), no empty
+    /// prefix (<c>InvalidPrefix</c>), and an <c>And</c> of at least two predicates whose tag keys are
+    /// distinct (<c>InvalidAnd</c>).
     /// </summary>
-    private static void CheckConfigurationIds(string? queryId, string? bodyId)
+    private static void CheckIntelligentTieringFilter(IntelligentTieringFilter filter)
     {
-        if (!IsConfigurationId(queryId) || !IsConfigurationId(bodyId))
+        if (filter.Tag is { Key: null or "" } || (filter.And?.Tags?.Any(t => string.IsNullOrEmpty(t.Key)) ?? false))
         {
-            throw S3Errors.MalformedXml();
+            throw new S3Exception("InvalidTag", "Tag Key cannot be null or empty.", HttpStatusCode.BadRequest);
         }
 
-        if (!string.Equals(queryId, bodyId, StringComparison.Ordinal))
+        if (filter.Prefix is { Length: 0 })
         {
-            throw S3Errors.InvalidArgument("Configuration ID in the request query string does not match the ID in the request body.", "id", queryId);
+            throw new S3Exception("InvalidPrefix", "Filter Prefix should be set to a valid non-empty value or not set at all.", HttpStatusCode.BadRequest);
+        }
+
+        if (filter.And is not { } and)
+        {
+            return;
+        }
+
+        if ((and.Prefix is null ? 0 : 1) + (and.Tags?.Count ?? 0) < 2)
+        {
+            throw new S3Exception(
+                "InvalidAnd",
+                "Number of Prefixes and Tags combined cannot be less than 2. And cannot contain less than 2 elements.",
+                HttpStatusCode.BadRequest);
+        }
+
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var tag in and.Tags ?? [])
+        {
+            if (!keys.Add(tag.Key!))
+            {
+                throw new S3Exception("InvalidAnd", $"All Tag Keys in an And must be unique. Found duplicate entry for {tag.Key}.", HttpStatusCode.BadRequest);
+            }
         }
     }
 
     /// <summary>
-    /// A configuration id as the analytics (and S3 Intelligent-Tiering) operations check it themselves,
+    /// A configuration's id, in the query and in the body, as S3's schema has it: 1 to 64 letters,
+    /// digits, periods, dashes and underscores, the same in both places (ids that differ fail the
+    /// schema check too).
+    /// </summary>
+    private static void CheckConfigurationIds(string? queryId, string? bodyId)
+    {
+        if (!IsConfigurationId(queryId) || !IsConfigurationId(bodyId) || !string.Equals(queryId, bodyId, StringComparison.Ordinal))
+        {
+            throw S3Errors.MalformedXml();
+        }
+    }
+
+    /// <summary>
+    /// A configuration id as the analytics and S3 Intelligent-Tiering operations check it themselves,
     /// rather than through the schema: too long, or a character outside the pattern, is
     /// <c>InvalidConfigId</c>. Each kind words the length refusal its own way.
     /// </summary>

@@ -39,13 +39,27 @@ internal sealed partial class InternalSnsClient
         // IAM has no PublishBatch action: a batch needs sns:Publish.
         Authorize(topic, SnsActionName.Publish);
 
-        // Every entry is checked before any is published: one invalid entry fails the whole request.
+        // Every entry is checked before any is published. Some faults refuse the whole request;
+        // the others fail only their own entry, reported in Failed while its siblings publish.
         var entries = request.PublishBatchRequestEntries;
         SnsPublishValidation.ValidateBatch(entries);
         foreach (var entry in entries!)
         {
-            SnsPublishValidation.ValidateMessage(topic, entry.Message, entry.Subject, entry.MessageStructure,
-                entry.MessageAttributes, entry.MessageGroupId, entry.MessageDeduplicationId);
+            SnsPublishValidation.ValidateBatchEntryForRequest(topic, entry);
+        }
+
+        var failed = new List<BatchResultErrorEntry>();
+        var accepted = new List<PublishBatchRequestEntry>();
+        foreach (var entry in entries)
+        {
+            if (SnsPublishValidation.BatchEntryError(topic, entry) is { } error)
+            {
+                failed.Add(new BatchResultErrorEntry { Id = entry.Id, Code = error.ErrorCode, Message = error.Message, SenderFault = true });
+            }
+            else
+            {
+                accepted.Add(entry);
+            }
         }
 
         // The combined size of the batch is measured against the topic's limit, the same one a
@@ -57,7 +71,8 @@ internal sealed partial class InternalSnsClient
                 "The length of all the messages put together is more than the limit.");
         }
 
-        var result = topic.PublishBatch(request);
+        var result = topic.PublishBatch(new PublishBatchRequest { TopicArn = request.TopicArn, PublishBatchRequestEntries = accepted });
+        result.Failed = [.. failed, .. result.Failed ?? []];
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.PublishBatch, request.TopicArn);
         return Task.FromResult(result);

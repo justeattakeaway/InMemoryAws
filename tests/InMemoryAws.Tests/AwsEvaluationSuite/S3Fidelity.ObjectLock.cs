@@ -120,7 +120,10 @@ public static partial class S3Fidelity
         if (error.Message?.StartsWith("Error making request with Error Code ", StringComparison.Ordinal) == true)
         {
             using var status = new HttpResponseMessage(error.StatusCode);
-            return (((int)error.StatusCode).ToString(CultureInfo.InvariantCulture), status.ReasonPhrase);
+
+            // Python's http.HTTPStatus names 416 as RFC 9110 does; .NET keeps RFC 7233's "Requested Range Not Satisfiable".
+            var phrase = (int)error.StatusCode == 416 ? "Range Not Satisfiable" : status.ReasonPhrase;
+            return (((int)error.StatusCode).ToString(CultureInfo.InvariantCulture), phrase);
         }
 
         return (error.Code, error.Message);

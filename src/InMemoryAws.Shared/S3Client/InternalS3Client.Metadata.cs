@@ -57,7 +57,8 @@ internal sealed partial class InternalS3Client
                 InventoryState = inventoryState,
                 InventoryReadyAt = ready,
                 InventoryTableArn = $"{tableBucket}/table/{Guid.NewGuid()}",
-                AnnotationState = annotationState,
+                // A configuration created without an annotation table reports one DISABLED.
+                AnnotationState = annotationState ?? "DISABLED",
                 AnnotationRole = configuration.AnnotationTableConfiguration?.Role,
                 AnnotationReadyAt = ready,
                 AnnotationTableArn = $"{tableBucket}/table/{Guid.NewGuid()}",
@@ -194,7 +195,17 @@ internal sealed partial class InternalS3Client
     public override Task<UpdateBucketMetadataAnnotationTableConfigurationOutput> UpdateBucketMetadataAnnotationTableConfigurationAsync(UpdateBucketMetadataAnnotationTableConfigurationRequest request, CancellationToken cancellationToken)
     {
         var updates = request.AnnotationTableConfiguration ?? throw S3Errors.MalformedXml();
-        var state = CheckConfigurationState(updates.ConfigurationState);
+
+        // A state other than ENABLED or DISABLED is refused before the bucket's configuration is looked up.
+        var state = updates.ConfigurationState is "ENABLED" or "DISABLED"
+            ? updates.ConfigurationState
+            : throw S3Errors.InvalidRequest("Request invalid");
+        if (state == "DISABLED" && updates.EncryptionConfiguration is not null)
+        {
+            throw S3Errors.InvalidRequest(
+                "When you're disabling an annotation table, you can't change its encryption configuration. To disable the annotation table, remove the encryption configuration from the request, and then try again.");
+        }
+
         lock (Store.Gate)
         {
             var configuration = MetadataConfiguration(GetBucket(request.Bucket));
@@ -229,7 +240,7 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// A journal table's record expiration: <c>ENABLED</c> with <c>Days</c> from 7 to 2147483647
-    /// (<c>InvalidRequest</c>), or <c>DISABLED</c>.
+    /// (<c>InvalidRequest</c>), or <c>DISABLED</c> with no <c>Days</c> (<c>InvalidRequest</c>).
     /// </summary>
     private static (string Expiration, int? Days) CheckRecordExpiration(RecordExpiration? expiration)
     {
@@ -244,6 +255,12 @@ internal sealed partial class InternalS3Client
 
                 return ("ENABLED", expiration.Days);
             case "DISABLED":
+                if (expiration.Days is not null)
+                {
+                    throw S3Errors.InvalidRequest(
+                        "When RecordExpiration is set to DISABLED, the Days value must not be specified. Either set RecordExpiration to ENABLED, or remove the Days value, and then try again.");
+                }
+
                 return ("DISABLED", null);
             default:
                 throw S3Errors.MalformedXml();
