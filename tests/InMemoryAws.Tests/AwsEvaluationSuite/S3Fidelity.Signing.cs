@@ -76,7 +76,8 @@ public static partial class S3Fidelity
 
     /// <summary>
     /// <c>_sigv4_headers(creds, region, method, host, path, payload, when, extra)</c>: the headers of an
-    /// S3 REST request SigV4-signed at an explicit instant, <c>authorization</c> included.
+    /// S3 REST request SigV4-signed at an explicit instant, <c>authorization</c> included; <paramref name="canonicalQuery"/> is
+    /// the canonical form of its query string (<c>restore=</c>), empty for none.
     /// </summary>
     public static Dictionary<string, string> SignHeaders(
         string region,
@@ -85,10 +86,11 @@ public static partial class S3Fidelity
         string path,
         byte[] payload,
         DateTime when,
-        IReadOnlyDictionary<string, string>? extra = null)
+        IReadOnlyDictionary<string, string>? extra = null,
+        string canonicalQuery = "")
     {
         ArgumentNullException.ThrowIfNull(payload);
-        return SignWithPayloadHash(region, method, host, path, Sha256Hex(payload), when, extra).Headers;
+        return SignWithPayloadHash(region, method, host, path, Sha256Hex(payload), when, extra, canonicalQuery).Headers;
     }
 
     /// <summary>
@@ -103,7 +105,8 @@ public static partial class S3Fidelity
         string path,
         string payloadHash,
         DateTime when,
-        IReadOnlyDictionary<string, string>? extra = null)
+        IReadOnlyDictionary<string, string>? extra = null,
+        string canonicalQuery = "")
     {
         var amzDate = AmzDate(when);
         var datestamp = amzDate[..8];
@@ -121,7 +124,7 @@ public static partial class S3Fidelity
         var names = headers.Keys.Order(StringComparer.Ordinal).ToList();
         var canonicalHeaders = string.Concat(names.Select(n => $"{n}:{headers[n].Trim()}\n"));
         var signedHeaders = string.Join(";", names);
-        var canonicalRequest = string.Join("\n", method, Quote(path, "/~"), string.Empty, canonicalHeaders, signedHeaders, payloadHash);
+        var canonicalRequest = string.Join("\n", method, Quote(path, "/~"), canonicalQuery, canonicalHeaders, signedHeaders, payloadHash);
         var scope = $"{datestamp}/{region}/s3/aws4_request";
         var stringToSign = string.Join("\n", "AWS4-HMAC-SHA256", amzDate, scope, Sha256Hex(Encoding.UTF8.GetBytes(canonicalRequest)));
         var signature = HmacHex(SigningKey(SecretKey, datestamp, region), stringToSign);

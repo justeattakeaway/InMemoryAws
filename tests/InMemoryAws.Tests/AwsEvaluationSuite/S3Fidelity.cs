@@ -13,14 +13,15 @@ public static partial class S3Fidelity
     /// <summary>
     /// <c>_create_bucket(ctx)</c>: a general purpose bucket named <paramref name="prefix"/> plus 12 hex
     /// digits, created with the region's <c>LocationConstraint</c> (none in <c>us-east-1</c>), emptied
-    /// and deleted at cleanup.
+    /// and deleted at cleanup. <paramref name="tags"/> go in its <c>CreateBucketConfiguration</c>.
     /// </summary>
     public static async Task<string> CreateBucket(
         FidelityContext ctx,
         string prefix = "sim2real-behav-",
         AmazonS3Client? client = null,
         bool objectLockEnabled = false,
-        string? region = null)
+        string? region = null,
+        IReadOnlyList<Tag>? tags = null)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         var s3 = client ?? (region is null ? ctx.S3 : ctx.S3Client(region));
@@ -33,6 +34,12 @@ public static partial class S3Fidelity
             {
                 LocationConstraint = new BucketLocationConstraint(region),
             };
+        }
+
+        if (tags is not null)
+        {
+            request.PutBucketConfiguration ??= new PutBucketConfiguration();
+            request.PutBucketConfiguration.Tags = [.. tags];
         }
 
         if (objectLockEnabled)
