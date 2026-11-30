@@ -66,7 +66,8 @@ internal sealed partial class InternalDynamoDbClient
             KeySchema = keySchema,
             AttributeDefinitions = definitions,
             BillingMode = billingMode,
-            BillingModeStated = request.BillingMode is not null,
+            // A table created PROVISIONED, even by name, has no billing summary until it has been on demand.
+            BillingModeStated = onDemand,
             LastUpdateToPayPerRequestDateTime = onDemand ? Now : null,
             Throughput = new DynamoThroughput
             {
@@ -82,7 +83,7 @@ internal sealed partial class InternalDynamoDbClient
         if (request.ResourcePolicy is { } resourcePolicy)
         {
             CheckResourcePolicySize(resourcePolicy);
-            table.ResourcePolicy.Set(resourcePolicy, _cloud.TimeProvider);
+            table.ResourcePolicy.Set(DynamoResourcePolicyDocument.Validate(resourcePolicy, stream: false), _cloud.TimeProvider);
         }
 
         var used = new HashSet<string>(keySchema.Attributes.Select(a => a.Name), StringComparer.Ordinal);
