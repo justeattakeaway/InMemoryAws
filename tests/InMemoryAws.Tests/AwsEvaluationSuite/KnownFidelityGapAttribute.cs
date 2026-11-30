@@ -40,6 +40,12 @@ public enum FidelityGap
 
     /// <summary>A one-off DynamoDB difference: a message's wording, the order of checks, an edge case.</summary>
     DynamoDbDetail,
+
+    /// <summary>
+    /// An S3 object's bytes are held in one array, so an object can't pass about 2 GiB: the 5 GiB
+    /// limits of CopyObject and UploadPartCopy can't be reached, nor objects that large stored.
+    /// </summary>
+    S3ObjectSize,
 }
 
 /// <summary>

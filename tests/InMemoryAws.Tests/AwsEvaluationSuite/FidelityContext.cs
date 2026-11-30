@@ -392,6 +392,35 @@ public sealed class FidelityContext : IAsyncDisposable
     }
 
     /// <summary>
+    /// <c>ctx.client("s3")</c> with a handler on botocore's <c>before-sign.s3.*</c> event: a new S3
+    /// client (never cached) that runs <paramref name="beforeSign"/> on every request (every attempt)
+    /// once it is marshalled, its checksum headers included, and just before it is signed, so the hook
+    /// can read the body and rewrite headers as the checks' <c>before-sign</c> and <c>before-call</c>
+    /// handlers do. The hook sees each operation's request; it filters by
+    /// <see cref="Amazon.Runtime.Internal.IRequest.OriginalRequest"/> itself.
+    /// </summary>
+    public AmazonS3Client S3ClientBeforeSign(Action<Amazon.Runtime.Internal.IRequest> beforeSign)
+    {
+        var config = new AmazonS3Config
+        {
+            RegionEndpoint = Amazon.RegionEndpoint.GetBySystemName(Region),
+            RetryMode = RequestRetryMode.Standard,
+            MaxErrorRetry = 2,
+            HttpClientFactory = new VirtualTimeHttpClientFactory(_s3Handler),
+        };
+        var sessions = new VirtualTimeS3ExpressSessions(Time);
+        config.S3ExpressCredentialProvider = sessions;
+        var client = new BeforeSignS3Client(new BasicAWSCredentials("test", "test"), config, beforeSign);
+        sessions.Client = client;
+        OnCleanup(() =>
+        {
+            client.Dispose();
+            return Task.CompletedTask;
+        });
+        return client;
+    }
+
+    /// <summary>
     /// <c>ctx.client("s3", creds=...)</c> with botocore's S3 Express identity cache replaced: a new S3
     /// client (never cached) that signs every directory bucket request with the session
     /// <paramref name="sessions"/> resolves, instead of minting its own with CreateSession.
@@ -807,6 +836,32 @@ public sealed class FidelityContext : IAsyncDisposable
         }
 
         public void Dispose() => _gate.Dispose();
+    }
+
+    /// <summary>An S3 client whose pipeline runs a hook on each request just before the signer.</summary>
+    private sealed class BeforeSignS3Client(AWSCredentials credentials, AmazonS3Config config, Action<Amazon.Runtime.Internal.IRequest> beforeSign)
+        : AmazonS3Client(credentials, config)
+    {
+        protected override void CustomizeRuntimePipeline(Amazon.Runtime.Internal.RuntimePipeline pipeline)
+        {
+            base.CustomizeRuntimePipeline(pipeline);
+            pipeline.AddHandlerBefore<Amazon.Runtime.Internal.Signer>(new BeforeSignHandler(beforeSign));
+        }
+    }
+
+    private sealed class BeforeSignHandler(Action<Amazon.Runtime.Internal.IRequest> beforeSign) : Amazon.Runtime.Internal.PipelineHandler
+    {
+        public override void InvokeSync(IExecutionContext executionContext)
+        {
+            beforeSign(executionContext.RequestContext.Request);
+            base.InvokeSync(executionContext);
+        }
+
+        public override Task<T> InvokeAsync<T>(IExecutionContext executionContext)
+        {
+            beforeSign(executionContext.RequestContext.Request);
+            return base.InvokeAsync<T>(executionContext);
+        }
     }
 
     private sealed class VirtualTimeHttpClientFactory(RequestLatencyHandler handler) : HttpClientFactory
