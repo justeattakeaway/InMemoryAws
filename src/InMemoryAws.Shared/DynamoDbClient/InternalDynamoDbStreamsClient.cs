@@ -133,9 +133,8 @@ internal sealed class InternalDynamoDbStreamsClient
                 case "AT_SEQUENCE_NUMBER" or "AFTER_SEQUENCE_NUMBER":
                 {
                     var sequence = request.SequenceNumber ?? throw DynamoDbErrors.InvalidParameter("SequenceNumber cannot be null");
-                    var at = stream.PositionOf(sequence) ?? throw DynamoDbErrors.Validation("Invalid SequenceNumber for the shard");
-
-                    position = request.ShardIteratorType == "AT_SEQUENCE_NUMBER" ? at : at + 1;
+                    position = stream.PositionFrom(sequence, after: request.ShardIteratorType == "AFTER_SEQUENCE_NUMBER")
+                        ?? throw DynamoDbErrors.Validation("Invalid SequenceNumber for the shard");
                     break;
                 }
 
