@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Net;
+using System.Text;
+using System.Xml.Linq;
 using InMemoryAws.S3.Model;
 
 namespace InMemoryAws.S3;
@@ -16,9 +18,15 @@ internal sealed partial class InternalS3Client
     /// <summary>The value S3 answers for <c>x-amz-transition-default-minimum-object-size</c> when none was sent.</summary>
     private const string DefaultTransitionMinimumObjectSize = "all_storage_classes_128K";
 
-    /// <summary>The storage classes a <c>Transition</c> may move objects to, from warmest to coldest.</summary>
+    /// <summary>
+    /// The storage classes a <c>Transition</c> may move objects to, in the order S3's transition
+    /// waterfall allows (an object only moves down it).
+    /// </summary>
     private static readonly string[] TransitionClasses =
-        ["INTELLIGENT_TIERING", "STANDARD_IA", "ONEZONE_IA", "GLACIER_IR", "GLACIER", "DEEP_ARCHIVE"];
+        ["STANDARD_IA", "INTELLIGENT_TIERING", "ONEZONE_IA", "GLACIER_IR", "GLACIER", "DEEP_ARCHIVE"];
+
+    /// <summary>The longest prefix a lifecycle rule may filter on, in UTF-8 bytes.</summary>
+    private const int MaxLifecyclePrefixBytes = 1024;
 
     public override Task<PutBucketLifecycleConfigurationOutput> PutBucketLifecycleConfigurationAsync(PutBucketLifecycleConfigurationRequest request, CancellationToken cancellationToken)
     {
@@ -31,6 +39,7 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
+            CheckLifecycleDocument(Request?.LoadXml());
             var rules = request.LifecycleConfiguration?.Rules;
             if (rules is null || rules.Count is 0 or > 1000)
             {
@@ -192,15 +201,51 @@ internal sealed partial class InternalS3Client
         return true;
     }
 
+    /// <summary>
+    /// What S3 refuses in the lifecycle document itself, which the request model can't hold: a
+    /// rule's <c>Filter</c> holds at most one <c>Prefix</c> and one <c>Tag</c> (S3's schema), and an
+    /// <c>And</c> at most one <c>Prefix</c>. Null (no document, or a request that didn't come over
+    /// HTTP) checks nothing.
+    /// </summary>
+    private static void CheckLifecycleDocument(XElement? root)
+    {
+        foreach (var rule in root?.Elements() ?? [])
+        {
+            foreach (var filter in rule.Elements().Where(e => e.Name.LocalName == "Filter"))
+            {
+                if (CountChildren(filter, "Prefix") > 1 || CountChildren(filter, "Tag") > 1)
+                {
+                    throw S3Errors.MalformedXml();
+                }
+
+                foreach (var and in filter.Elements().Where(e => e.Name.LocalName == "And"))
+                {
+                    if (CountChildren(and, "Prefix") > 1)
+                    {
+                        throw S3Errors.InvalidRequest("An And operator may only contain one 'Prefix'.");
+                    }
+                }
+            }
+        }
+
+        static int CountChildren(XElement element, string localName) => element.Elements().Count(e => e.Name.LocalName == localName);
+    }
+
     /// <summary>Checks a lifecycle configuration's rules as S3 does, with its codes and messages.</summary>
     private static void CheckLifecycleRules(List<LifecycleRule> rules)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var rule in rules)
         {
-            if (rule.Status is not ("Enabled" or "Disabled") || (rule.Filter is not null && rule.Prefix is not null))
+            // A rule is scoped by a Filter (lifecycle V2) or the legacy rule-level Prefix: exactly one.
+            if (rule.Status is not ("Enabled" or "Disabled") || (rule.Filter is null) == (rule.Prefix is null))
             {
                 throw S3Errors.MalformedXml();
+            }
+
+            if (new[] { rule.Prefix, rule.Filter?.Prefix, rule.Filter?.And?.Prefix }.Any(p => p is not null && Encoding.UTF8.GetByteCount(p) > MaxLifecyclePrefixBytes))
+            {
+                throw S3Errors.InvalidRequest("The maximum size of a prefix is " + MaxLifecyclePrefixBytes.ToString(CultureInfo.InvariantCulture));
             }
 
             if (rule.ID is { } id)
@@ -225,19 +270,22 @@ internal sealed partial class InternalS3Client
 
             if (rule.Expiration is { } expiration)
             {
+                // S3's schema makes Date, Days and ExpiredObjectDeleteMarker a choice: one of them.
+                var timed = expiration.Days is not null || expiration.Date is not null;
+                if ((expiration.Days is not null && expiration.Date is not null) || (timed && expiration.ExpiredObjectDeleteMarker is true)
+                    || (!timed && expiration.ExpiredObjectDeleteMarker is null))
+                {
+                    throw S3Errors.MalformedXml();
+                }
+
                 if (expiration.Days is { } days && days <= 0)
                 {
                     throw S3Errors.InvalidArgument("'Days' for Expiration action must be a positive integer");
                 }
 
-                if (expiration.ExpiredObjectDeleteMarker is not null && (expiration.Days is not null || expiration.Date is not null))
+                if (expiration.ExpiredObjectDeleteMarker is not null && timed)
                 {
                     throw S3Errors.InvalidArgument("ExpiredObjectDeleteMarker cannot be specified with Days or Date in a Lifecycle Expiration Policy.");
-                }
-
-                if (expiration.Days is not null && expiration.Date is not null)
-                {
-                    throw S3Errors.MalformedXml();
                 }
             }
 
@@ -252,6 +300,11 @@ internal sealed partial class InternalS3Client
                 {
                     throw S3Errors.InvalidRequest("AbortIncompleteMultipartUpload cannot be specified with Tags.");
                 }
+
+                if ((rule.Filter?.ObjectSizeGreaterThan ?? rule.Filter?.ObjectSizeLessThan ?? rule.Filter?.And?.ObjectSizeGreaterThan ?? rule.Filter?.And?.ObjectSizeLessThan) is not null)
+                {
+                    throw S3Errors.InvalidRequest("AbortIncompleteMultipartUpload cannot be specified with Object Size.");
+                }
             }
 
             if (rule.NoncurrentVersionExpiration is { } noncurrent)
@@ -261,10 +314,7 @@ internal sealed partial class InternalS3Client
                     throw S3Errors.InvalidArgument("'NoncurrentDays' for NoncurrentVersionExpiration action must be a positive integer");
                 }
 
-                if (noncurrent.NewerNoncurrentVersions is { } newer && newer is <= 0 or > 100)
-                {
-                    throw S3Errors.InvalidArgument("'NewerNoncurrentVersions' for NoncurrentVersionExpiration action must be a positive integer up to 100");
-                }
+                CheckNewerNoncurrentVersions(rule, noncurrent.NewerNoncurrentVersions, "NoncurrentVersionExpiration");
             }
 
             foreach (var transition in rule.NoncurrentVersionTransitions ?? [])
@@ -278,10 +328,74 @@ internal sealed partial class InternalS3Client
                 {
                     throw S3Errors.InvalidArgument("'NoncurrentDays' for NoncurrentVersionTransition action must be a nonnegative integer");
                 }
+
+                CheckNewerNoncurrentVersions(rule, transition.NewerNoncurrentVersions, "NoncurrentVersionTransition");
             }
 
             CheckTransitions(rule);
+            CheckNoncurrentTransitionOrder(rule);
+            CheckExpirationAfterTransitions(rule);
         }
+    }
+
+    /// <summary>
+    /// A noncurrent action's <c>NewerNoncurrentVersions</c>: 1 to 100, and only in a rule scoped by a
+    /// <c>Filter</c> (lifecycle V2), not by the legacy rule-level <c>Prefix</c>.
+    /// </summary>
+    private static void CheckNewerNoncurrentVersions(LifecycleRule rule, int? newer, string action)
+    {
+        if (newer is null)
+        {
+            return;
+        }
+
+        if (rule.Filter is null)
+        {
+            throw S3Errors.InvalidRequest("NewerNoncurrentVersions element can only be used in Lifecycle V2.");
+        }
+
+        if (newer is <= 0 or > 100)
+        {
+            throw S3Errors.InvalidArgument($"'NewerNoncurrentVersions' for {action} action must be a positive integer and not exceed 100");
+        }
+    }
+
+    /// <summary>The filter as S3 names it in its transition messages: <c>(prefix=logs/)</c>.</summary>
+    private static string LifecycleFilterName(LifecycleRule rule) =>
+        $"(prefix={rule.Prefix ?? rule.Filter?.Prefix ?? rule.Filter?.And?.Prefix ?? string.Empty})";
+
+    /// <summary>
+    /// A rule's noncurrent-version transitions, in <c>NoncurrentDays</c> order, move down the same
+    /// waterfall as its transitions.
+    /// </summary>
+    private static void CheckNoncurrentTransitionOrder(LifecycleRule rule)
+    {
+        var ordered = (rule.NoncurrentVersionTransitions ?? []).OrderBy(t => t.NoncurrentDays).ToList();
+        var filter = LifecycleFilterName(rule);
+        for (var i = 1; i < ordered.Count; i++)
+        {
+            var earlier = ordered[i - 1];
+            var later = ordered[i];
+            if (Array.IndexOf(TransitionClasses, later.StorageClass) <= Array.IndexOf(TransitionClasses, earlier.StorageClass))
+            {
+                throw S3Errors.InvalidArgument(
+                    $"'NoncurrentDays' in the 'NoncurrentVersionTransition' action for StorageClass '{earlier.StorageClass}' for filter '{filter}' must be greater than "
+                    + $"'NoncurrentDays' in the 'NoncurrentVersionTransition' action for StorageClass '{later.StorageClass}' for filter '{filter}'");
+            }
+        }
+    }
+
+    /// <summary>A rule's expiration comes after its last transition, by days.</summary>
+    private static void CheckExpirationAfterTransitions(LifecycleRule rule)
+    {
+        if (rule.Expiration?.Days is not { } expires || rule.Transitions is not { Count: > 0 } transitions
+            || transitions.Max(t => t.Days) is not { } last || expires > last)
+        {
+            return;
+        }
+
+        throw S3Errors.InvalidArgument(
+            $"'Days' in the Expiration action for filter '{LifecycleFilterName(rule)}' must be greater than 'Days' in the Transition action");
     }
 
     /// <summary>
@@ -362,7 +476,7 @@ internal sealed partial class InternalS3Client
             }
         }
 
-        var filter = $"(prefix={rule.Prefix ?? rule.Filter?.Prefix ?? rule.Filter?.And?.Prefix ?? string.Empty})";
+        var filter = LifecycleFilterName(rule);
         var ordered = transitions.Where(t => t.Days is not null).OrderBy(t => t.Days).ToList();
         for (var i = 1; i < ordered.Count; i++)
         {
