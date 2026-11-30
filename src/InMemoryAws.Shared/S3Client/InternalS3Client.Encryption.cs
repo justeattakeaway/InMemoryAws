@@ -94,9 +94,12 @@ internal sealed partial class InternalS3Client
     private static ServerSideEncryptionByDefault? DefaultEncryption(S3Bucket bucket) =>
         bucket.Encryption?.Rules?.FirstOrDefault()?.ApplyServerSideEncryptionByDefault;
 
-    /// <summary>Whether the bucket's default encryption uses an S3 Bucket Key, for an SSE-KMS default; null otherwise.</summary>
+    /// <summary>
+    /// True when the bucket's SSE-KMS default uses an S3 Bucket Key; null otherwise. A default whose
+    /// Bucket Key is off gives its objects none to report (no <c>BucketKeyEnabled</c>), not false.
+    /// </summary>
     private static bool? DefaultBucketKey(S3Bucket bucket) =>
-        DefaultEncryption(bucket)?.SSEAlgorithm is "aws:kms" or "aws:kms:dsse" ? bucket.Encryption!.Rules![0].BucketKeyEnabled : null;
+        DefaultEncryption(bucket)?.SSEAlgorithm is "aws:kms" or "aws:kms:dsse" && bucket.Encryption!.Rules![0].BucketKeyEnabled == true ? true : null;
 
     private static BlockedEncryptionTypes BlockedTypes(bool blocksSseC) =>
         new() { EncryptionType = [blocksSseC ? "SSE-C" : "NONE"] };
