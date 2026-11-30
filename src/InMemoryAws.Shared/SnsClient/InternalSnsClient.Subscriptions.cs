@@ -14,7 +14,8 @@ internal sealed partial class InternalSnsClient
 
     /// <summary>
     /// The protocols SNS knows. This cloud delivers to <c>sqs</c>, <c>http</c> and <c>https</c>, and
-    /// takes <c>email</c> and <c>email-json</c> subscriptions, which stay pending confirmation.
+    /// takes <c>email</c> and <c>email-json</c> subscriptions, which stay pending confirmation, and
+    /// <c>lambda</c> ones, which are confirmed but never delivered to.
     /// </summary>
     private static readonly string[] KnownProtocols = ["http", "https", "email", "email-json", "sms", "sqs", "application", "lambda", "firehose"];
 
@@ -84,6 +85,16 @@ internal sealed partial class InternalSnsClient
 
                 break;
 
+            case "lambda":
+                // A Lambda subscription is confirmed at once, with no handshake. The cloud emulates no
+                // Lambda, so it is kept, listed and counted, but a publish never reaches it.
+                if (!Arn.TryParse(request.Endpoint, out var function) || function.Service != "lambda")
+                {
+                    throw new InternalInvalidParameterException("Invalid parameter: Lambda endpoint ARN");
+                }
+
+                break;
+
             default:
                 if (!KnownProtocols.Contains(protocol, StringComparer.Ordinal))
                 {
@@ -91,7 +102,7 @@ internal sealed partial class InternalSnsClient
                         $"Invalid parameter: Amazon SNS does not support this protocol string: {request.Protocol}");
                 }
 
-                throw new NotSupportedException("Only the sqs, http, https, email and email-json protocols are supported.");
+                throw new NotSupportedException("Only the sqs, http, https, email, email-json and lambda protocols are supported.");
         }
 
         var requested = request.Attributes ?? [];
@@ -462,7 +473,7 @@ internal sealed partial class InternalSnsClient
         catch (InternalInvalidParameterException ex) when (atSubscribe
             && ex.Message.StartsWith("Invalid parameter: ", StringComparison.Ordinal)
             && !ex.Message.StartsWith("Invalid parameter: Attributes Reason: ", StringComparison.Ordinal)
-            && name is SnsSubscriptionAttributes.FilterPolicy or SnsSubscriptionAttributes.ReplayPolicy)
+            && name is SnsSubscriptionAttributes.FilterPolicy or SnsSubscriptionAttributes.ReplayPolicy or SnsSubscriptionAttributes.RawMessageDelivery)
         {
             throw new InternalInvalidParameterException(
                 "Invalid parameter: Attributes Reason: " + ex.Message["Invalid parameter: ".Length..]);

@@ -174,6 +174,32 @@ public static partial class SnsFidelity
         };
     }
 
+    /// <summary>
+    /// <c>_drain</c>: receive (and delete) until <paramref name="want"/> messages arrived or
+    /// <paramref name="timeoutS"/> passed, long-polling 5 s with every message attribute; return them.
+    /// </summary>
+    public static async Task<List<Message>> Drain(FidelityContext ctx, string url, int want, double timeoutS = 90.0, string? region = null)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var sqs = ctx.Client(region);
+        var got = new List<Message>();
+        var deadline = FidelityTime.StartNew();
+        while (got.Count < want && deadline.Elapsed < TimeSpan.FromSeconds(timeoutS))
+        {
+            var resp = await sqs.ReceiveMessageAsync(new ReceiveMessageRequest
+            {
+                QueueUrl = url, MaxNumberOfMessages = 10, WaitTimeSeconds = 5, MessageAttributeNames = ["All"],
+            });
+            foreach (var m in resp.Messages ?? [])
+            {
+                got.Add(m);
+                await sqs.DeleteMessageAsync(url, m.ReceiptHandle);
+            }
+        }
+
+        return got;
+    }
+
     /// <summary>GetTopicAttributes' SubscriptionsConfirmed/Pending/Deleted, as Python's <c>{"confirmed", "pending", "deleted"}</c> dict.</summary>
     public static async Task<Dictionary<string, int>> Counters(FidelityContext ctx, string topicArn, string? region = null)
     {

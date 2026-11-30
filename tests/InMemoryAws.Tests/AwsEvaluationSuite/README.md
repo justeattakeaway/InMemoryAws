@@ -111,6 +111,11 @@ of mobile push (platform applications and endpoints) and SMS (attributes, opt-ou
 deliberately: platform credentials are never checked against a push service, so tests can use
 fake ones.
 
+- **No grant for SNS** (`FidelityGap.SnsUngrantedQueues`): a queue with no policy still receives
+  SNS's deliveries, kept deliberately because most test setups add no policy, so the checks that
+  expect such a delivery refused (and dead-lettered) don't pass. A policy that denies SNS, or admits
+  it only for other topics, is enforced.
+
 These 38 checks are not ported, because they need another service
 ([UPSTREAM.md](UPSTREAM.md) gives each one's reason):
 
