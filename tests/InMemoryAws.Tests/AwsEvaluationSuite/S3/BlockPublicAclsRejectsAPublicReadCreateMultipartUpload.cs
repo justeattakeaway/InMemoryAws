@@ -35,8 +35,8 @@ public sealed class BlockPublicAclsRejectsAPublicReadCreateMultipartUpload
         var want = ("AccessDenied", 403, "public ACLs are prevented by the BlockPublicAcls setting in S3 Block Public Access.");
         Ensure(err == want, $"a public-read CreateMultipartUpload under BlockPublicAcls: want {Py.Repr(want)}, got {Py.Repr(err)}");
         Ensure(
-            (await S3Fidelity.OpenUploads(s3, bucket, key)).Count == 0,
-            $"the refused CreateMultipartUpload must open nothing; listed {Py.Repr(await S3Fidelity.OpenUploads(s3, bucket, key))}");
+            (await S3Fidelity.OpenUploadIdsOnKey(s3, bucket, key)).Count == 0,
+            $"the refused CreateMultipartUpload must open nothing; listed {Py.Repr(await S3Fidelity.OpenUploadIdsOnKey(s3, bucket, key))}");
 
         // BlockPublicAcls off, the other three protections on.
         var mixed = S3Fidelity.Block(acls: false, ignoreAcls: true, policy: true, restrict: true);
@@ -48,9 +48,9 @@ public sealed class BlockPublicAclsRejectsAPublicReadCreateMultipartUpload
             $"'BlockPublicPolicy': {Py.Repr(gotPab.BlockPublicPolicy)}, 'RestrictPublicBuckets': {Py.Repr(gotPab.RestrictPublicBuckets)}}}");
         var upload = (await s3.InitiateMultipartUploadAsync(new InitiateMultipartUploadRequest { BucketName = bucket, Key = key, CannedACL = S3CannedACL.PublicRead })).UploadId;
         Ensure(
-            (await S3Fidelity.OpenUploads(s3, bucket, key)).SequenceEqual([upload]),
+            (await S3Fidelity.OpenUploadIdsOnKey(s3, bucket, key)).SequenceEqual([upload]),
             "with BlockPublicAcls cleared the identical call must open exactly that upload; listed " +
-            $"{Py.Repr(await S3Fidelity.OpenUploads(s3, bucket, key))}");
+            $"{Py.Repr(await S3Fidelity.OpenUploadIdsOnKey(s3, bucket, key))}");
         await s3.AbortMultipartUploadAsync(bucket, key, upload);
     }
 }

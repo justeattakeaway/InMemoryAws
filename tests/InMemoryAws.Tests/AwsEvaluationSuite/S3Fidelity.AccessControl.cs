@@ -281,7 +281,7 @@ public static partial class S3Fidelity
     /// <c>_open_uploads(s3, bucket, key)</c>: the UploadIds of the in-progress multipart uploads on
     /// exactly <paramref name="key"/>.
     /// </summary>
-    public static async Task<List<string>> OpenUploads(IAmazonS3 s3, string bucket, string key)
+    public static async Task<List<string>> OpenUploadIdsOnKey(IAmazonS3 s3, string bucket, string key)
     {
         ArgumentNullException.ThrowIfNull(s3);
         var response = await s3.ListMultipartUploadsAsync(new ListMultipartUploadsRequest { BucketName = bucket, Prefix = key });

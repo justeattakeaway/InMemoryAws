@@ -70,10 +70,10 @@ public sealed class PublicAclOnAnOwnerEnforcedBucketRejected
             $"CreateMultipartUpload ACL=public-read on an owner-enforced bucket raised {Py.Repr(code)}, " +
             "expected AccessControlListNotSupported");
         Ensure(message == AclsDisabledMessage, $"unexpected CreateMultipartUpload message {Py.Repr(message)}");
-        Ensure((await S3Fidelity.OpenUploads(s3, bucket, mpuKey)).Count == 0, "the rejected CreateMultipartUpload must not have opened an upload");
+        Ensure((await S3Fidelity.OpenUploadIdsOnKey(s3, bucket, mpuKey)).Count == 0, "the rejected CreateMultipartUpload must not have opened an upload");
         var uploadId = (await s3.InitiateMultipartUploadAsync(new InitiateMultipartUploadRequest { BucketName = bucket, Key = mpuKey })).UploadId;
         Ensure(
-            (await S3Fidelity.OpenUploads(s3, bucket, mpuKey)).SequenceEqual([uploadId]),
+            (await S3Fidelity.OpenUploadIdsOnKey(s3, bucket, mpuKey)).SequenceEqual([uploadId]),
             "positive control: the same CreateMultipartUpload without an ACL must open one upload");
         await s3.AbortMultipartUploadAsync(bucket, mpuKey, uploadId);
     }
