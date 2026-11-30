@@ -278,6 +278,14 @@ internal sealed partial class InternalS3Client
                 throw S3Errors.MalformedXml();
             }
 
+            // The key format is one of its two forms, and a partitioned one dates by event or delivery time.
+            if (enabled.TargetObjectKeyFormat is { } keyFormat
+                && ((keyFormat.SimplePrefix is not null && keyFormat.PartitionedPrefix is not null)
+                    || keyFormat.PartitionedPrefix?.PartitionDateSource is { } dateSource && dateSource is not ("EventTime" or "DeliveryTime")))
+            {
+                throw S3Errors.MalformedXml();
+            }
+
             if (!Store.Buckets.TryGetValue(targetName, out var target))
             {
                 throw new S3Exception(
@@ -297,6 +305,11 @@ internal sealed partial class InternalS3Client
                     ("SourceBucketLocation", bucket.Region));
             }
 
+            foreach (var grant in enabled.TargetGrants ?? [])
+            {
+                CheckTargetGrantee(grant.Grantee);
+            }
+
             if (enabled.TargetGrants is { Count: > 0 } && target.AclsDisabled)
             {
                 throw new S3Exception("AccessControlListNotSupported", "Target grants not allowed for bucket owner enforced buckets", HttpStatusCode.BadRequest);
@@ -310,6 +323,25 @@ internal sealed partial class InternalS3Client
                 TargetObjectKeyFormat = enabled.TargetObjectKeyFormat,
             };
             return Task.FromResult(new PutBucketLoggingOutput());
+        }
+    }
+
+    /// <summary>
+    /// A log target grant names a canonical user by a canonical id (64 hex digits) and a group by one of
+    /// S3's group URIs.
+    /// </summary>
+    private static void CheckTargetGrantee(Grantee? grantee)
+    {
+        if (grantee?.Type == "CanonicalUser"
+            && grantee.ID is { } id
+            && !(id.Length == 64 && id.All(c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f') or (>= 'A' and <= 'F'))))
+        {
+            throw S3Errors.InvalidArgument("Invalid id", "CanonicalUser/ID", id);
+        }
+
+        if (grantee?.Type == "Group" && grantee.URI is { } uri && uri is not (AllUsersGroup or AuthenticatedUsersGroup or LogDeliveryGroup))
+        {
+            throw S3Errors.InvalidArgument("Invalid group uri", "Group/URI", uri);
         }
     }
 

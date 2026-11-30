@@ -311,7 +311,8 @@ internal sealed partial class InternalS3Client
                 ContentLanguage = replaceMetadata ? request.ContentLanguage : source.ContentLanguage,
                 CacheControl = replaceMetadata ? request.CacheControl : source.CacheControl,
                 Expires = replaceMetadata ? request.Expires : source.Expires,
-                WebsiteRedirectLocation = request.WebsiteRedirectLocation ?? (replaceMetadata ? null : source.WebsiteRedirectLocation),
+                // A copy carries a website redirect only when the request states one, whatever the metadata directive.
+                WebsiteRedirectLocation = request.WebsiteRedirectLocation,
                 Metadata = metadata,
                 StorageClass = storageClass ?? "STANDARD",
                 ServerSideEncryption = sse,
