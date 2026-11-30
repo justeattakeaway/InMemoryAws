@@ -53,6 +53,7 @@ internal sealed class ShapeJsonCodeGenerator
     {
         ["ReturnValue"] = ["ALL_NEW", "UPDATED_OLD", "ALL_OLD", "NONE", "UPDATED_NEW"],
         ["AttributeAction"] = ["ADD", "DELETE", "PUT"],
+        ["ComparisonOperator"] = ["IN", "NULL", "BETWEEN", "LT", "NOT_CONTAINS", "EQ", "GT", "NOT_NULL", "NE", "LE", "BEGINS_WITH", "GE", "CONTAINS"],
     };
 
     private static IEnumerable<string> EnumValues(string shapeName, JsonElement values) =>
