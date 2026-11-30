@@ -13,14 +13,14 @@ internal sealed partial class InternalS3Client
     {
         var configuration = request.InventoryConfiguration ?? throw S3Errors.MalformedXml();
         if (configuration.Id is null || configuration.IsEnabled is null || configuration.IncludedObjectVersions is null
-            || configuration.Schedule?.Frequency is null || configuration.Destination?.S3BucketDestination is not { Bucket: not null, Format: not null })
+            || configuration.Schedule?.Frequency is not ("Daily" or "Weekly") || configuration.Destination?.S3BucketDestination is not { Bucket: not null, Format: not null })
         {
             throw S3Errors.MalformedXml();
         }
 
         if (!string.Equals(configuration.Id, request.Id, StringComparison.Ordinal))
         {
-            throw S3Errors.InvalidArgument("Configuration id does not match", "id", request.Id);
+            throw new S3Exception("IdMismatch", "Document ID does not match the specified configuration ID.", HttpStatusCode.BadRequest);
         }
 
         lock (Store.Gate)
@@ -40,13 +40,16 @@ internal sealed partial class InternalS3Client
         }
     }
 
-    /// <summary>Lists the bucket's inventory configurations, by id; S3 answers up to 100 a page.</summary>
+    /// <summary>
+    /// Lists the bucket's inventory configurations, by id; S3 answers up to 100 a page, and a token
+    /// works only on the bucket that minted it.
+    /// </summary>
     public override Task<ListBucketInventoryConfigurationsOutput> ListBucketInventoryConfigurationsAsync(ListBucketInventoryConfigurationsRequest request, CancellationToken cancellationToken)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            var after = request.ContinuationToken;
+            var after = DecodeConfigurationToken(bucket, request.ContinuationToken);
             var page = bucket.Inventory.Values
                 .Where(c => after is null || string.CompareOrdinal(c.Id, after) > 0)
                 .Take(101)
@@ -59,10 +62,10 @@ internal sealed partial class InternalS3Client
 
             return Task.FromResult(new ListBucketInventoryConfigurationsOutput
             {
-                ContinuationToken = after,
+                ContinuationToken = request.ContinuationToken,
                 InventoryConfigurationList = page.Count == 0 ? null : page,
                 IsTruncated = truncated,
-                NextContinuationToken = truncated ? page[^1].Id : null,
+                NextContinuationToken = truncated ? EncodeConfigurationToken(bucket, page[^1].Id!) : null,
             });
         }
     }

@@ -165,7 +165,14 @@ internal sealed partial class InternalS3Client
     /// <summary>Enables or disables the live inventory table; the journal table must be <c>ACTIVE</c>.</summary>
     public override Task<UpdateBucketMetadataInventoryTableConfigurationOutput> UpdateBucketMetadataInventoryTableConfigurationAsync(UpdateBucketMetadataInventoryTableConfigurationRequest request, CancellationToken cancellationToken)
     {
-        var state = CheckConfigurationState((request.InventoryTableConfiguration ?? throw S3Errors.MalformedXml()).ConfigurationState);
+        // S3 refuses a state other than ENABLED or DISABLED here as a bad request, not as a schema error.
+        var state = (request.InventoryTableConfiguration ?? throw S3Errors.MalformedXml()).ConfigurationState switch
+        {
+            null => throw S3Errors.MalformedXml(),
+            "ENABLED" => "ENABLED",
+            "DISABLED" => "DISABLED",
+            _ => throw S3Errors.InvalidRequest("Request invalid"),
+        };
         lock (Store.Gate)
         {
             var configuration = MetadataConfiguration(GetBucket(request.Bucket));
