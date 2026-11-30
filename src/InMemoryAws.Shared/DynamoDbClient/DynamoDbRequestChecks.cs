@@ -61,6 +61,23 @@ internal static class DynamoDbRequestChecks
         StateAttributeTypes(violations);
     }
 
+    public static void Check(ListTagsOfResourceRequest request, List<string> violations)
+    {
+        _ = request;
+        // A ResourceArn is held to the ARN rules (TableForResource), not to the model's length bounds.
+        violations.RemoveAll(v => v.Contains("' at 'resourceArn' failed to satisfy constraint: Member must have length ", StringComparison.Ordinal));
+    }
+
+    public static void Check(UntagResourceRequest request, List<string> violations)
+    {
+        _ = violations;
+        // A tag key outside its length bounds is refused in DynamoDB's tagging words.
+        if (request.TagKeys?.FirstOrDefault(k => k is not { Length: >= 1 and <= MaxTagKeyLength }) is { } invalid)
+        {
+            throw DynamoDbErrors.Validation($"The Tag Key provided is invalid, Key: {invalid}");
+        }
+    }
+
     public static void Check(CreateBackupRequest request, List<string> violations)
     {
         // An empty TableName is held to the table-name rules, not the ARN's minimum length.
@@ -315,6 +332,27 @@ internal static class DynamoDbRequestChecks
                 : "Member must have length less than or equal to 36"));
         }
 
+        // A TableName past its length names its item by a zero-based index.
+        for (var i = 0; i < (request.TransactItems?.Count ?? 0); i++)
+        {
+            var item = request.TransactItems![i];
+            foreach (var (kind, tableName) in new[]
+            {
+                ("ConditionCheck", item.ConditionCheck?.TableName),
+                ("Put", item.Put?.TableName),
+                ("Delete", item.Delete?.TableName),
+                ("Update", item.Update?.TableName),
+            })
+            {
+                if (tableName is { Length: > MaxTableArnLength })
+                {
+                    clauses.Add(WireClause(
+                        $"TransactItems.{i.ToString(System.Globalization.CultureInfo.InvariantCulture)}.member.{kind}.TableName",
+                        "Member must have length less than or equal to 1024"));
+                }
+            }
+        }
+
         AwsValidation.ThrowIfAny(clauses);
 
         // Each action's attribute names are refused bare, in DynamoDB's own words: an expression
@@ -457,6 +495,10 @@ internal static class DynamoDbRequestChecks
             throw DynamoDbErrors.Validation(clause);
         }
     }
+
+    private const int MaxTableArnLength = 1024;
+
+    private const int MaxTagKeyLength = 128;
 
     /// <summary>The first expression attribute name placeholder whose attribute name is past its length, or null.</summary>
     private static string? LongNamePlaceholder(Dictionary<string, string>? names) =>

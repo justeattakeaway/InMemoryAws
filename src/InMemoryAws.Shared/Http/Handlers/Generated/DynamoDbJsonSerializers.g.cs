@@ -16313,8 +16313,8 @@ internal static partial class DynamoDbJsonSerializers
             }
             if (value.DistanceFunction is not null)
             {
-                if (!string.Equals(value.DistanceFunction, "COSINE", StringComparison.Ordinal) && !string.Equals(value.DistanceFunction, "DOT_PRODUCT", StringComparison.Ordinal) && !string.Equals(value.DistanceFunction, "EUCLIDEAN", StringComparison.Ordinal))
-                    violations.Add(AwsValidation.Clause(value.DistanceFunction, memberPath, "Member must satisfy enum value set: [COSINE, DOT_PRODUCT, EUCLIDEAN]"));
+                if (!string.Equals(value.DistanceFunction, "DOT_PRODUCT", StringComparison.Ordinal) && !string.Equals(value.DistanceFunction, "COSINE", StringComparison.Ordinal) && !string.Equals(value.DistanceFunction, "EUCLIDEAN", StringComparison.Ordinal))
+                    violations.Add(AwsValidation.Clause(value.DistanceFunction, memberPath, "Member must satisfy enum value set: [DOT_PRODUCT, COSINE, EUCLIDEAN]"));
             }
         }
         {
@@ -20487,8 +20487,8 @@ internal static partial class DynamoDbJsonSerializers
             }
             if (value.DistanceFunction is not null)
             {
-                if (!string.Equals(value.DistanceFunction, "COSINE", StringComparison.Ordinal) && !string.Equals(value.DistanceFunction, "DOT_PRODUCT", StringComparison.Ordinal) && !string.Equals(value.DistanceFunction, "EUCLIDEAN", StringComparison.Ordinal))
-                    violations.Add(AwsValidation.Clause(value.DistanceFunction, memberPath, "Member must satisfy enum value set: [COSINE, DOT_PRODUCT, EUCLIDEAN]"));
+                if (!string.Equals(value.DistanceFunction, "DOT_PRODUCT", StringComparison.Ordinal) && !string.Equals(value.DistanceFunction, "COSINE", StringComparison.Ordinal) && !string.Equals(value.DistanceFunction, "EUCLIDEAN", StringComparison.Ordinal))
+                    violations.Add(AwsValidation.Clause(value.DistanceFunction, memberPath, "Member must satisfy enum value set: [DOT_PRODUCT, COSINE, EUCLIDEAN]"));
             }
         }
         {

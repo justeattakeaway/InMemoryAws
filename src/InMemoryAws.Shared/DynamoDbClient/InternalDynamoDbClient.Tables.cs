@@ -703,7 +703,7 @@ internal sealed partial class InternalDynamoDbClient
 
                     if (stream.StreamViewType is null)
                     {
-                        throw DynamoDbErrors.InvalidParameter("Table is being updated with a stream enabled, but StreamViewType is not specified");
+                        throw DynamoDbErrors.InvalidParameter("If stream is being enabled then UpdateViewType is required");
                     }
                 }
                 else if (!table.StreamEnabled)
@@ -1054,6 +1054,9 @@ internal sealed partial class InternalDynamoDbClient
 
     // Tags
 
+    /// <summary>The kinds of resource a table's ARN extends to (<c>table/{name}/{kind}/{id}</c>).</summary>
+    private static readonly string[] TableSubresources = ["index", "stream", "backup", "export", "import"];
+
     private static void SetTag(DynamoTable table, string key, string value) => SetTag(table.Tags, key, value);
 
     private static void SetTag(List<KeyValuePair<string, string>> tags, string key, string value)
@@ -1069,18 +1072,30 @@ internal sealed partial class InternalDynamoDbClient
         }
     }
 
-    /// <summary>The table a resource ARN names, for the tagging operations.</summary>
+    /// <summary>
+    /// The table a resource ARN names, for the tagging operations. A value that isn't an ARN, and
+    /// an ARN naming none of DynamoDB's resources (a table and its index, stream, backup, export or
+    /// import), are refused in their own words; any other ARN that isn't a table's is an invalid TableArn.
+    /// </summary>
     private DynamoTable TableForResource(string? resourceArn)
     {
+        if (resourceArn is null || !resourceArn.StartsWith("arn:", StringComparison.Ordinal))
+        {
+            throw DynamoDbErrors.Validation($"One or more parameter values were invalid: ARNs must start with 'arn:': {resourceArn}");
+        }
+
         if (!Arn.TryParse(resourceArn, out var arn) || !string.Equals(arn.Service, "dynamodb", StringComparison.Ordinal) || !arn.Resource.StartsWith("table/", StringComparison.Ordinal))
         {
             throw DynamoDbErrors.Validation($"Invalid TableArn: Invalid ResourceArn provided as input {resourceArn}");
         }
 
         var name = arn.Resource["table/".Length..];
-        if (name.Contains('/', StringComparison.Ordinal))
+        if (name.IndexOf('/', StringComparison.Ordinal) is var slash and >= 0)
         {
-            throw DynamoDbErrors.Validation($"Invalid TableArn: Invalid ResourceArn provided as input {resourceArn}");
+            var subresource = name[(slash + 1)..];
+            throw TableSubresources.Any(kind => subresource.StartsWith(kind + "/", StringComparison.Ordinal))
+                ? DynamoDbErrors.Validation($"Invalid TableArn: Invalid ResourceArn provided as input {resourceArn}")
+                : DynamoDbErrors.InvalidParameter($"Provided Arn is not a DynamoDB resource arn: {resourceArn}");
         }
 
         if (!string.Equals(arn.Region, Region, StringComparison.Ordinal)
