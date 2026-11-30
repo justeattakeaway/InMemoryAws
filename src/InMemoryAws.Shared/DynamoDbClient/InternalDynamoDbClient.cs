@@ -67,7 +67,13 @@ internal sealed partial class InternalDynamoDbClient
             throw DynamoDbErrors.ValidationClause(AwsValidation.Clause(tableName, "tableName", "Invalid resource type"));
         }
 
-        if (!string.Equals(fields[2], Region, StringComparison.Ordinal) || !string.Equals(fields[3], _cloud.CurrentAccountId, StringComparison.Ordinal))
+        // A regional endpoint refuses another region's ARN outright; another account's table is one it can't find.
+        if (!string.Equals(fields[2], Region, StringComparison.Ordinal))
+        {
+            throw DynamoDbErrors.ValidationClause($"Invalid AWS region in '{tableName}'");
+        }
+
+        if (!string.Equals(fields[3], _cloud.CurrentAccountId, StringComparison.Ordinal))
         {
             throw DynamoDbErrors.ResourceNotFound();
         }
@@ -390,8 +396,9 @@ internal sealed partial class InternalDynamoDbClient
             DeletionProtectionEnabled = table.DeletionProtectionEnabled,
             WarmThroughput = new TableWarmThroughputDescription
             {
-                ReadUnitsPerSecond = onDemand ? 12000 : Math.Max(12000, table.Throughput.ReadCapacityUnits),
-                WriteUnitsPerSecond = onDemand ? 4000 : Math.Max(4000, table.Throughput.WriteCapacityUnits),
+                // On demand, the documented baseline; provisioned, the capacity the table was given.
+                ReadUnitsPerSecond = onDemand ? 12000 : table.Throughput.ReadCapacityUnits,
+                WriteUnitsPerSecond = onDemand ? 4000 : table.Throughput.WriteCapacityUnits,
                 Status = table.Status == "CREATING" ? "UPDATING" : "ACTIVE",
             },
         };
@@ -445,8 +452,8 @@ internal sealed partial class InternalDynamoDbClient
                     : null,
                 WarmThroughput = new GlobalSecondaryIndexWarmThroughputDescription
                 {
-                    ReadUnitsPerSecond = onDemand ? 12000 : Math.Max(12000, index.Throughput?.ReadCapacityUnits ?? 0),
-                    WriteUnitsPerSecond = onDemand ? 4000 : Math.Max(4000, index.Throughput?.WriteCapacityUnits ?? 0),
+                    ReadUnitsPerSecond = onDemand ? 12000 : index.Throughput?.ReadCapacityUnits ?? 0,
+                    WriteUnitsPerSecond = onDemand ? 4000 : index.Throughput?.WriteCapacityUnits ?? 0,
                     Status = index.Status == "CREATING" ? "UPDATING" : "ACTIVE",
                 },
             }).ToList();

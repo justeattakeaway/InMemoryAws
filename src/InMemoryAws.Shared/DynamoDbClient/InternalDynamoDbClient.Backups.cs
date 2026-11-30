@@ -592,13 +592,20 @@ internal sealed partial class InternalDynamoDbClient
         lock (Store.Gate)
         {
             var (tableName, resourcePolicy) = PolicyOf(request.ResourceArn);
-            if (request.Policy is { } policy)
+            var policy = request.Policy;
+            if (policy is not null)
             {
                 CheckResourcePolicySize(policy);
+                policy = DynamoResourcePolicyDocument.Validate(policy, stream: request.ResourceArn!.Contains("/stream/", StringComparison.Ordinal));
             }
 
             CheckExpectedRevision(tableName, resourcePolicy, request.ExpectedRevisionId);
-            resourcePolicy.Set(request.Policy, _cloud.TimeProvider);
+            if (policy is not null && request.ConfirmRemoveSelfResourceAccess != true)
+            {
+                CheckSelfAccessKept(policy, request.ResourceArn!);
+            }
+
+            resourcePolicy.Set(policy, _cloud.TimeProvider);
             Record("PutResourcePolicy", request.ResourceArn);
             return Task.FromResult(new PutResourcePolicyResponse { RevisionId = resourcePolicy.Revision });
         }
@@ -644,6 +651,25 @@ internal sealed partial class InternalDynamoDbClient
         if (Encoding.UTF8.GetByteCount(policy) > MaxResourcePolicyBytes)
         {
             throw DynamoDbErrors.InvalidParameter($"Maximum policy size of {MaxResourcePolicyBytes} bytes exceeded");
+        }
+    }
+
+    /// <summary>
+    /// Refuses a policy that would deny the caller (every request acts as the cloud account's root
+    /// user) a later <c>PutResourcePolicy</c> on <paramref name="resourceArn"/>, unless the request
+    /// confirms it with <c>ConfirmRemoveSelfResourceAccess</c>.
+    /// </summary>
+    private void CheckSelfAccessKept(string policy, string resourceArn)
+    {
+        if (ResourcePolicy.Parse(ResourcePolicyKind.Table, policy) is not { } parsed)
+        {
+            return;
+        }
+
+        var callerArn = $"arn:aws:iam::{_cloud.CurrentAccountId}:root";
+        if (parsed.DeniesExplicitly(new ResourcePolicy.RequestContext("PutResourcePolicy", resourceArn, _cloud.CurrentAccountId, callerArn, SourceIp: null)))
+        {
+            throw DynamoDbErrors.AccessDenied("The new resource policy will not allow you to update the resource policy in the future.");
         }
     }
 
