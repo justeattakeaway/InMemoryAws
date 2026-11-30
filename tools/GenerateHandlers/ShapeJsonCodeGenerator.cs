@@ -52,6 +52,7 @@ internal sealed class ShapeJsonCodeGenerator
     private static readonly Dictionary<string, string[]> EnumSetOrder = new(StringComparer.Ordinal)
     {
         ["ReturnValue"] = ["ALL_NEW", "UPDATED_OLD", "ALL_OLD", "NONE", "UPDATED_NEW"],
+        ["AttributeAction"] = ["ADD", "DELETE", "PUT"],
     };
 
     private static IEnumerable<string> EnumValues(string shapeName, JsonElement values) =>

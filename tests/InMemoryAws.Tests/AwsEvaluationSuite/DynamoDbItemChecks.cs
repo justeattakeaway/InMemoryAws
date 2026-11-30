@@ -11,7 +11,7 @@ namespace InMemoryAws.Tests.AwsEvaluationSuite;
 /// cleanup, the <c>_refusal</c> that catches a <c>ClientError</c>, a consistent read, and comparing
 /// sets without regard to member order.
 /// </summary>
-public static class DynamoDbItemChecks
+public static partial class DynamoDbItemChecks
 {
     /// <summary><c>("ConditionalCheckFailedException", "The conditional request failed")</c>.</summary>
     public static readonly (string Code, string Message) ConditionFailed =

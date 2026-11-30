@@ -15626,8 +15626,8 @@ internal static partial class DynamoDbJsonSerializers
             var memberPath = (path.Length == 0 ? "action" : path + "." + "action");
             if (value.Action is not null)
             {
-                if (!string.Equals(value.Action, "ADD", StringComparison.Ordinal) && !string.Equals(value.Action, "PUT", StringComparison.Ordinal) && !string.Equals(value.Action, "DELETE", StringComparison.Ordinal))
-                    violations.Add(AwsValidation.Clause(value.Action, memberPath, "Member must satisfy enum value set: [ADD, PUT, DELETE]"));
+                if (!string.Equals(value.Action, "ADD", StringComparison.Ordinal) && !string.Equals(value.Action, "DELETE", StringComparison.Ordinal) && !string.Equals(value.Action, "PUT", StringComparison.Ordinal))
+                    violations.Add(AwsValidation.Clause(value.Action, memberPath, "Member must satisfy enum value set: [ADD, DELETE, PUT]"));
             }
         }
     }
