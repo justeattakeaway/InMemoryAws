@@ -58,13 +58,21 @@ GenerateQueryProtocolHandler(
     outputDir);
 
 // Generate EventBridge handler (JSON protocol, json 1.1). EventBridge answers an empty list as
-// "Rules": [] rather than leaving the member out.
+// "Rules": [] rather than leaving the member out, and a nested map sent empty as {}.
 GenerateJsonProtocolHandler(
     Path.Combine(serviceModelsDir, "eventbridge-2015-10-07.normal.json"),
     "EventBridge",
     "InMemoryAws.EventBridge.Model",
     outputDir,
-    writeEmptyResponseLists: true);
+    writeEmptyResponseLists: true,
+    // Its requests are checked against the model's constraints before they reach the client, except
+    // PutEvents and PutPartnerEvents, which fail an entry in place instead of refusing the request;
+    // a PutEvents entry's model constraints still refuse the request whole, so its validator is
+    // written for EventBridgePutEventsValidation to call.
+    validationServiceChecked: new HashSet<string>(StringComparer.Ordinal) { "PutEvents", "PutPartnerEvents" },
+    validationUncheckedPatterns: new HashSet<string>(StringComparer.Ordinal) { "HeaderValue" },
+    validationEnumOrder: new Dictionary<string, string[]>(StringComparer.Ordinal) { ["IncludeDetail"] = ["FULL", "NONE"] },
+    validationExtraStructures: ["PutEventsRequestEntry"]);
 
 // DynamoDB and DynamoDB Streams (JSON protocol, json 1.0). Their AttributeValue holds maps and
 // lists of itself, so they use the shape-per-method generator, with AttributeValue read straight
@@ -149,7 +157,7 @@ static void GenerateShapeJsonService(
     Console.WriteLine($"    Generated models, serializers and dispatcher for {serviceName}");
 }
 
-static void GenerateJsonProtocolHandler(string modelPath, string serviceName, string modelNamespace, string outputDir, bool writeEmptyResponseLists = false)
+static void GenerateJsonProtocolHandler(string modelPath, string serviceName, string modelNamespace, string outputDir, bool writeEmptyResponseLists = false, IReadOnlySet<string>? validationServiceChecked = null, IReadOnlySet<string>? validationUncheckedPatterns = null, IReadOnlyDictionary<string, string[]>? validationEnumOrder = null, IReadOnlyCollection<string>? validationExtraStructures = null)
 {
     Console.WriteLine($"  Processing {serviceName} (JSON protocol)...");
 
@@ -160,19 +168,28 @@ static void GenerateJsonProtocolHandler(string modelPath, string serviceName, st
     var operations = root.GetProperty("operations");
     var shapes = root.GetProperty("shapes");
 
+    // The model's constraints, checked before a request reaches the client.
+    IReadOnlyDictionary<string, string>? validated = null;
+    if (validationServiceChecked is not null)
+    {
+        var validation = new ModelValidationCodeGenerator(serviceName, modelNamespace, shapes, operations, validationServiceChecked, validationUncheckedPatterns ?? new HashSet<string>(), validationEnumOrder ?? new Dictionary<string, string[]>(), validationExtraStructures);
+        File.WriteAllText(Path.Combine(outputDir, $"{serviceName}RequestValidation.g.cs"), validation.Generate());
+        validated = validation.ValidatedOperations;
+    }
+
     // The operation switch behind {Service}WireProtocol, which both hosts call. SQS speaks two
     // protocols, so its JSON switch has its own name and file.
     if (serviceName == "Sqs")
     {
-        GenerateJsonDispatcher(serviceName, modelNamespace, operations, outputDir, "TryDispatchJsonAsync", "SqsWireProtocol.Json.g.cs");
+        GenerateJsonDispatcher(serviceName, modelNamespace, operations, outputDir, "TryDispatchJsonAsync", "SqsWireProtocol.Json.g.cs", validated);
     }
     else
     {
-        GenerateJsonDispatcher(serviceName, modelNamespace, operations, outputDir, "TryDispatchAsync", $"{serviceName}WireProtocol.g.cs");
+        GenerateJsonDispatcher(serviceName, modelNamespace, operations, outputDir, "TryDispatchAsync", $"{serviceName}WireProtocol.g.cs", validated);
     }
 
     // Generate the serializers using the new generator
-    var generator = new JsonCodeGenerator(serviceName, modelNamespace, shapes, writeEmptyResponseLists);
+    var generator = new JsonCodeGenerator(serviceName, modelNamespace, shapes, writeEmptyResponseLists, keepEmptyNestedMaps: writeEmptyResponseLists);
     var serializersCode = generator.GenerateSerializers(operations);
 
     var outputPath = Path.Combine(outputDir, $"{serviceName}JsonSerializers.g.cs");
@@ -181,7 +198,7 @@ static void GenerateJsonProtocolHandler(string modelPath, string serviceName, st
     Console.WriteLine($"    Generated JSON protocol handler and serializers for {serviceName}");
 }
 
-static void GenerateJsonDispatcher(string serviceName, string modelNamespace, JsonElement operations, string outputDir, string methodName, string fileName)
+static void GenerateJsonDispatcher(string serviceName, string modelNamespace, JsonElement operations, string outputDir, string methodName, string fileName, IReadOnlyDictionary<string, string>? validated)
 {
     var code = new StringBuilder();
     code.AppendLine("// <auto-generated/>");
@@ -221,6 +238,13 @@ static void GenerateJsonDispatcher(string serviceName, string modelNamespace, Js
         code.AppendLine($"            case \"{opName}\":");
         code.AppendLine("            {");
         code.AppendLine($"                var request = {serviceName}JsonSerializers.Deserialize{opName}Request(body);");
+        if (validated is not null && validated.TryGetValue(opName, out var inputShape))
+        {
+            code.AppendLine("                var violations = new List<string>();");
+            code.AppendLine($"                {serviceName}RequestValidation.Validate_{inputShape}(request, string.Empty, violations);");
+            code.AppendLine("                AwsValidation.ThrowIfAny(violations);");
+        }
+
         code.AppendLine($"                var response = await client.{opName}Async(request, cancellationToken).ConfigureAwait(false);");
         code.AppendLine($"                {serviceName}JsonSerializers.Serialize{opName}Response(response, output);");
         code.AppendLine("                return true;");

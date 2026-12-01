@@ -12,8 +12,9 @@ internal sealed partial class InternalS3Client
     };
 
     /// <summary>
-    /// The attributes of an object (or one version of it) the request names: its ETag (unquoted), its
-    /// checksum (a composite one without its <c>-N</c> suffix), its parts (paged as ListParts pages
+    /// The attributes of an object (or one version of it) the request names: its ETag (unquoted, but
+    /// quoted in a directory bucket), its checksum (a composite one without its <c>-N</c> suffix, except
+    /// in a directory bucket), its parts (paged as ListParts pages
     /// them; each part's size and checksum only for a composite checksum, which keeps them), its
     /// storage class and its size. An unknown attribute name is <c>InvalidArgument</c>.
     /// </summary>
@@ -53,12 +54,15 @@ internal sealed partial class InternalS3Client
             };
             if (attributes.Contains("ETag"))
             {
-                output.ETag = version.ETag.Trim('"');
+                // A directory bucket answers the ETag as PutObject did, quoted.
+                output.ETag = bucket.IsDirectory ? version.ETag : version.ETag.Trim('"');
             }
 
             if (attributes.Contains("Checksum") && version.Checksum is { } checksum)
             {
-                var value = version.ChecksumType == "COMPOSITE" && checksum.LastIndexOf('-') is var dash and > 0 ? checksum.Substring(0, dash) : checksum;
+                // A general purpose bucket drops a composite checksum's part count (ObjectParts has it); a
+                // directory bucket answers it whole, as HeadObject does.
+                var value = !bucket.IsDirectory && version.ChecksumType == "COMPOSITE" && checksum.LastIndexOf('-') is var dash and > 0 ? checksum.Substring(0, dash) : checksum;
                 var reported = new Checksum { ChecksumType = version.ChecksumType };
                 SetChecksum(reported, version.ChecksumAlgorithm, value);
                 output.Checksum = reported;
@@ -121,6 +125,13 @@ internal sealed partial class InternalS3Client
         if (versionId is not null)
         {
             CheckVersionIdFormat(versionId);
+
+            // A directory bucket keeps only the null version: no other version id could name one of its objects.
+            if (bucket.IsDirectory && versionId != S3ObjectVersion.NullVersionId)
+            {
+                throw S3Errors.InvalidArgument("Invalid version id specified", "versionId", versionId);
+            }
+
             var version = bucket.Version(key, versionId) ?? throw S3Errors.NoSuchVersion(key, versionId);
             if (version.IsDeleteMarker)
             {

@@ -69,7 +69,7 @@ internal sealed partial class InternalS3Client : S3ClientBase
     {
         if (string.IsNullOrEmpty(name) || !Store.Buckets.TryGetValue(name!, out var bucket))
         {
-            throw S3Errors.NoSuchBucket(name);
+            throw name?.EndsWith("--x-s3", StringComparison.Ordinal) == true ? S3Errors.DirectoryNoSuchBucket(name) : S3Errors.NoSuchBucket(name);
         }
 
         CheckRegion(bucket);

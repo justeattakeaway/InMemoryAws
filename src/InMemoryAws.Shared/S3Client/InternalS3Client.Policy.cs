@@ -69,13 +69,21 @@ internal sealed partial class InternalS3Client
         }
     }
 
-    /// <summary>Sets the bucket's Block Public Access; a setting left out is <c>false</c>.</summary>
+    /// <summary>
+    /// Sets the bucket's Block Public Access; a setting left out is <c>false</c>, and a document that
+    /// names none is refused.
+    /// </summary>
     public override Task<PutPublicAccessBlockOutput> PutPublicAccessBlockAsync(PutPublicAccessBlockRequest request, CancellationToken cancellationToken)
     {
         var configuration = request.PublicAccessBlockConfiguration ?? throw S3Errors.MalformedXml();
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
+            if (configuration is { BlockPublicAcls: null, IgnorePublicAcls: null, BlockPublicPolicy: null, RestrictPublicBuckets: null })
+            {
+                throw new S3Exception("InvalidRequest", "Must specify at least one configuration.", HttpStatusCode.BadRequest);
+            }
+
             bucket.PublicAccessBlock = new PublicAccessBlockConfiguration
             {
                 BlockPublicAcls = configuration.BlockPublicAcls == true,
@@ -133,9 +141,10 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// Refuses a policy document S3 can't use: not a JSON object, over 20 KB, no statements, a
-    /// statement without a valid <c>Effect</c>, an action outside S3, or a resource outside this bucket.
+    /// statement without a valid <c>Effect</c>, an action S3 doesn't define, a resource outside this
+    /// bucket, or an <c>s3:</c> condition key S3 doesn't define (see <see cref="S3PolicyVocabulary"/>).
     /// </summary>
-    private static void ValidateBucketPolicy(S3Bucket bucket, string text)
+    private void ValidateBucketPolicy(S3Bucket bucket, string text)
     {
         JsonObject? document;
         try
@@ -183,22 +192,38 @@ internal sealed partial class InternalS3Client
                 throw MalformedPolicy("Missing required field Principal");
             }
 
+            // A directory bucket's policy grants S3 Express actions (s3express:CreateSession and the
+            // like) on its s3express ARN; an s3: action is not one of them.
             foreach (var action in StringsOf(statement["Action"] ?? statement["NotAction"]))
             {
-                if (action != "*" && !action.StartsWith("s3:", StringComparison.OrdinalIgnoreCase))
+                if (bucket.IsDirectory
+                    ? !(action == "*" || action.StartsWith("s3express:", StringComparison.OrdinalIgnoreCase))
+                    : !S3PolicyVocabulary.IsValidAction(action))
                 {
                     throw MalformedPolicy("Policy has invalid action");
                 }
             }
 
+            var arn = bucket.IsDirectory ? bucket.DirectoryArn(_cloud.CurrentAccountId) : bucket.Arn;
             foreach (var resource in StringsOf(statement["Resource"] ?? statement["NotResource"]))
             {
                 if (resource != "*"
-                    && resource != bucket.Arn
-                    && !resource.StartsWith(bucket.Arn + "/", StringComparison.Ordinal)
+                    && resource != arn
+                    && !resource.StartsWith(arn + "/", StringComparison.Ordinal)
                     && !(resource.IndexOfAny(['*', '?']) >= 0 && resource.StartsWith("arn:aws:s3:::", StringComparison.Ordinal)))
                 {
                     throw MalformedPolicy("Policy has invalid resource");
+                }
+            }
+
+            if (statement["Condition"] is JsonObject condition)
+            {
+                foreach (var (_, block) in condition)
+                {
+                    if (block is JsonObject keys && keys.Any(k => !S3PolicyVocabulary.IsValidConditionKey(k.Key)))
+                    {
+                        throw MalformedPolicy("Policy has an invalid condition key");
+                    }
                 }
             }
         }

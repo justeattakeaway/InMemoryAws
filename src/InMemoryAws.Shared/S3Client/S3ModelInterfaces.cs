@@ -18,6 +18,16 @@ internal interface IS3ChecksumMembers
     string? ChecksumSHA1 { get; set; }
 
     string? ChecksumSHA256 { get; set; }
+
+    string? ChecksumMD5 { get; set; }
+
+    string? ChecksumSHA512 { get; set; }
+
+    string? ChecksumXXHASH64 { get; set; }
+
+    string? ChecksumXXHASH3 { get; set; }
+
+    string? ChecksumXXHASH128 { get; set; }
 }
 
 /// <summary>The headers GetObject and HeadObject both answer about an object.</summary>

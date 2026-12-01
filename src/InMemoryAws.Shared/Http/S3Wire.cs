@@ -129,10 +129,31 @@ internal static class S3Xml
         _ => throw S3Errors.MalformedXml(),
     };
 
-    public static DateTime Timestamp(XElement element) =>
-        DateTimeOffset.TryParse(element.Value.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var value)
-            ? value.UtcDateTime
+    /// <summary>
+    /// An XML Schema <c>dateTime</c> (ISO 8601: <c>2031-03-01T00:00:00Z</c>), or an RFC 822 date
+    /// (<c>Mon, 30 Nov 2026 12:00:00 GMT</c>, which the AWS SDK for .NET writes for a DeleteObjects entry's
+    /// <c>LastModifiedTime</c>); any other form, such as <c>03/01/2031</c>, doesn't validate against S3's
+    /// schema.
+    /// </summary>
+    public static DateTime Timestamp(XElement element)
+    {
+        var text = element.Value.Trim();
+        if (IsIsoDateTime(text)
+            && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var value))
+        {
+            return value.UtcDateTime;
+        }
+
+        return DateTimeOffset.TryParseExact(text, "r", CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var rfc822)
+            ? rfc822.UtcDateTime
             : throw S3Errors.MalformedXml();
+    }
+
+    /// <summary>Starts as an ISO 8601 date and time does: <c>yyyy-MM-ddT</c>.</summary>
+    private static bool IsIsoDateTime(string text) =>
+        text.Length > 11 && text[4] == '-' && text[7] == '-' && text[10] == 'T'
+        && char.IsDigit(text[0]) && char.IsDigit(text[1]) && char.IsDigit(text[2]) && char.IsDigit(text[3])
+        && char.IsDigit(text[5]) && char.IsDigit(text[6]) && char.IsDigit(text[8]) && char.IsDigit(text[9]);
 
     public static byte[] Blob(XElement element)
     {

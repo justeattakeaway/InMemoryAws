@@ -112,7 +112,26 @@ internal sealed class SnsDeliveryPolicy
             return;
         }
 
-        const string prefix = "Invalid parameter: DeliveryPolicy: http.defaultHealthyRetryPolicy.";
+        ValidateRetryPolicy(retry, "Invalid parameter: DeliveryPolicy: http.defaultHealthyRetryPolicy.");
+    }
+
+    /// <summary>
+    /// Validates a subscription's <c>DeliveryPolicy</c>: well-formed JSON, and a
+    /// <c>healthyRetryPolicy</c> within the bounds SNS documents. SNS checks this on every protocol,
+    /// SQS included, though only HTTP/S delivery reads it. An empty value clears the policy.
+    /// </summary>
+    public static void ValidateSubscriptionPolicy(string? policy)
+    {
+        Validate(policy);
+        if (!string.IsNullOrWhiteSpace(policy) && Parse(policy)?["healthyRetryPolicy"] is JsonObject retry)
+        {
+            ValidateRetryPolicy(retry, "Invalid parameter: DeliveryPolicy: healthyRetryPolicy.");
+        }
+    }
+
+    /// <summary>The bounds of a retry policy, refused with <paramref name="prefix"/> naming where it sits.</summary>
+    private static void ValidateRetryPolicy(JsonObject retry, string prefix)
+    {
         if (GetInt(retry, "numRetries") is > 100)
         {
             throw new InternalInvalidParameterException($"{prefix}numRetries must be less than or equal to 100");

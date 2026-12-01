@@ -110,7 +110,7 @@ public static partial class S3Fidelity
             var e = new Dictionary<string, object?>(StringComparer.Ordinal);
             if (expiration.Date is { } date)
             {
-                e["Date"] = date;
+                e["Date"] = Utc(date);
             }
 
             if (expiration.Days is { } days)
@@ -153,7 +153,7 @@ public static partial class S3Fidelity
                 var d = new Dictionary<string, object?>(StringComparer.Ordinal);
                 if (t.Date is { } date)
                 {
-                    d["Date"] = date;
+                    d["Date"] = Utc(date);
                 }
 
                 if (t.Days is { } days)
@@ -164,6 +164,30 @@ public static partial class S3Fidelity
                 if (t.StorageClass is { } storageClass)
                 {
                     d["StorageClass"] = storageClass.Value;
+                }
+
+                return d;
+            }).ToList();
+        }
+
+        if (rule.NoncurrentVersionTransitions is { Count: > 0 } noncurrentTransitions)
+        {
+            dict["NoncurrentVersionTransitions"] = noncurrentTransitions.Select(t =>
+            {
+                var d = new Dictionary<string, object?>(StringComparer.Ordinal);
+                if (t.NoncurrentDays is { } days)
+                {
+                    d["NoncurrentDays"] = days;
+                }
+
+                if (t.StorageClass is { } storageClass)
+                {
+                    d["StorageClass"] = storageClass.Value;
+                }
+
+                if (t.NewerNoncurrentVersions is { } newer)
+                {
+                    d["NewerNoncurrentVersions"] = newer;
                 }
 
                 return d;

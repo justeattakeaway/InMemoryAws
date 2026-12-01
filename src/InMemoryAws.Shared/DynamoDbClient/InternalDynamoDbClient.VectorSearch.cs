@@ -10,6 +10,10 @@ namespace InMemoryAws.DynamoDb;
 internal sealed partial class InternalDynamoDbClient
 {
     private const int MaxVectorIndexes = 5;
+
+    /// <summary>The attributes a vector index's INCLUDE projection may hold, the vector attribute among them.</summary>
+    private const int MaxVectorProjectedAttributes = 20;
+
     private const int MaxTopK = 100;
 
     /// <summary>The smallest number of bytes a vector write or search is metered at.</summary>
@@ -37,6 +41,14 @@ internal sealed partial class InternalDynamoDbClient
         if (dimensions is not (>= 1 and <= DynamoVectorIndex.MaxDimensions))
         {
             throw DynamoDbErrors.InvalidParameter($"Number of dimensions must be between 1 and {DynamoVectorIndex.MaxDimensions.ToString(CultureInfo.InvariantCulture)} inclusive.");
+        }
+
+        // An INCLUDE projection's limit of 20 counts the vector attribute too, so 20 names are one too many.
+        if (projection is { ProjectionType: "INCLUDE", NonKeyAttributes: { } nonKey } && nonKey.Count + 1 > MaxVectorProjectedAttributes)
+        {
+            throw DynamoDbErrors.InvalidParameter(
+                $"Number of projected attributes for a vector index exceeds limit of {MaxVectorProjectedAttributes.ToString(CultureInfo.InvariantCulture)}, "
+                + $"number of projected attributes:{(nonKey.Count + 1).ToString(CultureInfo.InvariantCulture)}");
         }
 
         var elements = new List<DynamoSearchSchemaElement>();

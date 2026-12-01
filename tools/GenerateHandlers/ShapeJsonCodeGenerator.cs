@@ -52,6 +52,12 @@ internal sealed class ShapeJsonCodeGenerator
     private static readonly Dictionary<string, string[]> EnumSetOrder = new(StringComparer.Ordinal)
     {
         ["ReturnValue"] = ["ALL_NEW", "UPDATED_OLD", "ALL_OLD", "NONE", "UPDATED_NEW"],
+        ["AttributeAction"] = ["ADD", "DELETE", "PUT"],
+        ["BackupTypeFilter"] = ["ALL", "AWS_BACKUP", "USER", "SYSTEM"],
+        ["ProjectionType"] = ["ALL", "INCLUDE", "KEYS_ONLY"],
+        ["StreamViewType"] = ["OLD_IMAGE", "KEYS_ONLY", "NEW_AND_OLD_IMAGES", "NEW_IMAGE"],
+        ["VectorDistanceFunction"] = ["DOT_PRODUCT", "COSINE", "EUCLIDEAN"],
+        ["ComparisonOperator"] = ["IN", "NULL", "BETWEEN", "LT", "NOT_CONTAINS", "EQ", "GT", "NOT_NULL", "NE", "LE", "BEGINS_WITH", "GE", "CONTAINS"],
     };
 
     private static IEnumerable<string> EnumValues(string shapeName, JsonElement values) =>
@@ -178,7 +184,7 @@ internal sealed class ShapeJsonCodeGenerator
     /// spread hash of the name masked by the table's size, the smallest power of two from 16 that
     /// holds the members at a load factor of 0.75; members sharing a bucket keep their model order.
     /// </summary>
-    private static IEnumerable<(string Name, string Shape)> InValidationOrder(IEnumerable<(string Name, string Shape)> members)
+    internal static IEnumerable<(string Name, string Shape)> InValidationOrder(IEnumerable<(string Name, string Shape)> members)
     {
         var list = members.ToList();
         var capacity = 16;
@@ -872,7 +878,7 @@ internal sealed class ShapeJsonCodeGenerator
     }
 
     /// <summary>A Java regular expression in .NET's dialect.</summary>
-    private static string DotNetPattern(string pattern) =>
+    internal static string DotNetPattern(string pattern) =>
         pattern
             .Replace(@"\p{Print}", @"[\x20-\x7E]", StringComparison.Ordinal)
             // A surrogate pair range, which .NET (matching UTF-16 code units) can't express as Java does.
@@ -880,12 +886,12 @@ internal sealed class ShapeJsonCodeGenerator
             // Java allows escaping any punctuation; .NET refuses \_ as an unknown escape.
             .Replace(@"\_", "_", StringComparison.Ordinal);
 
-    private static string Number(double value) =>
+    internal static string Number(double value) =>
         value == Math.Floor(value) && Math.Abs(value) < 1e15
             ? ((long)value).ToString(CultureInfo.InvariantCulture)
             : value.ToString("R", CultureInfo.InvariantCulture);
 
-    private static string Literal(string value)
+    internal static string Literal(string value)
     {
         var text = new StringBuilder("\"");
         foreach (var c in value)

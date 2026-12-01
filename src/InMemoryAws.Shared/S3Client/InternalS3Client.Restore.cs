@@ -30,7 +30,8 @@ internal sealed partial class InternalS3Client
     /// <summary>
     /// Starts restoring an archived object (202), speeds up a restore in progress when a faster tier
     /// is asked for (202), or sets a restored copy's expiry date again from now (200). Asking again
-    /// for the same or a slower tier while a restore is in progress is <c>RestoreAlreadyInProgress</c>;
+    /// for the same or a slower tier, or a faster one with other days, while a restore is in progress
+    /// is <c>RestoreAlreadyInProgress</c>;
     /// an object that is not archived is <c>InvalidObjectState</c>.
     /// </summary>
     public override Task<RestoreObjectOutput> RestoreObjectAsync(RestoreObjectRequest request, CancellationToken cancellationToken)
@@ -47,7 +48,14 @@ internal sealed partial class InternalS3Client
             throw S3Errors.InvalidArgument("restoration days should be at least 1");
         }
 
-        var tier = restore.GlacierJobParameters?.Tier ?? restore.Tier ?? "Standard";
+        // The top-level Tier belongs to a SELECT restore; an archive restore names its tier under
+        // GlacierJobParameters, and S3 refuses the request's schema otherwise, whatever the value.
+        if (restore.Tier is not null)
+        {
+            throw S3Errors.MalformedXml();
+        }
+
+        var tier = restore.GlacierJobParameters?.Tier ?? "Standard";
         if (tier is not ("Expedited" or "Standard" or "Bulk"))
         {
             throw S3Errors.MalformedXml();
@@ -75,17 +83,19 @@ internal sealed partial class InternalS3Client
                 version.Restore = new S3Restore(tier, days, now + RetrievalTime(version.StorageClass, tier));
                 ResponseStatus = 202;
                 NotifyObjectEvent(bucket, version, "ObjectRestore:Post");
+                ScheduleRestoreCompletion(bucket, version, now);
             }
             else if (state.Ongoing)
             {
                 var completes = now + RetrievalTime(version.StorageClass, tier);
-                if (TierRank(tier) <= TierRank(state.Tier) || completes >= state.CompletesAt)
+                if (days != state.Days || TierRank(tier) <= TierRank(state.Tier) || completes >= state.CompletesAt)
                 {
                     throw new S3Exception("RestoreAlreadyInProgress", "Object restore is already in progress", HttpStatusCode.Conflict);
                 }
 
                 version.Restore = new S3Restore(tier, days, completes);
                 ResponseStatus = 202;
+                ScheduleRestoreCompletion(bucket, version, now);
             }
             else
             {
@@ -94,6 +104,45 @@ internal sealed partial class InternalS3Client
             }
 
             return Task.FromResult(new RestoreObjectOutput());
+        }
+    }
+
+    /// <summary>
+    /// Completes the version's restore when its retrieval time has passed on the cloud's clock, and
+    /// sends <c>ObjectRestore:Completed</c> to the bucket's destinations and EventBridge. A faster
+    /// tier asked for meanwhile schedules its own completion in place of this one.
+    /// </summary>
+    private void ScheduleRestoreCompletion(S3Bucket bucket, S3ObjectVersion version, DateTime now)
+    {
+        var restore = version.Restore!;
+        var cloud = _cloud;
+        version.RestoreTimer?.Dispose();
+        version.RestoreTimer = cloud.TimeProvider.CreateTimer(
+            _ => new InternalS3Client(cloud, bucket.Region).CompleteRestore(bucket, version, restore),
+            null,
+            restore.CompletesAt - now,
+            Timeout.InfiniteTimeSpan);
+    }
+
+    private void CompleteRestore(S3Bucket bucket, S3ObjectVersion version, S3Restore restore)
+    {
+        lock (Store.Gate)
+        {
+            if (version.Restore is not { } current || current.CompletesAt != restore.CompletesAt || current.Tier != restore.Tier)
+            {
+                return;
+            }
+
+            version.RestoreTimer?.Dispose();
+            version.RestoreTimer = null;
+            if (!Store.Buckets.TryGetValue(bucket.Name, out var live) || live != bucket
+                || bucket.Version(version.Key, version.VersionId) != version
+                || SettleRestore(version, restore.CompletesAt) is not { Ongoing: false })
+            {
+                return;
+            }
+
+            NotifyObjectEvent(bucket, version, "ObjectRestore:Completed");
         }
     }
 
@@ -240,4 +289,7 @@ internal sealed partial class S3ObjectVersion
 {
     /// <summary>The object's restore, while one is in progress or its restored copy is available.</summary>
     public S3Restore? Restore { get; set; }
+
+    /// <summary>The timer that completes an ongoing restore on the cloud's clock.</summary>
+    public ITimer? RestoreTimer { get; set; }
 }

@@ -8,13 +8,42 @@ internal sealed partial class InternalS3Client
     private static readonly string[] SseAlgorithms = ["AES256", "aws:kms", "aws:kms:dsse"];
 
     /// <summary>
+    /// Refuses an object write's <c>x-amz-server-side-encryption</c> that names no algorithm S3 has,
+    /// in the case S3 spells it (<c>aes256</c> is not <c>AES256</c>).
+    /// </summary>
+    private static void CheckServerSideEncryptionHeader(string? algorithm)
+    {
+        if (algorithm is not null && Array.IndexOf(SseAlgorithms, algorithm) < 0)
+        {
+            throw S3Errors.InvalidArgument("The encryption method specified is not supported", "x-amz-server-side-encryption", algorithm);
+        }
+    }
+
+    /// <summary>
+    /// Refuses an object write that names a KMS key (<c>x-amz-server-side-encryption-aws-kms-key-id</c>)
+    /// without asking for SSE-KMS or DSSE-KMS in <c>x-amz-server-side-encryption</c>: the key id alone
+    /// selects no encryption.
+    /// </summary>
+    private static void CheckKmsKeyIdHeader(string? algorithm, string? kmsKeyId)
+    {
+        if (kmsKeyId is not null && algorithm is not ("aws:kms" or "aws:kms:dsse"))
+        {
+            throw S3Errors.InvalidArgument(
+                "Server Side Encryption with AWS KMS managed key requires HTTP header x-amz-server-side-encryption : aws:kms",
+                "x-amz-server-side-encryption",
+                algorithm ?? "null");
+        }
+    }
+
+    /// <summary>
     /// Sets the bucket's default encryption. A rule that names no <c>BlockedEncryptionTypes</c> keeps
     /// the bucket's current block on SSE-C uploads.
     /// </summary>
     public override Task<PutBucketEncryptionOutput> PutBucketEncryptionAsync(PutBucketEncryptionRequest request, CancellationToken cancellationToken)
     {
+        // Exactly one rule: none, or two, is MalformedXML.
         var rules = request.ServerSideEncryptionConfiguration?.Rules;
-        if (rules is null || rules.Count == 0)
+        if (rules is null || rules.Count != 1)
         {
             throw S3Errors.MalformedXml();
         }
@@ -41,6 +70,7 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
+            CheckDirectoryDefaultKey(bucket, rules);
             var blocksSseC = bucket.BlocksSseC;
             bucket.Encryption = new ServerSideEncryptionConfiguration
             {
@@ -94,9 +124,12 @@ internal sealed partial class InternalS3Client
     private static ServerSideEncryptionByDefault? DefaultEncryption(S3Bucket bucket) =>
         bucket.Encryption?.Rules?.FirstOrDefault()?.ApplyServerSideEncryptionByDefault;
 
-    /// <summary>Whether the bucket's default encryption uses an S3 Bucket Key, for an SSE-KMS default; null otherwise.</summary>
+    /// <summary>
+    /// True when the bucket's SSE-KMS default uses an S3 Bucket Key; null otherwise. A default whose
+    /// Bucket Key is off gives its objects none to report (no <c>BucketKeyEnabled</c>), not false.
+    /// </summary>
     private static bool? DefaultBucketKey(S3Bucket bucket) =>
-        DefaultEncryption(bucket)?.SSEAlgorithm is "aws:kms" or "aws:kms:dsse" ? bucket.Encryption!.Rules![0].BucketKeyEnabled : null;
+        DefaultEncryption(bucket)?.SSEAlgorithm is "aws:kms" or "aws:kms:dsse" && bucket.Encryption!.Rules![0].BucketKeyEnabled == true ? true : null;
 
     private static BlockedEncryptionTypes BlockedTypes(bool blocksSseC) =>
         new() { EncryptionType = [blocksSseC ? "SSE-C" : "NONE"] };

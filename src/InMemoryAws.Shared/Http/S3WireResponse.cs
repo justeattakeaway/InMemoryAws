@@ -63,7 +63,10 @@ internal sealed class S3WireResponse
 
     public void RemoveHeader(string name) => _headers.RemoveAll(h => string.Equals(h.Key, name, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Sets a header per entry, each named <paramref name="prefix"/> plus its key (user metadata).</summary>
+    /// <summary>
+    /// Sets a header per entry, each named <paramref name="prefix"/> plus its key (user metadata). A
+    /// value with a character outside ASCII is answered as S3 answers it, an RFC 2047 encoded word.
+    /// </summary>
     public void SetHeaders(string prefix, Dictionary<string, string>? values)
     {
         if (values is null)
@@ -73,8 +76,50 @@ internal sealed class S3WireResponse
 
         foreach (var value in values)
         {
-            SetHeader(prefix + value.Key, value.Value);
+            SetHeader(prefix + value.Key, EncodedWordIfNotAscii(value.Value));
         }
+    }
+
+    /// <summary>
+    /// <paramref name="value"/> as is when it is ASCII, else as one RFC 2047 "Q" encoded word of its
+    /// UTF-8 bytes (<c>=?UTF-8?Q?Jos=C3=A9_N=C3=BA=C3=B1ez?=</c>): a space is <c>_</c>, printable ASCII
+    /// other than <c>=</c>, <c>?</c> and <c>_</c> stands for itself, and every other byte is <c>=XX</c>.
+    /// </summary>
+    internal static string EncodedWordIfNotAscii(string value)
+    {
+        var ascii = true;
+        foreach (var c in value)
+        {
+            if (c > '\u007f')
+            {
+                ascii = false;
+                break;
+            }
+        }
+
+        if (ascii)
+        {
+            return value;
+        }
+
+        var text = new StringBuilder("=?UTF-8?Q?");
+        foreach (var b in Encoding.UTF8.GetBytes(value))
+        {
+            if (b == (byte)' ')
+            {
+                text.Append('_');
+            }
+            else if (b > 0x20 && b < 0x7f && b != (byte)'=' && b != (byte)'?' && b != (byte)'_')
+            {
+                text.Append((char)b);
+            }
+            else
+            {
+                text.Append('=').Append(b.ToString("X2", CultureInfo.InvariantCulture));
+            }
+        }
+
+        return text.Append("?=").ToString();
     }
 
     /// <summary>Starts an XML body (<c>application/xml</c>); the first element written gets S3's namespace.</summary>

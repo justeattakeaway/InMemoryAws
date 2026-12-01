@@ -25,8 +25,11 @@ internal sealed class EventBridgeEvent
 /// <summary>Builds the event envelope EventBridge routes for each PutEvents entry.</summary>
 internal static class EventBridgeEnvelope
 {
-    /// <summary>The deepest nesting of objects and arrays a Detail may have, counting the Detail object itself.</summary>
-    public const int MaxDetailDepth = 1000;
+    /// <summary>
+    /// The deepest nesting of objects and arrays a Detail may have, counting the Detail object itself:
+    /// EventBridge accepts 999 nested objects around a leaf and fails the entry at 1000.
+    /// </summary>
+    public const int MaxDetailDepth = 999;
 
     /// <summary>
     /// Parses an entry's Detail, which must be a JSON object nested at most <see cref="MaxDetailDepth"/>

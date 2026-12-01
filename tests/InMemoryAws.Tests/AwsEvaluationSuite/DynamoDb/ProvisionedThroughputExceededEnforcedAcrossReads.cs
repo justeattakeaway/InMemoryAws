@@ -36,9 +36,7 @@ public sealed class ProvisionedThroughputExceededEnforcedAcrossReads
                     }
                 },
                 ctx.CancellationToken)).ToArray();
-            var all = Task.WhenAll(tasks);
-            var timeout = FidelityTime.Delay(TimeSpan.FromSeconds(timeoutS), ctx.CancellationToken);
-            if (await Task.WhenAny(all, timeout) != all)
+            if (!await FidelityTime.WaitAsync(Task.WhenAll(tasks), TimeSpan.FromSeconds(timeoutS)))
             {
                 for (var i = 0; i < tasks.Length; i++)
                 {

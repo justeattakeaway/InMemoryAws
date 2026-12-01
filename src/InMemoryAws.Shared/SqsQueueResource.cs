@@ -240,16 +240,14 @@ internal sealed partial class SqsQueueResource
     }
 
     /// <summary>
-    /// Whether this FIFO queue is a high-throughput one that deduplicates within each message group
-    /// (<c>DeduplicationScope=messageGroup</c> with <c>FifoThroughputLimit=perMessageGroupId</c>)
-    /// rather than across the queue.
+    /// Whether this FIFO queue deduplicates within each message group
+    /// (<c>DeduplicationScope=messageGroup</c>, whatever its <c>FifoThroughputLimit</c>) rather than
+    /// across the queue.
     /// </summary>
     private bool DeduplicatesPerMessageGroup =>
         Attributes is { } attributes
         && attributes.TryGetValue(InternalQueueAttributeName.DeduplicationScope, out var scope)
-        && string.Equals(scope, "messageGroup", StringComparison.Ordinal)
-        && attributes.TryGetValue(InternalQueueAttributeName.FifoThroughputLimit, out var limit)
-        && string.Equals(limit, "perMessageGroupId", StringComparison.Ordinal);
+        && string.Equals(scope, "messageGroup", StringComparison.Ordinal);
 
     /// <summary>
     /// Appends a message to its FIFO message group, assigning a <c>SequenceNumber</c>

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using InMemoryAws.EventBridge.Model;
+using InMemoryAws.Http;
 
 namespace InMemoryAws;
 
@@ -21,9 +22,13 @@ internal static class EventBridgePutEventsValidation
     /// <summary>What an entry's <c>Time</c> adds to its size.</summary>
     private const int TimeSize = 14;
 
+    /// <summary>The most characters an entry's DetailType may hold (characters, not UTF-8 bytes).</summary>
+    private const int MaxDetailTypeLength = 128;
+
     /// <summary>
-    /// Refuses a request whole when it has no entries or more than 10, or when its entries total
-    /// more than 1 MiB.
+    /// Refuses a request whole when it has no entries or more than 10, when an entry breaks its
+    /// model's constraints (an <c>EventBusName</c> outside its pattern, a <c>Resources</c> entry over
+    /// 2048 characters, ...), or when its entries total more than 1 MiB.
     /// </summary>
     public static void ValidateRequest(List<PutEventsRequestEntry> entries)
     {
@@ -36,6 +41,15 @@ internal static class EventBridgePutEventsValidation
                 $"1 validation error detected: Value '[{string.Join(", ", entries.Select(DescribeEntry))}]' at 'entries' " +
                 $"failed to satisfy constraint: {constraint}");
         }
+
+        var violations = new List<string>();
+        for (var i = 0; i < entries.Count; i++)
+        {
+            EventBridgeRequestValidation.Validate_PutEventsRequestEntry(
+                entries[i], "entries." + (i + 1).ToString(CultureInfo.InvariantCulture) + ".member", violations);
+        }
+
+        AwsValidation.ThrowIfAny(violations);
 
         if (entries.Sum(EntrySize) > MaxRequestSize)
         {
@@ -76,6 +90,16 @@ internal static class EventBridgePutEventsValidation
                   ?? MissingArgument(entry.Detail, "Detail");
         if (failure is not null)
         {
+            return false;
+        }
+
+        if (entry.DetailType!.Length > MaxDetailTypeLength)
+        {
+            failure = new PutEventsResultEntry
+            {
+                ErrorCode = "InvalidArgument",
+                ErrorMessage = $"Parameter DetailType is not valid. Reason: DetailType can't have more than {MaxDetailTypeLength} characters."
+            };
             return false;
         }
 

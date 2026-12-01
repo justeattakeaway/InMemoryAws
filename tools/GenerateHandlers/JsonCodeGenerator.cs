@@ -12,13 +12,20 @@ internal sealed class JsonCodeGenerator
     private readonly string _modelNamespace;
     private readonly JsonElement _shapes;
     private readonly bool _writeEmptyResponseLists;
+    private readonly bool _keepEmptyNestedMaps;
 
     /// <param name="writeEmptyResponseLists">
     /// True to write a response's top-level list members even when empty (<c>"Rules": []</c>), as
     /// EventBridge does; SQS leaves them out.
     /// </param>
-    public JsonCodeGenerator(string serviceName, string modelNamespace, JsonElement shapes, bool writeEmptyResponseLists = false)
+    /// <param name="keepEmptyNestedMaps">
+    /// True to tell a map member of a nested structure that was sent empty from one left out: the
+    /// deserializer leaves an absent one null, and the serializer writes any that is not null, so an
+    /// empty map reads back as <c>{}</c> (EventBridge's <c>InputTransformer.InputPathsMap</c>).
+    /// </param>
+    public JsonCodeGenerator(string serviceName, string modelNamespace, JsonElement shapes, bool writeEmptyResponseLists = false, bool keepEmptyNestedMaps = false)
     {
+        _keepEmptyNestedMaps = keepEmptyNestedMaps;
         _serviceName = serviceName;
         _modelNamespace = modelNamespace;
         _shapes = shapes;
@@ -491,7 +498,9 @@ internal sealed class JsonCodeGenerator
                     var valueShape = memberShape.GetProperty("value").GetProperty("shape").GetString()!;
                     var valueType = _shapes.GetProperty(valueShape).GetProperty("type").GetString()!;
 
-                    code.AppendLine($"{indent}if ({sourceVar}.{csharpPropertyName} != null && {sourceVar}.{csharpPropertyName}.Count > 0)");
+                    code.AppendLine(_keepEmptyNestedMaps
+                        ? $"{indent}if ({sourceVar}.{csharpPropertyName} != null)"
+                        : $"{indent}if ({sourceVar}.{csharpPropertyName} != null && {sourceVar}.{csharpPropertyName}.Count > 0)");
                     code.AppendLine($"{indent}{{");
                     code.AppendLine($"{indent}    writer.WritePropertyName(\"{jsonPropertyName}\");");
                     code.AppendLine($"{indent}    writer.WriteStartObject();");
@@ -665,6 +674,12 @@ internal sealed class JsonCodeGenerator
 
                     code.AppendLine($"{indent}    }}");
                     code.AppendLine($"{indent}}}");
+                    if (_keepEmptyNestedMaps)
+                    {
+                        code.AppendLine($"{indent}else");
+                        code.AppendLine($"{indent}    {targetVar}.{csharpPropertyName} = null;");
+                    }
+
                     break;
                 }
 

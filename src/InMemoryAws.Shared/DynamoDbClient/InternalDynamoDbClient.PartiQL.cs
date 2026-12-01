@@ -760,9 +760,10 @@ internal sealed partial class InternalDynamoDbClient
             {
                 parsed = PartiQLParser.Parse(statement.Statement!, statement.Parameters);
             }
-            catch (DynamoDbException ex) when (ex.ErrorCode == "ValidationException")
+            catch (DynamoDbException ex) when (ex.ErrorCode == "ValidationException" && !PartiQLParser.IsMapKeyRefusal(ex.Message))
             {
-                // A statement is refused as the slot it was sent in, so the caller can tell which is wrong.
+                // A statement is refused as the slot it was sent in, so the caller can tell which is wrong;
+                // a parameter's map key (an attribute name) is refused bare, as ExecuteStatement refuses it.
                 throw InSlot(slot, ex.Message);
             }
 

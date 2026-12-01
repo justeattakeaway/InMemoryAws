@@ -26,6 +26,9 @@ internal static class SnsTopicAttributes
     /// <summary>The largest <c>DisplayName</c> SNS accepts, in characters.</summary>
     private const int MaxDisplayNameLength = 100;
 
+    /// <summary>The most statements a topic <c>Policy</c> can hold.</summary>
+    private const int MaxPolicyStatements = 100;
+
     /// <summary>The longest an <c>ArchivePolicy</c> can keep messages, in days.</summary>
     private const int MaxArchiveRetentionDays = 365;
 
@@ -193,9 +196,14 @@ internal static class SnsTopicAttributes
                 break;
 
             case Policy:
-                if (TryParseObject(value) is null)
+                if (TryParseObject(value) is not { } document)
                 {
                     throw new InternalInvalidParameterException("Invalid parameter: Policy Error: null");
+                }
+
+                if (document["Statement"] is JsonArray { Count: > MaxPolicyStatements })
+                {
+                    throw new InternalInvalidParameterException("Invalid parameter: Policy contains too many statements!");
                 }
 
                 break;

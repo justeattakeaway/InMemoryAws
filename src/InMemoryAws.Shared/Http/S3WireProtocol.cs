@@ -55,6 +55,19 @@ internal static partial class S3WireProtocol
                 throw new S3Exception(BareRefusal, "A NUL in an object key.", HttpStatusCode.BadRequest);
             }
 
+            // So does a path whose ../ segments climb above its root; ones that stay within it are part
+            // of the key, stored as written.
+            if (ClimbsAboveRoot(request.RawPath))
+            {
+                throw new S3Exception(BareRefusal, "A path climbing above its root.", HttpStatusCode.BadRequest);
+            }
+
+            // A multipart upload is addressed by its key: naming an upload with no key is refused.
+            if (!preflight && request.PathKind == S3PathKind.Bucket && request.HasQuery("uploadId"))
+            {
+                throw S3Errors.InvalidRequest("A key must be specified");
+            }
+
             operation = IsDirectoryBucketControl(request) && request.PathKind == S3PathKind.Service && request.Method == "GET"
                 ? "ListDirectoryBuckets"
                 : preflight ? "PreflightRequest"
@@ -70,6 +83,7 @@ internal static partial class S3WireProtocol
             }
 
             request.Operation = operation;
+            VerifyBodyChecksum(request, operation);
 #if NET
             activity = WireTracing.Start("S3", operation);
 #endif
@@ -87,9 +101,15 @@ internal static partial class S3WireProtocol
                 else
                 {
                     await DispatchAsync(operation, request, client, response, cancellationToken).ConfigureAwait(false);
+                    client.NoteConfigurationWrite(operation);
                 }
 
                 InternalS3Client.AddCorsHeaders(request, cloud, response);
+            }
+
+            foreach (var header in client.ResponseHeaders)
+            {
+                response.SetHeader(header.Key, header.Value);
             }
 
             if (client.ResponseStatus is { } status)
@@ -159,12 +179,100 @@ internal static partial class S3WireProtocol
         return response;
     }
 
+    /// <summary>Whether a <c>..</c> segment of <paramref name="rawPath"/> leaves it above <c>/</c>.</summary>
+    private static bool ClimbsAboveRoot(string rawPath)
+    {
+        if (rawPath.IndexOf("..", StringComparison.Ordinal) < 0)
+        {
+            return false;
+        }
+
+        var depth = 0;
+        foreach (var segment in rawPath.Split('/').Skip(1))
+        {
+            depth += segment == ".." ? -1 : 1;
+            if (depth < 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The code of a refusal S3 answers with its status alone: no error document.</summary>
     private const string BareRefusal = "<bare>";
 
     /// <summary>Whether the request was sent to S3 Express's control endpoint (<c>s3express-control.{region}.amazonaws.com</c>).</summary>
     private static bool IsDirectoryBucketControl(S3WireRequest request) =>
         request.Host.StartsWith("s3express-control.", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The operations that check a request's <c>x-amz-checksum-*</c> headers themselves, because the
+    /// checksum belongs to the data they store (or, completing an upload, to the whole object).
+    /// </summary>
+    private static readonly HashSet<string> OperationsCheckingTheirOwnChecksums = new(StringComparer.Ordinal)
+    {
+        "PutObject", "UploadPart", "PutObjectAnnotation", "CompleteMultipartUpload", "WriteGetObjectResponse",
+        "PostObject", "PreflightRequest",
+    };
+
+    /// <summary>
+    /// Any other request's body (a configuration document, a restore request) is checked against the
+    /// one <c>x-amz-checksum-*</c> header it carries: two are <c>InvalidRequest</c>, a mismatch
+    /// <c>BadDigest</c>. The <c>x-amz-sdk-checksum-algorithm</c> hint is not what S3 checks.
+    /// </summary>
+    private static void VerifyBodyChecksum(S3WireRequest request, string operation)
+    {
+        if (OperationsCheckingTheirOwnChecksums.Contains(operation))
+        {
+            return;
+        }
+
+        string? algorithm = null;
+        string? sent = null;
+        foreach (var candidate in S3Checksums.AllAlgorithms)
+        {
+            if (request.Header(S3Checksums.HeaderName(candidate)) is not { } value)
+            {
+                continue;
+            }
+
+            if (algorithm is not null)
+            {
+                throw S3Errors.InvalidRequest("Expecting a single x-amz-checksum- header. Multiple checksum Types are not allowed.");
+            }
+
+            algorithm = candidate;
+            sent = value;
+        }
+
+        if (algorithm is null)
+        {
+            return;
+        }
+
+        var expected = S3Checksums.ComputeBytes(algorithm, request.Body.Span);
+        byte[] sentBytes;
+        try
+        {
+            sentBytes = Convert.FromBase64String(sent!);
+        }
+        catch (FormatException)
+        {
+            throw S3Errors.InvalidRequest($"Value for {S3Checksums.HeaderName(algorithm)} header is invalid.");
+        }
+
+        if (sentBytes.Length != expected.Length)
+        {
+            throw S3Errors.InvalidRequest($"Value for {S3Checksums.HeaderName(algorithm)} header is invalid.");
+        }
+
+        if (!sentBytes.AsSpan().SequenceEqual(expected))
+        {
+            throw S3Errors.BadDigest($"The {algorithm} you specified did not match the calculated checksum.");
+        }
+    }
 
     /// <summary>S3's error document, over whatever the operation wrote so far.</summary>
     private static S3WireResponse Error(

@@ -27,19 +27,30 @@ internal sealed partial class InternalS3Client
         var metadata = request.Metadata ?? new Dictionary<string, string>(StringComparer.Ordinal);
         CheckMetadataSize(metadata);
         var storageClass = CheckStorageClass(request.StorageClass);
+        CheckKmsKeyIdHeader(request.ServerSideEncryption, request.SSEKMSKeyId);
         var sseCustomerKeyMd5 = SseCustomerKeyMd5(request.SSECustomerAlgorithm, request.SSECustomerKey, request.SSECustomerKeyMD5);
+        if (sseCustomerKeyMd5 is not null && request.ServerSideEncryption is not null)
+        {
+            throw S3Errors.InvalidArgument(
+                "Server Side Encryption with Customer provided key is incompatible with the encryption method specified",
+                "x-amz-server-side-encryption",
+                request.ServerSideEncryption);
+        }
 
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             var key = CheckKey(request.Key);
+            CheckDirectoryWrite(bucket, request.ServerSideEncryption, request.SSECustomerAlgorithm ?? request.SSECustomerKey, request.SSEKMSEncryptionContext);
             CheckWriteConditions(bucket, key, request.IfMatch, request.IfNoneMatch);
+            var headerless = HeaderlessEncryption(bucket);
+            var sse = request.ServerSideEncryption ?? headerless.Algorithm ?? "AES256";
             var version = new S3ObjectVersion
             {
                 Key = key,
                 VersionId = NextVersionId(bucket),
                 Data = data,
-                ETag = S3Checksums.ETag(data),
+                ETag = SinglePartETag(data, sse),
                 LastModified = NowToTheSecond,
                 ContentType = request.ContentType ?? "binary/octet-stream",
                 ContentEncoding = request.ContentEncoding,
@@ -50,15 +61,16 @@ internal sealed partial class InternalS3Client
                 WebsiteRedirectLocation = request.WebsiteRedirectLocation,
                 Metadata = metadata,
                 StorageClass = storageClass,
-                ServerSideEncryption = request.ServerSideEncryption ?? DefaultEncryption(bucket)?.SSEAlgorithm ?? "AES256",
-                SseKmsKeyId = request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? DefaultEncryption(bucket)?.KMSMasterKeyID : null),
-                BucketKeyEnabled = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? DefaultBucketKey(bucket) : null),
+                ServerSideEncryption = sse,
+                SseKmsKeyId = SseKmsKeyArn(bucket, sse, request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? headerless.KmsKeyId : null)),
+                BucketKeyEnabled = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? headerless.BucketKeyEnabled : null),
                 SseCustomerKeyMd5 = sseCustomerKeyMd5,
                 ChecksumAlgorithm = algorithm,
                 Checksum = checksum,
                 ChecksumType = "FULL_OBJECT",
                 Tags = tags,
                 OwnerId = OwnerId,
+                Acl = WriteAcl(bucket),
             };
             ApplyObjectLock(bucket, version, request);
             bucket.Add(version);
@@ -77,6 +89,7 @@ internal sealed partial class InternalS3Client
                 SSECustomerAlgorithm = version.SseCustomerKeyMd5 is null ? null : "AES256",
                 SSECustomerKeyMD5 = version.SseCustomerKeyMd5,
                 ChecksumType = version.ChecksumType,
+                Expiration = LifecycleExpiration(bucket, version),
             };
             SetChecksum(output, version.ChecksumAlgorithm, version.Checksum);
             return Task.FromResult(output);
@@ -90,6 +103,7 @@ internal sealed partial class InternalS3Client
     /// </summary>
     public override Task<GetObjectOutput> GetObjectAsync(GetObjectRequest request, CancellationToken cancellationToken)
     {
+        CheckChecksumMode(request.ChecksumMode);
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
@@ -104,6 +118,7 @@ internal sealed partial class InternalS3Client
 
     public override Task<HeadObjectOutput> HeadObjectAsync(HeadObjectRequest request, CancellationToken cancellationToken)
     {
+        CheckChecksumMode(request.ChecksumMode);
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
@@ -111,6 +126,15 @@ internal sealed partial class InternalS3Client
             var output = new HeadObjectOutput();
             Describe(bucket, version, request, output);
             return Task.FromResult(output);
+        }
+    }
+
+    /// <summary><c>x-amz-checksum-mode</c> takes only <c>ENABLED</c>, in that case.</summary>
+    private static void CheckChecksumMode(string? mode)
+    {
+        if (mode is not (null or "ENABLED"))
+        {
+            throw S3Errors.InvalidRequest("Value for x-amz-checksum-mode header is invalid.");
         }
     }
 
@@ -126,7 +150,7 @@ internal sealed partial class InternalS3Client
         {
             var bucket = GetBucket(request.Bucket);
             var key = CheckKey(request.Key);
-            CheckDeleteIfMatch(bucket, key, request.IfMatch);
+            CheckDeleteIfMatch(bucket, key, request);
             var result = DeleteOne(bucket, key, request.VersionId, request.BypassGovernanceRetention == true);
             return Task.FromResult(new DeleteObjectOutput
             {
@@ -233,7 +257,9 @@ internal sealed partial class InternalS3Client
                 }
                 catch (S3Exception ex) when (ex.ErrorCode != "MalformedXML")
                 {
-                    (output.Errors ??= []).Add(new S3Error { Key = item.Key, VersionId = item.VersionId, Code = ex.ErrorCode, Message = ex.Message });
+                    // A directory bucket names an entry's failed condition by its HTTP status line.
+                    var code = bucket.IsDirectory && ex.ErrorCode == "PreconditionFailed" ? "412 Precondition Failed" : ex.ErrorCode;
+                    (output.Errors ??= []).Add(new S3Error { Key = item.Key, VersionId = item.VersionId, Code = code, Message = ex.Message });
                 }
             }
 
@@ -263,6 +289,15 @@ internal sealed partial class InternalS3Client
         var newAlgorithm = request.ChecksumAlgorithm is null ? null : S3Checksums.Normalize(request.ChecksumAlgorithm)
             ?? throw S3Errors.InvalidRequest("Checksum algorithm provided is unsupported. Please try again with any of the valid types: [CRC32, CRC32C, CRC64NVME, MD5, SHA1, SHA256, SHA512, XXHASH128, XXHASH3, XXHASH64]");
         var storageClass = request.StorageClass is null ? null : CheckStorageClass(request.StorageClass);
+        CheckServerSideEncryptionHeader(request.ServerSideEncryption);
+        var sseCustomerKeyMd5 = SseCustomerKeyMd5(request.SSECustomerAlgorithm, request.SSECustomerKey, request.SSECustomerKeyMD5);
+        if (sseCustomerKeyMd5 is not null && request.ServerSideEncryption is not null)
+        {
+            throw S3Errors.InvalidArgument(
+                "Server Side Encryption with Customer provided key is incompatible with the encryption method specified",
+                "x-amz-server-side-encryption",
+                request.ServerSideEncryption);
+        }
 
         lock (Store.Gate)
         {
@@ -282,12 +317,13 @@ internal sealed partial class InternalS3Client
             var metadata = replaceMetadata ? request.Metadata ?? new Dictionary<string, string>(StringComparer.Ordinal) : new Dictionary<string, string>(source.Metadata, StringComparer.Ordinal);
             CheckMetadataSize(metadata);
             var algorithm = newAlgorithm ?? (source.ChecksumType == "COMPOSITE" ? source.ChecksumAlgorithm ?? "CRC64NVME" : source.ChecksumAlgorithm) ?? "CRC64NVME";
+            var sse = request.ServerSideEncryption ?? DefaultEncryption(bucket)?.SSEAlgorithm ?? "AES256";
             var version = new S3ObjectVersion
             {
                 Key = key,
                 VersionId = NextVersionId(bucket),
                 Data = source.Data,
-                ETag = S3Checksums.ETag(source.Data),
+                ETag = SinglePartETag(source.Data, sse),
                 LastModified = NowToTheSecond,
                 ContentType = replaceMetadata ? request.ContentType ?? "binary/octet-stream" : source.ContentType,
                 ContentEncoding = replaceMetadata ? request.ContentEncoding : source.ContentEncoding,
@@ -295,17 +331,20 @@ internal sealed partial class InternalS3Client
                 ContentLanguage = replaceMetadata ? request.ContentLanguage : source.ContentLanguage,
                 CacheControl = replaceMetadata ? request.CacheControl : source.CacheControl,
                 Expires = replaceMetadata ? request.Expires : source.Expires,
-                WebsiteRedirectLocation = request.WebsiteRedirectLocation ?? (replaceMetadata ? null : source.WebsiteRedirectLocation),
+                // A copy carries a website redirect only when the request states one, whatever the metadata directive.
+                WebsiteRedirectLocation = request.WebsiteRedirectLocation,
                 Metadata = metadata,
                 StorageClass = storageClass ?? "STANDARD",
-                ServerSideEncryption = request.ServerSideEncryption ?? DefaultEncryption(bucket)?.SSEAlgorithm ?? "AES256",
-                SseKmsKeyId = request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? DefaultEncryption(bucket)?.KMSMasterKeyID : null),
+                ServerSideEncryption = sse,
+                SseKmsKeyId = SseKmsKeyArn(bucket, sse, request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? DefaultEncryption(bucket)?.KMSMasterKeyID : null)),
                 BucketKeyEnabled = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? DefaultBucketKey(bucket) : null),
+                SseCustomerKeyMd5 = sseCustomerKeyMd5,
                 ChecksumAlgorithm = algorithm,
                 Checksum = S3Checksums.Compute(algorithm, source.Data),
                 ChecksumType = "FULL_OBJECT",
                 Tags = replaceTags ? ParseTagHeader(request.Tagging) : [.. source.Tags.Select(t => new Tag { Key = t.Key, Value = t.Value })],
                 OwnerId = OwnerId,
+                Acl = WriteAcl(bucket),
             };
             OnCopying(bucket, source, version, request);
             ApplyObjectLock(bucket, version, request);
@@ -319,9 +358,12 @@ internal sealed partial class InternalS3Client
                 CopyObjectResult = result,
                 VersionId = VersionIdHeader(bucket, version),
                 CopySourceVersionId = sourceBucket.Versioning is null ? null : source.VersionId,
-                ServerSideEncryption = version.ServerSideEncryption,
+                ServerSideEncryption = version.SseCustomerKeyMd5 is null ? version.ServerSideEncryption : null,
+                SSECustomerAlgorithm = version.SseCustomerKeyMd5 is null ? null : "AES256",
+                SSECustomerKeyMD5 = version.SseCustomerKeyMd5,
                 SSEKMSKeyId = version.SseKmsKeyId,
                 BucketKeyEnabled = version.BucketKeyEnabled,
+                Expiration = LifecycleExpiration(bucket, version),
             });
         }
     }
@@ -356,6 +398,13 @@ internal sealed partial class InternalS3Client
         if (request.VersionId is { } versionId)
         {
             CheckVersionIdFormat(versionId);
+
+            // A directory bucket keeps only the null version: no other version id could name one of its objects.
+            if (bucket.IsDirectory && versionId != S3ObjectVersion.NullVersionId)
+            {
+                throw S3Errors.InvalidArgument("Invalid version id specified", "versionId", versionId);
+            }
+
             version = bucket.Version(key, versionId);
             if (version is null)
             {
@@ -377,7 +426,7 @@ internal sealed partial class InternalS3Client
         version = bucket.Current(key);
         if (version is null)
         {
-            throw S3Errors.NoSuchKey(key);
+            throw MissingKey(bucket, key);
         }
 
         if (version.IsDeleteMarker)
@@ -391,12 +440,31 @@ internal sealed partial class InternalS3Client
     }
 
     /// <summary>
+    /// S3 serves an SSE-KMS object only to a SigV4-signed request: one signed with SigV2 (an
+    /// <c>Authorization: AWS ...</c> header, or a presigned URL's <c>AWSAccessKeyId</c>) is refused.
+    /// </summary>
+    private void CheckKmsSignatureVersion(S3ObjectVersion version)
+    {
+        if (version.ServerSideEncryption is "aws:kms" or "aws:kms:dsse"
+            && Request is { } request
+            && (request.Query("AWSAccessKeyId") is not null
+                || (request.Header("Authorization") is { } authorization && authorization.StartsWith("AWS ", StringComparison.Ordinal))))
+        {
+            throw S3Errors.InvalidArgument(
+                "Requests specifying Server Side Encryption with AWS KMS managed keys require AWS Signature Version 4.",
+                "Authorization",
+                "null");
+        }
+    }
+
+    /// <summary>
     /// Fills a GetObject or HeadObject answer for <paramref name="version"/>, after the request's
     /// conditions hold, and returns the range of the data it answers (a part, a byte range, or all).
     /// </summary>
     private (long Offset, long Length) Describe(S3Bucket bucket, S3ObjectVersion version, IS3ObjectRead request, IS3ObjectHeaders output)
     {
-        CheckReadConditions(version, request);
+        CheckKmsSignatureVersion(version);
+        CheckReadConditions(version, request, VersionIdHeader(bucket, version));
         CheckSseCustomerKey(version, request);
 
         long offset = 0;
@@ -426,8 +494,11 @@ internal sealed partial class InternalS3Client
                 offset = parts[partNumber - 1].Offset;
                 length = parts[partNumber - 1].Size;
                 output.PartsCount = parts.Count;
-                partial = true;
             }
+
+            // A single-part object is its own part 1, answered as a part (206, Content-Range) but
+            // with no PartsCount; an empty one stays a whole-object answer.
+            partial = version.Parts is not null || version.Size > 0;
         }
         else if (ParseRange(request.Range, version.Size) is { } range)
         {
@@ -460,12 +531,12 @@ internal sealed partial class InternalS3Client
         output.BucketKeyEnabled = version.BucketKeyEnabled;
         output.SSECustomerAlgorithm = version.SseCustomerKeyMd5 is null ? null : "AES256";
         output.SSECustomerKeyMD5 = version.SseCustomerKeyMd5;
-        output.Metadata = version.Metadata.Count == 0 ? null : new Dictionary<string, string>(version.Metadata, StringComparer.Ordinal);
+        output.Metadata = version.Metadata.Count == 0 ? null : version.Metadata.ToDictionary(m => m.Key, m => S3MetadataValues.MailSafe(m.Value), StringComparer.Ordinal);
         output.StorageClass = version.StorageClass == "STANDARD" ? null : version.StorageClass;
         output.TagCount = version.Tags.Count == 0 ? null : version.Tags.Count;
         output.ReplicationStatus = version.ReplicationStatus;
         output.Restore = RestoreHeader(version);
-        if (request.ChecksumMode == "ENABLED" && version.Checksum is not null && !partial)
+        if (request.ChecksumMode == "ENABLED" && version.Checksum is not null && (!partial || (request.PartNumber is not null && version.Parts is null)))
         {
             SetChecksum(output, version.ChecksumAlgorithm, version.Checksum);
             output.ChecksumType = version.ChecksumType;
@@ -478,6 +549,12 @@ internal sealed partial class InternalS3Client
         }
 
         output.Expiration = LifecycleExpiration(bucket, version);
+        if (version.SseKmsEncryptionContext is { } context)
+        {
+            // GetObject's and HeadObject's models have no member for it; S3 answers it as a header.
+            ResponseHeaders["x-amz-server-side-encryption-context"] = context;
+        }
+
         DescribeMore(bucket, version, output);
         return (offset, length);
     }
@@ -491,9 +568,10 @@ internal sealed partial class InternalS3Client
     /// <summary>
     /// GetObject's and HeadObject's conditions, as S3 evaluates them: a failed <c>If-Match</c> (or, without
     /// one, a failed <c>If-Unmodified-Since</c>) is 412; a matching <c>If-None-Match</c> (or, without one,
-    /// an unmet <c>If-Modified-Since</c>) is 304.
+    /// an unmet <c>If-Modified-Since</c>) is 304, naming the version it holds (<paramref name="versionId"/>,
+    /// null in a bucket never versioned).
     /// </summary>
-    private static void CheckReadConditions(S3ObjectVersion version, IS3ObjectRead request)
+    private static void CheckReadConditions(S3ObjectVersion version, IS3ObjectRead request, string? versionId)
     {
         if (request.IfMatch is { } ifMatch && !ETagMatches(ifMatch, version.ETag))
         {
@@ -508,9 +586,10 @@ internal sealed partial class InternalS3Client
         if ((request.IfNoneMatch is { } ifNoneMatch && ETagMatches(ifNoneMatch, version.ETag))
             || (request.IfNoneMatch is null && request.IfModifiedSince is { } modifiedSince && version.LastModified <= modifiedSince))
         {
-            throw S3Errors.NotModified()
+            var notModified = S3Errors.NotModified()
                 .WithHeader("ETag", version.ETag)
                 .WithHeader("Last-Modified", Http.S3Wire.FormatTimestamp(version.LastModified, "rfc822"));
+            throw versionId is null ? notModified : notModified.WithHeader("x-amz-version-id", versionId);
         }
     }
 
@@ -685,7 +764,7 @@ internal sealed partial class InternalS3Client
             return;
         }
 
-        if (versionId.Length == 0 || versionId.Length > 1024 || versionId.Any(c => !(char.IsLetterOrDigit(c) && c < 128) && c is not ('.' or '_' or '-'))
+        if (versionId.Length == 0 || versionId.Length > 1024 || versionId.Any(c => !(char.IsLetterOrDigit(c) && c < 128) && c is not ('.' or '_'))
             || !S3VersionIds.IsIntact(versionId))
         {
             throw S3Errors.InvalidArgument("Invalid version id specified", "versionId", versionId);
@@ -760,8 +839,8 @@ internal sealed partial class InternalS3Client
     }
 
     /// <summary>
-    /// The checksum a request sent (one <c>x-amz-checksum-*</c> header), checked against the data, or
-    /// the one <c>x-amz-sdk-checksum-algorithm</c> names, computed. Returns nulls when it sent neither.
+    /// The checksum a request sent (one <c>x-amz-checksum-*</c> header), checked against the data.
+    /// Returns nulls when it sent none; refuses an <c>x-amz-sdk-checksum-algorithm</c> with no checksum.
     /// </summary>
     private static (string? Algorithm, string? Value) VerifyChecksums(IS3ChecksumMembers given, string? sdkAlgorithm, ReadOnlySpan<byte> data)
     {
@@ -807,9 +886,11 @@ internal sealed partial class InternalS3Client
 
         if (algorithm is null && sdkAlgorithm is not null)
         {
-            algorithm = S3Checksums.Normalize(sdkAlgorithm)
+            _ = S3Checksums.Normalize(sdkAlgorithm)
                 ?? throw S3Errors.InvalidRequest("Checksum algorithm provided is unsupported. Please try again with any of the valid types: [CRC32, CRC32C, CRC64NVME, MD5, SHA1, SHA256, SHA512, XXHASH128, XXHASH3, XXHASH64]");
-            value = S3Checksums.Compute(algorithm, data);
+
+            // The algorithm names a checksum the request doesn't carry (a trailer's is a header by now).
+            throw S3Errors.InvalidRequest("x-amz-sdk-checksum-algorithm specified, but no corresponding x-amz-checksum-* or x-amz-trailer headers were found.");
         }
 
         return (algorithm, value);
@@ -822,6 +903,11 @@ internal sealed partial class InternalS3Client
         "CRC64NVME" => members.ChecksumCRC64NVME,
         "SHA1" => members.ChecksumSHA1,
         "SHA256" => members.ChecksumSHA256,
+        "MD5" => members.ChecksumMD5,
+        "SHA512" => members.ChecksumSHA512,
+        "XXHASH64" => members.ChecksumXXHASH64,
+        "XXHASH3" => members.ChecksumXXHASH3,
+        "XXHASH128" => members.ChecksumXXHASH128,
         _ => null,
     };
 
@@ -834,6 +920,11 @@ internal sealed partial class InternalS3Client
             case "CRC64NVME": members.ChecksumCRC64NVME = value; break;
             case "SHA1": members.ChecksumSHA1 = value; break;
             case "SHA256": members.ChecksumSHA256 = value; break;
+            case "MD5": members.ChecksumMD5 = value; break;
+            case "SHA512": members.ChecksumSHA512 = value; break;
+            case "XXHASH64": members.ChecksumXXHASH64 = value; break;
+            case "XXHASH3": members.ChecksumXXHASH3 = value; break;
+            case "XXHASH128": members.ChecksumXXHASH128 = value; break;
         }
     }
 
@@ -916,7 +1007,13 @@ internal sealed partial class InternalS3Client
 
         text = Http.S3Addressing.PercentDecode(text).TrimStart('/');
         var slash = text.IndexOf('/', StringComparison.Ordinal);
-        if (slash <= 0 || slash == text.Length - 1)
+        if (text.Length > 0 && (slash < 0 || slash == text.Length - 1))
+        {
+            // A bucket with no key after it.
+            throw S3Errors.InvalidArgument("Invalid copy source object key", "x-amz-copy-source", copySource);
+        }
+
+        if (slash <= 0)
         {
             throw S3Errors.InvalidArgument("Copy Source must mention the source bucket and key: sourcebucket/sourcekey", "x-amz-copy-source", copySource);
         }

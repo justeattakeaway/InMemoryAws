@@ -73,7 +73,8 @@ internal static class EventBridgeTargetInput
         if (target.InputTransformer is { } transformer)
         {
             var body = Transform(transformer, rule, @event);
-            return new EventBridgeTargetPayload(body, EventBridgeJson.IsValid(body, out _, out _, out _));
+            // Quoted lines of plain text (the documented multi-line form) are sent as they render.
+            return new EventBridgeTargetPayload(body, EventBridgeJson.IsValid(body, out _, out _, out _) || IsQuotedLines(body));
         }
         return new EventBridgeTargetPayload(EventBridgeJson.Serialize(@event.Envelope), IsValidJson: true);
     }
@@ -144,10 +145,22 @@ internal static class EventBridgeTargetInput
         }
 
         var parsedAs = WithNullPlaceholders(template, placeholders);
-        if (!EventBridgeJson.IsValid(parsedAs, out _, out var line, out var column))
+        if (!EventBridgeJson.IsValid(parsedAs, out _, out var line, out var column) && !IsQuotedLines(parsedAs))
         {
             throw ValidationError($"Invalid InputTemplate for target {target.Id} : [Source: (String)\"{parsedAs}\"; line: {line}, column: {column}].");
         }
+    }
+
+    /// <summary>
+    /// Whether a template is plain text written over several lines, each line a quoted string
+    /// (<c>"Order &lt;id&gt; shipped"</c> on one line, <c>"Matched by &lt;aws.events.rule-name&gt;"</c>
+    /// on the next), as EventBridge documents for multi-line text input.
+    /// </summary>
+    private static bool IsQuotedLines(string template)
+    {
+        var lines = template.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        return lines.Count > 1
+               && lines.All(l => EventBridgeJson.IsValid(l, out var kind, out _, out _) && kind == JsonValueKind.String);
     }
 
     private static AwsServiceException InvalidInputPath(Target target) =>
@@ -178,8 +191,9 @@ internal static class EventBridgeTargetInput
     {
         var template = transformer.InputTemplate ?? string.Empty;
         var placeholders = FindPlaceholders(template);
-        var isPlainText = EventBridgeJson.IsValid(WithNullPlaceholders(template, placeholders), out var kind, out _, out _)
-                          && kind == JsonValueKind.String;
+        var parsedAs = WithNullPlaceholders(template, placeholders);
+        var isPlainText = (EventBridgeJson.IsValid(parsedAs, out var kind, out _, out _) && kind == JsonValueKind.String)
+                          || IsQuotedLines(parsedAs);
 
         var output = new StringBuilder(template.Length);
         var position = 0;
