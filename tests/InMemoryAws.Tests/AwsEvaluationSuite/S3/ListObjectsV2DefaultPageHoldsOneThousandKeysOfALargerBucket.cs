@@ -66,7 +66,7 @@ public sealed class ListObjectsV2DefaultPageHoldsOneThousandKeysOfALargerBucket
     private static async Task<TResult[]> PoolMap<T, TResult>(int workers, IReadOnlyList<T> items, Func<T, Task<TResult>> fn)
     {
         using var gate = new SemaphoreSlim(workers);
-        return await Task.WhenAll(items.Select(item => Task.Run(async () =>
+        return await Task.WhenAll(items.Select(item => FidelityTime.Run(async () =>
         {
             await gate.WaitAsync();
             try

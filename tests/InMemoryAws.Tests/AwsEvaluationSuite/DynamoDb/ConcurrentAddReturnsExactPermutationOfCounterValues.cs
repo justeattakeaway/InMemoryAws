@@ -57,7 +57,7 @@ public sealed class ConcurrentAddReturnsExactPermutationOfCounterValues
         List<int> values;
         using (ctx.Concurrently())
         {
-            values = [.. (await Task.WhenAll(Enumerable.Range(0, Racers).Select(_ => Task.Run(Inc)))).Order()];
+            values = [.. (await Task.WhenAll(Enumerable.Range(0, Racers).Select(_ => FidelityTime.Run(Inc)))).Order()];
         }
 
         Ensure(

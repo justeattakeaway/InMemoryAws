@@ -116,7 +116,7 @@ public sealed class PlainWriteRacingATransactionRejected
             (string Kind, string? Code)[] outcomes;
             using (ctx.Concurrently())
             {
-                outcomes = await Task.WhenAll(calls.Select(fn => Task.Run(fn, cancellationToken)));
+                outcomes = await Task.WhenAll(calls.Select(fn => FidelityTime.Run(fn, cancellationToken)));
             }
 
             accepted += outcomes.Count(o => o.Code is null);

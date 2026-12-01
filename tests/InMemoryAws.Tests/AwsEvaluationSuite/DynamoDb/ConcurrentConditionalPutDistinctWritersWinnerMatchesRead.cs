@@ -54,7 +54,7 @@ public sealed class ConcurrentConditionalPutDistinctWritersWinnerMatchesRead
         (string WriterId, AwsError? Error)[] outcomes;
         using (ctx.Concurrently())
         {
-            outcomes = await Task.WhenAll(writerIds.Select(w => Task.Run(() => Racer(w))));
+            outcomes = await Task.WhenAll(writerIds.Select(w => FidelityTime.Run(() => Racer(w))));
         }
 
         var wins = outcomes.Where(o => o.Error is null).Select(o => o.WriterId).ToList();

@@ -157,8 +157,8 @@ public sealed class TransactWriteSkewOnAbsentKeysNeverCommitsBoth
             (string? Code, string? Message, List<CancellationReason>? Reasons)?[] results;
             using (ctx.Concurrently())
             {
-                var fx = Task.Run(() => Attempt(barrier, y, x), cancellationToken);
-                var fy = Task.Run(() => Attempt(barrier, x, y), cancellationToken);
+                var fx = FidelityTime.Run(() => Attempt(barrier, y, x), cancellationToken);
+                var fy = FidelityTime.Run(() => Attempt(barrier, x, y), cancellationToken);
                 results = await Task.WhenAll(fx, fy);
             }
 

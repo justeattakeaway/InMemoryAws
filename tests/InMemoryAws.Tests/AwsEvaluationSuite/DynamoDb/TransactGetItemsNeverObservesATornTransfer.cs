@@ -161,8 +161,8 @@ public sealed class TransactGetItemsNeverObservesATornTransfer
         List<(int A, int B)> observed;
         using (ctx.Concurrently())
         {
-            var writerTask = Task.Run(Writer, cancellationToken);
-            var readerTask = Task.Run(Reader, cancellationToken);
+            var writerTask = FidelityTime.Run(Writer, cancellationToken);
+            var readerTask = FidelityTime.Run(Reader, cancellationToken);
             writerErrors = await writerTask;
             observed = await readerTask;
         }

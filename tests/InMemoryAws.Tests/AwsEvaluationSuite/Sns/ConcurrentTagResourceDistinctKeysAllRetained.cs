@@ -32,7 +32,7 @@ public sealed class ConcurrentTagResourceDistinctKeysAllRetained
         ctx.OnCleanup(() => sns.DeleteTopicAsync(new DeleteTopicRequest { TopicArn = arn }));
 
         var wanted = Enumerable.Range(0, Writers).ToDictionary(i => $"k{i:D2}", i => $"v{i:D2}");
-        await Task.WhenAll(wanted.Select(kv => Task.Run(() => TagWithRetry(sns, arn, kv.Key, kv.Value))));
+        await Task.WhenAll(wanted.Select(kv => FidelityTime.Run(() => TagWithRetry(sns, arn, kv.Key, kv.Value))));
 
         var stored = ((await sns.ListTagsForResourceAsync(new ListTagsForResourceRequest { ResourceArn = arn })).Tags ?? [])
             .ToDictionary(t => t.Key, t => t.Value);

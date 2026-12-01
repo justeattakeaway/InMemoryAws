@@ -33,7 +33,7 @@ public sealed class ConcurrentSetQueueAttributesLastWriterWins
             return value;
         }
 
-        var results = await Task.WhenAll(candidateValues.Select(v => Task.Run(() => Set(v))));
+        var results = await Task.WhenAll(candidateValues.Select(v => FidelityTime.Run(() => Set(v))));
         Ensure(results.Length == candidateValues.Count,
             $"expected all {candidateValues.Count} concurrent SetQueueAttributes calls to " +
             $"complete, got {results.Length} results: [{string.Join(", ", results)}]");

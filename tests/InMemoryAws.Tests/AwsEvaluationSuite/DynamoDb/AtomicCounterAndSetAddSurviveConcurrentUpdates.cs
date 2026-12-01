@@ -69,7 +69,7 @@ public sealed class AtomicCounterAndSetAddSurviveConcurrentUpdates
         List<string?> errors;
         using (ctx.Concurrently())
         {
-            errors = (await Task.WhenAll(Enumerable.Range(0, Workers).Select(i => Task.Run(() => Bump(i), cancellationToken))))
+            errors = (await Task.WhenAll(Enumerable.Range(0, Workers).Select(i => FidelityTime.Run(() => Bump(i), cancellationToken))))
                 .Where(e => e is not null).ToList();
         }
 

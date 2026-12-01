@@ -82,7 +82,7 @@ public sealed class FifoConcurrentPublishersAcrossManyGroupsKeepEachGroupInOrder
             return output;
         }
 
-        var results = await Task.WhenAll(Enumerable.Range(0, Groups).Select(g => Task.Run(() => PublishGroup(g))));
+        var results = await Task.WhenAll(Enumerable.Range(0, Groups).Select(g => FidelityTime.Run(() => PublishGroup(g))));
         var published = results.Select((sent, g) => (g, sent)).ToDictionary(x => x.g, x => x.sent);
 
         foreach (var (g, sent) in published)

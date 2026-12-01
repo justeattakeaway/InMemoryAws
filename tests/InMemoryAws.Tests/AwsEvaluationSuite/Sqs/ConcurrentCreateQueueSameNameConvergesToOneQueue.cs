@@ -44,7 +44,7 @@ public sealed class ConcurrentCreateQueueSameNameConvergesToOneQueue
             }
         }
 
-        var results = await Task.WhenAll(Enumerable.Range(0, Creators).Select(i => Task.Run(() => Create(i))));
+        var results = await Task.WhenAll(Enumerable.Range(0, Creators).Select(i => FidelityTime.Run(() => Create(i))));
         var urls = results.OfType<string>().ToList();
         foreach (var u in urls.Distinct())
         {

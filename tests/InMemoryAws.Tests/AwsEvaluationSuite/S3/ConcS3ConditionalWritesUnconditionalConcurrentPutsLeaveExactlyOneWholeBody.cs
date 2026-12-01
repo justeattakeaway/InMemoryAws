@@ -42,7 +42,7 @@ public sealed class ConcS3ConditionalWritesUnconditionalConcurrentPutsLeaveExact
         string[] putEtags;
         using (ctx.Concurrently())
         {
-            putEtags = await Task.WhenAll(Enumerable.Range(0, Writers).Select(i => Task.Run(() => Write(i))));
+            putEtags = await Task.WhenAll(Enumerable.Range(0, Writers).Select(i => FidelityTime.Run(() => Write(i))));
         }
 
         for (var i = 0; i < Writers; i++)

@@ -105,8 +105,8 @@ public sealed class VisibilityHeartbeatHidesAMessageFromConcurrentPollers
             }
         }
 
-        var pollers = Enumerable.Range(0, Pollers).Select(i => Task.Run(() => Poller(i))).ToList();
-        await Task.Run(Heartbeat);
+        var pollers = Enumerable.Range(0, Pollers).Select(i => FidelityTime.Run(() => Poller(i))).ToList();
+        await FidelityTime.Run(Heartbeat);
         await stop.CancelAsync();
         foreach (var f in pollers)
         {

@@ -394,7 +394,9 @@ public sealed class EventsArchiveReplayReachesARuleCreatedAfterTheEventsWereArch
         var deadline = TimeSpan.FromSeconds(timeoutS);
         while (started.Elapsed < deadline && matched.Count == 0)
         {
-            var wait = Math.Min(2, Math.Max(0, (int)(deadline - started.Elapsed).TotalSeconds));
+            // Rounded up where upstream truncates: the last second of the window is one long poll, not a
+            // tight loop of short polls.
+            var wait = Math.Min(2, Math.Max(0, (int)Math.Ceiling((deadline - started.Elapsed).TotalSeconds)));
             var resp = await sqs.ReceiveMessageAsync(new ReceiveMessageRequest { QueueUrl = queueUrl, MaxNumberOfMessages = 10, WaitTimeSeconds = wait });
             foreach (var msg in resp.Messages ?? [])
             {

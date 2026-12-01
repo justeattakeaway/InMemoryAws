@@ -34,7 +34,7 @@ public sealed class ConcurrentAddPermissionDistinctLabelsAllRetained
         var @base = await Sids(sns, arn);
 
         var labels = Enumerable.Range(0, Writers).Select(i => $"{FidelityContext.UniqueName("sim2real-behav-lbl-")}-{i}").ToList();
-        await Task.WhenAll(labels.Select(lb => Task.Run(() => sns.AddPermissionAsync(new AddPermissionRequest
+        await Task.WhenAll(labels.Select(lb => FidelityTime.Run(() => sns.AddPermissionAsync(new AddPermissionRequest
         {
             TopicArn = arn,
             Label = lb,

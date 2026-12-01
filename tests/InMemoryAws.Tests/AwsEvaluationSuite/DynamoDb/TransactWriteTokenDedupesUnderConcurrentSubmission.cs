@@ -71,7 +71,7 @@ public sealed class TransactWriteTokenDedupesUnderConcurrentSubmission
             string?[] results;
             using (ctx.Concurrently())
             {
-                results = await Task.WhenAll(Enumerable.Range(0, Submitters).Select(_ => Task.Run(Submit, cancellationToken)));
+                results = await Task.WhenAll(Enumerable.Range(0, Submitters).Select(_ => FidelityTime.Run(Submit, cancellationToken)));
             }
 
             var refusals = results.Where(c => c is not null).ToList();

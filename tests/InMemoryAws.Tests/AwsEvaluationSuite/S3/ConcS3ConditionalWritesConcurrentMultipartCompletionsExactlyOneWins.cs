@@ -68,7 +68,7 @@ public sealed class ConcS3ConditionalWritesConcurrentMultipartCompletionsExactly
         (int I, bool Ok, string? ETag, string? Code, string? Message, int Status)[] results;
         using (ctx.Concurrently())
         {
-            results = await Task.WhenAll(Enumerable.Range(0, Racers).Select(i => Task.Run(() => Complete(i))));
+            results = await Task.WhenAll(Enumerable.Range(0, Racers).Select(i => FidelityTime.Run(() => Complete(i))));
         }
 
         var winners = results.Where(r => r.Ok).ToList();

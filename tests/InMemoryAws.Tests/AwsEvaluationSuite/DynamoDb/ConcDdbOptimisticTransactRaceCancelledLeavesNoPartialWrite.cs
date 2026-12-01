@@ -107,7 +107,7 @@ public sealed class ConcDdbOptimisticTransactRaceCancelledLeavesNoPartialWrite
             (TransactWriteItemsResponse? Response, AwsError? Error)[] outcomes;
             using (ctx.Concurrently())
             {
-                outcomes = await Task.WhenAll(privs.Select(pk => Task.Run(() => Racer(pk), cancellationToken)));
+                outcomes = await Task.WhenAll(privs.Select(pk => FidelityTime.Run(() => Racer(pk), cancellationToken)));
             }
 
             var committed = privs.Zip(outcomes).Where(p => p.Second.Error is null).Select(p => p.First).ToList();

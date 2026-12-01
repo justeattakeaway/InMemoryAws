@@ -101,7 +101,7 @@ public sealed class StaleConditionUpdateRejectedLeavesCounterAndAuditTrailIntact
         List<string> errors;
         using (ctx.Concurrently())
         {
-            errors = [.. (await Task.WhenAll(Enumerable.Range(0, Racers).Select(w => Task.Run(() => Racer(w), cancellationToken))))
+            errors = [.. (await Task.WhenAll(Enumerable.Range(0, Racers).Select(w => FidelityTime.Run(() => Racer(w), cancellationToken))))
                 .Where(e => e is not null)
                 .Select(e => e!)];
         }
@@ -121,7 +121,7 @@ public sealed class StaleConditionUpdateRejectedLeavesCounterAndAuditTrailIntact
         using (ctx.Concurrently())
         {
             codes = await Task.WhenAll(Enumerable.Range(0, StaleRacers)
-                .Select(w => Task.Run(() => ErrorCode(() => Update(900 + w, 0, 1)), cancellationToken)));
+                .Select(w => FidelityTime.Run(() => ErrorCode(() => Update(900 + w, 0, 1)), cancellationToken)));
         }
 
         Ensure(

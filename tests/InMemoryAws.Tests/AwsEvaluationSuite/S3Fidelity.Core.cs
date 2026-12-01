@@ -160,7 +160,7 @@ public static class S3CoreFidelity
         ArgumentNullException.ThrowIfNull(fns);
         using (ctx.Concurrently())
         {
-            return await Task.WhenAll(fns.Select(fn => Task.Run<object>(async () =>
+            return await Task.WhenAll(fns.Select(fn => FidelityTime.Run<object>(async () =>
             {
                 try
                 {

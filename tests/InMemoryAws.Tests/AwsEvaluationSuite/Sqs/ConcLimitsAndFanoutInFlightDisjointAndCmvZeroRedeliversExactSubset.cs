@@ -111,7 +111,7 @@ public sealed class ConcLimitsAndFanoutInFlightDisjointAndCmvZeroRedeliversExact
             // even when the thread pool is slow to schedule some of them.
             using (ctx.Concurrently())
             {
-                await Task.WhenAll(Enumerable.Range(0, Receivers).Select(r => Task.Run(() => Receiver(r))));
+                await Task.WhenAll(Enumerable.Range(0, Receivers).Select(r => FidelityTime.Run(() => Receiver(r))));
             }
 
             return seen;
@@ -127,7 +127,7 @@ public sealed class ConcLimitsAndFanoutInFlightDisjointAndCmvZeroRedeliversExact
 
         async Task<List<string>> EmptyRound()
         {
-            var batches = await Task.WhenAll(Enumerable.Range(0, Receivers).Select(_ => Task.Run(async () =>
+            var batches = await Task.WhenAll(Enumerable.Range(0, Receivers).Select(_ => FidelityTime.Run(async () =>
                 (await sqs.ReceiveMessageAsync(new ReceiveMessageRequest { QueueUrl = url, MaxNumberOfMessages = 10, WaitTimeSeconds = 2 })).Messages ?? [])));
             return [.. batches.SelectMany(b => b).Select(m => m.MessageId)];
         }

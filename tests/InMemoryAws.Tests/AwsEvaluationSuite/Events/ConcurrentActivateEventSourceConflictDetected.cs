@@ -92,7 +92,7 @@ public sealed class ConcurrentActivateEventSourceConflictDetected
     private static async Task<List<(string? Code, string? Message)>> FireConcurrent(FidelityContext ctx, List<Func<Task>> fns)
     {
         using var _ = ctx.Concurrently();
-        var futures = fns.Select(fn => Task.Run(async () =>
+        var futures = fns.Select(fn => FidelityTime.Run(async () =>
         {
             var error = await FidelityContext.CaptureError(fn);
             return (error?.Code, error?.Message);

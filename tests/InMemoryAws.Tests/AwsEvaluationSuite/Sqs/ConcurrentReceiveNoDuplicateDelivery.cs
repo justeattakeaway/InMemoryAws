@@ -65,7 +65,7 @@ public sealed class ConcurrentReceiveNoDuplicateDelivery
 
     private static async Task<object?[]> RunConcurrent(List<Func<Task<object>>> fns, double timeoutS = 60)
     {
-        var tasks = fns.Select(fn => Task.Run(async () =>
+        var tasks = fns.Select(fn => FidelityTime.Run(async () =>
         {
             try
             {

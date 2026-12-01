@@ -151,7 +151,7 @@ public sealed class FifoMessageGroupHeldByOneConcurrentReceiverAtATime
             })).Messages ?? [];
         }
 
-        var tasks = Enumerable.Range(0, Receivers).Select(_ => Task.Run(Receive)).ToList();
+        var tasks = Enumerable.Range(0, Receivers).Select(_ => FidelityTime.Run(Receive)).ToList();
         return [.. await Task.WhenAll(tasks)];
     }
 

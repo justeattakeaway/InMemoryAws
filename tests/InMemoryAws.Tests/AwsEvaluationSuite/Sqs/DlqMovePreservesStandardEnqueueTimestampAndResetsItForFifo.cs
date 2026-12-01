@@ -300,6 +300,10 @@ public sealed class DlqMovePreservesStandardEnqueueTimestampAndResetsItForFifo
             Ensure(fifoFound,
                 $"the FIFO DLQ copy {fifoToken} disappeared from {fifoDlq} before the {timeoutSeconds}s " +
                 "check window elapsed -- it expired as though its enqueue timestamp had NOT reset");
+
+            // The FIFO copy stays visible, so its receive returns at once. Upstream relies on the network
+            // round trip to pace this loop; poll once a second instead of in a tight loop.
+            await FidelityTime.Delay(TimeSpan.FromSeconds(1));
         }
 
         Ensure(!stdFound,

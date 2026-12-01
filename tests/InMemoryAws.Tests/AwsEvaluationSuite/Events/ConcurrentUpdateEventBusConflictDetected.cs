@@ -73,7 +73,7 @@ public sealed class ConcurrentUpdateEventBusConflictDetected
     /// </summary>
     private static async Task<List<string?>> FireConcurrent(List<Func<Task>> fns)
     {
-        var futures = fns.Select(fn => Task.Run(async () => (await FidelityContext.CaptureError(fn))?.Code)).ToList();
+        var futures = fns.Select(fn => FidelityTime.Run(async () => (await FidelityContext.CaptureError(fn))?.Code)).ToList();
         return [.. await Task.WhenAll(futures)];
     }
 

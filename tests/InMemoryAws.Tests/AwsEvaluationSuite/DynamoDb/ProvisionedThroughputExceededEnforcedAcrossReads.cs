@@ -21,7 +21,7 @@ public sealed class ProvisionedThroughputExceededEnforcedAcrossReads
         var results = new object?[fns.Count];
         using (ctx.Concurrently())
         {
-            var tasks = fns.Select((fn, idx) => Task.Run(
+            var tasks = fns.Select((fn, idx) => FidelityTime.Run(
                 async () =>
                 {
                     try

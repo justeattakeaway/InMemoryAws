@@ -68,7 +68,7 @@ public sealed class ConcDdbOptimisticDeleteRaceLosersSeeNoItem
         (DeleteItemResponse? Response, AwsError? Error)[] outcomes;
         using (ctx.Concurrently())
         {
-            outcomes = await Task.WhenAll(Enumerable.Range(0, Racers).Select(i => Task.Run(() => Racer(i), cancellationToken)));
+            outcomes = await Task.WhenAll(Enumerable.Range(0, Racers).Select(i => FidelityTime.Run(() => Racer(i), cancellationToken)));
         }
 
         var wins = outcomes.Where(o => o.Error is null).ToList();

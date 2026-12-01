@@ -123,7 +123,7 @@ public sealed class ConcurrentUpdateEndpointConflictDetected
     private static async Task<List<string?>> FireConcurrent(FidelityContext ctx, List<Func<Task>> fns)
     {
         using var _ = ctx.Concurrently();
-        var futures = fns.Select(fn => Task.Run(async () => (await FidelityContext.CaptureError(fn))?.Code)).ToList();
+        var futures = fns.Select(fn => FidelityTime.Run(async () => (await FidelityContext.CaptureError(fn))?.Code)).ToList();
         return [.. await Task.WhenAll(futures)];
     }
 

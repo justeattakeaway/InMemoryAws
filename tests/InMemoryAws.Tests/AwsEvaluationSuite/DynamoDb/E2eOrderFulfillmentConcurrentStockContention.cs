@@ -120,7 +120,7 @@ public sealed class E2eOrderFulfillmentConcurrentStockContention
         (string OrderKey, AwsError? Error)[] results;
         using (ctx.Concurrently())
         {
-            results = await Task.WhenAll(OrderKeys.Select(k => Task.Run(() => Settle(k), cancellationToken)));
+            results = await Task.WhenAll(OrderKeys.Select(k => FidelityTime.Run(() => Settle(k), cancellationToken)));
         }
 
         var winners = results.Where(r => r.Error is null).Select(r => r.OrderKey).ToList();

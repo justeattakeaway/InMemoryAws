@@ -48,7 +48,7 @@ public sealed class LongPollingReturnsFast
             return (start.Elapsed.TotalSeconds, resp.Messages ?? []);
         }
 
-        var future = Task.Run(Receive);
+        var future = FidelityTime.Run(Receive);
         var signalled = await FidelityTime.WaitAsync(dispatched.Task, TimeSpan.FromSeconds(BudgetS(ctx, 10)));
         Ensure(signalled, "the ReceiveMessage request was never dispatched");
         await ctx.Sqs.SendMessageAsync(new SendMessageRequest { QueueUrl = url, MessageBody = body });

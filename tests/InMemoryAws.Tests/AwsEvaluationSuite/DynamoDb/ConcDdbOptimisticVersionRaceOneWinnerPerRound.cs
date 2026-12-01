@@ -107,7 +107,7 @@ public sealed class ConcDdbOptimisticVersionRaceOneWinnerPerRound
             return await FidelityContext.CaptureError(fn);
         }
 
-        return await Task.WhenAll(fns.Select(fn => Task.Run(() => One(fn), cancellationToken)));
+        return await Task.WhenAll(fns.Select(fn => FidelityTime.Run(() => One(fn), cancellationToken)));
     }
 
     private static async Task<string> MakeTable(FidelityContext ctx)

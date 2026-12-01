@@ -154,7 +154,7 @@ public sealed class FifoPerGroupOrderPreservedUnderConcurrentReceivers
 
         // wait for every worker so none is still calling receive_message against a queue the
         // cleanup registered above is about to delete.
-        await Task.WhenAll(Enumerable.Range(0, Workers).Select(w => Task.Run(() => Worker(w))));
+        await Task.WhenAll(Enumerable.Range(0, Workers).Select(w => FidelityTime.Run(() => Worker(w))));
 
         Ensure(errors.Count == 0, $"concurrent receivers raised: [{string.Join(", ", errors)}]");
         Ensure(collected.Count == Total,

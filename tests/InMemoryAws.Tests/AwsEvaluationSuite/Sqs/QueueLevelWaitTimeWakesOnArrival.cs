@@ -50,7 +50,7 @@ public sealed class QueueLevelWaitTimeWakesOnArrival
             => (await sqs.ReceiveMessageAsync(new ReceiveMessageRequest { QueueUrl = url, MaxNumberOfMessages = 1 })).Messages ?? [];
 
         // ThreadPoolExecutor(max_workers=1).submit(_receive)
-        var future = Task.Run(ReceiveAsync);
+        var future = FidelityTime.Run(ReceiveAsync);
         var wasDispatched = await FidelityTime.WaitAsync(dispatched.Task, TimeSpan.FromSeconds(BudgetSeconds(ctx, 10)));
         Ensure(wasDispatched, "the ReceiveMessage request was never dispatched");
         // A short poll on an empty queue answers at once with nothing; only the inherited long

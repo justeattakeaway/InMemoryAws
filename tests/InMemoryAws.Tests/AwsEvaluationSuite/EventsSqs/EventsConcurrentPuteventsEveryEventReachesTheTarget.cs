@@ -58,7 +58,7 @@ public sealed class EventsConcurrentPuteventsEveryEventReachesTheTarget
             });
         }
 
-        var responses = await Task.WhenAll(batches.Select(b => Task.Run(() => Publish(b))));
+        var responses = await Task.WhenAll(batches.Select(b => FidelityTime.Run(() => Publish(b))));
 
         var eventIds = new List<string>();
         for (var i = 0; i < responses.Length; i++)

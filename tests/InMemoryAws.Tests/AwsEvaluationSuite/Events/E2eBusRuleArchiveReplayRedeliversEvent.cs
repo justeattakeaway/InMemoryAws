@@ -197,7 +197,9 @@ public sealed class E2eBusRuleArchiveReplayRedeliversEvent
         var deadline = TimeSpan.FromSeconds(timeoutS);
         while (started.Elapsed < deadline)
         {
-            var waitS = Math.Max(0, Math.Min(5, (int)(deadline - started.Elapsed).TotalSeconds));
+            // Rounded up where upstream truncates: the last second of the window is one long poll, not a
+            // tight loop of short polls.
+            var waitS = Math.Max(0, Math.Min(5, (int)Math.Ceiling((deadline - started.Elapsed).TotalSeconds)));
             var resp = await sqs.ReceiveMessageAsync(new ReceiveMessageRequest { QueueUrl = queueUrl, MaxNumberOfMessages = 10, WaitTimeSeconds = waitS });
             foreach (var msg in resp.Messages ?? [])
             {
