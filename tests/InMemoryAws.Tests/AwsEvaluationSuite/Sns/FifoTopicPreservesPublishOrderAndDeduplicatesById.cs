@@ -67,7 +67,7 @@ public sealed class FifoTopicPreservesPublishOrderAndDeduplicatesById
             }
         }
 
-        var dedupErrors = (await Task.WhenAll(dedupBodies.Select(b => Task.Run(() => Publish(b)))))
+        var dedupErrors = (await Task.WhenAll(dedupBodies.Select(b => FidelityTime.Run(() => Publish(b)))))
             .Where(e => e is not null).ToList();
         Ensure(dedupErrors.Count == 0, $"a deduplicated publish failed instead of being collapsed: {Repr(dedupErrors)}");
 

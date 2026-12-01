@@ -223,7 +223,9 @@ public sealed class PutEventsTraceHeaderIntoArchivedBusAbsentOnReplay
         var timeout = TimeSpan.FromSeconds(timeoutS);
         while (started.Elapsed < timeout)
         {
-            var waitS = Math.Max(0, Math.Min(5, (int)(timeout - started.Elapsed).TotalSeconds));
+            // Rounded up where upstream truncates: the last second of the window is one long poll, not a
+            // tight loop of short polls.
+            var waitS = Math.Max(0, Math.Min(5, (int)Math.Ceiling((timeout - started.Elapsed).TotalSeconds)));
             var resp = await sqs.ReceiveMessageAsync(new ReceiveMessageRequest
             {
                 QueueUrl = queueUrl,

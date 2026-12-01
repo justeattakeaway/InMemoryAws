@@ -119,7 +119,9 @@ public sealed partial class NotificationSqsTestEventFormat
         var started = FidelityTime.StartNew();
         while (true)
         {
-            var wait = (int)Math.Min(2, Math.Max(0, timeoutS - started.Elapsed.TotalSeconds));
+            // Rounded up where upstream truncates: the last second of the window is one long poll, not a
+            // tight loop of short polls.
+            var wait = (int)Math.Ceiling(Math.Min(2, Math.Max(0, timeoutS - started.Elapsed.TotalSeconds)));
             var resp = await sqs.ReceiveMessageAsync(new ReceiveMessageRequest { QueueUrl = queueUrl, MaxNumberOfMessages = 1, WaitTimeSeconds = wait });
             if (resp.Messages is { Count: > 0 } messages)
             {

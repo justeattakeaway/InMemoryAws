@@ -58,7 +58,7 @@ public sealed class ConcurrentGlobalTableReplicaUpdateConsistency
 
         using (ctx.Concurrently())
         {
-            await Task.WhenAll(Enumerable.Range(0, concurrency).Select(i => Task.Run(() => RaceAdd(i), cancellationToken)));
+            await Task.WhenAll(Enumerable.Range(0, concurrency).Select(i => FidelityTime.Run(() => RaceAdd(i), cancellationToken)));
         }
 
         // Every non-transient outcome must be either the accepted create or a genuine "someone else

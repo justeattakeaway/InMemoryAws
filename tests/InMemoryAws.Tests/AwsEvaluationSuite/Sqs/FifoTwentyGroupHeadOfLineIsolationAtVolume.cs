@@ -285,7 +285,7 @@ public sealed class FifoTwentyGroupHeadOfLineIsolationAtVolume
             }
         }
 
-        await Task.WhenAll(Enumerable.Range(0, workers).Select(_ => Task.Run(ReceiveLoop)));
+        await Task.WhenAll(Enumerable.Range(0, workers).Select(_ => FidelityTime.Run(ReceiveLoop)));
 
         if (seen.Count < want && BudgetSpent(ctx))
         {

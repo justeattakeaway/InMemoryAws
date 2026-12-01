@@ -395,22 +395,38 @@ so the whole suite takes seconds:
   `FidelityTime.Delay`, `FidelityTime.StartNew()` and `FidelityTime.UtcNow`, the virtual
   counterparts of `Task.Delay`, `Stopwatch.StartNew()` and `DateTimeOffset.UtcNow`.
 - **What moves it:** time stands still while a check is working, and moves only while something
-  waits on it: a `FidelityTime.Delay`, or a `ReceiveMessage` blocked in a long poll. While either
-  is pending, `FidelityContext` advances the clock at 100 times real speed, in steps of at most
-  a second that never pass the soonest pending deadline, so waits end exactly on time on every OS;
-  a deadline that is due holds the clock until its waiter has run. Slow requests never move it:
-  the clock holds while any SDK call (from the call to its return) or raw request is in flight,
-  other than a long poll blocked waiting (a long poll stops counting as blocked the moment a
-  message is handed to it), and until the check has been quiet (no request starting or finishing,
-  no delay starting or ending, no stopwatch starting) for 10 ms of real time, so it doesn't move
-  under a check that is between two steps, however slowly a busy machine runs it.
-- **Request latency:** every request costs 1 ms of virtual time, so a polling loop with no wait
-  in it still reaches its deadline. Concurrent requests also pause briefly in real time, so
-  concurrent workers take turns; a check whose workers must interleave (Python threads) runs
-  them inside `ctx.Concurrently()`, where every request pauses even if the thread pool hasn't
-  scheduled the other workers yet.
+  waits on it: a `FidelityTime.Delay`, or a `ReceiveMessage` blocked in a long poll. Once the
+  check is idle, `FidelityContext` moves the clock straight to the next thing due: the soonest
+  pending delay or long-poll deadline, or the soonest timer of the cloud's (a visibility timeout,
+  a delayed message, a scheduled rule, a delivery retry), which may wake the check first. So a
+  five-minute wait takes no longer than a one-second one, and every wait ends exactly on time; a
+  deadline that is due holds the clock until its waiter has run.
+- **Idle:** the check is idle when no thread runs its code (a thread whose execution context
+  carries the check's), no SDK call or raw request is in flight other than a long poll blocked
+  waiting (it stops counting as blocked the moment a message is handed to it), no ended delay's
+  continuation is waiting to run, no worker started with `FidelityTime.Run` is waiting for a
+  thread, and nothing at all is queued to the thread pool, which a probe sent through the pool
+  after the check's last step has confirmed. So the clock doesn't move under a check that is
+  between two steps, however slowly a busy machine runs it.
+- **Workers:** start a check's concurrent workers (Python threads) with `FidelityTime.Run`, never
+  `Task.Run`: a worker queued but not yet started is the check at work, and only
+  `FidelityTime.Run` counts it.
+- **Request latency:** every request costs 1 ms of virtual time, standing in for the network round
+  trip. Concurrent requests also pause briefly in real time, so concurrent workers take turns; a
+  check whose workers must interleave (Python threads) runs them inside `ctx.Concurrently()`,
+  where every request pauses even if the thread pool hasn't scheduled the other workers yet.
+- **Polling:** a loop that polls with no wait in it (a receive that keeps finding a visible
+  message, `WaitTimeSeconds` 0) only reaches its deadline a millisecond per request, thousands of
+  requests a minute. Where the original leans on AWS's round trip to pace such a loop, the port
+  waits between polls: `FidelityTime.Delay`, or a long poll whose wait is rounded up, not down.
 - **Budgets and timeouts:** the runner's per-check budgets (`ctx.time_left()`) are in virtual
   time. Each test's `[Timeout]` is real time, and only stops a hung check.
+- **Cancellation:** pass the test's `CancellationToken` to the `FidelityContext`. When the test is
+  cancelled (its `[Timeout]`, or the run stopped), the check's requests (a blocked long poll
+  included), `FidelityTime.Delay` and `FidelityTime.WaitAsync` throw, `FidelityTime.Run` workers not
+  yet started never start, and the clock stops, so nothing of an abandoned check keeps running. A
+  cancelled request still costs its latency, so a loop that retries every failure until a deadline
+  on the clock still ends.
 
 SNS runs on the same clock: deliveries to SQS happen during the Publish, and a FIFO topic's
 five-minute deduplication window and its message archive are measured on the cloud's clock.

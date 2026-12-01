@@ -66,7 +66,7 @@ public sealed class ConcurrentAddPutInterleaveFinalCounterMatchesLastAdd
         (string Kind, int? Value)[] results;
         using (ctx.Concurrently())
         {
-            results = await Task.WhenAll(fns.Select(fn => Task.Run(fn)));
+            results = await Task.WhenAll(fns.Select(fn => FidelityTime.Run(fn)));
         }
 
         var addValues = results.Where(r => r.Kind == "add").Select(r => r.Value!.Value).ToList();

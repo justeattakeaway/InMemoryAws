@@ -72,7 +72,7 @@ public sealed class ConcS3ConditionalWritesOptimisticCounterLosesNoIncrement
         List<int>[] perWorker;
         using (ctx.Concurrently())
         {
-            perWorker = await Task.WhenAll(Enumerable.Range(0, Workers).Select(w => Task.Run(() => Worker(w))));
+            perWorker = await Task.WhenAll(Enumerable.Range(0, Workers).Select(w => FidelityTime.Run(() => Worker(w))));
         }
 
         const int total = Workers * IncrementsEach;

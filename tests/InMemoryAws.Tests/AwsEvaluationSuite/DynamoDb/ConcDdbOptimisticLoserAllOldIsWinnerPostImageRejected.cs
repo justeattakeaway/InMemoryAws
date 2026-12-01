@@ -72,7 +72,7 @@ public sealed class ConcDdbOptimisticLoserAllOldIsWinnerPostImageRejected
         (UpdateItemResponse? Response, AwsError? Error)[] outcomes;
         using (ctx.Concurrently())
         {
-            outcomes = await Task.WhenAll(ids.Select(me => Task.Run(() => Racer(me), cancellationToken)));
+            outcomes = await Task.WhenAll(ids.Select(me => FidelityTime.Run(() => Racer(me), cancellationToken)));
         }
 
         var winners = ids.Zip(outcomes).Where(p => p.Second.Error is null).Select(p => (Id: p.First, Resp: p.Second.Response!)).ToList();

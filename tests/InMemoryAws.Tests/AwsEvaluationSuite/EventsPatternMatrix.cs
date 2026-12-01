@@ -185,7 +185,9 @@ public static class EventsPatternMatrix
         var window = TimeSpan.FromSeconds(windowS);
         while (started.Elapsed < window)
         {
-            var wait = Math.Max(0, Math.Min(2, (int)(window - started.Elapsed).TotalSeconds));
+            // Rounded up where upstream truncates: the last second of the window is one long poll, not a
+            // tight loop of short polls.
+            var wait = Math.Max(0, Math.Min(2, (int)Math.Ceiling((window - started.Elapsed).TotalSeconds)));
             var msgs = (await sqs.ReceiveMessageAsync(new ReceiveMessageRequest
             {
                 QueueUrl = url,

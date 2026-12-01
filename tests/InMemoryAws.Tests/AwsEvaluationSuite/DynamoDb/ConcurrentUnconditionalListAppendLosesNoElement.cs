@@ -58,7 +58,7 @@ public sealed class ConcurrentUnconditionalListAppendLosesNoElement
         (string Token, List<string>? Post, string? Code)[] results;
         using (ctx.Concurrently())
         {
-            results = await Task.WhenAll(tokens.Select(t => Task.Run(() => Append(t), cancellationToken)));
+            results = await Task.WhenAll(tokens.Select(t => FidelityTime.Run(() => Append(t), cancellationToken)));
         }
 
         var errors = results.Where(r => r.Code is not null).Select(r => (r.Token, r.Code)).ToList();

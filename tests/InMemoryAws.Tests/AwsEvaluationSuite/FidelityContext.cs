@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Amazon.DynamoDBv2;
 using Amazon.EventBridge;
 using Amazon.S3;
@@ -26,11 +27,17 @@ namespace InMemoryAws.Tests.AwsEvaluationSuite;
 /// check waits and measures through <see cref="FidelityTime"/> instead of <c>Task.Delay</c> and
 /// <c>Stopwatch</c>. Time stands still while the check is working and moves only while something is
 /// waiting on it: a <see cref="FidelityTime.Delay"/>, or a <c>ReceiveMessage</c> blocked in a long
-/// poll. While either is pending, a pump advances the clock at <see cref="PumpRate"/> times real
-/// speed, so a check that waits out SQS's five-minute deduplication interval takes seconds. A step
-/// never goes past the soonest pending delay or long-poll deadline, so waits end exactly on time.
-/// Every request also costs <see cref="RequestLatency"/>, so a polling loop with no wait in it
-/// still gets to its deadline.
+/// poll. Once the check is idle, a pump moves the clock straight to the next thing due: the soonest
+/// pending delay, long-poll deadline or timer of the cloud's (a visibility timeout, a scheduled rule,
+/// a delivery retry). A wait of five minutes takes as long as one of a second, and every wait ends
+/// exactly on time. Every request also costs <see cref="RequestLatency"/>.
+/// </para>
+/// <para>
+/// The check is idle when no thread is running its code (its <see cref="ExecutionContext"/> carries
+/// the context, see <see cref="CurrentContext"/>), no call is in flight, nothing has been woken that
+/// hasn't run yet, no worker of <see cref="FidelityTime.Run(Action, CancellationToken)"/> is still
+/// queued, and nothing at all is queued to the thread pool, as a probe sent through the pool after
+/// the check's last step confirms: queued work would otherwise see the clock move under it.
 /// </para>
 /// </remarks>
 public sealed class FidelityContext : IAsyncDisposable
@@ -50,26 +57,24 @@ public sealed class FidelityContext : IAsyncDisposable
     /// </summary>
     public const int HangTimeoutMilliseconds = 60_000;
 
-    /// <summary>How much faster than real time the pump moves virtual time while something waits on it.</summary>
-    public const int PumpRate = 100;
-
     /// <summary>
-    /// The most the pump moves virtual time in one step. Real sleeps last about 1 ms on Linux and
-    /// macOS but about 15.6 ms on Windows, so a step is usually <see cref="PumpRate"/> times that.
+    /// The virtual time each request takes, as a stand-in for the network round trip. A loop that
+    /// polls with no wait (a receive that keeps finding a visible message, or with
+    /// <c>WaitTimeSeconds</c> 0) would only reach its deadline after a request per millisecond, so a
+    /// port waits between such polls (<see cref="FidelityTime.Delay"/>, or a long poll) where the
+    /// original leans on AWS's round trip.
     /// </summary>
-    public static readonly TimeSpan MaxPumpStep = TimeSpan.FromSeconds(1);
-
-    /// <summary>
-    /// How long, in real time, the check must have been quiet (no request starting or finishing, no
-    /// delay starting or ending) before the pump moves the clock. A check between two steps is not
-    /// waiting on time, and moving the clock under it would make its next step land late.
-    /// </summary>
-    public static readonly TimeSpan PumpQuietPeriod = TimeSpan.FromMilliseconds(10);
-
-    /// <summary>The virtual time each request takes, as a stand-in for the network round trip.</summary>
     public static readonly TimeSpan RequestLatency = TimeSpan.FromMilliseconds(1);
 
-    private static readonly AsyncLocal<FidelityContext?> CurrentContext = new();
+    /// <summary>
+    /// The context of the check on this async flow. A thread runs the check's code exactly while its
+    /// execution context carries the context, so the change handler counts those threads.
+    /// </summary>
+    private static readonly AsyncLocal<FidelityContext?> CurrentContext = new(OnCurrentContextChanged);
+
+    /// <summary>The config of the context's client being constructed on this thread, for <see cref="SdkCallCustomizer"/>.</summary>
+    [ThreadStatic]
+    private static ClientConfig? ClientUnderConstruction;
 
     /// <summary>Set inside an SDK call of a context's client, whose HTTP request the call already counts.</summary>
     private static readonly AsyncLocal<bool> InSdkCall = new();
@@ -83,7 +88,7 @@ public sealed class FidelityContext : IAsyncDisposable
     private readonly Dictionary<string, AmazonS3Client> _s3Clients = new(StringComparer.Ordinal);
     private readonly FidelityStopwatch _clock;
     private readonly TimeSpan _budget;
-    private readonly CancellationTokenSource _stopPump = new();
+    private readonly CancellationTokenSource _stopPump;
     private readonly Task _pump;
     private readonly RequestLatencyHandler _handler;
     private readonly RequestLatencyHandler _snsHandler;
@@ -93,9 +98,14 @@ public sealed class FidelityContext : IAsyncDisposable
     private readonly RequestLatencyHandler _s3Handler;
     private readonly IDisposable _noTraceContext;
     private readonly Dictionary<object, DateTimeOffset> _delayDeadlines = [];
-    private readonly System.Diagnostics.Stopwatch _realClock = System.Diagnostics.Stopwatch.StartNew();
     private readonly Lock _pumpGate = new();
-    private long _lastActivityTicks;
+    private readonly SemaphoreSlim _wakePump = new(0, 1);
+    private long _activity;
+    private long _probedActivity = -1;
+    private int _probeOutstanding;
+    private int _threadsRunning;
+    private int _pendingWakeups;
+    private int _queuedWork;
     private int _requestsInFlight;
     private int _callsInFlight;
     private int _concurrentSections;
@@ -105,7 +115,9 @@ public sealed class FidelityContext : IAsyncDisposable
         SdkCallCustomizer.EnsureRegistered();
         _budget = TimeSpan.FromMilliseconds(budgetMilliseconds);
         CancellationToken = cancellationToken;
-        Time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        // A cancelled check stops the clock: nothing it waits on will move again.
+        _stopPump = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Time = new VirtualClock(this, DateTimeOffset.UtcNow);
         _clock = new FidelityStopwatch(Time);
         Cloud = new InMemoryAwsCloud
         {
@@ -148,8 +160,15 @@ public sealed class FidelityContext : IAsyncDisposable
         // message attribute to every Publish and an AWSTraceHeader to every SendMessage, which count
         // against the attribute and size limits the checks grade.
         _noTraceContext = AwsSdkTracing.SuppressPropagation();
-        _pump = Task.Run(PumpAsync);
+        // The pump runs none of the check's code, so it doesn't carry the check's context.
+        using (ExecutionContext.SuppressFlow())
+        {
+            _pump = Task.Run(PumpAsync);
+        }
     }
+
+    /// <summary>The clock's pump, which ends once the check is cancelled or disposed.</summary>
+    internal Task Pump => _pump;
 
     /// <summary>The context of the check running on this async flow, for <see cref="FidelityTime"/>.</summary>
     internal static FidelityContext Current =>
@@ -169,7 +188,13 @@ public sealed class FidelityContext : IAsyncDisposable
     /// <summary><c>ctx.account</c>, and what <c>sts.get_caller_identity()["Account"]</c> answers.</summary>
     public string Account => Cloud.CurrentAccountId;
 
-    /// <summary>Cancelled when the test's real-time <see cref="HangTimeoutMilliseconds"/> elapses.</summary>
+    /// <summary>
+    /// The test's token, cancelled when its real-time <see cref="HangTimeoutMilliseconds"/> elapses or
+    /// the run is stopped. It cancels everything the check waits on through the context: its
+    /// requests (a long poll included), <see cref="FidelityTime.Delay"/> and
+    /// <see cref="FidelityTime.WaitAsync"/>, and the <see cref="FidelityTime.Run(Action, CancellationToken)"/>
+    /// workers not started yet. It also stops the clock.
+    /// </summary>
     public CancellationToken CancellationToken { get; }
 
     /// <summary><c>ctx.client("sqs")</c>: the default client, in <see cref="Region"/>.</summary>
@@ -302,7 +327,7 @@ public sealed class FidelityContext : IAsyncDisposable
             MaxErrorRetry = Math.Max(0, maxAttempts - 1),
             HttpClientFactory = new VirtualTimeHttpClientFactory(_dynamoHandler),
         };
-        var client = new AmazonDynamoDBClient(new BasicAWSCredentials(accessKey, "test"), config);
+        var client = WithoutRetryBackoff(config, () => new AmazonDynamoDBClient(new BasicAWSCredentials(accessKey, "test"), config));
         _dynamoClients[key] = client;
         return client;
     }
@@ -327,7 +352,7 @@ public sealed class FidelityContext : IAsyncDisposable
             MaxErrorRetry = 2,
             HttpClientFactory = new VirtualTimeHttpClientFactory(_streamsHandler),
         };
-        var client = new Amazon.DynamoDBStreams.AmazonDynamoDBStreamsClient(new BasicAWSCredentials("test", "test"), config);
+        var client = WithoutRetryBackoff(config, () => new Amazon.DynamoDBStreams.AmazonDynamoDBStreamsClient(new BasicAWSCredentials("test", "test"), config));
         _streamsClients[region] = client;
         return client;
     }
@@ -398,7 +423,7 @@ public sealed class FidelityContext : IAsyncDisposable
         AWSCredentials credentials = unsigned ? new AnonymousAWSCredentials() : new BasicAWSCredentials(accessKey, "test");
         var sessions = new VirtualTimeS3ExpressSessions(Time);
         config.S3ExpressCredentialProvider = sessions;
-        var client = new AmazonS3Client(credentials, config);
+        var client = WithoutRetryBackoff(config, () => new AmazonS3Client(credentials, config));
         sessions.Client = client;
         _s3Clients[key] = client;
         return client;
@@ -423,7 +448,7 @@ public sealed class FidelityContext : IAsyncDisposable
         };
         var sessions = new VirtualTimeS3ExpressSessions(Time);
         config.S3ExpressCredentialProvider = sessions;
-        var client = new BeforeSignS3Client(new BasicAWSCredentials("test", "test"), config, beforeSign);
+        var client = WithoutRetryBackoff(config, () => new BeforeSignS3Client(new BasicAWSCredentials("test", "test"), config, beforeSign));
         sessions.Client = client;
         OnCleanup(() =>
         {
@@ -460,7 +485,7 @@ public sealed class FidelityContext : IAsyncDisposable
 
         var sessions = new VirtualTimeS3ExpressSessions(Time);
         config.S3ExpressCredentialProvider = sessions;
-        var client = new AmazonS3Client(new BasicAWSCredentials("test", "test"), config);
+        var client = WithoutRetryBackoff(config, () => new AmazonS3Client(new BasicAWSCredentials("test", "test"), config));
         sessions.Client = client;
         OnCleanup(() =>
         {
@@ -485,13 +510,31 @@ public sealed class FidelityContext : IAsyncDisposable
             HttpClientFactory = new VirtualTimeHttpClientFactory(_s3Handler),
             S3ExpressCredentialProvider = sessions,
         };
-        var client = new AmazonS3Client(credentials, config);
+        var client = WithoutRetryBackoff(config, () => new AmazonS3Client(credentials, config));
         OnCleanup(() =>
         {
             client.Dispose();
             return Task.CompletedTask;
         });
         return client;
+    }
+
+    /// <summary>
+    /// Creates a client whose retries don't sleep in real time (see <see cref="NoBackoffRetryPolicy"/>):
+    /// <see cref="SdkCallCustomizer"/> gives the pipeline built while <paramref name="create"/> runs the
+    /// policy for <paramref name="config"/>.
+    /// </summary>
+    private static T WithoutRetryBackoff<T>(ClientConfig config, Func<T> create)
+    {
+        ClientUnderConstruction = config;
+        try
+        {
+            return create();
+        }
+        finally
+        {
+            ClientUnderConstruction = null;
+        }
     }
 
     /// <summary>
@@ -599,9 +642,17 @@ public sealed class FidelityContext : IAsyncDisposable
     /// <summary><c>ctx.on_cleanup(fn)</c>: runs after the check, last registered first; errors are ignored.</summary>
     public void OnCleanup(Func<Task> cleanup) => _cleanups.Add(cleanup);
 
-    /// <summary>Waits <paramref name="delay"/> of virtual time, moving the clock on while waiting.</summary>
+    /// <summary>
+    /// Waits <paramref name="delay"/> of virtual time, moving the clock on while waiting. Cancelled by
+    /// <paramref name="cancellationToken"/> or the check's <see cref="CancellationToken"/>.
+    /// </summary>
     public async Task Delay(TimeSpan delay, CancellationToken cancellationToken = default)
     {
+        using var linked = cancellationToken.CanBeCanceled && CancellationToken.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, CancellationToken)
+            : null;
+        cancellationToken = linked?.Token ?? (cancellationToken.CanBeCanceled ? cancellationToken : CancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         if (delay <= TimeSpan.Zero)
         {
             await Task.Yield();
@@ -611,26 +662,33 @@ public sealed class FidelityContext : IAsyncDisposable
         // Completed off the pump's thread, so the check never runs inside a clock advance.
         var due = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var token = new object();
+        var woken = 0;
         ITimer timer;
+
+        // Whatever ends the delay wakes the check, whose continuation is queued, not yet running: it
+        // counts as a pending wakeup until it runs, so the pump doesn't take the check for idle.
+        void Wake(Action complete)
+        {
+            if (Interlocked.Exchange(ref woken, 1) == 0)
+            {
+                Interlocked.Increment(ref _pendingWakeups);
+                MarkActivity();
+                complete();
+            }
+        }
 
         // The deadline the pump steps to and the timer's are set at the same instant, under the gate
         // every clock advance takes: were the clock to move between the two, the timer would fall due
         // after the deadline, and the pump, which never steps past a due deadline, would wait forever.
         lock (_pumpGate)
         {
-            _lastActivityTicks = _realClock.Elapsed.Ticks;
+            MarkActivity();
             lock (_delayDeadlines)
             {
                 _delayDeadlines[token] = Time.GetUtcNow() + delay;
             }
 
-            // The check acts as soon as its delay ends: hold the clock for it, as for a request, so the
-            // pump doesn't move time on before a busy thread pool has run the continuation.
-            timer = Time.CreateTimer(_ =>
-            {
-                MarkActivity();
-                due.TrySetResult();
-            }, null, delay, Timeout.InfiniteTimeSpan);
+            timer = Time.CreateTimer(_ => Wake(() => due.TrySetResult()), null, delay, Timeout.InfiniteTimeSpan);
         }
 
         try
@@ -644,7 +702,7 @@ public sealed class FidelityContext : IAsyncDisposable
                     _delayDeadlines.Remove(token);
                 }
 
-                due.TrySetCanceled(cancellationToken);
+                Wake(() => due.TrySetCanceled(cancellationToken));
             });
             await due.Task;
         }
@@ -654,48 +712,47 @@ public sealed class FidelityContext : IAsyncDisposable
             {
                 _delayDeadlines.Remove(token);
             }
+
+            // The check runs again (this thread counts as running it), so the wakeup has arrived.
+            if (Volatile.Read(ref woken) == 1)
+            {
+                Interlocked.Decrement(ref _pendingWakeups);
+            }
         }
     }
 
     /// <summary>
-    /// Moves virtual time on while a <see cref="Delay"/> or a long poll is waiting on it, at
-    /// <see cref="PumpRate"/> times the real time that passed, never past the soonest deadline.
+    /// Moves virtual time on while the check is idle and something is waiting on time: straight to
+    /// the soonest pending delay, long-poll deadline or timer due, so each wait ends exactly on time.
     /// </summary>
     private async Task PumpAsync()
     {
-        var last = _realClock.Elapsed;
         while (!_stopPump.IsCancellationRequested)
         {
             try
             {
-                await Task.Delay(1, _stopPump.Token);
+                // Woken by a returning probe; otherwise looks again every millisecond.
+                await _wakePump.WaitAsync(1, _stopPump.Token);
             }
             catch (OperationCanceledException)
             {
                 return;
             }
 
-            // Deciding and advancing under the gate the check's activity takes, so the check can't
-            // start a step between the two: a pump that is descheduled after deciding would
-            // otherwise move the clock under a request that started meanwhile.
+            // Deciding and advancing under the gate the check's calls and delays take, so none can
+            // start between the two.
             lock (_pumpGate)
             {
-                var now = _realClock.Elapsed;
-                var sinceActivity = now - TimeSpan.FromTicks(_lastActivityTicks);
-
                 // A call in flight is the check working, however long a busy machine takes over it,
                 // unless it is a long poll blocked waiting on time. (A long poll counts as both, so
                 // calls beyond the blocked ones are the ones still working.)
-                var working = _callsInFlight > Cloud.WaitingReceiveCount;
-                if (working || sinceActivity < PumpQuietPeriod)
+                if (Volatile.Read(ref _threadsRunning) > 0
+                    || Volatile.Read(ref _pendingWakeups) > 0
+                    || Volatile.Read(ref _queuedWork) > 0
+                    || _callsInFlight > Cloud.WaitingReceiveCount)
                 {
-                    // The check is busy between steps: hold the clock, and don't bank the real time.
-                    last = now;
                     continue;
                 }
-
-                var step = TimeSpan.FromTicks(Math.Min((now - last).Ticks * PumpRate, MaxPumpStep.Ticks));
-                last = now;
 
                 DateTimeOffset? deadline;
                 lock (_delayDeadlines)
@@ -714,24 +771,127 @@ public sealed class FidelityContext : IAsyncDisposable
                     continue;
                 }
 
-                var untilDeadline = deadline.Value - Time.GetUtcNow();
-                if (untilDeadline <= TimeSpan.Zero)
+                var now = Time.GetUtcNow();
+                if (deadline <= now)
                 {
                     // A wait is due and its waiter hasn't run yet: moving on would make it end late.
                     continue;
                 }
 
-                Time.Advance(untilDeadline < step ? untilDeadline : step);
+                if (((VirtualClock)Time).NextTimerDue is { } timerDue && timerDue < deadline)
+                {
+                    // Something of the cloud's falls due first, and may wake the check: stop there. A
+                    // timer due already (set for no time at all) fires only when the clock moves.
+                    deadline = timerDue > now ? timerDue : now;
+                }
+
+                // Work queued before the check went quiet must have started first: a worker still
+                // queued is the check at work. A probe through the pool's global queue comes back once
+                // what was queued there ahead of it has started. Work queued to a busy thread's own
+                // queue shows only in the pool's count of queued items, which is the whole process's,
+                // so the clock also waits for a moment when nothing at all is queued.
+                var activity = Interlocked.Read(ref _activity);
+                if (Interlocked.Read(ref _probedActivity) != activity)
+                {
+                    SendProbe(activity);
+                    continue;
+                }
+
+                if (ThreadPool.PendingWorkItemCount > 0)
+                {
+                    continue;
+                }
+
+                Time.Advance(deadline.Value - now);
+                if (deadline == now)
+                {
+                    ((VirtualClock)Time).ForgetOverdue(now);
+                }
             }
         }
     }
 
-    /// <summary>Records that the check did something, so the pump holds the clock for <see cref="PumpQuietPeriod"/>.</summary>
-    internal void MarkActivity()
+    /// <summary>Queues a probe for the activity count <paramref name="activity"/>, unless one is already queued.</summary>
+    private void SendProbe(long activity)
     {
-        lock (_pumpGate)
+        if (Interlocked.Exchange(ref _probeOutstanding, 1) == 1)
         {
-            _lastActivityTicks = _realClock.Elapsed.Ticks;
+            return;
+        }
+
+        ThreadPool.UnsafeQueueUserWorkItem(
+            static state =>
+            {
+                var (context, activity) = state;
+                Interlocked.Exchange(ref context._probedActivity, activity);
+                Volatile.Write(ref context._probeOutstanding, 0);
+                try
+                {
+                    context._wakePump.Release();
+                }
+                catch (SemaphoreFullException)
+                {
+                    // The pump is already due to look again.
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The check is over.
+                }
+            },
+            (this, activity),
+            preferLocal: false);
+    }
+
+    /// <summary>
+    /// Records that the check did something, so the pump waits for a fresh probe before it moves
+    /// the clock: whatever the check queued meanwhile must have started first.
+    /// </summary>
+    internal void MarkActivity() => Interlocked.Increment(ref _activity);
+
+    /// <summary>Counts a worker of the check's (<see cref="FidelityTime.Run(Action, CancellationToken)"/>) as at work until it starts.</summary>
+    internal QueuedWork QueueWork()
+    {
+        Interlocked.Increment(ref _queuedWork);
+        MarkActivity();
+        return new QueuedWork(this);
+    }
+
+    /// <summary>A worker queued by <see cref="QueueWork"/>; it stops counting as queued once it starts.</summary>
+    internal sealed class QueuedWork(FidelityContext context)
+    {
+        private int _started;
+
+        /// <summary>
+        /// Called first thing on the worker's thread, which already counts as running the check (its
+        /// execution context carries it), so the check never looks idle in between.
+        /// </summary>
+        public void Start()
+        {
+            if (Interlocked.Exchange(ref _started, 1) == 0)
+            {
+                Interlocked.Decrement(ref context._queuedWork);
+            }
+        }
+    }
+
+    /// <summary>Counts the threads running the check's code: those whose execution context carries it.</summary>
+    private static void OnCurrentContextChanged(AsyncLocalValueChangedArgs<FidelityContext?> args)
+    {
+        if (ReferenceEquals(args.PreviousValue, args.CurrentValue))
+        {
+            return;
+        }
+
+        if (args.PreviousValue is { } left)
+        {
+            Interlocked.Decrement(ref left._threadsRunning);
+            left.MarkActivity();
+        }
+
+        if (args.CurrentValue is { } entered)
+        {
+            Interlocked.Increment(ref entered._threadsRunning);
+            entered.MarkActivity();
         }
     }
 
@@ -740,7 +900,7 @@ public sealed class FidelityContext : IAsyncDisposable
     {
         lock (_pumpGate)
         {
-            _lastActivityTicks = _realClock.Elapsed.Ticks;
+            MarkActivity();
             _callsInFlight++;
         }
     }
@@ -750,7 +910,7 @@ public sealed class FidelityContext : IAsyncDisposable
         lock (_pumpGate)
         {
             _callsInFlight--;
-            _lastActivityTicks = _realClock.Elapsed.Ticks;
+            MarkActivity();
         }
     }
 
@@ -759,7 +919,7 @@ public sealed class FidelityContext : IAsyncDisposable
     {
         lock (_pumpGate)
         {
-            _lastActivityTicks = _realClock.Elapsed.Ticks;
+            MarkActivity();
             Time.Advance(RequestLatency);
         }
     }
@@ -861,6 +1021,7 @@ public sealed class FidelityContext : IAsyncDisposable
         await _stopPump.CancelAsync();
         await _pump;
         _stopPump.Dispose();
+        _wakePump.Dispose();
         _handler.Dispose();
         _snsHandler.Dispose();
         _eventsHandler.Dispose();
@@ -868,6 +1029,140 @@ public sealed class FidelityContext : IAsyncDisposable
         _streamsHandler.Dispose();
         _s3Handler.Dispose();
         _noTraceContext.Dispose();
+    }
+
+    /// <summary>
+    /// The check's <see cref="FakeTimeProvider"/>, keeping track of when each of its timers falls due
+    /// next, so the pump can stop the clock there. A timer that fires counts as activity: its callback
+    /// may have woken the check.
+    /// </summary>
+    private sealed class VirtualClock(FidelityContext context, DateTimeOffset start) : FakeTimeProvider(start)
+    {
+        private readonly ConcurrentDictionary<TrackedTimer, byte> _scheduled = new();
+
+        /// <summary>When the soonest scheduled timer falls due, if any is scheduled.</summary>
+        public DateTimeOffset? NextTimerDue
+        {
+            get
+            {
+                var soonest = long.MaxValue;
+                foreach (var timer in _scheduled.Keys)
+                {
+                    soonest = Math.Min(soonest, Volatile.Read(ref timer.DueTicks));
+                }
+
+                return soonest == long.MaxValue ? null : new DateTimeOffset(soonest, TimeSpan.Zero);
+            }
+        }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new TrackedTimer(this, callback, state);
+            timer.Schedule(() => timer.Inner = base.CreateTimer(static s => ((TrackedTimer)s!).Fire(), timer, dueTime, period), dueTime, period);
+            return timer;
+        }
+
+        /// <summary>
+        /// Stops tracking the timers that were due by <paramref name="now"/> but didn't fire when the
+        /// clock was set to it: their due time is a guess that came out early (the clock moved while
+        /// one was set), and the pump would otherwise keep stopping the clock there.
+        /// </summary>
+        public void ForgetOverdue(DateTimeOffset now)
+        {
+            foreach (var timer in _scheduled.Keys)
+            {
+                if (Volatile.Read(ref timer.DueTicks) <= now.UtcTicks)
+                {
+                    _scheduled.TryRemove(timer, out _);
+                }
+            }
+        }
+
+        private sealed class TrackedTimer(VirtualClock clock, TimerCallback callback, object? state) : ITimer
+        {
+            private readonly Lock _gate = new();
+            private int _fired;
+            private TimeSpan _period;
+            public long DueTicks = long.MaxValue;
+            public ITimer? Inner;
+
+            /// <summary>
+            /// Sets the inner timer through <paramref name="set"/>, then records when it falls due,
+            /// read after it is set: the clock may move meanwhile (another request's latency), and a
+            /// due time read before would come out early. A timer that fired meanwhile has recorded
+            /// its own next due time.
+            /// </summary>
+            public void Schedule(Action set, TimeSpan dueTime, TimeSpan period)
+            {
+                int fired;
+                lock (_gate)
+                {
+                    // Before the timer is set: it may fire as it is set.
+                    _period = period;
+                    fired = _fired;
+                }
+
+                set();
+                lock (_gate)
+                {
+                    if (fired == _fired)
+                    {
+                        Set(dueTime == Timeout.InfiniteTimeSpan ? null : clock.GetUtcNow() + dueTime);
+                    }
+                }
+            }
+
+            public void Fire()
+            {
+                lock (_gate)
+                {
+                    _fired++;
+                    // The clock reads the time the timer fell due. A periodic timer fires again a
+                    // period later.
+                    Set(_period == Timeout.InfiniteTimeSpan || _period == TimeSpan.Zero ? null : clock.GetUtcNow() + _period);
+                }
+
+                clock.Context.MarkActivity();
+                callback(state);
+            }
+
+            private void Set(DateTimeOffset? due)
+            {
+                Volatile.Write(ref DueTicks, due?.UtcTicks ?? long.MaxValue);
+                if (due is null)
+                {
+                    clock._scheduled.TryRemove(this, out _);
+                }
+                else
+                {
+                    clock._scheduled[this] = 0;
+                }
+            }
+
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                var changed = false;
+                Schedule(() => changed = Inner!.Change(dueTime, period), dueTime, period);
+                return changed;
+            }
+
+            public void Dispose()
+            {
+                Inner?.Dispose();
+                lock (_gate)
+                {
+                    Set(null);
+                }
+            }
+
+            public ValueTask DisposeAsync()
+            {
+                Dispose();
+                return ValueTask.CompletedTask;
+            }
+        }
+
+        public FidelityContext Context => context;
     }
 
     /// <summary>
@@ -892,9 +1187,16 @@ public sealed class FidelityContext : IAsyncDisposable
 
             var concurrent = Interlocked.Increment(ref context._requestsInFlight) > 1
                 || Volatile.Read(ref context._concurrentSections) > 0;
+
+            // The check's token cancels its every request, a long poll blocked in the cloud included.
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, context.CancellationToken);
+            cancellationToken = linked.Token;
             try
             {
+                // Charged even when cancelled, so a loop that retries whatever fails until a deadline
+                // on the clock still gets there.
                 context.ChargeRequest();
+                cancellationToken.ThrowIfCancellationRequested();
                 if (concurrent)
                 {
                     // Against SQS, concurrent calls overlap because each takes real time on the
@@ -906,11 +1208,21 @@ public sealed class FidelityContext : IAsyncDisposable
 
                 // Through the thread pool's global queue: Task.Yield on a pool thread would queue to
                 // that thread's local queue, and the same caller would run again first.
-                return await Task.Factory.StartNew(
+                var response = await Task.Factory.StartNew(
                     () => base.SendAsync(request, cancellationToken),
                     cancellationToken,
                     TaskCreationOptions.PreferFairness,
                     TaskScheduler.Default).Unwrap();
+
+                // A cancelled long poll answers what it has (nothing, as SQS would once its wait was
+                // cut short); a cancelled check gets the cancellation instead.
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    response.Dispose();
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                return response;
             }
             finally
             {
@@ -988,8 +1300,9 @@ public sealed class FidelityContext : IAsyncDisposable
     /// Counts each SDK call of a context's clients as a call in flight from the moment it is made to
     /// the moment it returns, so the clock holds while the SDK marshals, signs, retries and unmarshals
     /// as well as while the cloud serves the request: on a busy machine those can take tens of
-    /// milliseconds, which the pump would otherwise turn into seconds. Registered once with the SDK;
-    /// other clients' calls pass straight through.
+    /// milliseconds, which the pump would otherwise turn into seconds. Also takes the backoff out of
+    /// the retries of the clients <see cref="WithoutRetryBackoff"/> creates. Registered once with the
+    /// SDK; other clients' calls pass straight through.
     /// </summary>
     private sealed class SdkCallCustomizer : Amazon.Runtime.Internal.IRuntimePipelineCustomizer
     {
@@ -1004,8 +1317,54 @@ public sealed class FidelityContext : IAsyncDisposable
 
         public static void EnsureRegistered() => _ = Registration.Value;
 
-        // Outermost, so the call counts from before marshalling to after unmarshalling.
-        public void Customize(Type type, Amazon.Runtime.Internal.RuntimePipeline pipeline) => pipeline.AddHandler(new SdkCallHandler());
+        public void Customize(Type type, Amazon.Runtime.Internal.RuntimePipeline pipeline)
+        {
+            if (ClientUnderConstruction is { } config
+                && pipeline.EnumerateHandlers().OfType<Amazon.Runtime.Internal.RetryHandler>().FirstOrDefault() is { } retries)
+            {
+                // The policy the SDK chose, without its backoff. Any other policy is left as it is.
+                RetryPolicy? policy = retries.RetryPolicy.GetType() switch
+                {
+                    var t when t == typeof(Amazon.S3.Internal.AmazonS3StandardRetryPolicy) => new NoBackoffS3RetryPolicy(config),
+                    var t when t == typeof(Amazon.Runtime.Internal.StandardRetryPolicy) => new NoBackoffRetryPolicy(config),
+                    _ => null,
+                };
+                if (policy is not null)
+                {
+                    pipeline.ReplaceHandler<Amazon.Runtime.Internal.RetryHandler>(new Amazon.Runtime.Internal.RetryHandler(policy));
+                }
+            }
+
+            // Outermost, so the call counts from before marshalling to after unmarshalling.
+            pipeline.AddHandler(new SdkCallHandler());
+        }
+    }
+
+    /// <summary>
+    /// The SDK's standard retry policy, retrying without backing off. The SDK backs off in real time
+    /// (seconds, for a throttling error such as DynamoDB's <c>LimitExceededException</c>), while the call
+    /// holds the virtual clock, so its backoff never took virtual time: on that clock a retry is
+    /// immediate, as it is against AWS next to the minutes a GSI build or a table change takes. A
+    /// backoff on the virtual clock would outlast the cloud's shortened transitions, and a retry could
+    /// succeed where AWS's fails.
+    /// </summary>
+    private sealed class NoBackoffRetryPolicy(IClientConfig config) : Amazon.Runtime.Internal.StandardRetryPolicy(config)
+    {
+        public override void WaitBeforeRetry(IExecutionContext executionContext)
+        {
+        }
+
+        public override Task WaitBeforeRetryAsync(IExecutionContext executionContext) => Task.CompletedTask;
+    }
+
+    /// <summary>S3's standard retry policy (which also follows a bucket's region), retrying without backing off as <see cref="NoBackoffRetryPolicy"/> does.</summary>
+    private sealed class NoBackoffS3RetryPolicy(IClientConfig config) : Amazon.S3.Internal.AmazonS3StandardRetryPolicy(config)
+    {
+        public override void WaitBeforeRetry(IExecutionContext executionContext)
+        {
+        }
+
+        public override Task WaitBeforeRetryAsync(IExecutionContext executionContext) => Task.CompletedTask;
     }
 
     private sealed class SdkCallHandler : Amazon.Runtime.Internal.PipelineHandler

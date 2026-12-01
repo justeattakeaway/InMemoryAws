@@ -68,7 +68,7 @@ public sealed class ExecuteTransactionSharedTokenConcurrentSubmittersApplyOnce
             (string? Code, string? Message)?[] outcomes;
             using (ctx.Concurrently())
             {
-                outcomes = await Task.WhenAll(Enumerable.Range(0, Callers).Select(_ => Task.Run(Submit, cancellationToken)));
+                outcomes = await Task.WhenAll(Enumerable.Range(0, Callers).Select(_ => FidelityTime.Run(Submit, cancellationToken)));
             }
 
             var losers = outcomes.Where(o => o is not null).Select(o => o!.Value).ToList();

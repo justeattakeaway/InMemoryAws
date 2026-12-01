@@ -41,7 +41,7 @@ public sealed class ConcurrentWritesEachAppearExactlyOnce
 
         using (ctx.Concurrently())
         {
-            await Task.WhenAll(written.Select(name => Task.Run(() => Put(name), cancellationToken)));
+            await Task.WhenAll(written.Select(name => FidelityTime.Run(() => Put(name), cancellationToken)));
         }
 
         var tagged = await Drain(streams, shardIds, horizon, want: Keys);

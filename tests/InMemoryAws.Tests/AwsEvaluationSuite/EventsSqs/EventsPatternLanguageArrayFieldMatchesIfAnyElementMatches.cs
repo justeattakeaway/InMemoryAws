@@ -234,7 +234,9 @@ public sealed class EventsPatternLanguageArrayFieldMatchesIfAnyElementMatches
         var window = TimeSpan.FromSeconds(windowS);
         while (started.Elapsed < window)
         {
-            var wait = Math.Max(0, Math.Min(2, (int)(window - started.Elapsed).TotalSeconds));
+            // Rounded up where upstream truncates: the last second of the window is one long poll, not a
+            // tight loop of short polls.
+            var wait = Math.Max(0, Math.Min(2, (int)Math.Ceiling((window - started.Elapsed).TotalSeconds)));
             var msgs = (await sqs.ReceiveMessageAsync(new ReceiveMessageRequest { QueueUrl = url, MaxNumberOfMessages = 10, WaitTimeSeconds = wait })).Messages ?? [];
             foreach (var m in msgs)
             {
@@ -263,7 +265,7 @@ public sealed class EventsPatternLanguageArrayFieldMatchesIfAnyElementMatches
 
     private static async Task<Dictionary<string, List<JsonNode?>>> DrainAll(Env env, Dictionary<string, RuleInfo> queues, double windowS)
     {
-        var futs = queues.ToDictionary(kv => kv.Key, kv => Task.Run(() => DrainOne(env.Sqs, kv.Value.Url, windowS)));
+        var futs = queues.ToDictionary(kv => kv.Key, kv => FidelityTime.Run(() => DrainOne(env.Sqs, kv.Value.Url, windowS)));
         await Task.WhenAll(futs.Values);
         return futs.ToDictionary(kv => kv.Key, kv => kv.Value.Result);
     }

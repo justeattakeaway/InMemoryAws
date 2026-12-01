@@ -63,7 +63,7 @@ public sealed class ConcurrentCreateBackupDuplicateNameAccepted
 
         using (ctx.Concurrently())
         {
-            await Task.WhenAll(Enumerable.Range(0, concurrency).Select(i => Task.Run(() => Create(i), cancellationToken)));
+            await Task.WhenAll(Enumerable.Range(0, concurrency).Select(i => FidelityTime.Run(() => Create(i), cancellationToken)));
         }
 
         foreach (var r in results)

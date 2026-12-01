@@ -130,6 +130,12 @@ public sealed class MessageRetentionPeriodExpiresUndeletedMessage
                 VisibilityTimeout = 0,
             })).Messages ?? []).Select(m => m.Body)];
             empties = lastBodies.Count == 0 ? empties + 1 : 0;
+            if (lastBodies.Count > 0)
+            {
+                // The message is still visible, so the receive returned at once. Upstream relies on the
+                // network round trip to pace this loop; poll once a second instead of in a tight loop.
+                await FidelityTime.Delay(TimeSpan.FromSeconds(1));
+            }
         }
 
         Ensure(empties >= EmptyPolls,

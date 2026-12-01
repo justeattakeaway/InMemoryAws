@@ -90,7 +90,7 @@ public sealed class Check32WayConditionalCounterNoLostUpdateWithAuditTrail
         (int Worker, int Rejections, string? Error)[] results;
         using (ctx.Concurrently())
         {
-            results = await Task.WhenAll(Enumerable.Range(0, Racers).Select(w => Task.Run(() => Racer(w), cancellationToken)));
+            results = await Task.WhenAll(Enumerable.Range(0, Racers).Select(w => FidelityTime.Run(() => Racer(w), cancellationToken)));
         }
 
         var errors = results.Where(r => r.Error is not null).Select(r => r.Error).ToList();

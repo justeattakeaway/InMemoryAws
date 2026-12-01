@@ -32,7 +32,7 @@ public sealed class ConcurrentCreateTopicSameNameConverges
         async Task<string> Create() =>
             (await sns.CreateTopicAsync(new CreateTopicRequest { Name = name, Attributes = new(attrs) })).TopicArn;
 
-        var arns = await Task.WhenAll(Enumerable.Range(0, Callers).Select(_ => Task.Run(Create)));
+        var arns = await Task.WhenAll(Enumerable.Range(0, Callers).Select(_ => FidelityTime.Run(Create)));
         var arn = arns[0];
         Ensure(arns.ToHashSet().SetEquals([arn]), $"concurrent creators got {arns.Distinct().Count()} distinct TopicArns");
         Ensure(arn == expectedArn, "the TopicArn must be the deterministic ARN for this name");

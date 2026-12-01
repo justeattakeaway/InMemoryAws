@@ -52,8 +52,8 @@ public sealed class S3ConcurrentCopyWhileTheSourceIsBeingDeletedNeverYieldsAPart
         (string Dest, string? ETag, (string?, string?)? Code)[] outcomes;
         using (ctx.Concurrently())
         {
-            var copies = Enumerable.Range(0, Copies).Select(i => Task.Run(() => Copy(i))).ToList();
-            var delete = Task.Run(() => s3.DeleteObjectAsync(bucket, SourceKey));
+            var copies = Enumerable.Range(0, Copies).Select(i => FidelityTime.Run(() => Copy(i))).ToList();
+            var delete = FidelityTime.Run(() => s3.DeleteObjectAsync(bucket, SourceKey));
             outcomes = await Task.WhenAll(copies);
             await delete; // re-raise anything the delete thread hit
         }

@@ -93,7 +93,8 @@ public sealed class SnsHttpSubscriptionTests : IDisposable
         });
         subscribe.SubscriptionArn.ShouldNotBe("pending confirmation");
 
-        await RecordingHttpHandler.WaitForRequestsAsync(() => _endpoint.RequestsOfType("SubscriptionConfirmation").Count, 2);
+        // The second Subscribe returned the pending subscription, so one confirmation was sent in all.
+        await RecordingHttpHandler.WaitForRequestsAsync(() => _endpoint.RequestsOfType("SubscriptionConfirmation").Count, 1);
 
         var confirmation = _endpoint.RequestsOfType("SubscriptionConfirmation").Last();
         confirmation.Uri.ToString().ShouldBe(Endpoint);

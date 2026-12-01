@@ -181,8 +181,8 @@ public sealed class HotPartitionKeyThrottledWhileDistributedKeysAtSameRateReject
 
         using (ctx.Concurrently())
         {
-            var futures = Enumerable.Range(0, 100).Select(_ => Task.Run(BatchWriter))
-                .Concat(Enumerable.Range(0, nProbe).Select(w => Task.Run(() => Probe(w))))
+            var futures = Enumerable.Range(0, 100).Select(_ => FidelityTime.Run(BatchWriter))
+                .Concat(Enumerable.Range(0, nProbe).Select(w => FidelityTime.Run(() => Probe(w))))
                 .ToList();
             await Task.WhenAll(futures);
         }
@@ -360,7 +360,7 @@ public sealed class HotPartitionKeyThrottledWhileDistributedKeysAtSameRateReject
         int[] counts;
         using (ctx.Concurrently())
         {
-            counts = await Task.WhenAll(keys.Select(k => Task.Run(() => CountPk(rd, table, k), cancellationToken)));
+            counts = await Task.WhenAll(keys.Select(k => FidelityTime.Run(() => CountPk(rd, table, k), cancellationToken)));
         }
 
         var perKey = keys.Zip(counts).ToDictionary(p => p.First, p => p.Second, StringComparer.Ordinal);

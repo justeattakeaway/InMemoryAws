@@ -93,8 +93,8 @@ public sealed class ConcS3ConditionalWritesGetDuringOverwriteReturnsAWholeVersio
         List<int>[] seenAll;
         using (ctx.Concurrently())
         {
-            var w = Task.Run(Writer);
-            var readers = Enumerable.Range(0, Readers).Select(r => Task.Run(() => Reader(r))).ToList();
+            var w = FidelityTime.Run(Writer);
+            var readers = Enumerable.Range(0, Readers).Select(r => FidelityTime.Run(() => Reader(r))).ToList();
             await w;
             seenAll = await Task.WhenAll(readers);
         }

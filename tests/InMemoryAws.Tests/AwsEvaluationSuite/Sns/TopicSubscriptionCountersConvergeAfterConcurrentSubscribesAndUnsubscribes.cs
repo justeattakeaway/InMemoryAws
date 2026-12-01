@@ -50,7 +50,7 @@ public sealed class TopicSubscriptionCountersConvergeAfterConcurrentSubscribesAn
         string[] arns;
         using (ctx.Concurrently())
         {
-            arns = await Task.WhenAll(targets.Select(t => Task.Run(() => Subscribe(t))));
+            arns = await Task.WhenAll(targets.Select(t => FidelityTime.Run(() => Subscribe(t))));
         }
 
         var confirmed = arns.Take(Confirmed).ToList();
@@ -70,7 +70,7 @@ public sealed class TopicSubscriptionCountersConvergeAfterConcurrentSubscribesAn
 
         using (ctx.Concurrently())
         {
-            await Task.WhenAll(confirmed.Take(Removed).Select(arn => Task.Run(() => sns.UnsubscribeAsync(new UnsubscribeRequest { SubscriptionArn = arn }))));
+            await Task.WhenAll(confirmed.Take(Removed).Select(arn => FidelityTime.Run(() => sns.UnsubscribeAsync(new UnsubscribeRequest { SubscriptionArn = arn }))));
         }
 
         await Converge(sns, topic, (Confirmed - Removed, Pending), "after the concurrent unsubscribes");

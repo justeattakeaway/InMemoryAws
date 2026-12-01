@@ -94,7 +94,7 @@ public sealed class FifoMessageGroupDedupScopeHoldsPerGroupUnderConcurrentPublis
             return first!;
         }
 
-        var firstsList = await Task.WhenAll(Enumerable.Range(0, Groups).Select(g => Task.Run(() => PublishGroup(g))));
+        var firstsList = await Task.WhenAll(Enumerable.Range(0, Groups).Select(g => FidelityTime.Run(() => PublishGroup(g))));
         var firsts = firstsList.Select((first, g) => (g, first)).ToDictionary(x => x.g, x => x.first);
 
         var delivered = await Drain(sqs, url, Groups, 120);

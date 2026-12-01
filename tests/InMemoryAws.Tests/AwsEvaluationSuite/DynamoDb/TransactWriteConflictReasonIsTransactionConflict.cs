@@ -101,7 +101,7 @@ public sealed class TransactWriteConflictReasonIsTransactionConflict
         (string? Message, List<CancellationReason>? Reasons)?[] outcomes;
         using (ctx.Concurrently())
         {
-            outcomes = await Task.WhenAll(Enumerable.Range(0, Workers).Select(w => Task.Run(() => Contend(ddb, table, w, 1), cancellationToken)));
+            outcomes = await Task.WhenAll(Enumerable.Range(0, Workers).Select(w => FidelityTime.Run(() => Contend(ddb, table, w, 1), cancellationToken)));
         }
 
         var committed = outcomes.Count(o => o is null);

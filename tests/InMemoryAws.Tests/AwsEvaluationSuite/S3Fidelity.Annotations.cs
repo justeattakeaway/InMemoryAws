@@ -67,7 +67,7 @@ public static partial class S3Fidelity
         using var slots = new SemaphoreSlim(workers);
         using (ctx.Concurrently())
         {
-            return await Task.WhenAll(items.Select(item => Task.Run(async () =>
+            return await Task.WhenAll(items.Select(item => FidelityTime.Run(async () =>
             {
                 await slots.WaitAsync(ctx.CancellationToken);
                 try

@@ -112,7 +112,7 @@ public sealed class CustomBusFanoutIsAtLeastOnceAndOrderIndependent
         var deadline = FidelityTime.StartNew();
         var futures = urls.ToDictionary(
             kv => kv.Key,
-            kv => Enumerable.Range(0, 3).Select(_ => Task.Run(() => Drain(sqs, kv.Value, expected[kv.Key].Count, deadline))).ToList(),
+            kv => Enumerable.Range(0, 3).Select(_ => FidelityTime.Run(() => Drain(sqs, kv.Value, expected[kv.Key].Count, deadline))).ToList(),
             StringComparer.Ordinal);
         var observed = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var (rule, fs) in futures)

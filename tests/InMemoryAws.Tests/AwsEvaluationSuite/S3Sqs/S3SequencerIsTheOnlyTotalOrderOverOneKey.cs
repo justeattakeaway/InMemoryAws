@@ -140,7 +140,7 @@ public sealed partial class S3SequencerIsTheOnlyTotalOrderOverOneKey
         Issued[] issued;
         using (ctx.Concurrently())
         {
-            issued = await Task.WhenAll(plan.Select(p => Task.Run(() => Op(p), cancellationToken)));
+            issued = await Task.WhenAll(plan.Select(p => FidelityTime.Run(() => Op(p), cancellationToken)));
         }
 
         Ensure(issued.Length == Ops, $"only {issued.Length} of {Ops} operations returned");

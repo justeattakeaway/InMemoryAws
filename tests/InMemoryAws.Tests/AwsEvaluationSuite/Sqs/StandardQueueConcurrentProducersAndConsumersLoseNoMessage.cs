@@ -112,8 +112,8 @@ public sealed class StandardQueueConcurrentProducersAndConsumersLoseNoMessage
             }
         }
 
-        var consumers = Enumerable.Range(0, Consumers).Select(c => Task.Run(() => Consumer(c))).ToList();
-        var producers = Enumerable.Range(0, Producers).Select(p => Task.Run(() => Producer(p))).ToList();
+        var consumers = Enumerable.Range(0, Consumers).Select(c => FidelityTime.Run(() => Consumer(c))).ToList();
+        var producers = Enumerable.Range(0, Producers).Select(p => FidelityTime.Run(() => Producer(p))).ToList();
         foreach (var f in producers)
         {
             await f;

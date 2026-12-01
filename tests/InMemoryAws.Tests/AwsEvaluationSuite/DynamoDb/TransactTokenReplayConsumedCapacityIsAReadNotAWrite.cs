@@ -95,7 +95,7 @@ public sealed class TransactTokenReplayConsumedCapacityIsAReadNotAWrite
         (string Kind, ConsumedCapacity? Capacity, string? Code)[] results;
         using (ctx.Concurrently())
         {
-            results = await Task.WhenAll(Enumerable.Range(0, Racers).Select(_ => Task.Run(Racer, cancellationToken)));
+            results = await Task.WhenAll(Enumerable.Range(0, Racers).Select(_ => FidelityTime.Run(Racer, cancellationToken)));
         }
 
         var errors = results.Where(r => r.Kind == "err").Select(r => r.Code).ToList();

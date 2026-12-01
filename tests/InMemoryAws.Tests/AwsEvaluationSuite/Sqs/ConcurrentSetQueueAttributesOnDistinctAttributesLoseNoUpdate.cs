@@ -54,7 +54,7 @@ public sealed class ConcurrentSetQueueAttributesOnDistinctAttributesLoseNoUpdate
                 await sqs.SetQueueAttributesAsync(new SetQueueAttributesRequest { QueueUrl = url, Attributes = new() { [item.Key] = item.Value } });
             }
 
-            await Task.WhenAll(want.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(item => Task.Run(() => Write(item))));
+            await Task.WhenAll(want.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(item => FidelityTime.Run(() => Write(item))));
 
             var got = await Converge(sqs, url, want);
             var lost = want.Where(kv => got.GetValueOrDefault(kv.Key) != kv.Value)

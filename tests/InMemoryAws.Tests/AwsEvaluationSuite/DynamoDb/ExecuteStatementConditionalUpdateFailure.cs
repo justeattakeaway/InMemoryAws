@@ -36,7 +36,7 @@ public sealed class ExecuteStatementConditionalUpdateFailure
         (ExecuteStatementResponse? Response, AwsError? Error)[] results;
         using (ctx.Concurrently())
         {
-            results = await Task.WhenAll(Enumerable.Range(0, n).Select(_ => Task.Run(TryClaim, cancellationToken)));
+            results = await Task.WhenAll(Enumerable.Range(0, n).Select(_ => FidelityTime.Run(TryClaim, cancellationToken)));
         }
 
         var successes = results.Count(r => r.Error is null);

@@ -110,7 +110,7 @@ public sealed class ConcurrentPutEventsUniqueEventIds
     private static async Task<List<(T? Response, Exception? Exception)>> RunConcurrent<T>(List<Func<Task<T>>> fns)
         where T : class
     {
-        var tasks = fns.Select(fn => Task.Run(async () =>
+        var tasks = fns.Select(fn => FidelityTime.Run(async () =>
         {
             try
             {

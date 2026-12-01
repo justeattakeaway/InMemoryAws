@@ -102,7 +102,7 @@ public sealed class ConcurrentDeleteBackupSingleWinner
     /// <summary>Runs every fn concurrently; each result is its response or the exception it raised.</summary>
     private static async Task<object[]> RunConcurrent<T>(IReadOnlyList<Func<Task<T>>> fns)
         where T : class =>
-        await Task.WhenAll(fns.Select(fn => Task.Run<object>(async () =>
+        await Task.WhenAll(fns.Select(fn => FidelityTime.Run<object>(async () =>
         {
             try
             {

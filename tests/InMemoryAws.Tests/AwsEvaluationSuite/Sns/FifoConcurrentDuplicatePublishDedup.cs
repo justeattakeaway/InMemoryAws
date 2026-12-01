@@ -194,7 +194,7 @@ public sealed class FifoConcurrentDuplicatePublishDedup
     private static async Task<object[]> RunConcurrent<T>(List<Func<Task<T>>> fns)
         where T : class
     {
-        var tasks = fns.Select(fn => Task.Run(async () =>
+        var tasks = fns.Select(fn => FidelityTime.Run(async () =>
         {
             try
             {

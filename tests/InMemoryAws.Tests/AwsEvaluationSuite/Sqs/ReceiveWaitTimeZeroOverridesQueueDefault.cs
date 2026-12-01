@@ -44,7 +44,7 @@ public sealed class ReceiveWaitTimeZeroOverridesQueueDefault
             }
         };
 
-        var future = Task.Run(() => sqs.ReceiveMessageAsync(new ReceiveMessageRequest
+        var future = FidelityTime.Run(() => sqs.ReceiveMessageAsync(new ReceiveMessageRequest
         {
             QueueUrl = url,
             MaxNumberOfMessages = 1,

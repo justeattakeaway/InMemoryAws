@@ -32,7 +32,7 @@ public sealed class ConcurrentTagQueueNoLostUpdates
             return item.Key;
         }
 
-        var doneKeys = await Task.WhenAll(tagPairs.Select(item => Task.Run(() => Tag(item))));
+        var doneKeys = await Task.WhenAll(tagPairs.Select(item => FidelityTime.Run(() => Tag(item))));
         Ensure(doneKeys.ToHashSet().SetEquals(tagPairs.Keys),
             $"expected TagQueue to complete for every key [{string.Join(", ", tagPairs.Keys.Order(StringComparer.Ordinal))}], " +
             $"got [{string.Join(", ", doneKeys.Order(StringComparer.Ordinal))}]");

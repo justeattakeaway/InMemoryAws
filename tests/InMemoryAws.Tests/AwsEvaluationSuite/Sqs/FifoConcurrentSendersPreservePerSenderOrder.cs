@@ -48,7 +48,7 @@ public sealed class FifoConcurrentSendersPreservePerSenderOrder
             }
         }
 
-        await Task.WhenAll(Enumerable.Range(0, numThreads).Select(threadId => Task.Run(() => Sender(threadId))));
+        await Task.WhenAll(Enumerable.Range(0, numThreads).Select(threadId => FidelityTime.Run(() => Sender(threadId))));
 
         var received = new List<Message>();
         var deadline = FidelityTime.StartNew();
