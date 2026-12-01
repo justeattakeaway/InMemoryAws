@@ -421,6 +421,12 @@ so the whole suite takes seconds:
   waits between polls: `FidelityTime.Delay`, or a long poll whose wait is rounded up, not down.
 - **Budgets and timeouts:** the runner's per-check budgets (`ctx.time_left()`) are in virtual
   time. Each test's `[Timeout]` is real time, and only stops a hung check.
+- **Cancellation:** pass the test's `CancellationToken` to the `FidelityContext`. When the test is
+  cancelled (its `[Timeout]`, or the run stopped), the check's requests (a blocked long poll
+  included), `FidelityTime.Delay` and `FidelityTime.WaitAsync` throw, `FidelityTime.Run` workers not
+  yet started never start, and the clock stops, so nothing of an abandoned check keeps running. A
+  cancelled request still costs its latency, so a loop that retries every failure until a deadline
+  on the clock still ends.
 
 SNS runs on the same clock: deliveries to SQS happen during the Publish, and a FIFO topic's
 five-minute deduplication window and its message archive are measured on the cloud's clock.

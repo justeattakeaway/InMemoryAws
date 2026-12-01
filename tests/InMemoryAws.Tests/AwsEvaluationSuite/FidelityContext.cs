@@ -88,7 +88,7 @@ public sealed class FidelityContext : IAsyncDisposable
     private readonly Dictionary<string, AmazonS3Client> _s3Clients = new(StringComparer.Ordinal);
     private readonly FidelityStopwatch _clock;
     private readonly TimeSpan _budget;
-    private readonly CancellationTokenSource _stopPump = new();
+    private readonly CancellationTokenSource _stopPump;
     private readonly Task _pump;
     private readonly RequestLatencyHandler _handler;
     private readonly RequestLatencyHandler _snsHandler;
@@ -115,6 +115,8 @@ public sealed class FidelityContext : IAsyncDisposable
         SdkCallCustomizer.EnsureRegistered();
         _budget = TimeSpan.FromMilliseconds(budgetMilliseconds);
         CancellationToken = cancellationToken;
+        // A cancelled check stops the clock: nothing it waits on will move again.
+        _stopPump = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         Time = new VirtualClock(this, DateTimeOffset.UtcNow);
         _clock = new FidelityStopwatch(Time);
         Cloud = new InMemoryAwsCloud
@@ -165,6 +167,9 @@ public sealed class FidelityContext : IAsyncDisposable
         }
     }
 
+    /// <summary>The clock's pump, which ends once the check is cancelled or disposed.</summary>
+    internal Task Pump => _pump;
+
     /// <summary>The context of the check running on this async flow, for <see cref="FidelityTime"/>.</summary>
     internal static FidelityContext Current =>
         CurrentContext.Value ?? throw new InvalidOperationException("No FidelityContext has been created on this async flow.");
@@ -183,7 +188,13 @@ public sealed class FidelityContext : IAsyncDisposable
     /// <summary><c>ctx.account</c>, and what <c>sts.get_caller_identity()["Account"]</c> answers.</summary>
     public string Account => Cloud.CurrentAccountId;
 
-    /// <summary>Cancelled when the test's real-time <see cref="HangTimeoutMilliseconds"/> elapses.</summary>
+    /// <summary>
+    /// The test's token, cancelled when its real-time <see cref="HangTimeoutMilliseconds"/> elapses or
+    /// the run is stopped. It cancels everything the check waits on through the context: its
+    /// requests (a long poll included), <see cref="FidelityTime.Delay"/> and
+    /// <see cref="FidelityTime.WaitAsync"/>, and the <see cref="FidelityTime.Run(Action, CancellationToken)"/>
+    /// workers not started yet. It also stops the clock.
+    /// </summary>
     public CancellationToken CancellationToken { get; }
 
     /// <summary><c>ctx.client("sqs")</c>: the default client, in <see cref="Region"/>.</summary>
@@ -631,9 +642,17 @@ public sealed class FidelityContext : IAsyncDisposable
     /// <summary><c>ctx.on_cleanup(fn)</c>: runs after the check, last registered first; errors are ignored.</summary>
     public void OnCleanup(Func<Task> cleanup) => _cleanups.Add(cleanup);
 
-    /// <summary>Waits <paramref name="delay"/> of virtual time, moving the clock on while waiting.</summary>
+    /// <summary>
+    /// Waits <paramref name="delay"/> of virtual time, moving the clock on while waiting. Cancelled by
+    /// <paramref name="cancellationToken"/> or the check's <see cref="CancellationToken"/>.
+    /// </summary>
     public async Task Delay(TimeSpan delay, CancellationToken cancellationToken = default)
     {
+        using var linked = cancellationToken.CanBeCanceled && CancellationToken.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, CancellationToken)
+            : null;
+        cancellationToken = linked?.Token ?? (cancellationToken.CanBeCanceled ? cancellationToken : CancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         if (delay <= TimeSpan.Zero)
         {
             await Task.Yield();
@@ -1168,9 +1187,16 @@ public sealed class FidelityContext : IAsyncDisposable
 
             var concurrent = Interlocked.Increment(ref context._requestsInFlight) > 1
                 || Volatile.Read(ref context._concurrentSections) > 0;
+
+            // The check's token cancels its every request, a long poll blocked in the cloud included.
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, context.CancellationToken);
+            cancellationToken = linked.Token;
             try
             {
+                // Charged even when cancelled, so a loop that retries whatever fails until a deadline
+                // on the clock still gets there.
                 context.ChargeRequest();
+                cancellationToken.ThrowIfCancellationRequested();
                 if (concurrent)
                 {
                     // Against SQS, concurrent calls overlap because each takes real time on the
@@ -1182,11 +1208,21 @@ public sealed class FidelityContext : IAsyncDisposable
 
                 // Through the thread pool's global queue: Task.Yield on a pool thread would queue to
                 // that thread's local queue, and the same caller would run again first.
-                return await Task.Factory.StartNew(
+                var response = await Task.Factory.StartNew(
                     () => base.SendAsync(request, cancellationToken),
                     cancellationToken,
                     TaskCreationOptions.PreferFairness,
                     TaskScheduler.Default).Unwrap();
+
+                // A cancelled long poll answers what it has (nothing, as SQS would once its wait was
+                // cut short); a cancelled check gets the cancellation instead.
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    response.Dispose();
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                return response;
             }
             finally
             {
