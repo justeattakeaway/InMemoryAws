@@ -27,16 +27,15 @@
   ],
   "packageRules": [
     {
+      "description": "The AWS SDK v3 test project stays on v3 (3.7.x), taking its patch updates in a group of its own",
       "matchPackageNames": [
-        "AWSSDK.SimpleNotificationService",
-        "AWSSDK.SQS",
-        "AWSSDK.EventBridge",
-        "AWSSDK.DynamoDBv2"
+        "/^AWSSDK\\./"
       ],
       "matchFileNames": [
         "tests/InMemoryAws.Tests.AwsSdkV3/**"
       ],
-      "enabled": false
+      "allowedVersions": "<4",
+      "groupName": "AWS SDK v3"
     },
     {
       "groupName": "Aspire",
