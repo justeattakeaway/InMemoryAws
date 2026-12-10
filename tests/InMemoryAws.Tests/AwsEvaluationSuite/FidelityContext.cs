@@ -1357,7 +1357,10 @@ public sealed class FidelityContext : IAsyncDisposable
         public override Task WaitBeforeRetryAsync(IExecutionContext executionContext) => Task.CompletedTask;
     }
 
-    /// <summary>S3's standard retry policy (which also follows a bucket's region), retrying without backing off as <see cref="NoBackoffRetryPolicy"/> does.</summary>
+    /// <summary>
+    /// S3's standard retry policy (which also follows a bucket's region), retrying without backing off as
+    /// <see cref="NoBackoffRetryPolicy"/> does, and never asking AWS itself where a bucket is.
+    /// </summary>
     private sealed class NoBackoffS3RetryPolicy(IClientConfig config) : Amazon.S3.Internal.AmazonS3StandardRetryPolicy(config)
     {
         public override void WaitBeforeRetry(IExecutionContext executionContext)
@@ -1365,6 +1368,48 @@ public sealed class FidelityContext : IAsyncDisposable
         }
 
         public override Task WaitBeforeRetryAsync(IExecutionContext executionContext) => Task.CompletedTask;
+
+        /// <summary>
+        /// For an S3 400 that names no other region (<c>InvalidArgument</c>, say), the SDK looks the
+        /// bucket's region up with a HEAD to <c>http://{bucket}.s3.amazonaws.com</c>, sent through
+        /// <c>WebRequest</c> rather than the client's <c>HttpClientFactory</c>: from a check, a real request to
+        /// AWS, which took a couple of hundred milliseconds a refusal and could have redirected the retry to
+        /// wherever a same-named bucket lives there. The cloud names a bucket's other region on the refusal
+        /// itself (<c>AuthorizationHeaderMalformed</c>, <c>x-amz-bucket-region</c>), so the lookup could only
+        /// find the region the request went to; such a refusal is decided as the standard policy decides it.
+        /// </summary>
+        public override Task<bool> RetryForExceptionAsync(IExecutionContext executionContext, Exception exception)
+        {
+            if (RetryForExceptionSync(executionContext, exception) is { } decided)
+            {
+                return Task.FromResult(decided);
+            }
+
+            return NamesAnotherRegion(executionContext, exception)
+                ? base.RetryForExceptionAsync(executionContext, exception)
+                : Task.FromResult(base.RetryForException(executionContext, exception));
+        }
+
+        private static bool NamesAnotherRegion(IExecutionContext executionContext, Exception exception)
+        {
+            if (exception is not AmazonS3Exception refusal)
+            {
+                return false;
+            }
+
+            // The cloud refuses a request signed for another region with exactly this code.
+            if (string.Equals(refusal.ErrorCode, "AuthorizationHeaderMalformed", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            var requested = Amazon.S3.Util.AmazonS3Uri.TryParseAmazonS3Uri(executionContext.RequestContext.Request.Endpoint, out var uri)
+                ? uri.Region?.SystemName
+                : null;
+            return refusal.InnerException is Amazon.Runtime.Internal.HttpErrorResponseException { Response: { } response }
+                && response.IsHeaderPresent("x-amz-bucket-region")
+                && !string.Equals(response.GetHeaderValue("x-amz-bucket-region"), requested, StringComparison.Ordinal);
+        }
     }
 
     private sealed class SdkCallHandler : Amazon.Runtime.Internal.PipelineHandler
