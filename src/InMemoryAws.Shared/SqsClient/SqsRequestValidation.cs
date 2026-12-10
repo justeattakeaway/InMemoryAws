@@ -159,11 +159,21 @@ internal static class SqsRequestValidation
             }
         }
 
+        // A FIFO queue takes an empty MessageGroupId for an absent one.
+        if (queue.IsFifo && send.MessageGroupId is "")
+        {
+            return MissingParameter("MessageGroupId");
+        }
+
+        // A standard queue's batch entry that fails on its own reports a group or deduplication id
+        // refusal as the bare reason, without the "Value ... Reason:" wrapper or the final period.
+        var bareEntryReason = batchIndex is not null && !queue.IsFifo;
+
         if (send.MessageGroupId is { } groupId)
         {
             if (ValidateFifoTokenOrNull("MessageGroupId", groupId) is { } groupError)
             {
-                return groupError;
+                return bareEntryReason ? InvalidParameterValue(FifoTokenReason("MessageGroupId")) : groupError;
             }
         }
         else if (queue.IsFifo)
@@ -175,7 +185,9 @@ internal static class SqsRequestValidation
         {
             if (!queue.IsFifo)
             {
-                return NotValidForQueueType("MessageDeduplicationId", deduplicationId);
+                return bareEntryReason
+                    ? InvalidParameterValue(NotValidForQueueTypeReason)
+                    : NotValidForQueueType("MessageDeduplicationId", deduplicationId);
             }
 
             if (ValidateFifoTokenOrNull("MessageDeduplicationId", deduplicationId) is { } deduplicationError)
@@ -216,8 +228,13 @@ internal static class SqsRequestValidation
         return null;
     }
 
+    private const string NotValidForQueueTypeReason = "The request include parameter that is not valid for this queue type";
+
     private static AwsServiceException NotValidForQueueType(string parameter, object value) =>
-        InvalidParameterValue(parameter, value, "The request include parameter that is not valid for this queue type.");
+        InvalidParameterValue(parameter, value, NotValidForQueueTypeReason + ".");
+
+    private static string FifoTokenReason(string parameter) =>
+        $"{parameter} can only include alphanumeric and punctuation characters. 1 to {MaxFifoTokenLength} in length";
 
     /// <summary>
     /// The size SQS counts against <c>MaximumMessageSize</c>: the body's UTF-8 bytes plus each
@@ -262,8 +279,7 @@ internal static class SqsRequestValidation
 
         return valid
             ? null
-            : InvalidParameterValue(parameter, value,
-                $"{parameter} can only include alphanumeric and punctuation characters. 1 to {MaxFifoTokenLength} in length.");
+            : InvalidParameterValue(parameter, value, FifoTokenReason(parameter) + ".");
     }
 
     /// <summary>The first character outside the XML 1.0 character set SQS allows in a body, if any.</summary>
