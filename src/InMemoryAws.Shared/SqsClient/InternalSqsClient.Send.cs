@@ -149,7 +149,7 @@ internal sealed partial class InternalSqsClient
     private Message CreateMessage(string messageBody, Dictionary<string, MessageAttributeValue>? messageAttributes, Dictionary<string, MessageSystemAttributeValue>? messageSystemAttributes)
     {
         // Validated by SqsRequestValidation.ValidateSend. SQS keeps a well-formed AWSTraceHeader
-        // and silently drops a malformed one; it stores Number attributes in plain notation.
+        // and silently drops a malformed one; it stores Number attributes in canonical form.
         Dictionary<string, string>? attributes = null;
         if (messageSystemAttributes?.TryGetValue(InternalMessageSystemAttributeName.AWSTraceHeader, out var traceHeader) == true
             && SqsRequestValidation.IsWellFormedTraceHeader(traceHeader))
@@ -183,7 +183,7 @@ internal sealed partial class InternalSqsClient
         return message;
     }
 
-    /// <summary>The attributes as stored: a copy with Number values in plain notation, when any needs it.</summary>
+    /// <summary>The attributes as stored: a copy with Number values in canonical form, when any differs.</summary>
     private static Dictionary<string, MessageAttributeValue>? NormalizeNumberAttributes(Dictionary<string, MessageAttributeValue>? messageAttributes)
     {
         if (messageAttributes is null)

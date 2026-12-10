@@ -50,7 +50,8 @@ internal sealed partial class InternalSqsClient
             throw SqsRequestValidation.Error("InvalidAddress", $"The address {queueUrl} is not valid for this endpoint.");
         }
 
-        var segments = queueUrl.Split('/');
+        // One trailing slash addresses the same queue.
+        var segments = (queueUrl.EndsWith('/') ? queueUrl.Substring(0, queueUrl.Length - 1) : queueUrl).Split('/');
         if (queueUrl.StartsWith('/')
             && segments.Length > 2
             && (segments[1].Length == 0 || !segments[1].All(c => c is >= '0' and <= '9')))
@@ -59,7 +60,15 @@ internal sealed partial class InternalSqsClient
             throw SqsRequestValidation.Error("InvalidAddress", $"The address {endpoint}/ is not valid for this endpoint.");
         }
 
+        // A path segment after the account id and the queue name addresses no queue.
+        if (segments.Length >= 3 && IsAccountIdSegment(segments[segments.Length - 3]) && !IsAccountIdSegment(segments[segments.Length - 2]))
+        {
+            throw new InternalQueueDoesNotExistException();
+        }
+
         return segments[segments.Length - 1];
+
+        static bool IsAccountIdSegment(string segment) => segment.Length > 0 && segment.All(c => c is >= '0' and <= '9');
     }
 
     private static string GetQueueNameFromArn(string queueArn)

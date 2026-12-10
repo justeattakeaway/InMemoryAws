@@ -218,15 +218,34 @@ internal static partial class S3WireProtocol
     };
 
     /// <summary>
+    /// The S3 Metadata operations, whose endpoint ignores an <c>x-amz-sdk-checksum-algorithm</c> hint
+    /// naming no algorithm S3 supports.
+    /// </summary>
+    private static readonly HashSet<string> OperationsIgnoringTheChecksumAlgorithmHint = new(StringComparer.Ordinal)
+    {
+        "CreateBucketMetadataConfiguration", "CreateBucketMetadataTableConfiguration",
+        "UpdateBucketMetadataAnnotationTableConfiguration", "UpdateBucketMetadataInventoryTableConfiguration",
+        "UpdateBucketMetadataJournalTableConfiguration",
+    };
+
+    /// <summary>
     /// Any other request's body (a configuration document, a restore request) is checked against the
     /// one <c>x-amz-checksum-*</c> header it carries: two are <c>InvalidRequest</c>, a mismatch
-    /// <c>BadDigest</c>. The <c>x-amz-sdk-checksum-algorithm</c> hint is not what S3 checks.
+    /// <c>BadDigest</c>. The <c>x-amz-sdk-checksum-algorithm</c> hint is not what S3 checks, but one
+    /// naming no supported algorithm is <c>InvalidRequest</c> (except on the S3 Metadata operations).
     /// </summary>
     private static void VerifyBodyChecksum(S3WireRequest request, string operation)
     {
         if (OperationsCheckingTheirOwnChecksums.Contains(operation))
         {
             return;
+        }
+
+        if (request.Header("x-amz-sdk-checksum-algorithm") is { } hint
+            && S3Checksums.Normalize(hint) is null
+            && !OperationsIgnoringTheChecksumAlgorithmHint.Contains(operation))
+        {
+            throw S3Errors.InvalidRequest("Value for x-amz-sdk-checksum-algorithm header is invalid.");
         }
 
         string? algorithm = null;

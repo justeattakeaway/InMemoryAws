@@ -130,7 +130,7 @@ public sealed class SqsMoveTaskTests : IDisposable
             await _sqs.CancelMessageMoveTaskAsync(new CancelMessageMoveTaskRequest { TaskHandle = handle });
             accepted = true;
         }
-        catch (ResourceNotFoundException)
+        catch (AmazonSQSException exception) when (exception.ErrorCode == "InvalidParameterValue")
         {
             accepted = false;
         }
