@@ -40,6 +40,11 @@ internal static class DynamoDbRequestChecks
         {
             violations[tooLong] = NameTooLarge;
         }
+        else if (request.Item?.Keys.Any(name => Encoding.UTF8.GetByteCount(name) > MaxAttributeNameLength) == true)
+        {
+            // The limit is on UTF-8 bytes, so a name of fewer characters can pass it too.
+            violations.Add(NameTooLarge);
+        }
 
         // So is a map key at any depth of the item's values, empty or past its length.
         if (MapKeyRefusal(request.Item?.Values) is { } mapKey)

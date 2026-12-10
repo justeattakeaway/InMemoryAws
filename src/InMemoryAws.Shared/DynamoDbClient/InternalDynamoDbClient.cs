@@ -58,13 +58,19 @@ internal sealed partial class InternalDynamoDbClient
             throw DynamoDbErrors.ValidationClause(AwsValidation.Clause(tableName, "tableName", "Member must satisfy regular expression pattern: [a-zA-Z0-9_.-]+"));
         }
 
-        // A DynamoDB ARN of another resource type, or of a table's sub-resource (an index, a stream).
+        // A DynamoDB ARN of another resource type.
         var resource = fields[4];
         var slash = resource.IndexOf('/', StringComparison.Ordinal);
         var name = slash < 0 ? string.Empty : resource[(slash + 1)..];
-        if (slash < 0 || !string.Equals(resource[..slash], "table", StringComparison.Ordinal) || name.Length == 0 || name.Contains('/', StringComparison.Ordinal))
+        if (slash < 0 || !string.Equals(resource[..slash], "table", StringComparison.Ordinal) || name.Length == 0)
         {
             throw DynamoDbErrors.ValidationClause(AwsValidation.Clause(tableName, "tableName", "Invalid resource type"));
+        }
+
+        // A table's sub-resource (table/{name}/index/{index}) has a resource name no table name matches.
+        if (name.Contains('/', StringComparison.Ordinal))
+        {
+            throw DynamoDbErrors.ValidationClause(AwsValidation.Clause(tableName, "tableName", TableArnFormat));
         }
 
         if (name.Length > 255)
