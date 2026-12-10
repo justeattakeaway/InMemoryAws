@@ -40,10 +40,16 @@ internal sealed partial class InternalSqsClient
     /// <summary>
     /// The queue name a QueueUrl ends with. A QueueUrl that is only a path is read against the
     /// endpoint the request was sent to, so its first segment must be an account id: SQS refuses
-    /// any other as an address the endpoint does not serve.
+    /// any other as an address the endpoint does not serve. A queue ARN is no address at all, and
+    /// is refused naming itself.
     /// </summary>
     private string GetQueueNameFromUrl(string queueUrl)
     {
+        if (queueUrl.StartsWith("arn:", StringComparison.Ordinal))
+        {
+            throw SqsRequestValidation.Error("InvalidAddress", $"The address {queueUrl} is not valid for this endpoint.");
+        }
+
         var segments = queueUrl.Split('/');
         if (queueUrl.StartsWith('/')
             && segments.Length > 2

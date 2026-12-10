@@ -82,8 +82,11 @@ internal static class SqsRequestValidation
         return true;
     }
 
-    /// <summary>Bounds on the parameters of a <c>ReceiveMessage</c> call.</summary>
-    public static void ValidateReceive(ReceiveMessageRequest request)
+    /// <summary>
+    /// Bounds on the parameters of a <c>ReceiveMessage</c> call. <c>ReceiveRequestAttemptId</c> applies
+    /// only to FIFO queues: a standard queue ignores it, so leaves it unchecked.
+    /// </summary>
+    public static void ValidateReceive(ReceiveMessageRequest request, bool isFifo)
     {
         if (request.MaxNumberOfMessages is { } max and (< 1 or > MaxReceiveMessages))
         {
@@ -100,7 +103,7 @@ internal static class SqsRequestValidation
             ValidateVisibilityTimeout(visibility);
         }
 
-        if (request.ReceiveRequestAttemptId is { } attemptId)
+        if (isFifo && request.ReceiveRequestAttemptId is { } attemptId)
         {
             ValidateFifoToken("ReceiveRequestAttemptId", attemptId);
         }
