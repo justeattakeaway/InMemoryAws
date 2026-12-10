@@ -25,7 +25,7 @@ internal sealed partial class InternalDynamoDbClient
     /// </remarks>
     private void Authorize(DynamoTable table, string action, string? resourceArn = null)
     {
-        if (ResourcePolicy.Parse(ResourcePolicyKind.Table, table.ResourcePolicy.Policy) is not { } policy)
+        if (ResourcePolicy.Parse(ResourcePolicyKind.Table, table.ResourcePolicy.Applied(_cloud.TimeProvider.GetUtcNow()).Policy) is not { } policy)
         {
             return;
         }

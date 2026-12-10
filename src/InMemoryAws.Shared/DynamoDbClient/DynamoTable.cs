@@ -638,6 +638,30 @@ internal sealed class DynamoResourcePolicy
     public string? Revision { get; private set; }
 
     /// <summary>
+    /// Until when the last PutResourcePolicy is still being applied: meanwhile reads and
+    /// authorization still see the policy before it (<see cref="Applied"/>), and another policy
+    /// change, or deleting the table, is refused.
+    /// </summary>
+    public DateTimeOffset PendingUntil { get; private set; } = DateTimeOffset.MinValue;
+
+    private (string? Policy, string? Revision) _beforePending;
+
+    /// <summary>The policy and revision in force at <paramref name="now"/>: a pending put's only once it is applied.</summary>
+    public (string? Policy, string? Revision) Applied(DateTimeOffset now) =>
+        now < PendingUntil ? _beforePending : (Policy, Revision);
+
+    /// <summary>
+    /// Attaches <paramref name="policy"/> as <see cref="Set"/> does, applied only at
+    /// <paramref name="appliedAt"/> (a time already past applies it at once).
+    /// </summary>
+    public void Put(string? policy, TimeProvider timeProvider, DateTimeOffset appliedAt)
+    {
+        _beforePending = (Policy, Revision);
+        Set(policy, timeProvider);
+        PendingUntil = appliedAt;
+    }
+
+    /// <summary>
     /// Attaches <paramref name="policy"/> (or, when null, removes the policy). Attaching the very
     /// document already attached keeps its revision; any other change mints a new one, later than
     /// the last.
