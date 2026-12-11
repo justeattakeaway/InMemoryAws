@@ -55,7 +55,7 @@ public sealed class LongPollOnALockedFifoGroupReturnsTheSuccessorOnceTheHeadIsDe
             "a long poll while the head is in flight returned " +
             $"[{string.Join(", ", held.Select(m => m.Body))}]; the group must stay locked");
 
-        var pollSent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pollSent = new TaskCompletionSource();
 
         // (botocore's before-send.sqs.ReceiveMessage hook becomes the SDK's BeforeRequestEvent.)
         void MarkSent(object sender, RequestEventArgs e)

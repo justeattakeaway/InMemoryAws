@@ -25,19 +25,22 @@ namespace InMemoryAws.Tests.AwsEvaluationSuite;
 /// <para>
 /// Each check runs on virtual time: the cloud's clock is a <see cref="FakeTimeProvider"/>, and the
 /// check waits and measures through <see cref="FidelityTime"/> instead of <c>Task.Delay</c> and
-/// <c>Stopwatch</c>. Time stands still while the check is working and moves only while something is
-/// waiting on it: a <see cref="FidelityTime.Delay"/>, or a <c>ReceiveMessage</c> blocked in a long
-/// poll. Once the check is idle, a pump moves the clock straight to the next thing due: the soonest
-/// pending delay, long-poll deadline or timer of the cloud's (a visibility timeout, a scheduled rule,
-/// a delivery retry). A wait of five minutes takes as long as one of a second, and every wait ends
-/// exactly on time. Every request also costs <see cref="RequestLatency"/>.
+/// <c>Stopwatch</c>. The check's code runs one step at a time from a queue of its own, its
+/// <see cref="CheckLoop"/>, and only the loop moves the clock: once nothing is queued, it moves the
+/// clock straight to the next timer due (a delay, a long poll's wait time, a visibility timeout, a
+/// scheduled rule, a delivery retry, a request's <see cref="RequestLatency"/>), whose callback runs
+/// next. So the clock never moves under a step of the check, however slowly a busy machine runs it;
+/// a wait of five minutes takes as long as one of a second; and every wait ends exactly on time.
 /// </para>
 /// <para>
-/// The check is idle when no thread is running its code (its <see cref="ExecutionContext"/> carries
-/// the context, see <see cref="CurrentContext"/>), no call is in flight, nothing has been woken that
-/// hasn't run yet, no worker of <see cref="FidelityTime.Run(Action, CancellationToken)"/> is still
-/// queued, and nothing at all is queued to the thread pool, as a probe sent through the pool after
-/// the check's last step confirms: queued work would otherwise see the clock move under it.
+/// Everything the check waits on completes on the loop, so its code stays there: timers' callbacks,
+/// each request's latency, <see cref="FidelityTime.Run(Func{Task?}, CancellationToken)"/> workers,
+/// and what the cloud defers (<see cref="InMemoryAwsCloud.Defer"/>). What completes elsewhere takes
+/// the check's code off the loop: <c>Task.Run</c>, <c>Task.Delay</c>, <c>SemaphoreSlim</c>, a
+/// completion source created with <c>RunContinuationsAsynchronously</c>, or one task several
+/// workers await (.NET resumes all but the last on the thread pool: see <see cref="FidelityEvent"/>).
+/// The loop then can't tell whether the check is still working, so such an escape fails the check,
+/// naming where it resumed; so does a check stuck with nothing to run and nothing due.
 /// </para>
 /// </remarks>
 public sealed class FidelityContext : IAsyncDisposable
@@ -68,16 +71,14 @@ public sealed class FidelityContext : IAsyncDisposable
 
     /// <summary>
     /// The context of the check on this async flow. A thread runs the check's code exactly while its
-    /// execution context carries the context, so the change handler counts those threads.
+    /// execution context carries the context, so the change handler tells the loop of any thread
+    /// other than its own that does.
     /// </summary>
     private static readonly AsyncLocal<FidelityContext?> CurrentContext = new(OnCurrentContextChanged);
 
     /// <summary>The config of the context's client being constructed on this thread, for <see cref="SdkCallCustomizer"/>.</summary>
     [ThreadStatic]
     private static ClientConfig? ClientUnderConstruction;
-
-    /// <summary>Set inside an SDK call of a context's client, whose HTTP request the call already counts.</summary>
-    private static readonly AsyncLocal<bool> InSdkCall = new();
 
     private readonly List<Func<Task>> _cleanups = [];
     private readonly Dictionary<string, AmazonSQSClient> _clients = new(StringComparer.Ordinal);
@@ -88,8 +89,8 @@ public sealed class FidelityContext : IAsyncDisposable
     private readonly Dictionary<string, AmazonS3Client> _s3Clients = new(StringComparer.Ordinal);
     private readonly FidelityStopwatch _clock;
     private readonly TimeSpan _budget;
-    private readonly CancellationTokenSource _stopPump;
-    private readonly Task _pump;
+    private readonly CancellationTokenSource _cancel;
+    private readonly CheckLoop _loop;
     private readonly RequestLatencyHandler _handler;
     private readonly RequestLatencyHandler _snsHandler;
     private readonly RequestLatencyHandler _eventsHandler;
@@ -97,27 +98,17 @@ public sealed class FidelityContext : IAsyncDisposable
     private readonly RequestLatencyHandler _streamsHandler;
     private readonly RequestLatencyHandler _s3Handler;
     private readonly IDisposable _noTraceContext;
-    private readonly Dictionary<object, DateTimeOffset> _delayDeadlines = [];
-    private readonly Lock _pumpGate = new();
-    private readonly SemaphoreSlim _wakePump = new(0, 1);
-    private long _activity;
-    private long _probedActivity = -1;
-    private int _probeOutstanding;
-    private int _threadsRunning;
-    private int _pendingWakeups;
-    private int _queuedWork;
-    private int _requestsInFlight;
-    private int _callsInFlight;
-    private int _concurrentSections;
+    private string? _stuck;
 
     public FidelityContext(int budgetMilliseconds = BudgetMilliseconds, CancellationToken cancellationToken = default)
     {
         SdkCallCustomizer.EnsureRegistered();
         _budget = TimeSpan.FromMilliseconds(budgetMilliseconds);
-        CancellationToken = cancellationToken;
-        // A cancelled check stops the clock: nothing it waits on will move again.
-        _stopPump = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // The check's own token, so a stuck check can be ended at once.
+        _cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        CancellationToken = _cancel.Token;
         Time = new VirtualClock(this, DateTimeOffset.UtcNow);
+        _loop = new CheckLoop(AdvanceToNextDue, Stuck, CheckName());
         _clock = new FidelityStopwatch(Time);
         Cloud = new InMemoryAwsCloud
         {
@@ -148,6 +139,8 @@ public sealed class FidelityContext : IAsyncDisposable
         // The HTTP endpoints the cloud calls (API destinations, OAuth token requests) are the check's
         // own stand-ins (HttpEndpoints); nothing reaches the network.
         Cloud.HttpClient = new HttpClient(HttpEndpoints, disposeHandler: false);
+        // What the cloud does off a request's stack (waking a parked receive) runs on the loop.
+        Cloud.DeferredWork = work => _loop.Post(static w => ((Action)w!)(), work);
         _handler = new RequestLatencyHandler(this, AwsServiceType.Sqs);
         _snsHandler = new RequestLatencyHandler(this, AwsServiceType.Sns);
         _eventsHandler = new RequestLatencyHandler(this, AwsServiceType.EventBridge);
@@ -155,20 +148,50 @@ public sealed class FidelityContext : IAsyncDisposable
         _streamsHandler = new RequestLatencyHandler(this, AwsServiceType.DynamoDbStreams);
         _s3Handler = new RequestLatencyHandler(this, AwsServiceType.S3);
         CurrentContext.Value = this;
+        // The test's own awaits come back to the loop.
+        SynchronizationContext.SetSynchronizationContext(_loop);
 
         // boto3 sends no trace context. The test run's SDK tracing would otherwise add a traceparent
         // message attribute to every Publish and an AWSTraceHeader to every SendMessage, which count
         // against the attribute and size limits the checks grade.
         _noTraceContext = AwsSdkTracing.SuppressPropagation();
-        // The pump runs none of the check's code, so it doesn't carry the check's context.
-        using (ExecutionContext.SuppressFlow())
-        {
-            _pump = Task.Run(PumpAsync);
-        }
+        _loop.Start();
     }
 
-    /// <summary>The clock's pump, which ends once the check is cancelled or disposed.</summary>
-    internal Task Pump => _pump;
+    /// <summary>The check's loop, which stops once the check is disposed.</summary>
+    internal CheckLoop Loop => _loop;
+
+    private static string CheckName()
+    {
+        var details = TestContext.Current?.Metadata.TestDetails;
+        return details is null ? "?" : details.ClassType.Name + "." + details.TestName;
+    }
+
+    /// <summary>Ends a stuck check at once, rather than at its hang timeout.</summary>
+    private void Stuck(string why)
+    {
+        _stuck = why;
+        _cancel.Cancel();
+    }
+
+    /// <summary>Moves the clock to the next timer due, whose callback joins the loop's queue.</summary>
+    private bool AdvanceToNextDue()
+    {
+        var clock = (VirtualClock)Time;
+        if (clock.NextTimerDue is not { } due)
+        {
+            return false;
+        }
+
+        var now = Time.GetUtcNow();
+        Time.Advance(due > now ? due - now : TimeSpan.Zero);
+        if (due <= now)
+        {
+            clock.ForgetOverdue(now);
+        }
+
+        return true;
+    }
 
     /// <summary>The context of the check running on this async flow, for <see cref="FidelityTime"/>.</summary>
     internal static FidelityContext Current =>
@@ -524,7 +547,7 @@ public sealed class FidelityContext : IAsyncDisposable
     /// <see cref="SdkCallCustomizer"/> gives the pipeline built while <paramref name="create"/> runs the
     /// policy for <paramref name="config"/>.
     /// </summary>
-    private static T WithoutRetryBackoff<T>(ClientConfig config, Func<T> create)
+    internal static T WithoutRetryBackoff<T>(ClientConfig config, Func<T> create)
     {
         ClientUnderConstruction = config;
         try
@@ -613,26 +636,17 @@ public sealed class FidelityContext : IAsyncDisposable
 
     /// <summary>
     /// Marks a section where the check runs workers concurrently, as the Python check does with
-    /// threads. Inside it, every request pauses as concurrent requests do, even when it happens to
-    /// be the only one in flight: on a busy thread pool the other workers may not have been
-    /// scheduled yet, and one worker could otherwise finish the whole job alone.
+    /// threads. It changes nothing: every request takes its latency on the clock, so concurrent
+    /// workers always take turns on the loop.
     /// </summary>
-    public IDisposable Concurrently()
-    {
-        Interlocked.Increment(ref _concurrentSections);
-        return new ConcurrentSection(this);
-    }
+    public IDisposable Concurrently() => NoSection.Instance;
 
-    private sealed class ConcurrentSection(FidelityContext context) : IDisposable
+    private sealed class NoSection : IDisposable
     {
-        private int _disposed;
+        public static readonly NoSection Instance = new();
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0)
-            {
-                Interlocked.Decrement(ref context._concurrentSections);
-            }
         }
     }
 
@@ -646,235 +660,58 @@ public sealed class FidelityContext : IAsyncDisposable
     /// Waits <paramref name="delay"/> of virtual time, moving the clock on while waiting. Cancelled by
     /// <paramref name="cancellationToken"/> or the check's <see cref="CancellationToken"/>.
     /// </summary>
-    public async Task Delay(TimeSpan delay, CancellationToken cancellationToken = default)
+    public Task Delay(TimeSpan delay, CancellationToken cancellationToken = default)
     {
-        using var linked = cancellationToken.CanBeCanceled && CancellationToken.CanBeCanceled
+        var linked = cancellationToken.CanBeCanceled && CancellationToken.CanBeCanceled
             ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, CancellationToken)
             : null;
-        cancellationToken = linked?.Token ?? (cancellationToken.CanBeCanceled ? cancellationToken : CancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        var token = linked?.Token ?? (cancellationToken.CanBeCanceled ? cancellationToken : CancellationToken);
+        if (token.IsCancellationRequested)
+        {
+            linked?.Dispose();
+            return Task.FromCanceled(token);
+        }
+
+        return DelayAsync(delay, token, linked);
+    }
+
+    private async Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken, CancellationTokenSource? linked)
+    {
+        using var disposeLinked = linked;
+        _loop.NoteCaller();
         if (delay <= TimeSpan.Zero)
         {
-            await Task.Yield();
+            await _loop.Yield();
             return;
         }
 
-        // Completed off the pump's thread, so the check never runs inside a clock advance.
-        var due = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var token = new object();
-        var woken = 0;
-        ITimer timer;
-
-        // Whatever ends the delay wakes the check, whose continuation is queued, not yet running: it
-        // counts as a pending wakeup until it runs, so the pump doesn't take the check for idle.
-        void Wake(Action complete)
-        {
-            if (Interlocked.Exchange(ref woken, 1) == 0)
-            {
-                Interlocked.Increment(ref _pendingWakeups);
-                MarkActivity();
-                complete();
-            }
-        }
-
-        // The deadline the pump steps to and the timer's are set at the same instant, under the gate
-        // every clock advance takes: were the clock to move between the two, the timer would fall due
-        // after the deadline, and the pump, which never steps past a due deadline, would wait forever.
-        lock (_pumpGate)
-        {
-            MarkActivity();
-            lock (_delayDeadlines)
-            {
-                _delayDeadlines[token] = Time.GetUtcNow() + delay;
-            }
-
-            timer = Time.CreateTimer(_ => Wake(() => due.TrySetResult()), null, delay, Timeout.InfiniteTimeSpan);
-        }
-
-        try
-        {
-            using var disposeTimer = timer;
-            // A cancelled delay stops holding the clock at once, not when its continuation runs.
-            await using var registration = cancellationToken.Register(() =>
-            {
-                lock (_delayDeadlines)
-                {
-                    _delayDeadlines.Remove(token);
-                }
-
-                Wake(() => due.TrySetCanceled(cancellationToken));
-            });
-            await due.Task;
-        }
-        finally
-        {
-            lock (_delayDeadlines)
-            {
-                _delayDeadlines.Remove(token);
-            }
-
-            // The check runs again (this thread counts as running it), so the wakeup has arrived.
-            if (Volatile.Read(ref woken) == 1)
-            {
-                Interlocked.Decrement(ref _pendingWakeups);
-            }
-        }
+        // Completed on the loop (a timer's callback, or a cancellation posted to it), so the check
+        // carries on there.
+        var due = new TaskCompletionSource();
+        using var timer = Time.CreateTimer(static s => ((TaskCompletionSource)s!).TrySetResult(), due, delay, Timeout.InfiniteTimeSpan);
+        await using var registration = cancellationToken.Register(
+            () => _loop.Post(static s => { var (d, t) = ((TaskCompletionSource, CancellationToken))s!; d.TrySetCanceled(t); }, (due, cancellationToken)));
+        await due.Task;
     }
 
-    /// <summary>
-    /// Moves virtual time on while the check is idle and something is waiting on time: straight to
-    /// the soonest pending delay, long-poll deadline or timer due, so each wait ends exactly on time.
-    /// </summary>
-    private async Task PumpAsync()
+    /// <summary>The round trip of a request: <see cref="RequestLatency"/> on the clock, ending on the loop. Never cancelled.</summary>
+    private Task Latency()
     {
-        while (!_stopPump.IsCancellationRequested)
-        {
-            try
-            {
-                // Woken by a returning probe; otherwise looks again every millisecond.
-                await _wakePump.WaitAsync(1, _stopPump.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-
-            // Deciding and advancing under the gate the check's calls and delays take, so none can
-            // start between the two.
-            lock (_pumpGate)
-            {
-                // A call in flight is the check working, however long a busy machine takes over it,
-                // unless it is a long poll blocked waiting on time. (A long poll counts as both, so
-                // calls beyond the blocked ones are the ones still working.)
-                if (Volatile.Read(ref _threadsRunning) > 0
-                    || Volatile.Read(ref _pendingWakeups) > 0
-                    || Volatile.Read(ref _queuedWork) > 0
-                    || _callsInFlight > Cloud.WaitingReceiveCount)
-                {
-                    continue;
-                }
-
-                DateTimeOffset? deadline;
-                lock (_delayDeadlines)
-                {
-                    deadline = _delayDeadlines.Count > 0 ? _delayDeadlines.Values.Min() : null;
-                }
-
-                if (Cloud.EarliestWaitingReceiveDeadline is { } receiveDeadline && (deadline is null || receiveDeadline < deadline))
-                {
-                    deadline = receiveDeadline;
-                }
-
-                if (deadline is null)
-                {
-                    // Nothing is waiting on time.
-                    continue;
-                }
-
-                var now = Time.GetUtcNow();
-                if (deadline <= now)
-                {
-                    // A wait is due and its waiter hasn't run yet: moving on would make it end late.
-                    continue;
-                }
-
-                if (((VirtualClock)Time).NextTimerDue is { } timerDue && timerDue < deadline)
-                {
-                    // Something of the cloud's falls due first, and may wake the check: stop there. A
-                    // timer due already (set for no time at all) fires only when the clock moves.
-                    deadline = timerDue > now ? timerDue : now;
-                }
-
-                // Work queued before the check went quiet must have started first: a worker still
-                // queued is the check at work. A probe through the pool's global queue comes back once
-                // what was queued there ahead of it has started. Work queued to a busy thread's own
-                // queue shows only in the pool's count of queued items, which is the whole process's,
-                // so the clock also waits for a moment when nothing at all is queued.
-                var activity = Interlocked.Read(ref _activity);
-                if (Interlocked.Read(ref _probedActivity) != activity)
-                {
-                    SendProbe(activity);
-                    continue;
-                }
-
-                if (ThreadPool.PendingWorkItemCount > 0)
-                {
-                    continue;
-                }
-
-                Time.Advance(deadline.Value - now);
-                if (deadline == now)
-                {
-                    ((VirtualClock)Time).ForgetOverdue(now);
-                }
-            }
-        }
+        _loop.NoteCaller();
+        var done = new TaskCompletionSource();
+        var timer = Time.CreateTimer(static s => ((TaskCompletionSource)s!).TrySetResult(), done, RequestLatency, Timeout.InfiniteTimeSpan);
+        return done.Task.ContinueWith(static (_, t) => ((ITimer)t!).Dispose(), timer, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
-    /// <summary>Queues a probe for the activity count <paramref name="activity"/>, unless one is already queued.</summary>
-    private void SendProbe(long activity)
+    /// <summary>Starts a worker of the check's (<see cref="FidelityTime.Run(Action, CancellationToken)"/>) on the loop.</summary>
+    internal async Task<T> StartWorker<T>(Func<Task<T>> body, CancellationToken cancellationToken)
     {
-        if (Interlocked.Exchange(ref _probeOutstanding, 1) == 1)
-        {
-            return;
-        }
-
-        ThreadPool.UnsafeQueueUserWorkItem(
-            static state =>
-            {
-                var (context, activity) = state;
-                Interlocked.Exchange(ref context._probedActivity, activity);
-                Volatile.Write(ref context._probeOutstanding, 0);
-                try
-                {
-                    context._wakePump.Release();
-                }
-                catch (SemaphoreFullException)
-                {
-                    // The pump is already due to look again.
-                }
-                catch (ObjectDisposedException)
-                {
-                    // The check is over.
-                }
-            },
-            (this, activity),
-            preferLocal: false);
+        await _loop.Yield();
+        cancellationToken.ThrowIfCancellationRequested();
+        return await body();
     }
 
-    /// <summary>
-    /// Records that the check did something, so the pump waits for a fresh probe before it moves
-    /// the clock: whatever the check queued meanwhile must have started first.
-    /// </summary>
-    internal void MarkActivity() => Interlocked.Increment(ref _activity);
-
-    /// <summary>Counts a worker of the check's (<see cref="FidelityTime.Run(Action, CancellationToken)"/>) as at work until it starts.</summary>
-    internal QueuedWork QueueWork()
-    {
-        Interlocked.Increment(ref _queuedWork);
-        MarkActivity();
-        return new QueuedWork(this);
-    }
-
-    /// <summary>A worker queued by <see cref="QueueWork"/>; it stops counting as queued once it starts.</summary>
-    internal sealed class QueuedWork(FidelityContext context)
-    {
-        private int _started;
-
-        /// <summary>
-        /// Called first thing on the worker's thread, which already counts as running the check (its
-        /// execution context carries it), so the check never looks idle in between.
-        /// </summary>
-        public void Start()
-        {
-            if (Interlocked.Exchange(ref _started, 1) == 0)
-            {
-                Interlocked.Decrement(ref context._queuedWork);
-            }
-        }
-    }
-
-    /// <summary>Counts the threads running the check's code: those whose execution context carries it.</summary>
+    /// <summary>Tells the loop which threads run the check's code: those whose execution context carries it.</summary>
     private static void OnCurrentContextChanged(AsyncLocalValueChangedArgs<FidelityContext?> args)
     {
         if (ReferenceEquals(args.PreviousValue, args.CurrentValue))
@@ -882,46 +719,8 @@ public sealed class FidelityContext : IAsyncDisposable
             return;
         }
 
-        if (args.PreviousValue is { } left)
-        {
-            Interlocked.Decrement(ref left._threadsRunning);
-            left.MarkActivity();
-        }
-
-        if (args.CurrentValue is { } entered)
-        {
-            Interlocked.Increment(ref entered._threadsRunning);
-            entered.MarkActivity();
-        }
-    }
-
-    /// <summary>Holds the clock until the matching <see cref="ExitCall"/>, unless the call blocks in a long poll.</summary>
-    private void EnterCall()
-    {
-        lock (_pumpGate)
-        {
-            MarkActivity();
-            _callsInFlight++;
-        }
-    }
-
-    private void ExitCall()
-    {
-        lock (_pumpGate)
-        {
-            _callsInFlight--;
-            MarkActivity();
-        }
-    }
-
-    /// <summary>Charges a request its <see cref="RequestLatency"/>, as activity, so no pump step lands between the two.</summary>
-    private void ChargeRequest()
-    {
-        lock (_pumpGate)
-        {
-            MarkActivity();
-            Time.Advance(RequestLatency);
-        }
+        args.PreviousValue?._loop.Left();
+        args.CurrentValue?._loop.Entered();
     }
 
     /// <summary><c>ctx.time_left()</c>: virtual time until the runner's budget for this check runs out.</summary>
@@ -1018,10 +817,27 @@ public sealed class FidelityContext : IAsyncDisposable
         Cloud.HttpClient.Dispose();
         HttpEndpoints.Dispose();
 
-        await _stopPump.CancelAsync();
-        await _pump;
-        _stopPump.Dispose();
-        _wakePump.Dispose();
+        _loop.Stop();
+        // Off the loop: the rest of the test (and the test runner after it) runs elsewhere.
+        await _loop.Stopped;
+        _loop.WriteCensus(_stuck);
+        _cancel.Dispose();
+        DisposeHandlers();
+        if (_stuck is not null)
+        {
+            throw new FidelityAssertionException($"The check was stuck: {_stuck}, so it was cancelled.");
+        }
+
+        if (_loop.Escapes() is { } escapes)
+        {
+            throw new FidelityAssertionException(
+                $"The check's code ran off its loop ({escapes}): something it awaited completed on another thread, so the clock " +
+                "may have moved under it. See FidelityContext for what completes off the loop, and what to use instead.");
+        }
+    }
+
+    private void DisposeHandlers()
+    {
         _handler.Dispose();
         _snsHandler.Dispose();
         _eventsHandler.Dispose();
@@ -1122,9 +938,12 @@ public sealed class FidelityContext : IAsyncDisposable
                     Set(_period == Timeout.InfiniteTimeSpan || _period == TimeSpan.Zero ? null : clock.GetUtcNow() + _period);
                 }
 
-                clock.Context.MarkActivity();
-                callback(state);
+                // On the loop, after whatever runs before it: the clock moves only from the loop, and
+                // callbacks due together run one after another, in the order they fell due.
+                clock.Context._loop.Post(static s => ((TrackedTimer)s!).Invoke(), this);
             }
+
+            private void Invoke() => callback(state);
 
             private void Set(DateTimeOffset? due)
             {
@@ -1141,6 +960,7 @@ public sealed class FidelityContext : IAsyncDisposable
 
             public bool Change(TimeSpan dueTime, TimeSpan period)
             {
+
                 var changed = false;
                 Schedule(() => changed = Inner!.Change(dueTime, period), dueTime, period);
                 return changed;
@@ -1178,65 +998,53 @@ public sealed class FidelityContext : IAsyncDisposable
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            // An SDK call already counts as a call in flight; a raw HTTP request is one of its own.
-            var call = !InSdkCall.Value;
-            if (call)
-            {
-                context.EnterCall();
-            }
-
-            var concurrent = Interlocked.Increment(ref context._requestsInFlight) > 1
-                || Volatile.Read(ref context._concurrentSections) > 0;
-
             // The check's token cancels its every request, a long poll blocked in the cloud included.
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, context.CancellationToken);
             cancellationToken = linked.Token;
-            try
+
+            // The request reaches the cloud a round trip later, on the loop. Concurrent requests
+            // overlap, as on AWS, and each caller's code waits its turn on the loop. Charged even
+            // when cancelled, so a loop that retries whatever fails until a deadline on the clock
+            // still gets there.
+            await context.Latency();
+            cancellationToken.ThrowIfCancellationRequested();
+            BufferContent(request, cancellationToken);
+            var response = await base.SendAsync(request, cancellationToken);
+
+            // A cancelled long poll answers what it has (nothing, as SQS would once its wait was
+            // cut short); a cancelled check gets the cancellation instead.
+            if (cancellationToken.IsCancellationRequested)
             {
-                // Charged even when cancelled, so a loop that retries whatever fails until a deadline
-                // on the clock still gets there.
-                context.ChargeRequest();
+                response.Dispose();
                 cancellationToken.ThrowIfCancellationRequested();
-                if (concurrent)
-                {
-                    // Against SQS, concurrent calls overlap because each takes real time on the
-                    // network. In memory a call takes microseconds, so one caller could finish a
-                    // whole loop before another got a thread: pause briefly so they take turns.
-                    // Calls made one after another, outside a Concurrently() section, never pay this.
-                    await Task.Delay(1, cancellationToken);
-                }
-
-                // Through the thread pool's global queue: Task.Yield on a pool thread would queue to
-                // that thread's local queue, and the same caller would run again first.
-                var response = await Task.Factory.StartNew(
-                    () => base.SendAsync(request, cancellationToken),
-                    cancellationToken,
-                    TaskCreationOptions.PreferFairness,
-                    TaskScheduler.Default).Unwrap();
-
-                // A cancelled long poll answers what it has (nothing, as SQS would once its wait was
-                // cut short); a cancelled check gets the cancellation instead.
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    response.Dispose();
-                    cancellationToken.ThrowIfCancellationRequested();
-                }
-
-                return response;
             }
-            finally
-            {
-                Interlocked.Decrement(ref context._requestsInFlight);
-                if (call)
-                {
-                    context.ExitCall();
-                }
-                else
-                {
-                    context.MarkActivity();
-                }
-            }
+
+            return response;
         }
+    }
+
+    /// <summary>
+    /// Reads a request's body before the cloud does. The SDK's own streams (checksums, chunked
+    /// uploads) don't implement asynchronous reads, and <see cref="Stream"/>'s fallback reads on the
+    /// thread pool, off the check's loop; read here, synchronously, they never leave it.
+    /// </summary>
+    private static void BufferContent(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (request.Content is not { } content || content is ByteArrayContent)
+        {
+            return;
+        }
+
+        using var body = new MemoryStream();
+        content.CopyTo(body, null, cancellationToken);
+        var buffered = new ByteArrayContent(body.ToArray());
+        foreach (var header in content.Headers)
+        {
+            buffered.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        }
+
+        request.Content = buffered;
+        content.Dispose();
     }
 
     /// <summary>
@@ -1253,36 +1061,60 @@ public sealed class FidelityContext : IAsyncDisposable
     private sealed class VirtualTimeS3ExpressSessions(TimeProvider time) : IS3ExpressCredentialProvider
     {
         private readonly Dictionary<string, Amazon.S3.Model.SessionCredentials> _sessions = new(StringComparer.Ordinal);
-        private readonly SemaphoreSlim _gate = new(1, 1);
+        private readonly Dictionary<string, Task<Amazon.S3.Model.SessionCredentials>> _minting = new(StringComparer.Ordinal);
 
         public AmazonS3Client? Client { get; set; }
 
         public Amazon.S3.Model.SessionCredentials ResolveSessionCredentials(string bucketName) =>
             ResolveSessionCredentialsAsync(bucketName).GetAwaiter().GetResult();
 
+        /// <remarks>
+        /// The check's code runs one step at a time on its loop, so no lock is needed: a caller that
+        /// finds a session being minted waits for that one.
+        /// </remarks>
         public async Task<Amazon.S3.Model.SessionCredentials> ResolveSessionCredentialsAsync(string bucketName, CancellationToken cancellationToken = default)
         {
-            await _gate.WaitAsync(cancellationToken);
+            while (_minting.TryGetValue(bucketName, out var minting))
+            {
+                try
+                {
+                    await minting.WaitAsync(cancellationToken);
+                }
+                catch (Exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // That mint failed: this caller tries its own.
+                }
+            }
+
+            var now = time.GetUtcNow().UtcDateTime;
+            if (_sessions.TryGetValue(bucketName, out var cached) && cached.Expiration is { } expiration
+                && expiration.ToUniversalTime() - TimeSpan.FromMinutes(1) > now)
+            {
+                return cached;
+            }
+
+            var mint = Mint(bucketName, cancellationToken);
+            _minting[bucketName] = mint;
             try
             {
-                var now = time.GetUtcNow().UtcDateTime;
-                if (_sessions.TryGetValue(bucketName, out var cached) && cached.Expiration is { } expiration
-                    && expiration.ToUniversalTime() - TimeSpan.FromMinutes(1) > now)
-                {
-                    return cached;
-                }
-
-                var session = await Client!.CreateSessionAsync(new Amazon.S3.Model.CreateSessionRequest { BucketName = bucketName }, cancellationToken);
-                _sessions[bucketName] = session.Credentials;
-                return session.Credentials;
+                return await mint;
             }
             finally
             {
-                _gate.Release();
+                _minting.Remove(bucketName);
             }
         }
 
-        public void Dispose() => _gate.Dispose();
+        private async Task<Amazon.S3.Model.SessionCredentials> Mint(string bucketName, CancellationToken cancellationToken)
+        {
+            var session = await Client!.CreateSessionAsync(new Amazon.S3.Model.CreateSessionRequest { BucketName = bucketName }, cancellationToken);
+            _sessions[bucketName] = session.Credentials;
+            return session.Credentials;
+        }
+
+        public void Dispose()
+        {
+        }
     }
 
     /// <summary>An S3 client whose pipeline runs a hook on each request just before the signer.</summary>
@@ -1327,6 +1159,7 @@ public sealed class FidelityContext : IAsyncDisposable
                 {
                     var t when t == typeof(Amazon.S3.Internal.AmazonS3StandardRetryPolicy) => new NoBackoffS3RetryPolicy(config),
                     var t when t == typeof(Amazon.Runtime.Internal.StandardRetryPolicy) => new NoBackoffRetryPolicy(config),
+                    var t when t == typeof(Amazon.Runtime.Internal.AdaptiveRetryPolicy) => new NoBackoffAdaptiveRetryPolicy(config),
                     _ => null,
                 };
                 if (policy is not null)
@@ -1335,8 +1168,6 @@ public sealed class FidelityContext : IAsyncDisposable
                 }
             }
 
-            // Outermost, so the call counts from before marshalling to after unmarshalling.
-            pipeline.AddHandler(new SdkCallHandler());
         }
     }
 
@@ -1361,6 +1192,16 @@ public sealed class FidelityContext : IAsyncDisposable
     /// S3's standard retry policy (which also follows a bucket's region), retrying without backing off as
     /// <see cref="NoBackoffRetryPolicy"/> does, and never asking AWS itself where a bucket is.
     /// </summary>
+    /// <summary>The SDK's adaptive retry policy, retrying without backing off, as <see cref="NoBackoffRetryPolicy"/> does.</summary>
+    private sealed class NoBackoffAdaptiveRetryPolicy(IClientConfig config) : Amazon.Runtime.Internal.AdaptiveRetryPolicy(config)
+    {
+        public override void WaitBeforeRetry(IExecutionContext executionContext)
+        {
+        }
+
+        public override Task WaitBeforeRetryAsync(IExecutionContext executionContext) => Task.CompletedTask;
+    }
+
     private sealed class NoBackoffS3RetryPolicy(IClientConfig config) : Amazon.S3.Internal.AmazonS3StandardRetryPolicy(config)
     {
         public override void WaitBeforeRetry(IExecutionContext executionContext)
@@ -1410,52 +1251,6 @@ public sealed class FidelityContext : IAsyncDisposable
                 && response.IsHeaderPresent("x-amz-bucket-region")
                 && !string.Equals(response.GetHeaderValue("x-amz-bucket-region"), requested, StringComparison.Ordinal);
         }
-    }
-
-    private sealed class SdkCallHandler : Amazon.Runtime.Internal.PipelineHandler
-    {
-        public override void InvokeSync(IExecutionContext executionContext)
-        {
-            if (Context(executionContext) is not { } context)
-            {
-                base.InvokeSync(executionContext);
-                return;
-            }
-
-            context.EnterCall();
-            var outer = InSdkCall.Value;
-            InSdkCall.Value = true;
-            try
-            {
-                base.InvokeSync(executionContext);
-            }
-            finally
-            {
-                InSdkCall.Value = outer;
-                context.ExitCall();
-            }
-        }
-
-        public override Task<T> InvokeAsync<T>(IExecutionContext executionContext) =>
-            Context(executionContext) is { } context ? InvokeCountedAsync<T>(context, executionContext) : base.InvokeAsync<T>(executionContext);
-
-        private async Task<T> InvokeCountedAsync<T>(FidelityContext context, IExecutionContext executionContext)
-            where T : Amazon.Runtime.AmazonWebServiceResponse, new()
-        {
-            context.EnterCall();
-            InSdkCall.Value = true;
-            try
-            {
-                return await base.InvokeAsync<T>(executionContext);
-            }
-            finally
-            {
-                context.ExitCall();
-            }
-        }
-
-        private static FidelityContext? Context(IExecutionContext executionContext) =>
-            (executionContext.RequestContext.ClientConfig.HttpClientFactory as VirtualTimeHttpClientFactory)?.Context;
     }
 
     private sealed class BeforeSignHandler(Action<Amazon.Runtime.Internal.IRequest> beforeSign) : Amazon.Runtime.Internal.PipelineHandler

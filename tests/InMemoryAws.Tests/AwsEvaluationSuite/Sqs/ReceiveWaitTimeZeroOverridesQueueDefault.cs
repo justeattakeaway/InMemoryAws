@@ -33,7 +33,7 @@ public sealed class ReceiveWaitTimeZeroOverridesQueueDefault
         })).QueueUrl;
         ctx.OnCleanup(() => sqs.DeleteQueueAsync(url));
 
-        var dispatched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dispatched = new TaskCompletionSource();
         // Fire when the ReceiveMessage request goes on the wire, so the send below follows it.
         // (botocore's "before-send.sqs.ReceiveMessage" hook; the .NET SDK's nearest is BeforeRequestEvent.)
         sqs.BeforeRequestEvent += (_, e) =>

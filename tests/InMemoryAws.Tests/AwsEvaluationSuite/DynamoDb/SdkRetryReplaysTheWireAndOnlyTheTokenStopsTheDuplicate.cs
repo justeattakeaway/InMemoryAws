@@ -134,7 +134,8 @@ public sealed class SdkRetryReplaysTheWireAndOnlyTheTokenStopsTheDuplicate
     /// <summary>The client <c>ctx.client('dynamodb', config=Config(retries=...))</c> builds, its wire going through <paramref name="handler"/>.</summary>
     private static AmazonDynamoDBClient Client(FidelityContext ctx, string mode, int attempts, HttpMessageHandler handler)
     {
-        var client = new AmazonDynamoDBClient(new BasicAWSCredentials("test", "test"), Config(ctx, mode, attempts, handler));
+        var config = Config(ctx, mode, attempts, handler);
+        var client = FidelityContext.WithoutRetryBackoff(config, () => new AmazonDynamoDBClient(new BasicAWSCredentials("test", "test"), config));
         ctx.OnCleanup(() =>
         {
             client.Dispose();

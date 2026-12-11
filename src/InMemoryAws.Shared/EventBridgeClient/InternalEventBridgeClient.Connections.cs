@@ -511,7 +511,7 @@ internal sealed partial class InternalEventBridgeClient
         connection.State = ConnectionResource.Authorizing;
         var auth = connection.Auth;
         var cloud = _cloud;
-        _ = Task.Run(() => EventBridgeHttp.AuthorizeAsync(cloud, connection, generation, auth));
+        cloud.Defer(() => _ = EventBridgeHttp.AuthorizeAsync(cloud, connection, generation, auth));
         return connection.State;
     }
 

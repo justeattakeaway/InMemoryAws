@@ -47,22 +47,8 @@ public sealed class ObjectsTotallingOver128MibAcrossThreeBucketsAllReadBack
     /// <summary><c>ThreadPoolExecutor(max_workers=len(_KEYS))</c>: runs <paramref name="fn"/> over the objects, three at a time.</summary>
     private static async Task<List<T>> Pool<T>(FidelityContext ctx, List<(string Bucket, string Key)> objects, Func<(string Bucket, string Key), Task<T>> fn)
     {
-        using var slots = new SemaphoreSlim(Keys.Length);
-        using (ctx.Concurrently())
-        {
-            return [.. await Task.WhenAll(objects.Select(async o =>
-            {
-                await slots.WaitAsync();
-                try
-                {
-                    return await fn(o);
-                }
-                finally
-                {
-                    slots.Release();
-                }
-            }))];
-        }
+        ArgumentNullException.ThrowIfNull(ctx);
+        return [.. await FidelityTime.Map(Keys.Length, objects, fn)];
     }
 
     /// <summary>PutObject a fresh random body; (body MD5, returned ETag).</summary>

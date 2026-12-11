@@ -78,16 +78,16 @@ public sealed class TransactTokenReplayConsumedCapacityIsAReadNotAWrite
         // --- 24 simultaneous FIRST uses of one token ---
         var token = Guid.NewGuid().ToString();
         var arrived = 0;
-        var barrier = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var barrier = new FidelityEvent();
 
         async Task<(string Kind, ConsumedCapacity? Capacity, string? Code)> Racer()
         {
             if (Interlocked.Increment(ref arrived) == Racers)
             {
-                barrier.TrySetResult();
+                barrier.Set();
             }
 
-            await barrier.Task;
+            await barrier.WaitAsync();
             var (resp, error) = await FidelityContext.Capture(() => Transact(racerClient, token));
             return error is null ? ("ok", resp!.ConsumedCapacity?.FirstOrDefault(), null) : ("err", null, error.Code);
         }

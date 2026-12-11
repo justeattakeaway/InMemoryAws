@@ -130,7 +130,7 @@ public sealed class ConcDdbOptimisticVersionRaceOneWinnerPerRound
     /// <summary><c>threading.Barrier</c>: every participant waits until all have arrived.</summary>
     private sealed class AsyncBarrier(int participants)
     {
-        private readonly TaskCompletionSource _all = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _all = new();
         private int _remaining = participants;
 
         public Task SignalAndWait(CancellationToken cancellationToken)

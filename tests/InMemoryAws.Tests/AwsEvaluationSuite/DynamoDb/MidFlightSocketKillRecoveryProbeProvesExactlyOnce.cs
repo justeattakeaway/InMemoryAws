@@ -136,14 +136,15 @@ public sealed class MidFlightSocketKillRecoveryProbeProvesExactlyOnce
         // ctx.client("dynamodb", config=Config(retries={"max_attempts": 2, "mode": "standard"})),
         // with the check's before-send hook in front of the cloud.
         using var killHandler = new KillAfterSendHandler(ctx.RawHttpClient(InMemoryAws.Http.AwsServiceType.DynamoDb));
-        using var killer = new AmazonDynamoDBClient(new BasicAWSCredentials("test", "test"), new AmazonDynamoDBConfig
+        var killerConfig = new AmazonDynamoDBConfig
         {
             ServiceURL = $"https://dynamodb.{ctx.Region}.amazonaws.com",
             AuthenticationRegion = ctx.Region,
             RetryMode = RequestRetryMode.Standard,
             MaxErrorRetry = MaxAttempts,
             HttpClientFactory = new KillerHttpClientFactory(killHandler),
-        });
+        };
+        using var killer = FidelityContext.WithoutRetryBackoff(killerConfig, () => new AmazonDynamoDBClient(new BasicAWSCredentials("test", "test"), killerConfig));
         var total = killer.Config.MaxErrorRetry + 1;
         Ensure(
             total == TotalAttempts,

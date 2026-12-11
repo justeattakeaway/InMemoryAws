@@ -31,7 +31,7 @@ public sealed class LongPollingWakesOnMessageArrival
         ctx.OnCleanup(() => sqs.DeleteQueueAsync(url));
 
         const int waitTime = 18;
-        var requestDispatched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requestDispatched = new TaskCompletionSource();
         // Fire when the ReceiveMessage HTTP request is actually about to go over the
         // wire, not merely when the pool thread starts running — the latter races the
         // sender: a thread that has started but not yet dispatched its request lets

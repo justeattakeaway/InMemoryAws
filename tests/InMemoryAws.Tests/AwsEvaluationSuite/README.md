@@ -402,27 +402,29 @@ so the whole suite takes seconds:
 - **The clock:** the cloud's `TimeProvider` is a `FakeTimeProvider`. Checks wait and measure with
   `FidelityTime.Delay`, `FidelityTime.StartNew()` and `FidelityTime.UtcNow`, the virtual
   counterparts of `Task.Delay`, `Stopwatch.StartNew()` and `DateTimeOffset.UtcNow`.
-- **What moves it:** time stands still while a check is working, and moves only while something
-  waits on it: a `FidelityTime.Delay`, or a `ReceiveMessage` blocked in a long poll. Once the
-  check is idle, `FidelityContext` moves the clock straight to the next thing due: the soonest
-  pending delay or long-poll deadline, or the soonest timer of the cloud's (a visibility timeout,
-  a delayed message, a scheduled rule, a delivery retry), which may wake the check first. So a
-  five-minute wait takes no longer than a one-second one, and every wait ends exactly on time; a
-  deadline that is due holds the clock until its waiter has run.
-- **Idle:** the check is idle when no thread runs its code (a thread whose execution context
-  carries the check's), no SDK call or raw request is in flight other than a long poll blocked
-  waiting (it stops counting as blocked the moment a message is handed to it), no ended delay's
-  continuation is waiting to run, no worker started with `FidelityTime.Run` is waiting for a
-  thread, and nothing at all is queued to the thread pool, which a probe sent through the pool
-  after the check's last step has confirmed. So the clock doesn't move under a check that is
-  between two steps, however slowly a busy machine runs it.
-- **Workers:** start a check's concurrent workers (Python threads) with `FidelityTime.Run`, never
-  `Task.Run`: a worker queued but not yet started is the check at work, and only
-  `FidelityTime.Run` counts it.
-- **Request latency:** every request costs 1 ms of virtual time, standing in for the network round
-  trip. Concurrent requests also pause briefly in real time, so concurrent workers take turns; a
-  check whose workers must interleave (Python threads) runs them inside `ctx.Concurrently()`,
-  where every request pauses even if the thread pool hasn't scheduled the other workers yet.
+- **What moves it:** a check's code runs one step at a time from a queue of its own (its loop,
+  `CheckLoop`), and only the loop moves the clock: once nothing is queued, it moves the clock
+  straight to the next timer due (a `FidelityTime.Delay`, a long poll's wait time, or a timer of the
+  cloud's: a visibility timeout, a delayed message, a scheduled rule, a delivery retry), whose
+  callback runs next. So the clock never moves under a step of the check, however slowly a busy
+  machine runs it; a five-minute wait takes no longer than a one-second one; and every wait ends
+  exactly on time. Nothing waits in real time.
+- **Staying on the loop:** whatever a check awaits must complete on the loop: timers, requests,
+  `FidelityTime` waits and workers, and what the cloud defers (`InMemoryAwsCloud.Defer`, which the
+  context points at the loop) all do. These complete on the thread pool instead, so a port never
+  awaits them: `Task.Run`, `Task.Delay`, `SemaphoreSlim.WaitAsync`, a `TaskCompletionSource` created
+  with `RunContinuationsAsynchronously`, `Parallel.ForEachAsync`, Shouldly's `ThrowAsync`, or one
+  task awaited by several workers (.NET resumes all but the last on the pool; use `FidelityEvent`,
+  or `WaitAsync` per waiter). The loop can't tell what such code is doing, so a check whose code
+  runs off its loop fails, naming where it resumed; so does a check stuck with nothing to run and
+  nothing due (after two seconds of real time, not at its `[Timeout]`).
+- **Workers:** start a check's concurrent workers (Python threads) with `FidelityTime.Run`, and a
+  `ThreadPoolExecutor.map` with `FidelityTime.Map`; each runs on the loop.
+- **Request latency:** every request takes 1 ms of virtual time, standing in for the network round
+  trip, and reaches the cloud when it is over. Concurrent requests overlap, as on AWS, and the
+  workers that sent them take turns on the loop. (`ctx.Concurrently()` no longer changes anything.)
+- **Census:** with `FIDELITY_CENSUS` set to a file path, each check appends a line of JSON to it:
+  where its code ran off the loop, how long it waited in real time, and how often the clock moved.
 - **Polling:** a loop that polls with no wait in it (a receive that keeps finding a visible
   message, `WaitTimeSeconds` 0) only reaches its deadline a millisecond per request, thousands of
   requests a minute. Where the original leans on AWS's round trip to pace such a loop, the port
@@ -431,10 +433,9 @@ so the whole suite takes seconds:
   time. Each test's `[Timeout]` is real time, and only stops a hung check.
 - **Cancellation:** pass the test's `CancellationToken` to the `FidelityContext`. When the test is
   cancelled (its `[Timeout]`, or the run stopped), the check's requests (a blocked long poll
-  included), `FidelityTime.Delay` and `FidelityTime.WaitAsync` throw, `FidelityTime.Run` workers not
-  yet started never start, and the clock stops, so nothing of an abandoned check keeps running. A
-  cancelled request still costs its latency, so a loop that retries every failure until a deadline
-  on the clock still ends.
+  included), `FidelityTime.Delay` and `FidelityTime.WaitAsync` throw, and `FidelityTime.Run`
+  workers not yet started never start. A cancelled request still costs its latency, so a loop that
+  retries every failure until a deadline on the clock still ends.
 
 SNS runs on the same clock: deliveries to SQS happen during the Publish, and a FIFO topic's
 five-minute deduplication window and its message archive are measured on the cloud's clock.

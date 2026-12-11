@@ -29,18 +29,12 @@ public sealed class ListObjectsV2IsExactOnTheFirstReadAfterABulkDelete
         var s3 = ctx.S3;
         var bucket = await S3Fidelity.CreateBucket(ctx, "sim2real-behav-bkt-");
         List<string> written = [.. Enumerable.Range(0, Total).Select(i => $"{Prefix}{i:0000}.txt")];
-        using (ctx.Concurrently())
+        await FidelityTime.Map(Threads, written, key => s3.PutObjectAsync(new PutObjectRequest
         {
-            await Parallel.ForEachAsync(
-                written,
-                new ParallelOptions { MaxDegreeOfParallelism = Threads, CancellationToken = cancellationToken },
-                async (key, _) => await s3.PutObjectAsync(new PutObjectRequest
-                {
-                    BucketName = bucket,
-                    Key = key,
-                    InputStream = new MemoryStream(Encoding.UTF8.GetBytes(key)),
-                }));
-        }
+            BucketName = bucket,
+            Key = key,
+            InputStream = new MemoryStream(Encoding.UTF8.GetBytes(key)),
+        }));
 
         // No retry: S3 LIST is strongly consistent, and a poll would hide an asynchronous listing index.
         var (listed, pages) = await ListAll(s3, bucket);

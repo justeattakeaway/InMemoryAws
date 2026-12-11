@@ -62,7 +62,33 @@ public sealed class InMemoryAwsCloud
 
     internal readonly struct WaitingReceiveScope(InMemoryAwsCloud cloud, object token) : IDisposable
     {
+        public InMemoryAwsCloud Cloud => cloud;
+
         public void Dispose() => cloud._waitingReceives.TryRemove(token, out _);
+    }
+
+    /// <summary>
+    /// Where <see cref="Defer"/> runs work; the thread pool when <see langword="null"/>. A test
+    /// harness that runs a check's code one step at a time (the evaluation suite's) points it at
+    /// its own queue, so the work runs there, where the harness can see it.
+    /// </summary>
+    internal Action<Action>? DeferredWork { get; set; }
+
+    /// <summary>
+    /// Runs <paramref name="work"/> off the caller's stack: waking a parked receive (whose code must
+    /// not run inside the sender's call, or under its locks), or work that runs in the background
+    /// of a request. Everything the cloud defers goes through here.
+    /// </summary>
+    internal void Defer(Action work)
+    {
+        if (DeferredWork is { } deferred)
+        {
+            deferred(work);
+        }
+        else
+        {
+            ThreadPool.UnsafeQueueUserWorkItem(static w => ((Action)w!)(), work);
+        }
     }
 
     /// <summary>

@@ -36,7 +36,15 @@ public sealed class FidelityHttpEndpoints : HttpMessageHandler
 
         if (IPAddress.TryParse(host, out var address) && IsDocumentationAddress(address))
         {
-            await Task.Delay(Timeout.Infinite, cancellationToken);
+            // Until the caller gives up. Not Task.Delay: cancelled, it resumes its awaiter on the
+            // thread pool, off the check's loop; a registration runs where the cancellation happens.
+            var cancelled = new TaskCompletionSource();
+            await using (cancellationToken.Register(static s => ((TaskCompletionSource)s!).TrySetResult(), cancelled))
+            {
+                await cancelled.Task;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
         }
 
         throw new HttpRequestException($"No such host is known. ({host}:443)");

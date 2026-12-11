@@ -41,7 +41,7 @@ public sealed class ConcS3ConditionalWritesGetDuringOverwriteReturnsAWholeVersio
         Ensure(byDigest.Count == versions.Count, "version bodies are not distinct");
         var etag = (await s3.PutObjectAsync(new PutObjectRequest { BucketName = bucket, Key = key, InputStream = new MemoryStream(versions[0]) })).ETag;
 
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var done = new TaskCompletionSource();
 
         async Task Writer()
         {

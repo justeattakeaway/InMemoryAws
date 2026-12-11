@@ -37,7 +37,7 @@ public sealed class WokenLongPollReturnsAtMostItsMaximumAndLeavesTheRest
         // The context hands out one client per region, so the poller is the same client: the
         // before-send hook (the SDK's BeforeRequestEvent) fires only for the 20 s long poll.
         var poller = ctx.Sqs;
-        var dispatched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dispatched = new TaskCompletionSource();
         poller.BeforeRequestEvent += (_, e) =>
         {
             if (e is WebServiceRequestEventArgs { Request: ReceiveMessageRequest { WaitTimeSeconds: 20 } })

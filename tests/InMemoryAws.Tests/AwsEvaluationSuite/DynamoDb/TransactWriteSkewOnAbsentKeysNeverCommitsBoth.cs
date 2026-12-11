@@ -82,7 +82,7 @@ public sealed class TransactWriteSkewOnAbsentKeysNeverCommitsBoth
     /// <summary>threading.Barrier(2): every party waits until all have arrived.</summary>
     private sealed class AsyncBarrier(int parties)
     {
-        private readonly TaskCompletionSource _all = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _all = new();
         private int _arrived;
 
         public Task SignalAndWait()

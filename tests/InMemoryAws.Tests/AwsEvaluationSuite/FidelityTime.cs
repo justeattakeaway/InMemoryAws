@@ -8,13 +8,7 @@ namespace InMemoryAws.Tests.AwsEvaluationSuite;
 public static class FidelityTime
 {
     /// <summary>A stopwatch on virtual time, started now: <c>Stopwatch.StartNew()</c>.</summary>
-    /// <remarks>Starting one is the check at work (it is about to measure something), so the clock holds.</remarks>
-    public static FidelityStopwatch StartNew()
-    {
-        var context = FidelityContext.Current;
-        context.MarkActivity();
-        return new(context.Time);
-    }
+    public static FidelityStopwatch StartNew() => new(FidelityContext.Current.Time);
 
     /// <summary>Waits <paramref name="delay"/> of virtual time: <c>Task.Delay(delay)</c>.</summary>
     public static Task Delay(TimeSpan delay, CancellationToken cancellationToken = default) =>
@@ -41,62 +35,81 @@ public static class FidelityTime
             context.CancellationToken.ThrowIfCancellationRequested();
         }
 
-        // The check acts on the outcome at once: hold the clock for it, as when a delay ends. Cancelling
-        // the delay releases its deadline before Cancel returns, so the clock stops moving for it now.
-        context.MarkActivity();
-#pragma warning disable CA1849 // CancelAsync would release the deadline later, on another thread.
+#pragma warning disable CA1849 // The delay's cancellation is posted to the loop either way.
         stop.Cancel();
 #pragma warning restore CA1849
         return finished;
     }
 
     /// <summary>
-    /// <c>Task.Run</c> for a check's concurrent workers (Python's threads). A worker counts as the
-    /// check at work from the moment it is queued, so the clock can't move on before it starts: on a
-    /// busy machine a queued worker may wait a while for a thread. Without a token of its own, a
-    /// worker not started yet is cancelled with the check.
+    /// <c>Task.Run</c> for a check's concurrent workers (Python's threads). Each starts on the check's
+    /// loop, after whatever is queued there, and the workers take turns at each request or wait.
+    /// Without a token of its own, a worker not started yet is cancelled with the check.
     /// </summary>
-    public static Task Run(Action action, CancellationToken cancellationToken = default)
-    {
-        var context = FidelityContext.Current;
-        var work = context.QueueWork();
-        cancellationToken = cancellationToken.CanBeCanceled ? cancellationToken : context.CancellationToken;
-        return Track(work, Task.Run(() => { work.Start(); action(); }, cancellationToken));
-    }
+    public static Task Run(Action action, CancellationToken cancellationToken = default) =>
+        Start(() => { action(); return Task.FromResult(0); }, cancellationToken);
 
     /// <inheritdoc cref="Run(Action, CancellationToken)"/>
-    public static Task<TResult> Run<TResult>(Func<TResult> function, CancellationToken cancellationToken = default)
-    {
-        var context = FidelityContext.Current;
-        var work = context.QueueWork();
-        cancellationToken = cancellationToken.CanBeCanceled ? cancellationToken : context.CancellationToken;
-        return Track(work, Task.Run(() => { work.Start(); return function(); }, cancellationToken));
-    }
+    public static Task<TResult> Run<TResult>(Func<TResult> function, CancellationToken cancellationToken = default) =>
+        Start(() => Task.FromResult(function()), cancellationToken);
 
     /// <inheritdoc cref="Run(Action, CancellationToken)"/>
-    public static Task Run(Func<Task?> function, CancellationToken cancellationToken = default)
-    {
-        var context = FidelityContext.Current;
-        var work = context.QueueWork();
-        cancellationToken = cancellationToken.CanBeCanceled ? cancellationToken : context.CancellationToken;
-        return Track(work, Task.Run(() => { work.Start(); return function(); }, cancellationToken));
-    }
+    public static Task Run(Func<Task?> function, CancellationToken cancellationToken = default) =>
+        Start(async () =>
+        {
+            if (function() is { } task)
+            {
+                await task;
+            }
+
+            return 0;
+        }, cancellationToken);
 
     /// <inheritdoc cref="Run(Action, CancellationToken)"/>
-    public static Task<TResult> Run<TResult>(Func<Task<TResult>?> function, CancellationToken cancellationToken = default)
+    public static Task<TResult> Run<TResult>(Func<Task<TResult>?> function, CancellationToken cancellationToken = default) =>
+        Start(() => function() ?? Task.FromCanceled<TResult>(new CancellationToken(true)), cancellationToken);
+
+    /// <summary>
+    /// <c>ThreadPoolExecutor(max_workers=workers).map(fn, items)</c>: <paramref name="workers"/> workers
+    /// take the items in turn, as the executor's threads do, and the results come back in the items'
+    /// order. Every item runs even when one fails; the first failure, in the items' order, is thrown.
+    /// </summary>
+    public static async Task<TResult[]> Map<T, TResult>(int workers, IReadOnlyList<T> items, Func<T, Task<TResult>> fn)
     {
-        var context = FidelityContext.Current;
-        var work = context.QueueWork();
-        cancellationToken = cancellationToken.CanBeCanceled ? cancellationToken : context.CancellationToken;
-        return Track(work, Task.Run(() => { work.Start(); return function(); }, cancellationToken));
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(fn);
+        var results = new TResult[items.Count];
+        var failures = new Exception?[items.Count];
+        var next = -1;
+        await Task.WhenAll(Enumerable.Range(0, Math.Min(workers, items.Count)).Select(_ => Run(async () =>
+        {
+            int i;
+            while ((i = Interlocked.Increment(ref next)) < items.Count)
+            {
+                try
+                {
+                    results[i] = await fn(items[i]);
+                }
+#pragma warning disable CA1031 // Rethrown below, in the items' order.
+                catch (Exception ex)
+#pragma warning restore CA1031
+                {
+                    failures[i] = ex;
+                }
+            }
+        })));
+        if (failures.FirstOrDefault(f => f is not null) is { } failure)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+        }
+
+        return results;
     }
 
-    /// <summary>A worker cancelled before it started never starts: it stops counting once its task is done.</summary>
-    private static T Track<T>(FidelityContext.QueuedWork work, T task)
-        where T : Task
+    private static Task<TResult> Start<TResult>(Func<Task<TResult>> body, CancellationToken cancellationToken)
     {
-        task.ContinueWith(static (_, w) => ((FidelityContext.QueuedWork)w!).Start(), work, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-        return task;
+        var context = FidelityContext.Current;
+        return context.StartWorker(body, cancellationToken.CanBeCanceled ? cancellationToken : context.CancellationToken);
     }
 
     /// <summary>The virtual wall clock: <c>DateTimeOffset.UtcNow</c>.</summary>
@@ -109,4 +122,22 @@ public sealed class FidelityStopwatch(TimeProvider time)
     private readonly long _start = time.GetTimestamp();
 
     public TimeSpan Elapsed => time.GetElapsedTime(_start);
+}
+
+/// <summary>
+/// Python's <c>threading.Event</c>, for a check's workers: once set, every waiter carries on, on the
+/// check's loop. Use it, not a bare <see cref="TaskCompletionSource"/>, for a signal several workers
+/// wait on: of several <c>await</c>s of one task, .NET resumes all but the last on the thread pool,
+/// off the loop; here each waiter awaits a task of its own.
+/// </summary>
+public sealed class FidelityEvent
+{
+    private readonly TaskCompletionSource _set = new();
+
+    public bool IsSet => _set.Task.IsCompleted;
+
+    public void Set() => _set.TrySetResult();
+
+    public Task WaitAsync() =>
+        _set.Task.ContinueWith(static _ => { }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 }

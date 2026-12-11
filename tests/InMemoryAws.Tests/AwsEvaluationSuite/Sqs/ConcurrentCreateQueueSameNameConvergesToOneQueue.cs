@@ -116,7 +116,7 @@ public sealed class ConcurrentCreateQueueSameNameConvergesToOneQueue
     /// <summary><c>threading.Barrier(parties)</c>; <c>Wait</c> times out like <c>Barrier.wait(timeout=...)</c>.</summary>
     private sealed class AsyncBarrier(int parties)
     {
-        private readonly TaskCompletionSource _all = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _all = new();
         private int _arrived;
 
         public async Task Wait(TimeSpan timeout)

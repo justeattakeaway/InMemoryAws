@@ -34,7 +34,7 @@ public sealed class QueueLevelWaitTimeWakesOnArrival
         })).QueueUrl;
         ctx.OnCleanup(() => sqs.DeleteQueueAsync(url));
 
-        var dispatched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dispatched = new TaskCompletionSource();
         // Fire when the ReceiveMessage request actually goes on the wire, so the send below
         // is guaranteed to land while the poll is open rather than before it starts.
         // (botocore's before-send.sqs.ReceiveMessage hook -> the .NET SDK's BeforeRequestEvent.)

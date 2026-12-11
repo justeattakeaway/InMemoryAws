@@ -76,8 +76,8 @@ internal sealed class SqsMessageStore
             // exists to remove. TryHand fails only when the receive was cancelled just before
             // the hand-off; it is already on its way out, so pick another.
             //
-            // Completing the waiter inside the lock is safe: its continuation is scheduled to
-            // the pool (RunContinuationsAsynchronously), never run inline here. The hand-off also
+            // Completing the waiter inside the lock is safe: its continuation is deferred
+            // (InMemoryAwsCloud.Defer), never run inline here. The hand-off also
             // ends the receive's blocked wait: it has its message, so it no longer waits on time,
             // though its continuation may not run for a while.
             while (TryTakeRandomWaiter() is { } waiter)
@@ -275,7 +275,9 @@ internal sealed class SqsMessageStore
     /// </summary>
     private sealed class Waiter(InMemoryAwsCloud.WaitingReceiveScope blocked)
     {
-        private readonly TaskCompletionSource<Message?> _handed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Completed through the cloud's Defer, never on the stack of whoever hands it a message.
+        private readonly TaskCompletionSource<Message?> _handed = new();
+        private int _settled;
 
         public Waiter? Next;
         public bool IsLinked;
@@ -290,16 +292,23 @@ internal sealed class SqsMessageStore
         /// </summary>
         public bool TryHand(Message message)
         {
-            if (!_handed.TrySetResult(message))
+            if (Interlocked.Exchange(ref _settled, 1) != 0)
             {
                 return false;
             }
 
             blocked.Dispose();
+            blocked.Cloud.Defer(() => _handed.SetResult(message));
             return true;
         }
 
         /// <summary>Wakes this receive with nothing, on cancellation.</summary>
-        public void WakeEmpty() => _handed.TrySetResult(null);
+        public void WakeEmpty()
+        {
+            if (Interlocked.Exchange(ref _settled, 1) == 0)
+            {
+                blocked.Cloud.Defer(() => _handed.SetResult(null));
+            }
+        }
     }
 }

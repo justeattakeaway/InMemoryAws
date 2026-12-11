@@ -30,7 +30,7 @@ public sealed class LongPollingReturnsFast
         ctx.OnCleanup(() => sqs.DeleteQueueAsync(url));
         var body = $"longpoll-{Guid.NewGuid().ToString("N")[..8]}";
         const int waitTime = 5;
-        var dispatched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dispatched = new TaskCompletionSource();
         // Set as the ReceiveMessage request goes on the wire, so the send lands while the poll is open.
         // (botocore's before-send.sqs.ReceiveMessage hook becomes the SDK's BeforeRequestEvent.)
         sqs.BeforeRequestEvent += (_, e) =>

@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Threading.Channels;
 using InMemoryAws.Sqs.Model;
 
 namespace InMemoryAws;
@@ -102,16 +101,18 @@ internal sealed partial class SqsQueueResource
 
     /// <summary>
     /// Wake-up signal for FIFO long polling. FIFO messages live in per-group queues, so a waiting
-    /// receive has no single store to park on; instead it waits on this channel, which is pulsed
+    /// receive has no single store to park on; instead it waits on this signal, which is pulsed
     /// whenever a message may have become deliverable (enqueue, redelivery, or a group unlocking).
     /// Unlike a standard queue, which hands a message to one waiting receive, this wakes every
     /// waiter: whether a given receive can take anything depends on which groups are locked, so
-    /// they all re-check. Bounded at 1 with DropWrite, since one pending pulse wakes everyone.
+    /// they all re-check.
     /// </summary>
-    private readonly Channel<bool> _fifoMessageAvailable = Channel.CreateBounded<bool>(
-        new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
+    private SqsWakeSignal? _fifoMessageAvailable;
 
-    private void SignalFifoMessageAvailable() => _fifoMessageAvailable.Writer.TryWrite(true);
+    private SqsWakeSignal FifoMessageAvailable =>
+        LazyInitializer.EnsureInitialized(ref _fifoMessageAvailable, () => new SqsWakeSignal(Cloud))!;
+
+    private void SignalFifoMessageAvailable() => FifoMessageAvailable.Pulse();
 
     private int _fifoReceiveStart;
 
@@ -129,7 +130,7 @@ internal sealed partial class SqsQueueResource
             using var receiveTimeout = TimeProvider.CreateCancellationTokenSource(receive.WaitTime);
             var waitDeadline = TimeProvider.GetUtcNow() + receive.WaitTime;
             using var linkedToken = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, receiveTimeout.Token);
-            var signalReader = _fifoMessageAvailable.Reader;
+            var signal = FifoMessageAvailable;
 
             while (batch.Count == 0)
             {
@@ -137,7 +138,7 @@ internal sealed partial class SqsQueueResource
                 {
                     using (Cloud.EnterWaitingReceive(waitDeadline))
                     {
-                        await signalReader.WaitToReadAsync(linkedToken.Token).ConfigureAwait(true);
+                        await signal.WaitAsync(linkedToken.Token).ConfigureAwait(true);
                     }
                 }
                 catch (OperationCanceledException)
@@ -147,9 +148,7 @@ internal sealed partial class SqsQueueResource
 
                 // Consume the pending pulse (every waiter re-checks the groups, so a lost race
                 // here just means another waiter got the message).
-                while (signalReader.TryRead(out _))
-                {
-                }
+                signal.Consume();
 
                 batch = TakeFromGroups(receive);
                 if (linkedToken.IsCancellationRequested)

@@ -64,7 +64,7 @@ public sealed class LongPollOnHeldFifoGroupReturnsNextMessageOnceHeadIsDeleted
             $"while the head is in flight the group must yield nothing, got [{string.Join(", ", held.Select(m => m.Body))}]");
 
         var poller = ctx.Sqs;
-        var dispatched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dispatched = new TaskCompletionSource();
         // (botocore's before-send.sqs.ReceiveMessage hook becomes the SDK's BeforeRequestEvent.)
         poller.BeforeRequestEvent += (_, e) =>
         {

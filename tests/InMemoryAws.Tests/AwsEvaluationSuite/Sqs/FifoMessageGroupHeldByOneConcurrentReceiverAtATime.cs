@@ -135,7 +135,7 @@ public sealed class FifoMessageGroupHeldByOneConcurrentReceiverAtATime
     {
         // threading.Barrier(_RECEIVERS) with barrier.wait(timeout=30): every receiver waits until all have arrived.
         var arrived = 0;
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource();
 
         async Task<List<Message>> Receive()
         {
