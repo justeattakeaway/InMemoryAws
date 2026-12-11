@@ -111,7 +111,20 @@ internal sealed partial class SqsQueueResource
     private readonly Channel<bool> _fifoMessageAvailable = Channel.CreateBounded<bool>(
         new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
 
-    private void SignalFifoMessageAvailable() => _fifoMessageAvailable.Writer.TryWrite(true);
+    private readonly ConcurrentDictionary<object, InMemoryAwsCloud.WaitingReceiveScope> _fifoWaiters = new();
+
+    private void SignalFifoMessageAvailable()
+    {
+        foreach (var pair in _fifoWaiters)
+        {
+            if (_fifoWaiters.TryRemove(pair.Key, out var scope))
+            {
+                scope.Dispose();
+            }
+        }
+
+        _fifoMessageAvailable.Writer.TryWrite(true);
+    }
 
     private int _fifoReceiveStart;
 
@@ -133,16 +146,21 @@ internal sealed partial class SqsQueueResource
 
             while (batch.Count == 0)
             {
+                var waiterKey = new object();
                 try
                 {
-                    using (Cloud.EnterWaitingReceive(waitDeadline))
-                    {
-                        await signalReader.WaitToReadAsync(linkedToken.Token).ConfigureAwait(true);
-                    }
+                    using var blocked = Cloud.EnterWaitingReceive(waitDeadline);
+                    _fifoWaiters[waiterKey] = blocked;
+                    using var unblockOnCancel = linkedToken.Token.Register(static s => ((InMemoryAwsCloud.WaitingReceiveScope)s!).Dispose(), blocked);
+                    await signalReader.WaitToReadAsync(linkedToken.Token).ConfigureAwait(true);
                 }
                 catch (OperationCanceledException)
                 {
                     // Wait time elapsed or the caller cancelled: one final look below.
+                }
+                finally
+                {
+                    _fifoWaiters.TryRemove(waiterKey, out _);
                 }
 
                 // Consume the pending pulse (every waiter re-checks the groups, so a lost race

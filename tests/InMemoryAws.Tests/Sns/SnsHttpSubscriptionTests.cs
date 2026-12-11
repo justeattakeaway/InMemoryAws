@@ -66,7 +66,7 @@ public sealed class SnsHttpSubscriptionTests : IDisposable
             ReturnSubscriptionArn = true
         });
 
-        await RecordingHttpHandler.WaitForRequestsAsync(() => _endpoint.RequestsOfType("SubscriptionConfirmation").Count, confirmationsBefore + 1);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
         var confirmation = _endpoint.RequestsOfType("SubscriptionConfirmation").Last();
         var token = JsonDocument.Parse(confirmation.Body).RootElement.GetProperty("Token").GetString()!;
 
@@ -94,7 +94,7 @@ public sealed class SnsHttpSubscriptionTests : IDisposable
         subscribe.SubscriptionArn.ShouldNotBe("pending confirmation");
 
         // The second Subscribe returned the pending subscription, so one confirmation was sent in all.
-        await RecordingHttpHandler.WaitForRequestsAsync(() => _endpoint.RequestsOfType("SubscriptionConfirmation").Count, 1);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
 
         var confirmation = _endpoint.RequestsOfType("SubscriptionConfirmation").Last();
         confirmation.Uri.ToString().ShouldBe(Endpoint);
@@ -114,7 +114,7 @@ public sealed class SnsHttpSubscriptionTests : IDisposable
 
         // Nothing is delivered while pending.
         await _sns.PublishAsync(new PublishRequest { TopicArn = topicArn, Message = "too early" });
-        await Task.Delay(50);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
         _endpoint.RequestsOfType("Notification").ShouldBeEmpty();
 
         var confirmed = await _sns.ConfirmSubscriptionAsync(new ConfirmSubscriptionRequest { TopicArn = topicArn, Token = token });
@@ -128,7 +128,7 @@ public sealed class SnsHttpSubscriptionTests : IDisposable
             .Select(s => s.SubscriptionArn).ShouldContain(subscribe.SubscriptionArn);
 
         await _sns.PublishAsync(new PublishRequest { TopicArn = topicArn, Message = "now" });
-        await RecordingHttpHandler.WaitForRequestsAsync(() => _endpoint.RequestsOfType("Notification").Count, 1);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
         _endpoint.RequestsOfType("Notification").ShouldHaveSingleItem();
     }
 
@@ -144,7 +144,7 @@ public sealed class SnsHttpSubscriptionTests : IDisposable
             ReturnSubscriptionArn = true
         });
 
-        await RecordingHttpHandler.WaitForRequestsAsync(() => _endpoint.RequestsOfType("SubscriptionConfirmation").Count, 1);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
         var subscribeUrl = JsonDocument.Parse(_endpoint.RequestsOfType("SubscriptionConfirmation").Single().Body)
             .RootElement.GetProperty("SubscribeURL").GetString()!;
 
@@ -208,7 +208,7 @@ public sealed class SnsHttpSubscriptionTests : IDisposable
             }
         });
 
-        await RecordingHttpHandler.WaitForRequestsAsync(() => _endpoint.RequestsOfType("Notification").Count, 1);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
 
         var notification = _endpoint.RequestsOfType("Notification").ShouldHaveSingleItem();
         notification.Headers["x-amz-sns-message-id"].ShouldBe(publish.MessageId);
@@ -239,7 +239,7 @@ public sealed class SnsHttpSubscriptionTests : IDisposable
 
         await _sns.PublishAsync(new PublishRequest { TopicArn = topicArn, Message = """{"hello":"world"}""" });
 
-        await RecordingHttpHandler.WaitForRequestsAsync(() => _endpoint.RequestsOfType("Notification").Count, 1);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
 
         var notification = _endpoint.RequestsOfType("Notification").ShouldHaveSingleItem();
         notification.Headers["x-amz-sns-rawdelivery"].ShouldBe("true");
@@ -276,7 +276,7 @@ public sealed class SnsHttpSubscriptionTests : IDisposable
             }
         });
 
-        await RecordingHttpHandler.WaitForRequestsAsync(() => _endpoint.RequestsOfType("Notification").Count, 1);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
 
         _endpoint.RequestsOfType("Notification").Select(r => r.Body).ShouldBe(["delivered"]);
     }
@@ -295,35 +295,31 @@ public sealed class SnsHttpSubscriptionTests : IDisposable
         var publish = await _sns.PublishAsync(new PublishRequest { TopicArn = topicArn, Message = "flaky" });
 
         // Default policy: 3 retries, 20 seconds apart.
-        await RecordingHttpHandler.WaitForRequestsAsync(() => _endpoint.RequestsOfType("Notification").Count, 1);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
         _endpoint.RequestsOfType("Notification").Count.ShouldBe(1);
         (await _sqs.ReceiveMessageAsync(dlqUrl)).Messages.ShouldBeEmptyAwsCollection();
 
         _timeProvider.Advance(TimeSpan.FromSeconds(19));
-        await Task.Delay(50);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
         _endpoint.RequestsOfType("Notification").Count.ShouldBe(1);
 
         _timeProvider.Advance(TimeSpan.FromSeconds(1));
-        await RecordingHttpHandler.WaitForRequestsAsync(() => _endpoint.RequestsOfType("Notification").Count, 2);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
         _endpoint.RequestsOfType("Notification").Count.ShouldBe(2);
 
         _timeProvider.Advance(TimeSpan.FromSeconds(20));
-        await RecordingHttpHandler.WaitForRequestsAsync(() => _endpoint.RequestsOfType("Notification").Count, 3);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
+        _endpoint.RequestsOfType("Notification").Count.ShouldBe(3);
 
         _timeProvider.Advance(TimeSpan.FromSeconds(20));
-        await RecordingHttpHandler.WaitForRequestsAsync(() => _endpoint.RequestsOfType("Notification").Count, 4);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
         _endpoint.RequestsOfType("Notification").Count.ShouldBe(4);
 
         // Every attempt carried the same SNS message ID.
         _endpoint.RequestsOfType("Notification").Select(r => r.Headers["x-amz-sns-message-id"]).Distinct().ShouldBe([publish.MessageId]);
 
         // After the final retry the message is moved to the DLQ as the SNS envelope.
-        List<Message> dlqMessages = [];
-        var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (dlqMessages.Count == 0 && DateTime.UtcNow < deadline)
-        {
-            dlqMessages = (await _sqs.ReceiveMessageAsync(dlqUrl)).Messages ?? [];
-        }
+        var dlqMessages = (await _sqs.ReceiveMessageAsync(dlqUrl)).Messages ?? [];
         var dead = dlqMessages.ShouldHaveSingleItem();
         var body = JsonDocument.Parse(dead.Body).RootElement;
         body.GetProperty("Type").GetString().ShouldBe("Notification");
@@ -335,7 +331,7 @@ public sealed class SnsHttpSubscriptionTests : IDisposable
 
         // Nothing further is attempted.
         _timeProvider.Advance(TimeSpan.FromMinutes(5));
-        await Task.Delay(50);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
         _endpoint.RequestsOfType("Notification").Count.ShouldBe(4);
     }
 
@@ -353,9 +349,9 @@ public sealed class SnsHttpSubscriptionTests : IDisposable
 
         await _sns.PublishAsync(new PublishRequest { TopicArn = topicArn, Message = "gone" });
 
-        await RecordingHttpHandler.WaitForRequestsAsync(() => _endpoint.RequestsOfType("Notification").Count, 1);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
         _timeProvider.Advance(TimeSpan.FromMinutes(5));
-        await Task.Delay(50);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
         _endpoint.RequestsOfType("Notification").Count.ShouldBe(1);
 
         var dead = (await _sqs.ReceiveMessageAsync(dlqUrl)).Messages.ShouldHaveSingleItem();
@@ -375,15 +371,15 @@ public sealed class SnsHttpSubscriptionTests : IDisposable
         await _sns.PublishAsync(new PublishRequest { TopicArn = topicArn, Message = "unreachable" });
 
         // Initial attempt plus one immediate retry.
-        await RecordingHttpHandler.WaitForRequestsAsync(() => _endpoint.RequestsOfType("Notification").Count, 2);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
         _endpoint.RequestsOfType("Notification").Count.ShouldBe(2);
 
         _timeProvider.Advance(TimeSpan.FromSeconds(5));
-        await RecordingHttpHandler.WaitForRequestsAsync(() => _endpoint.RequestsOfType("Notification").Count, 3);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
         _endpoint.RequestsOfType("Notification").Count.ShouldBe(3);
 
         _timeProvider.Advance(TimeSpan.FromMinutes(5));
-        await Task.Delay(50);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
         _endpoint.RequestsOfType("Notification").Count.ShouldBe(3);
     }
 
@@ -402,13 +398,13 @@ public sealed class SnsHttpSubscriptionTests : IDisposable
 
         await _sns.PublishAsync(new PublishRequest { TopicArn = topicArn, Message = "topic policy" });
 
-        await RecordingHttpHandler.WaitForRequestsAsync(() => _endpoint.RequestsOfType("Notification").Count, 1);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
         _timeProvider.Advance(TimeSpan.FromSeconds(7));
-        await RecordingHttpHandler.WaitForRequestsAsync(() => _endpoint.RequestsOfType("Notification").Count, 2);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
 
         // One retry, not the default three.
         _timeProvider.Advance(TimeSpan.FromMinutes(5));
-        await Task.Delay(50);
+        await _cloud.WaitForBackgroundWorkIdleAsync();
         _endpoint.RequestsOfType("Notification").Count.ShouldBe(2);
     }
 

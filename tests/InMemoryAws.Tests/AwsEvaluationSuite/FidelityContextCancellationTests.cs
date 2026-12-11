@@ -43,10 +43,7 @@ public sealed class FidelityContextCancellationTests
         using var release = new ManualResetEventSlim();
         var holder = await HoldTheClock(release, cancellationToken);
         var receive = ctx.Sqs.ReceiveMessageAsync(new ReceiveMessageRequest { QueueUrl = url, WaitTimeSeconds = 20 }, cancellationToken);
-        while (ctx.Cloud.WaitingReceiveCount == 0 && !receive.IsCompleted)
-        {
-            await Task.Delay(1, cancellationToken);
-        }
+        await ctx.Cloud.WaitForWaitingReceivesAsync(1, cancellationToken);
 
         await cts.CancelAsync();
         await ShouldBeCancelled(receive.WaitAsync(Prompt, cancellationToken));

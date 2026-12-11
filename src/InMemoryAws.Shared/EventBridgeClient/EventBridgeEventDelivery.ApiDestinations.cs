@@ -26,7 +26,7 @@ internal static partial class EventBridgeEventDelivery
     /// <c>EXHAUSTED_RETRY_CONDITION</c> and <c>RETRY_ATTEMPTS</c>.
     /// </remarks>
     private static void InvokeApiDestination(Delivery delivery, Arn destinationArn, string body, InMemoryAwsCloud cloud) =>
-        _ = InvokeApiDestinationAsync(delivery, destinationArn, body, cloud);
+        cloud.TrackBackgroundWork(() => InvokeApiDestinationAsync(delivery, destinationArn, body, cloud));
 
     private static async Task InvokeApiDestinationAsync(Delivery delivery, Arn destinationArn, string body, InMemoryAwsCloud cloud)
     {
@@ -61,7 +61,7 @@ internal static partial class EventBridgeEventDelivery
                     return;
                 }
 
-                await cloud.TimeProvider.Delay(delay).ConfigureAwait(false);
+                await cloud.BackgroundDelayAsync(delay).ConfigureAwait(false);
             }
         }
 #pragma warning disable CA1031 // Background delivery must never surface an exception to the publisher.
@@ -84,7 +84,7 @@ internal static partial class EventBridgeEventDelivery
         var wait = destination.TakeInvocationSlot(cloud.TimeProvider.GetUtcNow());
         if (wait > TimeSpan.Zero)
         {
-            await cloud.TimeProvider.Delay(wait).ConfigureAwait(false);
+            await cloud.BackgroundDelayAsync(wait).ConfigureAwait(false);
         }
 
         var settings = destination.Settings;

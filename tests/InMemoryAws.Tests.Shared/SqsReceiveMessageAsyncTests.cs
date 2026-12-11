@@ -134,7 +134,7 @@ public abstract class SqsReceiveMessageAsyncTests : WaitingTestBase
 
         // Real delay (not WaitAsync): both receives have to actually reach the point of
         // waiting, which advancing a FakeTimeProvider would not achieve.
-        await Task.Delay(DefaultShortWaitTime, cancellationToken);
+        await WaitForLongPollsAsync(2, cancellationToken);
 
         await Sqs.SendMessageAsync(queueUrl, "first", cancellationToken);
 
@@ -145,7 +145,7 @@ public abstract class SqsReceiveMessageAsyncTests : WaitingTestBase
 
         // Give the loser every chance to wake up and (wrongly) give up before asserting it
         // is still waiting.
-        await Task.Delay(DefaultShortWaitTime, cancellationToken);
+        await SettleAsync(cancellationToken);
         loser.IsCompleted.ShouldBeFalse();
 
         await Sqs.SendMessageAsync(queueUrl, "second", cancellationToken);
@@ -206,7 +206,7 @@ public abstract class SqsReceiveMessageAsyncTests : WaitingTestBase
         }
 
         // Let every consumer park on the queue before the first message lands.
-        await Task.Delay(DefaultShortWaitTime, cancellationToken);
+        await WaitForLongPollsAsync(consumerCount, cancellationToken);
 
         // One message at a time, each fully consumed before the next is sent, so every message
         // arrives at a queue with consumers waiting on it - the sparse-traffic case where all

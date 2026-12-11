@@ -21,7 +21,7 @@ internal sealed partial class SnsFanOut
             ? message.Body
             : CreateSnsEnvelope(subscription, message);
 
-        _ = DeliverToHttpAsync(subscription, message, body, policy);
+        _cloud.TrackBackgroundWork(() => DeliverToHttpAsync(subscription, message, body, policy));
     }
 
     private async Task DeliverToHttpAsync(SnsSubscription subscription, OutboundMessage message, string body, SnsDeliveryPolicy policy)
@@ -33,7 +33,7 @@ internal sealed partial class SnsFanOut
             {
                 if (attempt > 0 && delays[attempt - 1] > TimeSpan.Zero)
                 {
-                    await _cloud.TimeProvider.Delay(delays[attempt - 1]).ConfigureAwait(false);
+                    await _cloud.BackgroundDelayAsync(delays[attempt - 1]).ConfigureAwait(false);
                 }
 
                 var outcome = await SnsHttpDelivery.PostAsync(

@@ -18,6 +18,8 @@ public sealed class FidelityHttpEndpoints : HttpMessageHandler
 {
     private readonly ConcurrentDictionary<string, Func<HttpRequestMessage, Task<HttpResponseMessage>>> _hosts = new(StringComparer.OrdinalIgnoreCase);
 
+    internal InMemoryAwsCloud? Cloud { get; set; }
+
     /// <summary>Serves <paramref name="handler"/> at a new host, and returns its base URL (<c>https://host</c>).</summary>
     public string Register(Func<HttpRequestMessage, Task<HttpResponseMessage>> handler, string region = "us-west-2")
     {
@@ -36,7 +38,16 @@ public sealed class FidelityHttpEndpoints : HttpMessageHandler
 
         if (IPAddress.TryParse(host, out var address) && IsDocumentationAddress(address))
         {
-            await Task.Delay(Timeout.Infinite, cancellationToken);
+            if (Cloud is { } cloud)
+            {
+                using var wait = cloud.EnterBackgroundWait();
+                using var reg = cancellationToken.Register(static s => ((InMemoryAwsCloud.BackgroundWaitScope)s!).Dispose(), wait);
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            else
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
         }
 
         throw new HttpRequestException($"No such host is known. ({host}:443)");

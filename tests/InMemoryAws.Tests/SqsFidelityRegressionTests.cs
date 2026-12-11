@@ -21,21 +21,8 @@ public sealed class SqsFidelityRegressionTests
         return (cloud, time, cloud.CreateSqsClient());
     }
 
-    /// <summary>Receives until a message arrives or <paramref name="timeout"/> of real time passes, without long polling.</summary>
-    private static async Task<List<Message>> PollAsync(AmazonSQSClient sqs, string url, TimeSpan timeout)
-    {
-        var deadline = DateTime.UtcNow + timeout;
-        while (true)
-        {
-            var messages = (await sqs.ReceiveMessageAsync(new ReceiveMessageRequest { QueueUrl = url, WaitTimeSeconds = 0 })).Messages ?? [];
-            if (messages.Count > 0 || DateTime.UtcNow >= deadline)
-            {
-                return messages;
-            }
-
-            await Task.Delay(10);
-        }
-    }
+    private static async Task<List<Message>> ReceiveNowAsync(AmazonSQSClient sqs, string url) =>
+        (await sqs.ReceiveMessageAsync(new ReceiveMessageRequest { QueueUrl = url, WaitTimeSeconds = 0 })).Messages ?? [];
 
     [Test]
     public async Task ReceiptHandle_UnderADecimalCommaCulture_StillResolvesOnceDeleted()
@@ -151,11 +138,11 @@ public sealed class SqsFidelityRegressionTests
         time.Advance(TimeSpan.FromSeconds(2));
         await sqs.SetQueueAttributesAsync(url, new() { ["DelaySeconds"] = "5" });
         time.Advance(TimeSpan.FromSeconds(2));
-        (await PollAsync(sqs, url, TimeSpan.FromMilliseconds(100))).ShouldBeEmpty();
+        (await ReceiveNowAsync(sqs, url)).ShouldBeEmpty();
 
         // t=6: past the new 5-second delay, well short of the original 10.
         time.Advance(TimeSpan.FromSeconds(2));
-        (await PollAsync(sqs, url, TimeSpan.FromSeconds(5))).ShouldHaveSingleItem().Body.ShouldBe("a");
+        (await ReceiveNowAsync(sqs, url)).ShouldHaveSingleItem().Body.ShouldBe("a");
     }
 
     [Test]
@@ -175,10 +162,10 @@ public sealed class SqsFidelityRegressionTests
 
         // t=6: past the original 5-second delay, short of the new 10.
         time.Advance(TimeSpan.FromSeconds(4));
-        (await PollAsync(sqs, url, TimeSpan.FromMilliseconds(100))).ShouldBeEmpty();
+        (await ReceiveNowAsync(sqs, url)).ShouldBeEmpty();
 
         time.Advance(TimeSpan.FromSeconds(4));
-        (await PollAsync(sqs, url, TimeSpan.FromSeconds(5))).ShouldHaveSingleItem().Body.ShouldBe("a");
+        (await ReceiveNowAsync(sqs, url)).ShouldHaveSingleItem().Body.ShouldBe("a");
     }
 
     [Test]
@@ -197,13 +184,13 @@ public sealed class SqsFidelityRegressionTests
 
         // t=5: the first is due, the second (sent at t=3) is not.
         time.Advance(TimeSpan.FromSeconds(2));
-        var first = (await PollAsync(sqs, url, TimeSpan.FromSeconds(5))).ShouldHaveSingleItem();
+        var first = (await ReceiveNowAsync(sqs, url)).ShouldHaveSingleItem();
         first.Body.ShouldBe("a");
         await sqs.DeleteMessageAsync(url, first.ReceiptHandle);
-        (await PollAsync(sqs, url, TimeSpan.FromMilliseconds(100))).ShouldBeEmpty();
+        (await ReceiveNowAsync(sqs, url)).ShouldBeEmpty();
 
         time.Advance(TimeSpan.FromSeconds(3));
-        (await PollAsync(sqs, url, TimeSpan.FromSeconds(5))).ShouldHaveSingleItem().Body.ShouldBe("b");
+        (await ReceiveNowAsync(sqs, url)).ShouldHaveSingleItem().Body.ShouldBe("b");
     }
 
     [Test]
@@ -232,10 +219,10 @@ public sealed class SqsFidelityRegressionTests
         });
 
         await sns.PublishAsync(new PublishRequest { TopicArn = topicArn, Message = "delayed", MessageGroupId = "g", MessageDeduplicationId = "d" });
-        (await PollAsync(sqs, url, TimeSpan.FromMilliseconds(100))).ShouldBeEmpty();
+        (await ReceiveNowAsync(sqs, url)).ShouldBeEmpty();
 
         time.Advance(TimeSpan.FromSeconds(30));
-        (await PollAsync(sqs, url, TimeSpan.FromSeconds(5))).ShouldHaveSingleItem().Body.ShouldBe("delayed");
+        (await ReceiveNowAsync(sqs, url)).ShouldHaveSingleItem().Body.ShouldBe("delayed");
     }
 
     [Test]
@@ -250,11 +237,7 @@ public sealed class SqsFidelityRegressionTests
         })).QueueUrl;
 
         var longPoll = sqs.ReceiveMessageAsync(new ReceiveMessageRequest { QueueUrl = url, WaitTimeSeconds = 20 });
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
-        while (cloud.WaitingReceiveCount == 0 && DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(5);
-        }
+        await cloud.WaitForWaitingReceivesAsync(1);
 
         cloud.WaitingReceiveCount.ShouldBe(1);
         await sqs.SetQueueAttributesAsync(url, new() { ["VisibilityTimeout"] = "30" });
@@ -262,7 +245,7 @@ public sealed class SqsFidelityRegressionTests
         (await longPoll).Messages.ShouldHaveSingleItem();
 
         // Received under a zero timeout, so it is visible again at once.
-        (await PollAsync(sqs, url, TimeSpan.FromSeconds(5))).ShouldHaveSingleItem().Body.ShouldBe("m");
+        (await ReceiveNowAsync(sqs, url)).ShouldHaveSingleItem().Body.ShouldBe("m");
     }
 
     [Test]

@@ -28,15 +28,26 @@ internal sealed class AwsSdkActivityTracer : Tracer
 
     internal AwsSdkActivityTracer(string scope) => _source = new ActivitySource(scope);
 
+    private static readonly AwsSdkActivityTraceSpan NoOpSpan = new(string.Empty, null);
+
     public override TraceSpan CreateSpan(
         string name,
         Attributes? initialAttributes = null,
         SpanKind spanKind = SpanKind.INTERNAL,
         SpanContext? parentContext = null)
     {
-        var activity = _source.StartActivity(name, Map(spanKind));
+        if (!_source.HasListeners())
+        {
+            return NoOpSpan;
+        }
 
-        if (activity is not null && initialAttributes is not null)
+        var activity = _source.StartActivity(name, Map(spanKind));
+        if (activity is null)
+        {
+            return NoOpSpan;
+        }
+
+        if (initialAttributes is not null)
         {
             foreach (var (key, value) in initialAttributes.AllAttributes)
             {
