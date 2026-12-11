@@ -20,15 +20,6 @@ internal sealed class RecordingHttpHandler : HttpMessageHandler
     public List<CapturedRequest> RequestsOfType(string messageType) =>
         Requests.Where(r => r.Headers.TryGetValue("x-amz-sns-message-type", out var t) && t == messageType).ToList();
 
-    public static async Task WaitForRequestsAsync(Func<int> count, int expected, TimeSpan? timeout = null)
-    {
-        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(5));
-        while (count() < expected && DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(10);
-        }
-    }
-
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

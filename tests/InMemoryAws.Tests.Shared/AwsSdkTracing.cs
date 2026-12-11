@@ -24,8 +24,11 @@ internal static class AwsSdkTracing
     internal const string SourceNamePattern = AwsSdkActivityTracerProvider.SourceNamePattern;
 
     private static readonly AsyncLocal<bool> PropagationSuppressed = new();
+    private static readonly AsyncLocal<bool> SpansSuppressed = new();
 
     internal static bool PropagationIsSuppressed => PropagationSuppressed.Value;
+
+    internal static bool SpansAreSuppressed => SpansSuppressed.Value;
 
     /// <summary>
     /// Registers the <see cref="Activity"/> bridge for SDK spans, and the handler that tags and
@@ -44,6 +47,12 @@ internal static class AwsSdkTracing
     /// </summary>
     public static IDisposable SuppressPropagation() => new PropagationScope();
 
+    /// <summary>
+    /// Suppresses SDK and wire span creation on the current async flow (used by the 4,000+ evaluation
+    /// suite checks so they don't allocate and serialize hundreds of thousands of spans).
+    /// </summary>
+    public static IDisposable SuppressSpans() => new SpanSuppressionScope();
+
     private sealed class PropagationScope : IDisposable
     {
         private readonly bool _previous = PropagationSuppressed.Value;
@@ -51,5 +60,14 @@ internal static class AwsSdkTracing
         public PropagationScope() => PropagationSuppressed.Value = true;
 
         public void Dispose() => PropagationSuppressed.Value = _previous;
+    }
+
+    private sealed class SpanSuppressionScope : IDisposable
+    {
+        private readonly bool _previous = SpansSuppressed.Value;
+
+        public SpanSuppressionScope() => SpansSuppressed.Value = true;
+
+        public void Dispose() => SpansSuppressed.Value = _previous;
     }
 }

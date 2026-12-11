@@ -28,12 +28,19 @@ internal sealed class AwsSdkActivityTracer : Tracer
 
     internal AwsSdkActivityTracer(string scope) => _source = new ActivitySource(scope);
 
+    private static readonly AwsSdkActivityTraceSpan NoOpSpan = new(string.Empty, null);
+
     public override TraceSpan CreateSpan(
         string name,
         Attributes? initialAttributes = null,
         SpanKind spanKind = SpanKind.INTERNAL,
         SpanContext? parentContext = null)
     {
+        if (AwsSdkTracing.SpansAreSuppressed)
+        {
+            return NoOpSpan;
+        }
+
         var activity = _source.StartActivity(name, Map(spanKind));
 
         if (activity is not null && initialAttributes is not null)

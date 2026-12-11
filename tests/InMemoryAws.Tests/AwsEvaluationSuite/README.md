@@ -29,7 +29,8 @@ compared side by side:
   `AmazonEventBridgeClient`s, `AmazonDynamoDBClient`s, `AmazonDynamoDBStreamsClient`s and `AmazonS3Client`s over the in-memory HTTP handler, through `FidelityContext`, the C# version of the Python `ctx`.
 - **Exactly the check's requests:** the test run's SDK tracing adds trace context to every request
   (a `traceparent` message attribute on Publish, an `AWSTraceHeader` on SendMessage), which boto3
-  doesn't, so `FidelityContext` turns that off for the whole check.
+  doesn't, so `FidelityContext` turns off trace propagation and suppresses SDK/wire span creation
+  for the whole check.
 - **Isolation:** every test gets its own `InMemoryAwsCloud`, on its own virtual clock. The cloud turns on
   the library's strict KMS mode, `KmsKeyAliases`, so it refuses unknown KMS aliases, as AWS does.
   Regions need no setting: the library always serves each region's resources separately.
@@ -409,20 +410,25 @@ so the whole suite takes seconds:
   a delayed message, a scheduled rule, a delivery retry), which may wake the check first. So a
   five-minute wait takes no longer than a one-second one, and every wait ends exactly on time; a
   deadline that is due holds the clock until its waiter has run.
-- **Idle:** the check is idle when no thread runs its code (a thread whose execution context
-  carries the check's), no SDK call or raw request is in flight other than a long poll blocked
-  waiting (it stops counting as blocked the moment a message is handed to it), no ended delay's
-  continuation is waiting to run, no worker started with `FidelityTime.Run` is waiting for a
-  thread, and nothing at all is queued to the thread pool, which a probe sent through the pool
-  after the check's last step has confirmed. So the clock doesn't move under a check that is
-  between two steps, however slowly a busy machine runs it.
+- **Idle & deterministic scheduling:** every check installs a per-test single-threaded FIFO
+  `SynchronizationContext` (`DeterministicSyncContext`) so all `await` continuations and async
+  `FidelityTime.Run` workers run in deterministic order without competing for the global thread
+  pool. The check is idle when its FIFO queue is empty, no thread is running its code (counted via
+  `ExecutionContext`), no synchronous `FidelityTime.Run` worker or tracked cloud background
+  delivery (SNS HTTP, EventBridge API destinations/connections) is active, and every in-flight SDK
+  call or raw request is a long poll blocked waiting (which stops counting as blocked the moment a
+  message is handed to it). Because idle detection never polls `ThreadPool.PendingWorkItemCount`,
+  parallel tests cannot starve each other's virtual clocks.
 - **Workers:** start a check's concurrent workers (Python threads) with `FidelityTime.Run`, never
-  `Task.Run`: a worker queued but not yet started is the check at work, and only
-  `FidelityTime.Run` counts it.
+  `Task.Run`: async workers schedule onto the check's FIFO `SynchronizationContext`, and
+  synchronous workers are tracked so the clock never advances while they run. Never block
+  synchronously (`.Wait()`, `.Result`, `ManualResetEventSlim.Wait()`) inside an `async` check or
+  async worker — use `TaskCompletionSource` or `AsyncBarrier`.
 - **Request latency:** every request costs 1 ms of virtual time, standing in for the network round
-  trip. Concurrent requests also pause briefly in real time, so concurrent workers take turns; a
-  check whose workers must interleave (Python threads) runs them inside `ctx.Concurrently()`,
-  where every request pauses even if the thread pool hasn't scheduled the other workers yet.
+  trip. Concurrent requests cooperatively yield to the back of the check's FIFO queue (zero
+  real-time sleep) so concurrent workers take turns deterministically; a check whose workers must
+  interleave (Python threads) runs them inside `ctx.Concurrently()`, where every request yields
+  even when it is the only one currently in flight.
 - **Polling:** a loop that polls with no wait in it (a receive that keeps finding a visible
   message, `WaitTimeSeconds` 0) only reaches its deadline a millisecond per request, thousands of
   requests a minute. Where the original leans on AWS's round trip to pace such a loop, the port

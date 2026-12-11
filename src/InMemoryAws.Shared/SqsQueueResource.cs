@@ -348,21 +348,47 @@ internal sealed partial class SqsQueueResource
             return;
         }
 
-        _ = EnqueueAfterDelayCore();
+        var release = new DelayedStandardMessage(this, message, start, delay, timeProvider);
+        release.Start();
+    }
 
-        async Task EnqueueAfterDelayCore()
+    private sealed class DelayedStandardMessage(
+        SqsQueueResource queue,
+        Message message,
+        long start,
+        TimeSpan delay,
+        TimeProvider timeProvider)
+    {
+        private ITimer? _timer;
+        private int _released;
+
+        public void Start()
         {
-            // Timers can fire a little early; a delayed message must never be visible before
-            // its full delay has elapsed.
-            while (timeProvider.GetElapsedTime(start) < delay)
+            _timer = timeProvider.CreateTimer(static s => ((DelayedStandardMessage)s!).OnDue(), this, delay, Timeout.InfiniteTimeSpan);
+            if (Volatile.Read(ref _released) != 0)
             {
-                await timeProvider.Delay(delay - timeProvider.GetElapsedTime(start)).ConfigureAwait(false);
+                _timer.Dispose();
+            }
+        }
+
+        private void OnDue()
+        {
+            var remaining = delay - timeProvider.GetElapsedTime(start);
+            if (remaining > TimeSpan.Zero)
+            {
+                _timer?.Change(remaining, Timeout.InfiniteTimeSpan);
+                return;
             }
 
-            // Gone already when the queue was purged while the message was still delayed.
-            if (_delayedMessages.TryRemove(message, out _))
+            if (Interlocked.Exchange(ref _released, 1) != 0)
             {
-                _waiting.Enqueue(message);
+                return;
+            }
+
+            _timer?.Dispose();
+            if (queue._delayedMessages.TryRemove(message, out _))
+            {
+                queue._waiting.Enqueue(message);
             }
         }
     }

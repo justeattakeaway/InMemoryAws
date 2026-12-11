@@ -48,6 +48,197 @@ public sealed class InMemoryAwsCloud
         }
     }
 
+    /// <summary>Notified whenever a long poll enters or leaves the waiting state (used by virtual-time tests).</summary>
+    internal Action? OnWaitingReceiveChanged { get; set; }
+
+    private readonly ConcurrentQueue<(int Target, TaskCompletionSource<bool> Tcs)> _waitingReceiveWaiters = new();
+    private readonly ConcurrentQueue<TaskCompletionSource<bool>> _backgroundIdleWaiters = new();
+
+    /// <summary>
+    /// Completes once at least <paramref name="expectedCount"/> long polls are parked waiting on this cloud.
+    /// Event-driven (zero polling / zero real-time delay).
+    /// </summary>
+    internal async Task WaitForWaitingReceivesAsync(int expectedCount, CancellationToken cancellationToken = default)
+    {
+        if (WaitingReceiveCount >= expectedCount)
+        {
+            return;
+        }
+
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _waitingReceiveWaiters.Enqueue((expectedCount, tcs));
+        NotifyWaitingReceiveWaiters();
+        using var reg = cancellationToken.Register(static s => ((TaskCompletionSource<bool>)s!).TrySetCanceled(), tcs);
+        await tcs.Task.ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Completes once all active fire-and-forget cloud background deliveries have finished or entered a time wait.
+    /// Event-driven (zero polling / zero real-time delay).
+    /// </summary>
+    internal async Task WaitForBackgroundWorkIdleAsync(CancellationToken cancellationToken = default)
+    {
+        if (ActiveBackgroundWorkCount == 0)
+        {
+            return;
+        }
+
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _backgroundIdleWaiters.Enqueue(tcs);
+        NotifyBackgroundIdleWaiters();
+        using var reg = cancellationToken.Register(static s => ((TaskCompletionSource<bool>)s!).TrySetCanceled(), tcs);
+        await tcs.Task.ConfigureAwait(false);
+    }
+
+    private void NotifyWaitingReceiveWaiters()
+    {
+        if (_waitingReceiveWaiters.IsEmpty)
+        {
+            return;
+        }
+
+        var count = WaitingReceiveCount;
+        List<(int Target, TaskCompletionSource<bool> Tcs)>? requeue = null;
+        while (_waitingReceiveWaiters.TryDequeue(out var waiter))
+        {
+            if (count >= waiter.Target)
+            {
+                waiter.Tcs.TrySetResult(true);
+            }
+            else if (!waiter.Tcs.Task.IsCompleted)
+            {
+                requeue ??= [];
+                requeue.Add(waiter);
+            }
+        }
+
+        if (requeue is not null)
+        {
+            foreach (var waiter in requeue)
+            {
+                _waitingReceiveWaiters.Enqueue(waiter);
+            }
+        }
+    }
+
+    private void NotifyBackgroundIdleWaiters()
+    {
+        if (ActiveBackgroundWorkCount != 0)
+        {
+            return;
+        }
+
+        while (_backgroundIdleWaiters.TryDequeue(out var tcs))
+        {
+            tcs.TrySetResult(true);
+        }
+    }
+
+    private int _activeBackgroundWork;
+
+    /// <summary>Number of fire-and-forget cloud background operations currently running (not waiting on time).</summary>
+    internal int ActiveBackgroundWorkCount => Volatile.Read(ref _activeBackgroundWork);
+
+    /// <summary>Notified whenever <see cref="ActiveBackgroundWorkCount"/> drops to zero.</summary>
+    internal Action? OnBackgroundWorkIdle { get; set; }
+
+    private void SignalBackgroundIdle()
+    {
+        NotifyBackgroundIdleWaiters();
+        OnBackgroundWorkIdle?.Invoke();
+    }
+
+    internal void TrackBackgroundWork(Func<Task> work)
+    {
+        Interlocked.Increment(ref _activeBackgroundWork);
+        _ = RunTrackedAsync(work);
+
+        async Task RunTrackedAsync(Func<Task> fn)
+        {
+            try
+            {
+                await fn().ConfigureAwait(false);
+            }
+            finally
+            {
+                if (Interlocked.Decrement(ref _activeBackgroundWork) == 0)
+                {
+                    SignalBackgroundIdle();
+                }
+            }
+        }
+    }
+
+    internal void RunTrackedBackgroundOnPool(Func<Task> work)
+    {
+        Interlocked.Increment(ref _activeBackgroundWork);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await work().ConfigureAwait(false);
+            }
+            finally
+            {
+                if (Interlocked.Decrement(ref _activeBackgroundWork) == 0)
+                {
+                    SignalBackgroundIdle();
+                }
+            }
+        });
+    }
+
+    internal BackgroundWaitScope EnterBackgroundWait()
+    {
+        if (Interlocked.Decrement(ref _activeBackgroundWork) == 0)
+        {
+            SignalBackgroundIdle();
+        }
+
+        return new BackgroundWaitScope(this);
+    }
+
+    /// <summary>
+    /// Delays a tracked cloud background task on <see cref="TimeProvider"/>, releasing its active-work slot
+    /// while waiting and re-acquiring it synchronously inside the timer callback before the continuation queues.
+    /// </summary>
+    internal Task BackgroundDelayAsync(TimeSpan delay)
+    {
+        if (delay <= TimeSpan.Zero)
+        {
+            return Task.CompletedTask;
+        }
+
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ITimer? timer = null;
+        timer = TimeProvider.CreateTimer(_ =>
+        {
+            Interlocked.Increment(ref _activeBackgroundWork);
+            timer?.Dispose();
+            tcs.TrySetResult(true);
+        }, null, delay, Timeout.InfiniteTimeSpan);
+
+        if (Interlocked.Decrement(ref _activeBackgroundWork) == 0)
+        {
+            SignalBackgroundIdle();
+        }
+
+        return tcs.Task;
+    }
+
+    internal sealed class BackgroundWaitScope(InMemoryAwsCloud cloud) : IDisposable
+    {
+        private InMemoryAwsCloud? _cloud = cloud;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _cloud, null) is { } cloud)
+            {
+                Interlocked.Increment(ref cloud._activeBackgroundWork);
+            }
+        }
+    }
+
     /// <summary>
     /// Counts a long poll that waits until <paramref name="deadline"/> at most as blocked, until the
     /// returned scope is disposed. Disposing it again, or disposing a copy, does nothing more, so
@@ -57,12 +248,20 @@ public sealed class InMemoryAwsCloud
     {
         var token = new object();
         _waitingReceives[token] = deadline;
+        NotifyWaitingReceiveWaiters();
+        OnWaitingReceiveChanged?.Invoke();
         return new WaitingReceiveScope(this, token);
     }
 
     internal readonly struct WaitingReceiveScope(InMemoryAwsCloud cloud, object token) : IDisposable
     {
-        public void Dispose() => cloud._waitingReceives.TryRemove(token, out _);
+        public void Dispose()
+        {
+            if (cloud._waitingReceives.TryRemove(token, out _))
+            {
+                cloud.OnWaitingReceiveChanged?.Invoke();
+            }
+        }
     }
 
     /// <summary>

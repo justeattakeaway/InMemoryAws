@@ -70,7 +70,7 @@ internal static class SnsHttpDelivery
             $"You have chosen to subscribe to the topic {subscription.TopicArn}.\nTo confirm the subscription, visit the SubscribeURL included in this message.",
             SubscribeUrl(cloud, subscription));
 
-        _ = PostAsync(cloud, subscription, "SubscriptionConfirmation", messageId, body, SnsDeliveryPolicy.DefaultContentType, raw: false);
+        cloud.TrackBackgroundWork(() => PostAsync(cloud, subscription, "SubscriptionConfirmation", messageId, body, SnsDeliveryPolicy.DefaultContentType, raw: false));
     }
 
     public static string Timestamp(InMemoryAwsCloud cloud) =>

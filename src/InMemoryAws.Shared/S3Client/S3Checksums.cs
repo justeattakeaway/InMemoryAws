@@ -57,14 +57,26 @@ internal static class S3Checksums
                 return BigEndian(Crc64Nvme(data));
             case "SHA1":
 #pragma warning disable CA5350 // S3 offers SHA-1 checksums; this is not used for security.
+#if NET
+                return SHA1.HashData(data);
+#else
                 return SHA1.HashData(data.ToArray());
+#endif
 #pragma warning restore CA5350
 
             case "SHA256":
+#if NET
+                return SHA256.HashData(data);
+#else
                 return SHA256.HashData(data.ToArray());
+#endif
 
             case "SHA512":
+#if NET
+                return SHA512.HashData(data);
+#else
                 return SHA512.HashData(data.ToArray());
+#endif
 
             case "MD5":
                 return Md5(data);
@@ -103,7 +115,11 @@ internal static class S3Checksums
     public static byte[] Md5(ReadOnlySpan<byte> data)
     {
 #pragma warning disable CA5351 // S3's ETags and Content-MD5 are MD5; this is not used for security.
+#if NET
+        return MD5.HashData(data);
+#else
         return MD5.HashData(data.ToArray());
+#endif
 #pragma warning restore CA5351
     }
 

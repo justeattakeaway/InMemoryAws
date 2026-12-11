@@ -36,6 +36,21 @@ public abstract class WaitingTestBase
         );
 
     /// <summary>
+    /// Waits until <paramref name="expectedCount"/> long-poll receives are parked on the queue.
+    /// In-memory tests override this to await the cloud's deterministic counter with zero delay;
+    /// external/real-AWS tests fall back to <see cref="DefaultShortWaitTime"/>.
+    /// </summary>
+    protected virtual Task WaitForLongPollsAsync(int expectedCount, CancellationToken cancellationToken) =>
+        Task.Delay(DefaultShortWaitTime, cancellationToken);
+
+    /// <summary>
+    /// Gives an in-flight receive a turn to settle before asserting it is still pending.
+    /// In-memory tests yield once instead of sleeping in real time.
+    /// </summary>
+    protected virtual Task SettleAsync(CancellationToken cancellationToken) =>
+        Task.Delay(DefaultShortWaitTime, cancellationToken);
+
+    /// <summary>
     /// Per-test unique suffix used to namespace queue, topic, and tag names so that
     /// shared resources on real AWS don't leak state across tests. Initialised lazily
     /// the first time <see cref="UniqueName"/> is called.

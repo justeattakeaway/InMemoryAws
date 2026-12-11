@@ -300,6 +300,12 @@ internal sealed class SqsMessageStore
         }
 
         /// <summary>Wakes this receive with nothing, on cancellation.</summary>
-        public void WakeEmpty() => _handed.TrySetResult(null);
+        public void WakeEmpty()
+        {
+            if (_handed.TrySetResult(null))
+            {
+                blocked.Dispose();
+            }
+        }
     }
 }
