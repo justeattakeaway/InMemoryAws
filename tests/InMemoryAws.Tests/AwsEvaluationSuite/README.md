@@ -29,8 +29,7 @@ compared side by side:
   `AmazonEventBridgeClient`s, `AmazonDynamoDBClient`s, `AmazonDynamoDBStreamsClient`s and `AmazonS3Client`s over the in-memory HTTP handler, through `FidelityContext`, the C# version of the Python `ctx`.
 - **Exactly the check's requests:** the test run's SDK tracing adds trace context to every request
   (a `traceparent` message attribute on Publish, an `AWSTraceHeader` on SendMessage), which boto3
-  doesn't, so `FidelityContext` turns off trace propagation and suppresses SDK/wire span creation
-  for the whole check.
+  doesn't, so `FidelityContext` turns that off for the whole check.
 - **Isolation:** every test gets its own `InMemoryAwsCloud`, on its own virtual clock. The cloud turns on
   the library's strict KMS mode, `KmsKeyAliases`, so it refuses unknown KMS aliases, as AWS does.
   Regions need no setting: the library always serves each region's resources separately.

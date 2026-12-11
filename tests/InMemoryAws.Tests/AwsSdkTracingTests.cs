@@ -14,12 +14,20 @@ namespace InMemoryAws.Tests;
 /// </summary>
 public sealed class AwsSdkTracingTests : IDisposable
 {
+    private readonly ActivityListener _listener;
     private readonly InMemoryAwsCloud _cloud = new();
     private readonly AmazonSimpleNotificationServiceClient _sns;
     private readonly AmazonSQSClient _sqs;
 
     public AwsSdkTracingTests()
     {
+        _listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name.StartsWith("AWSSDK.", StringComparison.Ordinal),
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+        };
+        ActivitySource.AddActivityListener(_listener);
+
         _sns = _cloud.CreateSnsClient();
         _sqs = _cloud.CreateSqsClient();
     }
@@ -28,6 +36,7 @@ public sealed class AwsSdkTracingTests : IDisposable
     {
         _sns.Dispose();
         _sqs.Dispose();
+        _listener.Dispose();
     }
 
     private async Task<string> PublishAndReceiveAsync(string name)

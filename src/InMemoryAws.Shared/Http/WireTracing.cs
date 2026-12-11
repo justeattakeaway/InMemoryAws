@@ -10,25 +10,12 @@ namespace InMemoryAws.Http;
 /// </summary>
 internal static class WireTracing
 {
-    private static readonly AsyncLocal<bool> Suppressed = new();
-
-    internal static IDisposable Suppress() => new SuppressionScope();
-
-    private sealed class SuppressionScope : IDisposable
-    {
-        private readonly bool _previous = Suppressed.Value;
-
-        public SuppressionScope() => Suppressed.Value = true;
-
-        public void Dispose() => Suppressed.Value = _previous;
-    }
-
     /// <summary>
     /// Starts the activity for <paramref name="operation"/> of <paramref name="service"/>; null, without
     /// building its name, when nothing listens.
     /// </summary>
     public static Activity? Start(string service, string operation) =>
-        !Suppressed.Value && InMemoryAwsCloud.ActivitySource.HasListeners()
+        InMemoryAwsCloud.ActivitySource.HasListeners()
             ? InMemoryAwsCloud.ActivitySource.StartActivity($"{service}.{operation}", ActivityKind.Client)
             : null;
 

@@ -36,14 +36,18 @@ internal sealed class AwsSdkActivityTracer : Tracer
         SpanKind spanKind = SpanKind.INTERNAL,
         SpanContext? parentContext = null)
     {
-        if (AwsSdkTracing.SpansAreSuppressed)
+        if (!_source.HasListeners())
         {
             return NoOpSpan;
         }
 
         var activity = _source.StartActivity(name, Map(spanKind));
+        if (activity is null)
+        {
+            return NoOpSpan;
+        }
 
-        if (activity is not null && initialAttributes is not null)
+        if (initialAttributes is not null)
         {
             foreach (var (key, value) in initialAttributes.AllAttributes)
             {

@@ -111,8 +111,6 @@ public sealed class FidelityContext : IAsyncDisposable
     private readonly RequestLatencyHandler _streamsHandler;
     private readonly RequestLatencyHandler _s3Handler;
     private readonly IDisposable _noTraceContext;
-    private readonly IDisposable _noSdkSpans;
-    private readonly IDisposable _noWireSpans;
     private readonly Dictionary<object, DateTimeOffset> _delayDeadlines = [];
     private readonly ConcurrentDictionary<object, Task> _pendingWaitTasks = new();
     private readonly Lock _pumpGate = new();
@@ -178,8 +176,6 @@ public sealed class FidelityContext : IAsyncDisposable
         // message attribute to every Publish and an AWSTraceHeader to every SendMessage, which count
         // against the attribute and size limits the checks grade.
         _noTraceContext = AwsSdkTracing.SuppressPropagation();
-        _noSdkSpans = AwsSdkTracing.SuppressSpans();
-        _noWireSpans = WireTracing.Suppress();
     }
 
     /// <summary>The clock's pump, which ends once the check is cancelled or disposed.</summary>
@@ -1299,8 +1295,6 @@ public sealed class FidelityContext : IAsyncDisposable
         _dynamoHandler.Dispose();
         _streamsHandler.Dispose();
         _s3Handler.Dispose();
-        _noWireSpans.Dispose();
-        _noSdkSpans.Dispose();
         _noTraceContext.Dispose();
     }
 
