@@ -20,10 +20,10 @@
     <PackageVersion Include="System.Linq.AsyncEnumerable" Version="10.0.16" />
     <PackageVersion Include="System.Net.Http.Json" Version="10.0.16" />
     <PackageVersion Include="System.Threading.Channels" Version="10.0.16" />
-    <PackageVersion Include="TUnit" Version="1.90.6" />
-    <PackageVersion Include="TUnit.Assertions" Version="1.90.6" />
-    <PackageVersion Include="TUnit.Core" Version="1.90.6" />
-    <PackageVersion Include="TUnit.OpenTelemetry" Version="1.90.6" />
+    <PackageVersion Include="TUnit" Version="1.91.0" />
+    <PackageVersion Include="TUnit.Assertions" Version="1.91.0" />
+    <PackageVersion Include="TUnit.Core" Version="1.91.0" />
+    <PackageVersion Include="TUnit.OpenTelemetry" Version="1.91.0" />
   </ItemGroup>
   <ItemGroup Condition=" '$(IsTestProject)' == 'true' ">
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" PrivateAssets="All" />
