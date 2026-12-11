@@ -40,11 +40,18 @@ internal sealed partial class InternalSqsClient
     /// <summary>
     /// The queue name a QueueUrl ends with. A QueueUrl that is only a path is read against the
     /// endpoint the request was sent to, so its first segment must be an account id: SQS refuses
-    /// any other as an address the endpoint does not serve.
+    /// any other as an address the endpoint does not serve. A queue ARN is no address at all, and
+    /// is refused naming itself.
     /// </summary>
     private string GetQueueNameFromUrl(string queueUrl)
     {
-        var segments = queueUrl.Split('/');
+        if (queueUrl.StartsWith("arn:", StringComparison.Ordinal))
+        {
+            throw SqsRequestValidation.Error("InvalidAddress", $"The address {queueUrl} is not valid for this endpoint.");
+        }
+
+        // One trailing slash addresses the same queue.
+        var segments = (queueUrl.EndsWith('/') ? queueUrl.Substring(0, queueUrl.Length - 1) : queueUrl).Split('/');
         if (queueUrl.StartsWith('/')
             && segments.Length > 2
             && (segments[1].Length == 0 || !segments[1].All(c => c is >= '0' and <= '9')))
@@ -53,7 +60,15 @@ internal sealed partial class InternalSqsClient
             throw SqsRequestValidation.Error("InvalidAddress", $"The address {endpoint}/ is not valid for this endpoint.");
         }
 
+        // A path segment after the account id and the queue name addresses no queue.
+        if (segments.Length >= 3 && IsAccountIdSegment(segments[segments.Length - 3]) && !IsAccountIdSegment(segments[segments.Length - 2]))
+        {
+            throw new InternalQueueDoesNotExistException();
+        }
+
         return segments[segments.Length - 1];
+
+        static bool IsAccountIdSegment(string segment) => segment.Length > 0 && segment.All(c => c is >= '0' and <= '9');
     }
 
     private static string GetQueueNameFromArn(string queueArn)

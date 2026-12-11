@@ -65,7 +65,7 @@ internal sealed partial class InternalDynamoDbClient
 
                 if (specification.PointInTimeRecoveryEnabled != true)
                 {
-                    throw DynamoDbErrors.Validation("RecoveryPeriodInDays can only be specified when PointInTimeRecoveryEnabled is true");
+                    throw DynamoDbErrors.Validation("Invalid Request: Cannot specify RecoveryPeriodInDays when disabling point-in-time recovery.");
                 }
             }
 
@@ -600,12 +600,13 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             CheckExpectedRevision(tableName, resourcePolicy, request.ExpectedRevisionId);
+            CheckNoPolicyUpdatePending(tableName, resourcePolicy);
             if (policy is not null && request.ConfirmRemoveSelfResourceAccess != true)
             {
                 CheckSelfAccessKept(policy, request.ResourceArn!);
             }
 
-            resourcePolicy.Set(policy, _cloud.TimeProvider);
+            resourcePolicy.Put(policy, _cloud.TimeProvider, TransitionEnd);
             Record("PutResourcePolicy", request.ResourceArn);
             return Task.FromResult(new PutResourcePolicyResponse { RevisionId = resourcePolicy.Revision });
         }
@@ -616,13 +617,16 @@ internal sealed partial class InternalDynamoDbClient
         lock (Store.Gate)
         {
             var (_, resourcePolicy) = PolicyOf(request.ResourceArn);
-            if (resourcePolicy.Policy is null)
+
+            // A put still being applied isn't served yet: the policy before it is.
+            var (policy, revision) = resourcePolicy.Applied(_cloud.TimeProvider.GetUtcNow());
+            if (policy is null)
             {
                 throw new DynamoDbException("PolicyNotFoundException", $"Resource-based policy not found for the provided ResourceArn: {request.ResourceArn}");
             }
 
             Record("GetResourcePolicy", request.ResourceArn);
-            return Task.FromResult(new GetResourcePolicyResponse { Policy = resourcePolicy.Policy, RevisionId = resourcePolicy.Revision });
+            return Task.FromResult(new GetResourcePolicyResponse { Policy = policy, RevisionId = revision });
         }
     }
 
@@ -632,6 +636,7 @@ internal sealed partial class InternalDynamoDbClient
         {
             var (tableName, resourcePolicy) = PolicyOf(request.ResourceArn);
             CheckExpectedRevision(tableName, resourcePolicy, request.ExpectedRevisionId);
+            CheckNoPolicyUpdatePending(tableName, resourcePolicy);
 
             // Deleting a policy that isn't there is a no-op success, with no revision to report.
             var revision = resourcePolicy.Revision;
@@ -642,6 +647,19 @@ internal sealed partial class InternalDynamoDbClient
     }
 
     private const int MaxResourcePolicyBytes = 20480;
+
+    /// <summary>
+    /// Refuses a policy change while the last PutResourcePolicy on the resource is still being
+    /// applied (<see cref="InMemoryAwsCloud.DynamoDbTransitionDelay"/>), as AWS refuses one until
+    /// GetResourcePolicy serves the put (it documents up to 15 seconds).
+    /// </summary>
+    private void CheckNoPolicyUpdatePending(string tableName, DynamoResourcePolicy resourcePolicy)
+    {
+        if (_cloud.TimeProvider.GetUtcNow() < resourcePolicy.PendingUntil)
+        {
+            throw DynamoDbErrors.ResourceInUse($"Attempt to change a resource which is still in use: Table is pending previous resource-based policy update: {tableName}");
+        }
+    }
 
     /// <summary>The value of <c>ExpectedRevisionId</c> that asks for a policy to be attached only where there is none.</summary>
     private const string NoPolicyRevision = "NO_POLICY";
@@ -756,9 +774,62 @@ internal sealed partial class InternalDynamoDbClient
                 }))
                 .Where(s => s.ContributorInsightsStatus == "ENABLED")
                 .ToList();
+
+            // A page holds at most MaxResults summaries; its NextToken is where the next page starts.
+            var start = 0;
+            if (request.NextToken is { } token && !TryReadContributorInsightsToken(token, out start))
+            {
+                throw DynamoDbErrors.Validation("The provided next token is invalid");
+            }
+
+            var page = summaries.Skip(start).Take(request.MaxResults is > 0 and var max ? max : int.MaxValue).ToList();
+            var end = start + page.Count;
             Record("ListContributorInsights");
-            return Task.FromResult(new ListContributorInsightsResponse { ContributorInsightsSummaries = summaries });
+            return Task.FromResult(new ListContributorInsightsResponse
+            {
+                ContributorInsightsSummaries = page,
+                NextToken = end < summaries.Count ? ContributorInsightsToken(end) : null,
+            });
         }
+    }
+
+    private const string ContributorInsightsTokenPrefix = "ContributorInsights:";
+
+    private static string ContributorInsightsToken(int start) =>
+        Convert.ToBase64String(Encoding.UTF8.GetBytes(ContributorInsightsTokenPrefix + start.ToString(CultureInfo.InvariantCulture)));
+
+    /// <summary>The start of the page a NextToken ListContributorInsights issued names; false for any other token.</summary>
+    private static bool TryReadContributorInsightsToken(string token, out int start)
+    {
+        start = 0;
+        string text;
+        try
+        {
+            text = Encoding.UTF8.GetString(Convert.FromBase64String(token));
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+
+        var digits = text.Length - ContributorInsightsTokenPrefix.Length;
+        if (!text.StartsWith(ContributorInsightsTokenPrefix, StringComparison.Ordinal) || digits is < 1 or > 9)
+        {
+            return false;
+        }
+
+        for (var i = ContributorInsightsTokenPrefix.Length; i < text.Length; i++)
+        {
+            if (text[i] is < '0' or > '9')
+            {
+                start = 0;
+                return false;
+            }
+
+            start = (start * 10) + (text[i] - '0');
+        }
+
+        return true;
     }
 
     private static DynamoContributorInsights ContributorInsights(DynamoTable table, string? indexName)

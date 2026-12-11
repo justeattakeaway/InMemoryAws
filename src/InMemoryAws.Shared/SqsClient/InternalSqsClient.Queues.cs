@@ -251,6 +251,12 @@ internal sealed partial class InternalSqsClient
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        if (request.MaxResults is < 1 or > 1000)
+        {
+            throw SqsRequestValidation.InvalidParameterValue(
+                "Value for parameter MaxResults is invalid. Reason: MaxResults must be an integer between 1 and 1000.");
+        }
+
         var deadLetterQueueName = GetQueueNameFromUrl(request.QueueUrl!);
         if (!Queues.TryGetValue(deadLetterQueueName, out var deadLetterQueue))
         {

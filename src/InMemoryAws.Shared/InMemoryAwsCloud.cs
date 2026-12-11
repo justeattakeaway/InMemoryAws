@@ -138,10 +138,12 @@ public sealed class InMemoryAwsCloud
     /// (with its global secondary indexes), a table whose throughput or billing mode UpdateTable
     /// changes stays <c>UPDATING</c>, a global secondary index UpdateTable adds or deletes stays
     /// <c>CREATING</c> or <c>DELETING</c> (and its table <c>UPDATING</c>), a deleted table stays
-    /// <c>DELETING</c>, and contributor insights stay <c>ENABLING</c> or <c>DISABLING</c>.
+    /// <c>DELETING</c>, contributor insights stay <c>ENABLING</c> or <c>DISABLING</c>, and a
+    /// resource policy PutResourcePolicy sets stays pending.
     /// Meanwhile DynamoDB's refusals apply: a <c>CREATING</c> table serves no reads or writes, a
-    /// second throughput change or index build waits for the first, and a backup a table is
-    /// being restored from can't be deleted. Defaults to zero: every change is done when its
+    /// second throughput change or index build waits for the first, a pending policy can't be
+    /// replaced or deleted (nor its table deleted), and a backup a table is being restored from
+    /// can't be deleted. Defaults to zero: every change is done when its
     /// request returns, so tests needn't wait. (AWS takes seconds to minutes.)
     /// </summary>
     public TimeSpan DynamoDbTransitionDelay { get; init; } = TimeSpan.Zero;

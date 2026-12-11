@@ -19,7 +19,7 @@ internal sealed partial class InternalSqsClient
         }
         Authorize(queue, SqsActionName.ReceiveMessage);
 
-        SqsRequestValidation.ValidateReceive(request);
+        SqsRequestValidation.ValidateReceive(request, queue.IsFifo);
         cancellationToken.ThrowIfCancellationRequested();
 
         // A receive that names no wait time or visibility timeout takes the queue's; an explicit

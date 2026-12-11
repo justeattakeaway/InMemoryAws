@@ -531,6 +531,11 @@ internal sealed partial class InternalDynamoDbClient
                     throw DynamoDbErrors.ResourceInUse($"Attempt to change a resource which is still in use: Table is being updated: {table.Name}");
             }
 
+            if (_cloud.TimeProvider.GetUtcNow() < table.ResourcePolicy.PendingUntil)
+            {
+                throw DynamoDbErrors.ResourceInUse($"Attempt to change a resource which is still in use: Table: {table.Name} has a pending resource-based policy update.");
+            }
+
             if (table.Replication?.Member(table) is { SourceUntil: { } sourceUntil } && _cloud.TimeProvider.GetUtcNow() < sourceUntil)
             {
                 throw DynamoDbErrors.Validation("Replica cannot be deleted because it has acted as a source region for new replica(s) being added to the table in the last 24 hours.");

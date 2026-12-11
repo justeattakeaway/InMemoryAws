@@ -88,15 +88,15 @@ ports, and a weekly workflow (`evaluation-suite-drift`) runs `--ref main --check
 
 ## SQS scope
 
-The SQS ports cover SQS without the services around it: 315 of the 352 checks in `behavioral/sqs`.
-311 pass and 4 are known gaps: three refusals SQS times (`FidelityGap.Validation`: a second
-PurgeQueue within 60 seconds, and CreateQueue of a name deleted moments before), and GetQueueAttributes
+The SQS ports cover SQS without the services around it: 406 of the 446 checks in `behavioral/sqs`.
+401 pass and 5 are known gaps: four refusals SQS times (`FidelityGap.Validation`: a second
+PurgeQueue within 60 seconds, even of an empty queue, and CreateQueue of a name deleted moments before), and GetQueueAttributes
 with no attribute names (`FidelityGap.Other`), which answers every attribute for compatibility.
 
-These 37 checks are not ported, because they need another service ([UPSTREAM.md](UPSTREAM.md)
+These 40 checks are not ported, because they need another service ([UPSTREAM.md](UPSTREAM.md)
 gives each one's reason):
 
-- **IAM roles, users and identity policies** (17): a check that assumes a role or creates a user,
+- **IAM roles, users and identity policies** (20): a check that assumes a role or creates a user,
   and grades what that identity's policies, or a queue policy naming it, allow.
 - **CloudFormation stacks** (10).
 - **KMS keys** (8): customer-managed keys for SSE-KMS, and the AWS-managed `alias/aws/sqs` key.
@@ -139,9 +139,9 @@ rules, event patterns and TestEventPattern, PutEvents and its validation and par
 targets to SQS (standard and FIFO), SNS and other event buses, Input, InputPath and
 InputTransformer, target dead-letter queues and retry policies, bus resource policies, tags,
 archives and replays, scheduled rules, listing and pagination, partner event sources, global
-endpoints, connections and API destinations, and error codes: 360 of the 436 checks in
+endpoints, connections and API destinations, and error codes: 361 of the 437 checks in
 `behavioral/events`, `behavioral/events__sqs`, `behavioral/events__sns__sqs`, the `events__iam__*`
-directories and the `eventbridgev2*` directories. 349 pass and 11 are known gaps.
+directories and the `eventbridgev2*` directories. 350 pass and 11 are known gaps.
 
 Partner event sources are ported (12 checks): only a registered SaaS partner can create one, and
 the cloud's account never is one, so every partner-side operation is refused for the source's
@@ -223,8 +223,8 @@ The DynamoDB ports cover the whole of DynamoDB that needs no other service: tabl
 item reads and writes, condition, update, projection and filter expressions and the legacy
 parameters, Query and Scan, batches and transactions, PartiQL, consumed capacity, size and
 validation limits, tags, resource policies, backups and point-in-time restore, time to live,
-vector indexes and `SearchVectors`, global tables (replicas in other regions), DynamoDB Streams, the JSON wire protocol (`x-amz-crc32`, `__type`) and concurrency: 1567 of the 1631
-checks in `behavioral/dynamodb`, `behavioral/dynamodbstreams` and `behavioral/dynamodb__dynamodbstreams`. 1540 pass and 27 are known gaps.
+vector indexes and `SearchVectors`, global tables (replicas in other regions), DynamoDB Streams, the JSON wire protocol (`x-amz-crc32`, `__type`) and concurrency: 1624 of the 1701
+checks in `behavioral/dynamodb`, `behavioral/dynamodbstreams` and `behavioral/dynamodb__dynamodbstreams`. 1595 pass and 29 are known gaps.
 
 `DynamoDbFidelity.cs` holds what the ports share:
 
@@ -256,26 +256,27 @@ The .NET SDK differs from boto3 in a few places the ports work around:
 - **Refused calls:** an error throws, so a check's assertion that a refused call returned no
   `Items` stays as a comment.
 
-The 10 checks that call STS only for the account id are ported with `ctx.Account`. These 64 checks
+The 10 checks that call STS only for the account id are ported with `ctx.Account`. These 77 checks
 are not ported, because they need another service:
 
-- **S3 (exports and imports)** (25).
+- **S3 (exports and imports)** (30): table exports and imports, and bulk puts from S3.
 - **CloudFormation stacks** (12).
-- **Kinesis streaming destinations** (8).
+- **Kinesis streaming destinations** (10).
+- **IAM roles, users and identity policies** (8): six assume an IAM role and grade what its
+  policies allow; two name in a resource policy an IAM principal that doesn't exist, or one
+  deleted after it was named.
 - **Application Auto Scaling** (6).
 - **KMS keys** (5).
 - **IAM roles, role assumption and Lambda** (4).
 - **CloudWatch metrics** (2).
-- **IAM roles, users and identity policies** (2): a resource policy naming an IAM principal that
-  doesn't exist, or one deleted after it was named.
 
-The 27 known gaps, by root cause:
+The 29 known gaps, by root cause:
 
 | `FidelityGap` | Checks | What the library doesn't do |
 |---|---|---|
 | `DynamoDbAuthentication` | 5 | Signature checks: an unsigned, incompletely signed or tampered request is served |
 | `DynamoDbThroughput` | 13 | Throttling: provisioned throughput is reported, never enforced |
-| `EmulatorBudget` | 9 | (see below) |
+| `EmulatorBudget` | 11 | (see below) |
 
 Eight checks wait for their tables until `time_left() - 60` seconds, which is no time at all under
 the runner's 60-second emulator budget, so they fail against any emulator:
@@ -294,6 +295,13 @@ The ninth, `dynamodb.ddb-wf-warm-throughput-defaults-applied`, waits for a new i
 context gives an index build (`DynamoDbTransitionDelay`), so it gives up while the index is still
 `CREATING`. Against the server, whose builds are instant by default, it passes.
 
+Two more, added in v1.0.3, run out of time the same way:
+`dynamodb.deleted-table-refuses-item-calls-and-its-name-returns-empty` waits for its deleted table
+to go until `time_left() - 60` seconds, and
+`dynamodb.restore-vector-index-override-attribute-name-length-bound` waits for each step until
+`time_left() - 120` seconds. Both deadlines are already past under the 60-second budget, so they
+give up while the table is still `DELETING` or `CREATING` (`DynamoDbTransitionDelay`).
+
 Every port gets its Python check's verdict, except the 10 checks that call STS only for the
 account id: they errored in Python, because the server has no STS, and pass here (among them
 `dynamodb.resource-policy-explicit-deny-on-getitem-rejected-put-still-allowed`, since a table
@@ -308,9 +316,9 @@ ranges and conditional requests, multipart uploads, copies, renames and appends,
 versioning, listing, tagging, Object Lock, ACLs and Object Ownership, bucket policies and Block
 Public Access, presigned URLs, POST uploads and SigV4, CORS, website hosting, lifecycle,
 replication, encryption and SSE-C, storage classes and restores, S3 Metadata and object
-annotations, the stored-only bucket configurations, and notifications: 1523 of the 1615 checks in
+annotations, the stored-only bucket configurations, and notifications: 1529 of the 1621 checks in
 `behavioral/s3`, `behavioral/s3__sqs`, `behavioral/s3__sns__sqs` and `behavioral/events__s3__sqs`.
-1509 pass and 14 are known gaps (see below).
+1515 pass and 14 are known gaps (see below).
 
 The context gives the cloud the fidelity clients' secret (`SecretAccessKeys`: `test`/`test`), so
 every S3 port runs with SigV4 verification on, as against AWS, and the checks about signatures,

@@ -84,10 +84,15 @@ internal sealed partial class InternalSqsClient
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        // Only a running task can be cancelled; one that has settled is answered as if unknown.
-        if (!_cloud.MoveTasks.TryGetValue(request.TaskHandle!, out var task) || !task.TryCancel())
+        if (!_cloud.MoveTasks.TryGetValue(request.TaskHandle!, out var task))
         {
             throw new InternalResourceNotFoundException("Task does not exist.");
+        }
+
+        // Only a running task can be cancelled; one that has settled keeps its status.
+        if (!task.TryCancel())
+        {
+            throw SqsRequestValidation.InvalidParameterValue("Only active tasks can be cancelled.");
         }
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.CancelMessageMoveTask, task.SourceArn);
@@ -115,7 +120,8 @@ internal sealed partial class InternalSqsClient
             .Take(request.MaxResults ?? 1)
             .Select(t => new ListMessageMoveTasksResultEntry
             {
-                TaskHandle = t.TaskHandle,
+                // A task's handle is listed only while it can still be cancelled.
+                TaskHandle = t.Status == MoveTaskStatus.Running ? t.TaskHandle : null,
                 SourceArn = t.SourceArn,
                 DestinationArn = t.DestinationArn,
                 MaxNumberOfMessagesPerSecond = t.MaxNumberOfMessagesPerSecond,

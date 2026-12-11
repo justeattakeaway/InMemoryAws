@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using InMemoryAws.Sqs.Model;
 
@@ -82,8 +83,11 @@ internal static class SqsRequestValidation
         return true;
     }
 
-    /// <summary>Bounds on the parameters of a <c>ReceiveMessage</c> call.</summary>
-    public static void ValidateReceive(ReceiveMessageRequest request)
+    /// <summary>
+    /// Bounds on the parameters of a <c>ReceiveMessage</c> call. <c>ReceiveRequestAttemptId</c> applies
+    /// only to FIFO queues: a standard queue ignores it, so leaves it unchecked.
+    /// </summary>
+    public static void ValidateReceive(ReceiveMessageRequest request, bool isFifo)
     {
         if (request.MaxNumberOfMessages is { } max and (< 1 or > MaxReceiveMessages))
         {
@@ -100,7 +104,7 @@ internal static class SqsRequestValidation
             ValidateVisibilityTimeout(visibility);
         }
 
-        if (request.ReceiveRequestAttemptId is { } attemptId)
+        if (isFifo && request.ReceiveRequestAttemptId is { } attemptId)
         {
             ValidateFifoToken("ReceiveRequestAttemptId", attemptId);
         }
@@ -156,11 +160,21 @@ internal static class SqsRequestValidation
             }
         }
 
+        // A FIFO queue takes an empty MessageGroupId for an absent one.
+        if (queue.IsFifo && send.MessageGroupId is "")
+        {
+            return MissingParameter("MessageGroupId");
+        }
+
+        // A standard queue's batch entry that fails on its own reports a group or deduplication id
+        // refusal as the bare reason, without the "Value ... Reason:" wrapper or the final period.
+        var bareEntryReason = batchIndex is not null && !queue.IsFifo;
+
         if (send.MessageGroupId is { } groupId)
         {
             if (ValidateFifoTokenOrNull("MessageGroupId", groupId) is { } groupError)
             {
-                return groupError;
+                return bareEntryReason ? InvalidParameterValue(FifoTokenReason("MessageGroupId")) : groupError;
             }
         }
         else if (queue.IsFifo)
@@ -172,7 +186,9 @@ internal static class SqsRequestValidation
         {
             if (!queue.IsFifo)
             {
-                return NotValidForQueueType("MessageDeduplicationId", deduplicationId);
+                return bareEntryReason
+                    ? InvalidParameterValue(NotValidForQueueTypeReason)
+                    : NotValidForQueueType("MessageDeduplicationId", deduplicationId);
             }
 
             if (ValidateFifoTokenOrNull("MessageDeduplicationId", deduplicationId) is { } deduplicationError)
@@ -213,8 +229,13 @@ internal static class SqsRequestValidation
         return null;
     }
 
+    private const string NotValidForQueueTypeReason = "The request include parameter that is not valid for this queue type";
+
     private static AwsServiceException NotValidForQueueType(string parameter, object value) =>
-        InvalidParameterValue(parameter, value, "The request include parameter that is not valid for this queue type.");
+        InvalidParameterValue(parameter, value, NotValidForQueueTypeReason + ".");
+
+    private static string FifoTokenReason(string parameter) =>
+        $"{parameter} can only include alphanumeric and punctuation characters. 1 to {MaxFifoTokenLength} in length";
 
     /// <summary>
     /// The size SQS counts against <c>MaximumMessageSize</c>: the body's UTF-8 bytes plus each
@@ -259,8 +280,7 @@ internal static class SqsRequestValidation
 
         return valid
             ? null
-            : InvalidParameterValue(parameter, value,
-                $"{parameter} can only include alphanumeric and punctuation characters. 1 to {MaxFifoTokenLength} in length.");
+            : InvalidParameterValue(parameter, value, FifoTokenReason(parameter) + ".");
     }
 
     /// <summary>The first character outside the XML 1.0 character set SQS allows in a body, if any.</summary>
@@ -395,6 +415,12 @@ internal static class SqsRequestValidation
                 return InvalidParameterValue(
                     $"Message (user) attribute '{name}' number value [{number}] must contain fewer than {MaxNumberPrecisionDigits} precision digits.");
             }
+
+            if (!IsInNumberRange(number))
+            {
+                return InvalidParameterValue(
+                    $"Message (user) attribute '{name}' number value [{number}] must be between 10^-128 and 10^126.");
+            }
         }
 
         return null;
@@ -410,56 +436,75 @@ internal static class SqsRequestValidation
     }
 
     /// <summary>
-    /// A Number attribute as SQS stores it: exponent notation is written out in plain notation
-    /// (<c>1e3</c> reads back as <c>1000</c>); any other form is kept as sent.
+    /// A Number attribute as SQS stores it, in canonical form: no sign on zero or a positive
+    /// number, no leading or trailing zeros, and exponent notation written out in plain notation
+    /// (<c>007.500</c> reads back as <c>7.5</c>, <c>1.50e1</c> as <c>15</c>, <c>-0</c> as <c>0</c>), as Java's
+    /// <c>BigDecimal.stripTrailingZeros().toPlainString()</c> writes it.
     /// </summary>
     /// <remarks>
-    /// The expansion is exact, digit for digit, as Java's <c>BigDecimal.toPlainString()</c> writes it
-    /// (<c>1.50e1</c> reads back as <c>15.0</c>, <c>1e-30</c> as <c>0.000…1</c>). A value whose plain form
-    /// would be longer than <see cref="MaxPlainNumberLength"/> characters is kept as sent.
+    /// A value whose plain form would be longer than <see cref="MaxPlainNumberLength"/> characters is
+    /// kept as sent; validation refuses any number that long.
     /// </remarks>
     public static string NormalizeNumber(string number)
     {
-        var exponentAt = number.IndexOfAny(['e', 'E']);
-        if (exponentAt < 0
-            || !int.TryParse(number[(exponentAt + 1)..], NumberStyles.AllowLeadingSign, NumberFormatInfo.InvariantInfo, out var exponent)
-            || Math.Abs((long)exponent) > MaxPlainNumberLength * 2L)
+        var (negative, digits, exponent) = ParseNumber(number);
+        if (digits.Length == 0)
         {
-            return number;
+            return "0";
         }
 
-        var mantissa = number[..exponentAt];
-        var negative = mantissa.Length > 0 && mantissa[0] == '-';
-        mantissa = mantissa.TrimStart('+', '-');
-        var point = mantissa.IndexOf('.', StringComparison.Ordinal);
-        var fractionDigits = point < 0 ? 0 : mantissa.Length - point - 1;
-        var unscaled = mantissa.Replace(".", string.Empty, StringComparison.Ordinal).TrimStart('0');
-        var scale = fractionDigits - exponent;
-
-        if (unscaled.Length == 0)
-        {
-            // Zero has no sign; its plain form keeps only a positive scale.
-            return scale > 0 && scale <= MaxPlainNumberLength ? "0." + new string('0', scale) : "0";
-        }
-
-        var plainLength = scale <= 0 ? unscaled.Length - scale : Math.Max(unscaled.Length, scale + 1) + 1;
+        var plainLength = exponent >= 0 ? digits.Length + exponent : BigInteger.Max(digits.Length, -exponent + 1) + 1;
         if (plainLength > MaxPlainNumberLength)
         {
             return number;
         }
 
         string plain;
-        if (scale <= 0)
+        if (exponent >= 0)
         {
-            plain = unscaled + new string('0', -scale);
+            plain = digits + new string('0', (int)exponent);
         }
         else
         {
-            var digits = unscaled.PadLeft(scale + 1, '0');
-            plain = digits[..^scale] + "." + digits[^scale..];
+            var scale = (int)-exponent;
+            var padded = digits.PadLeft(scale + 1, '0');
+            plain = padded[..^scale] + "." + padded[^scale..];
         }
 
         return negative ? "-" + plain : plain;
+    }
+
+    /// <summary>Whether a number in <see cref="IsNumber"/> form is zero or has a magnitude in [10^-128, 10^126).</summary>
+    private static bool IsInNumberRange(string number)
+    {
+        var (_, digits, exponent) = ParseNumber(number);
+        if (digits.Length == 0)
+        {
+            return true;
+        }
+
+        var magnitude = digits.Length - 1 + exponent;
+        return magnitude >= -128 && magnitude <= 125;
+    }
+
+    /// <summary>
+    /// A number in <see cref="IsNumber"/> form as its sign, its significant digits (no leading or
+    /// trailing zeros; empty for zero) and the power of ten of the last of them.
+    /// </summary>
+    private static (bool Negative, string Digits, BigInteger Exponent) ParseNumber(string number)
+    {
+        var exponentAt = number.IndexOfAny(['e', 'E']);
+        var exponent = exponentAt < 0
+            ? BigInteger.Zero
+            : BigInteger.Parse(number[(exponentAt + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        var mantissa = exponentAt < 0 ? number : number[..exponentAt];
+        var negative = mantissa.Length > 0 && mantissa[0] == '-';
+        mantissa = mantissa.TrimStart('+', '-');
+        var point = mantissa.IndexOf('.', StringComparison.Ordinal);
+        var fractionDigits = point < 0 ? 0 : mantissa.Length - point - 1;
+        var digits = mantissa.Replace(".", string.Empty, StringComparison.Ordinal).TrimStart('0');
+        var significant = digits.TrimEnd('0');
+        return (negative, significant, exponent + (digits.Length - significant.Length) - fractionDigits);
     }
 
     /// <summary>The longest plain-notation Number <see cref="NormalizeNumber"/> writes out.</summary>
@@ -478,6 +523,12 @@ internal static class SqsRequestValidation
             {
                 return InvalidParameterValue(
                     $"Message system attribute '{name}' must contain a non-empty value of type 'String'.");
+            }
+
+            if (value.DataType?.StartsWith("Binary", StringComparison.Ordinal) == true && value.BinaryValue is not { Length: > 0 })
+            {
+                return InvalidParameterValue(
+                    $"Message system attribute '{name}' must contain a non-empty value of type '{value.DataType}'.");
             }
         }
 

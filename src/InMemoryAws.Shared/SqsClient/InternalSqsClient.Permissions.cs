@@ -30,6 +30,12 @@ internal sealed partial class InternalSqsClient
 
         SqsQueueValidation.ValidatePermissionActions(request.Actions);
 
+        // A principal is a bare account number; anything else (a root ARN, an IP address) fails SQS's IAM check.
+        if (request.AWSAccountIds?.Find(id => !AwsAccountId.IsValid(id)) is { } badPrincipal)
+        {
+            throw SqsRequestValidation.InvalidParameterValue($"Value [{badPrincipal}] for parameter PrincipalId is invalid. Reason: Unable to verify.");
+        }
+
         var policy = ResourcePolicy.ParseOrEmpty(ResourcePolicyKind.Queue, queue.Attributes?.GetValueOrDefault(InternalQueueAttributeName.Policy), queue.Arn);
         if (policy.HasStatement(request.Label))
         {
