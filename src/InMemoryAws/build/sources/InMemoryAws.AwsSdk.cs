@@ -182,7 +182,7 @@ namespace InMemoryAws
         /// <summary>
         /// Points <paramref name="config"/> at <paramref name="cloud"/>: the service's endpoint in
         /// <paramref name="region"/> (the cloud's current region when <see langword="null"/>), the cloud's shared
-        /// factory, and no retries; then hands it to <paramref name="configure"/>.
+        /// factory, configured endpoint URLs ignored, and no retries; then hands it to <paramref name="configure"/>.
         /// </summary>
         private static TConfig ConfigureForCloud<TConfig>(
             InMemoryAwsCloud cloud, TConfig config, AwsServiceType serviceType, string region, Action<TConfig> configure)
@@ -199,6 +199,7 @@ namespace InMemoryAws
             config.ServiceURL = serviceUrl.AbsoluteUri;
             config.AuthenticationRegion = region ?? cloud.CurrentRegion;
             config.MaxErrorRetry = 0;
+            config.IgnoreConfiguredEndpointUrls = true;
             config.HttpClientFactory = SharedFactories.GetValue(cloud, c => new InMemoryAwsSdkHttpClientFactory(c));
             if (configure != null)
             {

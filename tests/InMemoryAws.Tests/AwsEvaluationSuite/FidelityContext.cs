@@ -474,6 +474,7 @@ public sealed class FidelityContext : IAsyncDisposable
             ServiceURL = serviceUrl,
             AuthenticationRegion = region,
             MaxErrorRetry = 0,
+            IgnoreConfiguredEndpointUrls = true,
             HttpClientFactory = new VirtualTimeHttpClientFactory(_handler),
         };
         AWSCredentials credentials = unsigned
@@ -508,6 +509,7 @@ public sealed class FidelityContext : IAsyncDisposable
             ServiceURL = serviceUrl,
             AuthenticationRegion = region,
             MaxErrorRetry = 0,
+            IgnoreConfiguredEndpointUrls = true,
             HttpClientFactory = new VirtualTimeHttpClientFactory(_snsHandler),
         };
         var client = new AmazonSimpleNotificationServiceClient(new BasicAWSCredentials("test", "test"), config);
@@ -539,6 +541,7 @@ public sealed class FidelityContext : IAsyncDisposable
             ServiceURL = serviceUrl,
             AuthenticationRegion = region,
             MaxErrorRetry = 0,
+            IgnoreConfiguredEndpointUrls = true,
             HttpClientFactory = new VirtualTimeHttpClientFactory(_eventsHandler),
         };
         var client = new AmazonEventBridgeClient(new BasicAWSCredentials("test", "test"), config);
@@ -577,6 +580,7 @@ public sealed class FidelityContext : IAsyncDisposable
             AuthenticationRegion = region,
             RetryMode = RequestRetryMode.Standard,
             MaxErrorRetry = Math.Max(0, maxAttempts - 1),
+            IgnoreConfiguredEndpointUrls = true,
             HttpClientFactory = new VirtualTimeHttpClientFactory(_dynamoHandler),
         };
         var client = WithoutRetryBackoff(config, () => new AmazonDynamoDBClient(new BasicAWSCredentials(accessKey, "test"), config));
@@ -602,6 +606,7 @@ public sealed class FidelityContext : IAsyncDisposable
             AuthenticationRegion = region,
             RetryMode = RequestRetryMode.Standard,
             MaxErrorRetry = 2,
+            IgnoreConfiguredEndpointUrls = true,
             HttpClientFactory = new VirtualTimeHttpClientFactory(_streamsHandler),
         };
         var client = WithoutRetryBackoff(config, () => new Amazon.DynamoDBStreams.AmazonDynamoDBStreamsClient(new BasicAWSCredentials("test", "test"), config));

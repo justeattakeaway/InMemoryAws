@@ -190,5 +190,50 @@ public sealed class CreateClientInRegionTests
         FactoryOf(other.Config).ShouldNotBeSameAs(factory);
     }
 
+    [Test]
+    public void CreatedClientsIgnoreConfiguredEndpointUrlsByDefault_AndAllowOverride()
+    {
+        var cloud = new InMemoryAwsCloud();
+        using var sqs = cloud.CreateSqsClient();
+        using var sns = cloud.CreateSnsClient();
+        using var events = cloud.CreateEventBridgeClient();
+        using var dynamoDb = cloud.CreateDynamoDbClient();
+        using var streams = cloud.CreateDynamoDbStreamsClient();
+        using var s3 = cloud.CreateS3Client();
+        using var overridden = cloud.CreateSqsClient(Region, config => config.IgnoreConfiguredEndpointUrls = false);
+
+        sqs.Config.IgnoreConfiguredEndpointUrls.ShouldBeTrue();
+        sns.Config.IgnoreConfiguredEndpointUrls.ShouldBeTrue();
+        events.Config.IgnoreConfiguredEndpointUrls.ShouldBeTrue();
+        dynamoDb.Config.IgnoreConfiguredEndpointUrls.ShouldBeTrue();
+        streams.Config.IgnoreConfiguredEndpointUrls.ShouldBeTrue();
+        s3.Config.IgnoreConfiguredEndpointUrls.ShouldBeTrue();
+        overridden.Config.IgnoreConfiguredEndpointUrls.ShouldBeFalse();
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task CreatedClientsRouteToTheCloudEvenWhenAwsEndpointUrlIsSet()
+    {
+        var previous = Environment.GetEnvironmentVariable("AWS_ENDPOINT_URL");
+        Environment.SetEnvironmentVariable("AWS_ENDPOINT_URL", "http://127.0.0.1:1");
+        try
+        {
+            var cloud = new InMemoryAwsCloud();
+            using var sqs = cloud.CreateSqsClient(Region);
+            using var s3 = cloud.CreateS3Client(Region);
+
+            var queueUrl = (await sqs.CreateQueueAsync("orders")).QueueUrl;
+            await s3.PutBucketAsync("orders");
+
+            queueUrl.ShouldBe("https://sqs.eu-west-1.amazonaws.com/000000000000/orders");
+            (await s3.HeadBucketAsync(new HeadBucketRequest { BucketName = "orders" })).BucketRegion.ShouldBe(Region);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AWS_ENDPOINT_URL", previous);
+        }
+    }
+
     private static HttpClientFactory FactoryOf(IClientConfig config) => ((ClientConfig)config).HttpClientFactory;
 }
