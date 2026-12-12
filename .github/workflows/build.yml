@@ -39,6 +39,8 @@ jobs:
           - os: macos-latest
             os-name: macos
             skip-analyzers: true
+            # Nothing uses the macOS packages: NuGet gets Windows', and Linux runs the analyzers over them.
+            skip-pack: true
           - os: ubuntu-latest
             os-name: linux
           - os: windows-latest
@@ -53,8 +55,12 @@ jobs:
     - name: Setup .NET SDK
       uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       id: setup-dotnet
+      with:
+        # The SDK global.json names is all CI needs: its runtime runs every net10.0 project.
+        skip-lts-prepass: true
 
     - name: Setup Bun
+      if: ${{ !matrix.skip-pack }}
       uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
 
     - name: Expose GitHub Actions Runtime
@@ -69,7 +75,7 @@ jobs:
       env:
         # Analyzers find the same on every OS: the Linux build runs them (see Directory.Build.targets).
         InMemoryAwsSkipAnalyzers: ${{ matrix.skip-analyzers }}
-      run: ./build.ps1
+      run: ./build.ps1 ${{ matrix.skip-pack && '-SkipPack' || '' }}
 
     - name: Check the evaluation suite snapshot
       if: runner.os == 'linux'
@@ -136,6 +142,7 @@ jobs:
         path: ./artifacts
 
     - name: Publish NuGet packages
+      if: ${{ !matrix.skip-pack }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: packages-${{ matrix.os-name }}
@@ -156,6 +163,7 @@ jobs:
       uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
         dotnet-version: ${{ needs.build.outputs.dotnet-sdk-version }}
+        skip-lts-prepass: true
 
     - name: Validate NuGet packages
       shell: pwsh
@@ -195,6 +203,7 @@ jobs:
       uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
         dotnet-version: ${{ needs.build.outputs.dotnet-sdk-version }}
+        skip-lts-prepass: true
 
     - name: NuGet login (OIDC)
       uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1

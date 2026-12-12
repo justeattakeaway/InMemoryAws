@@ -33,6 +33,8 @@ CI's macOS and Windows builds skip analyzers (`InMemoryAwsSkipAnalyzers`, see `D
 ./build.ps1 -SkipTests
 ```
 
+`-SkipPack` skips the packages and the dashboard (Bun) they need; CI's macOS build uses it. `build.ps1` installs an SDK only when no installed one satisfies `global.json` (its `rollForward` included).
+
 ### Run Tests Only
 ```bash
 dotnet run --project tests/InMemoryAws.Tests/InMemoryAws.Tests.csproj --configuration Release -- --coverage --coverage-output-format xml --timeout 2m
