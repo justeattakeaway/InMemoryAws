@@ -127,10 +127,16 @@ function DotNetPack {
 $awsSdkV3Tests = Join-Path $solutionPath "tests" "InMemoryAws.Tests.AwsSdkV3" "InMemoryAws.Tests.AwsSdkV3.csproj"
 $testProjects = @(
     @{ Project = (Join-Path $solutionPath "tests" "InMemoryAws.Tests" "InMemoryAws.Tests.csproj") },
-    @{ Project = $awsSdkV3Tests; Framework = "net10.0" },
-    # Packs the library, then restores and builds projects against it: two minutes or more on a CI runner.
-    @{ Project = (Join-Path $solutionPath "tests" "InMemoryAws.Tests.Packaging" "InMemoryAws.Tests.Packaging.csproj"); Timeout = "10m" }
+    @{ Project = $awsSdkV3Tests; Framework = "net10.0" }
 )
+
+# Packs the library, then restores and builds projects against it: two minutes or more on a CI runner. What it checks
+# (the package's contents and the consumers' net10.0 builds) is the same on every OS, so CI runs it on Linux only.
+if ($IsLinux -or -not $env:CI) {
+    $testProjects += @(
+        @{ Project = (Join-Path $solutionPath "tests" "InMemoryAws.Tests.Packaging" "InMemoryAws.Tests.Packaging.csproj"); Timeout = "10m" }
+    )
+}
 
 # .NET Framework test runs need Windows.
 if ($env:OS -eq "Windows_NT") {

@@ -2,4 +2,11 @@
   <PropertyGroup Condition=" '$(IsPackable)' == 'true' AND $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
   </PropertyGroup>
+  <!--
+    CI's macOS and Windows builds set InMemoryAwsSkipAnalyzers: analyzers find the same on every OS, and the Linux build
+    runs them. Only Windows builds net48, so it keeps them there.
+  -->
+  <PropertyGroup Condition=" '$(InMemoryAwsSkipAnalyzers)' == 'true' AND '$(TargetFramework)' != 'net48' ">
+    <RunAnalyzers>false</RunAnalyzers>
+  </PropertyGroup>
 </Project>

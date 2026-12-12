@@ -38,10 +38,12 @@ jobs:
         include:
           - os: macos-latest
             os-name: macos
+            skip-analyzers: true
           - os: ubuntu-latest
             os-name: linux
           - os: windows-latest
             os-name: windows
+            skip-analyzers: true
 
     steps:
 
@@ -64,6 +66,9 @@ jobs:
 
     - name: Build, Test and Package
       shell: pwsh
+      env:
+        # Analyzers find the same on every OS: the Linux build runs them (see Directory.Build.targets).
+        InMemoryAwsSkipAnalyzers: ${{ matrix.skip-analyzers }}
       run: ./build.ps1
 
     - name: Check the evaluation suite snapshot
