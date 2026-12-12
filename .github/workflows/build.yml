@@ -69,7 +69,7 @@ jobs:
     # Temporary experiment: fixed vs adaptive TUnit parallelism on the same runner.
     - name: A/B adaptive parallelism (InMemoryAws.Tests)
       shell: pwsh
-      run: ./.github/ab-adaptive-parallelism.ps1 -Project tests/InMemoryAws.Tests/InMemoryAws.Tests.csproj -Rounds 4 -Coverage
+      run: ./.github/ab-adaptive-parallelism.ps1 -Project tests/InMemoryAws.Tests/InMemoryAws.Tests.csproj -Rounds 3 -Coverage
 
     - name: Check the evaluation suite snapshot
       if: runner.os == 'linux'
