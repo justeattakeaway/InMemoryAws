@@ -4,7 +4,8 @@
 #Requires -Version 7
 
 param(
-    [Parameter(Mandatory = $false)][switch] $SkipTests
+    [Parameter(Mandatory = $false)][switch] $SkipTests,
+    [Parameter(Mandatory = $false)][switch] $SkipPack
 )
 
 $env:DOTNET_NOLOGO = "true"
@@ -26,15 +27,10 @@ if (($null -eq (Get-Command "dotnet" -ErrorAction SilentlyContinue)) -and ($null
     $installDotNetSdk = $true
 }
 else {
-    Try {
-        $installedDotNetVersion = (dotnet --version 2>&1 | Out-String).Trim()
-    }
-    Catch {
-        $installedDotNetVersion = "?"
-    }
-
-    if ($installedDotNetVersion -ne $dotnetVersion) {
-        Write-Host "The required version of the .NET SDK is not installed. Expected $dotnetVersion."
+    # The dotnet host applies global.json, its rollForward policy included, and fails when no installed SDK satisfies it.
+    $installedDotNetVersion = (& dotnet --version 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "No installed .NET SDK satisfies global.json (SDK $dotnetVersion)."
         $installDotNetSdk = $true
     }
 }
@@ -66,6 +62,7 @@ if ($installDotNetSdk -eq $true) {
 }
 
 $dotnet = Join-Path "$env:DOTNET_INSTALL_DIR" "dotnet"
+Write-Host "Using .NET SDK $((& $dotnet --version | Out-String).Trim()) from $env:DOTNET_INSTALL_DIR" -ForegroundColor Green
 
 function DotNetTest {
     param(
@@ -127,10 +124,16 @@ function DotNetPack {
 $awsSdkV3Tests = Join-Path $solutionPath "tests" "InMemoryAws.Tests.AwsSdkV3" "InMemoryAws.Tests.AwsSdkV3.csproj"
 $testProjects = @(
     @{ Project = (Join-Path $solutionPath "tests" "InMemoryAws.Tests" "InMemoryAws.Tests.csproj") },
-    @{ Project = $awsSdkV3Tests; Framework = "net10.0" },
-    # Packs the library, then restores and builds projects against it: two minutes or more on a CI runner.
-    @{ Project = (Join-Path $solutionPath "tests" "InMemoryAws.Tests.Packaging" "InMemoryAws.Tests.Packaging.csproj"); Timeout = "10m" }
+    @{ Project = $awsSdkV3Tests; Framework = "net10.0" }
 )
+
+# Packs the library, then restores and builds projects against it: two minutes or more on a CI runner. What it checks
+# (the package's contents and the consumers' net10.0 builds) is the same on every OS, so CI runs it on Linux only.
+if ($IsLinux -or -not $env:CI) {
+    $testProjects += @(
+        @{ Project = (Join-Path $solutionPath "tests" "InMemoryAws.Tests.Packaging" "InMemoryAws.Tests.Packaging.csproj"); Timeout = "10m" }
+    )
+}
 
 # .NET Framework test runs need Windows.
 if ($env:OS -eq "Windows_NT") {
@@ -145,28 +148,31 @@ $packageProjects = @(
     (Join-Path $solutionPath "src" "InMemoryAws.Server" "InMemoryAws.Server.csproj")
 )
 
-# Build dashboard
-Write-Host "Building dashboard..." -ForegroundColor Green
-$dashboardDir = Join-Path $solutionPath "src" "InMemoryAws.Server" "dashboard"
+# -SkipPack skips the packages and the dashboard, which only the server package needs.
+if ($SkipPack -eq $false) {
+    # Build dashboard
+    Write-Host "Building dashboard..." -ForegroundColor Green
+    $dashboardDir = Join-Path $solutionPath "src" "InMemoryAws.Server" "dashboard"
 
-if ($null -eq (Get-Command "bun" -ErrorAction SilentlyContinue)) {
-    throw "Bun is required to build the dashboard. Install from https://bun.sh"
-}
+    if ($null -eq (Get-Command "bun" -ErrorAction SilentlyContinue)) {
+        throw "Bun is required to build the dashboard. Install from https://bun.sh"
+    }
 
-Push-Location $dashboardDir
-try {
-    & bun install
-    if ($LASTEXITCODE -ne 0) { throw "bun install failed" }
+    Push-Location $dashboardDir
+    try {
+        & bun install
+        if ($LASTEXITCODE -ne 0) { throw "bun install failed" }
 
-    & bun run build
-    if ($LASTEXITCODE -ne 0) { throw "dashboard build failed" }
-} finally {
-    Pop-Location
-}
+        & bun run build
+        if ($LASTEXITCODE -ne 0) { throw "dashboard build failed" }
+    } finally {
+        Pop-Location
+    }
 
-Write-Host "Building $($packageProjects.Count) NuGet package(s)..." -ForegroundColor Green
-ForEach ($project in $packageProjects) {
-    DotNetPack $project
+    Write-Host "Building $($packageProjects.Count) NuGet package(s)..." -ForegroundColor Green
+    ForEach ($project in $packageProjects) {
+        DotNetPack $project
+    }
 }
 
 if ($SkipTests -eq $false) {

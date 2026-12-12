@@ -138,3 +138,9 @@ csharp_space_between_method_call_empty_parameter_list_parentheses = false
 # Wrapping preferences
 csharp_preserve_single_line_statements = true
 csharp_preserve_single_line_blocks = true
+
+# CA5390 (hard-coded encryption key) and CA5403 (hard-coded certificate) trace constants through every method into
+# crypto APIs: over half of the library's analyzer time, for code whose HMAC, SigV4 and checksum keys come from requests.
+[*.cs]
+dotnet_diagnostic.CA5390.severity = none
+dotnet_diagnostic.CA5403.severity = none
