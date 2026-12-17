@@ -15,10 +15,6 @@ public abstract class SnsPublishAsyncTests : WaitingTestBase
     protected IAmazonSQS Sqs = null!;
     protected string AccountId = null!;
 
-    // LocalStack throws a different exception when validating on publishing.
-    // This method allows us to deviate from this behavior until support is added to our implementation.
-    protected abstract bool SupportsAttributeSizeValidation();
-
     // Floci accepts any string as a filter policy; real AWS and the in-memory cloud reject malformed ones.
     protected abstract bool ValidatesFilterPolicies();
 
@@ -1092,18 +1088,9 @@ public abstract class SnsPublishAsyncTests : WaitingTestBase
             }
         };
 
-        // Act & Assert
-        var testAction = () =>
-            Sns.PublishAsync(request, cancellationToken);
-
-        if (SupportsAttributeSizeValidation())
-        {
-            await Assert.ThrowsAsync<InvalidParameterValueException>(testAction);
-        }
-        else
-        {
-            await Assert.ThrowsAsync<InvalidParameterException>(testAction);
-        }
+        // Act & Assert: the 1000-character attribute name is over the 256-byte limit (InvalidParameterValue)
+        await Assert.ThrowsAsync<InvalidParameterValueException>(() =>
+            Sns.PublishAsync(request, cancellationToken));
     }
 
     [Test]
@@ -1162,18 +1149,9 @@ public abstract class SnsPublishAsyncTests : WaitingTestBase
             }
         };
 
-        // Act & Assert
-        var testAction = () =>
-            Sns.PublishAsync(request, cancellationToken);
-
-        if (SupportsAttributeSizeValidation())
-        {
-            await Assert.ThrowsAsync<InvalidParameterValueException>(testAction);
-        }
-        else
-        {
-            await Assert.ThrowsAsync<InvalidParameterException>(testAction);
-        }
+        // Act & Assert: the 1000-character attribute name is over the 256-byte limit (InvalidParameterValue)
+        await Assert.ThrowsAsync<InvalidParameterValueException>(() =>
+            Sns.PublishAsync(request, cancellationToken));
     }
 
     [Test]

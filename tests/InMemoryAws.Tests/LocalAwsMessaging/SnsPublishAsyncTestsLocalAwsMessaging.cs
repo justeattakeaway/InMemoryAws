@@ -17,8 +17,6 @@ public class SnsPublishAsyncTestsLocalAwsMessaging : SnsPublishAsyncTests
         Sqs = cloud.CreateSqsClient();
     }
 
-    protected override bool SupportsAttributeSizeValidation() => true;
-
     protected override bool ValidatesFilterPolicies() => true;
 
     protected override bool RefusesCreateTopicWithDifferentTags() => true;
