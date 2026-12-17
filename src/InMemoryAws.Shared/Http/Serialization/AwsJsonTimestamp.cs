@@ -39,6 +39,33 @@ internal static class AwsJsonTimestamp
         return false;
     }
 
+    /// <summary>Streaming equivalent of <see cref="TryRead(JsonElement, out DateTime)"/>.</summary>
+    public static bool TryRead(ref Utf8JsonReader reader, out DateTime value)
+    {
+        switch (reader.TokenType)
+        {
+            case JsonTokenType.Number when reader.TryGetDecimal(out var seconds):
+                return TryFromEpochSeconds(seconds, out value);
+            case JsonTokenType.String:
+                var text = reader.GetString();
+                if (decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+                {
+                    return TryFromEpochSeconds(parsed, out value);
+                }
+
+                if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var offset))
+                {
+                    value = offset.UtcDateTime;
+                    return true;
+                }
+
+                break;
+        }
+
+        value = default;
+        return false;
+    }
+
     /// <summary>Writes <paramref name="value"/> as epoch seconds, to the millisecond.</summary>
     public static void Write(Utf8JsonWriter writer, string propertyName, DateTime value)
     {

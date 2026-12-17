@@ -215,9 +215,9 @@ static void GenerateJsonDispatcher(string serviceName, string modelNamespace, Js
     code.AppendLine("{");
     code.AppendLine("    /// <summary>");
     code.AppendLine($"    /// Runs the {serviceName} operation named <paramref name=\"operation\"/> on the JSON <paramref name=\"body\"/> and");
-    code.AppendLine($"    /// writes its JSON response. Returns false, writing nothing, when {serviceName} has no such operation.");
+    code.AppendLine($"    /// writes its JSON response. Returns the request id, or null (writing nothing) when {serviceName} has no such operation.");
     code.AppendLine("    /// </summary>");
-    code.AppendLine($"    private static async ValueTask<bool> {methodName}(");
+    code.AppendLine($"    private static async ValueTask<string?> {methodName}(");
     code.AppendLine("        string operation,");
     code.AppendLine("        ReadOnlyMemory<byte> body,");
     code.AppendLine($"        Internal{serviceName}Client client,");
@@ -247,12 +247,12 @@ static void GenerateJsonDispatcher(string serviceName, string modelNamespace, Js
 
         code.AppendLine($"                var response = await client.{opName}Async(request, cancellationToken).ConfigureAwait(false);");
         code.AppendLine($"                {serviceName}JsonSerializers.Serialize{opName}Response(response, output);");
-        code.AppendLine("                return true;");
+        code.AppendLine("                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();");
         code.AppendLine("            }");
     }
 
     code.AppendLine("            default:");
-    code.AppendLine("                return false;");
+    code.AppendLine("                return null;");
     code.AppendLine("        }");
     code.AppendLine("    }");
     code.AppendLine("}");
@@ -320,11 +320,11 @@ static void GenerateQueryDispatcher(string serviceName, string modelNamespace, J
     code.AppendLine("{");
     code.AppendLine("    /// <summary>");
     code.AppendLine($"    /// Runs the {serviceName} operation named <paramref name=\"action\"/> and writes its XML response.");
-    code.AppendLine($"    /// Returns false, writing nothing, when {serviceName} has no such operation.");
+    code.AppendLine($"    /// Returns the request id, or null (writing nothing) when {serviceName} has no such operation.");
     code.AppendLine("    /// </summary>");
-    code.AppendLine("    private static async ValueTask<bool> TryDispatchAsync(");
+    code.AppendLine("    private static async ValueTask<string?> TryDispatchAsync(");
     code.AppendLine("        string action,");
-    code.AppendLine("        ReadOnlyMemory<byte> parameters,");
+    code.AppendLine("        Dictionary<string, string> parameters,");
     code.AppendLine($"        Internal{serviceName}Client client,");
     code.AppendLine("        IBufferWriter<byte> output,");
     code.AppendLine("        CancellationToken cancellationToken)");
@@ -342,15 +342,16 @@ static void GenerateQueryDispatcher(string serviceName, string modelNamespace, J
 
         code.AppendLine($"            case \"{opName}\":");
         code.AppendLine("            {");
-        code.AppendLine($"                var request = {serviceName}QuerySerializers.Deserialize{opName}Request(parameters.Span);");
+        code.AppendLine($"                var request = {serviceName}QuerySerializers.Deserialize{opName}Request(parameters);");
         code.AppendLine($"                var response = await client.{opName}Async(request, cancellationToken).ConfigureAwait(false);");
-        code.AppendLine($"                {serviceName}QuerySerializers.Serialize{opName}Response(response, output);");
-        code.AppendLine("                return true;");
+        code.AppendLine("                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();");
+        code.AppendLine($"                {serviceName}QuerySerializers.Serialize{opName}Response(response, output, requestId);");
+        code.AppendLine("                return requestId;");
         code.AppendLine("            }");
     }
 
     code.AppendLine("            default:");
-    code.AppendLine("                return false;");
+    code.AppendLine("                return null;");
     code.AppendLine("        }");
     code.AppendLine("    }");
     code.AppendLine("}");

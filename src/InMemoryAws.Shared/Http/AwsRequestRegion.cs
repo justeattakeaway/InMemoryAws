@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 #if ASPNETCORE
 using Microsoft.AspNetCore.Http;
 #endif
@@ -11,6 +12,8 @@ namespace InMemoryAws.Http;
 internal static class AwsRequestRegion
 {
     private const string CredentialKey = "Credential=";
+    private const int MaxCachedHosts = 256;
+    private static readonly ConcurrentDictionary<string, string?> HostRegionCache = new(StringComparer.Ordinal);
 
 #if !ASPNETCORE
     /// <summary>
@@ -23,10 +26,39 @@ internal static class AwsRequestRegion
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var authorization = request.Headers.TryGetValues("Authorization", out var values) ? string.Join(",", values) : null;
+        var authorization = GetSingleOrJoinedHeader(request, "Authorization");
         return request.RequestUri is { IsAbsoluteUri: true } uri
             ? From(authorization, uri.Query, uri.Host)
             : From(authorization, query: null, host: null);
+    }
+
+    internal static string? GetSingleOrJoinedHeader(HttpRequestMessage request, string headerName)
+    {
+        if (!request.Headers.TryGetValues(headerName, out var values))
+        {
+            return null;
+        }
+
+        using var enumerator = values.GetEnumerator();
+        if (!enumerator.MoveNext())
+        {
+            return null;
+        }
+
+        var first = enumerator.Current;
+        if (!enumerator.MoveNext())
+        {
+            return first;
+        }
+
+        var sb = new StringBuilder(first);
+        do
+        {
+            sb.Append(',').Append(enumerator.Current);
+        }
+        while (enumerator.MoveNext());
+
+        return sb.ToString();
     }
 #else
     /// <summary>The region a request the server received names; see <c>FromRequest</c> in the library build.</summary>
@@ -39,21 +71,21 @@ internal static class AwsRequestRegion
 
     private static string? From(string? authorization, string? query, string? host)
     {
-        if (!string.IsNullOrEmpty(authorization) && FromCredentialScope(authorization!) is { } signedRegion)
+        if (authorization is { Length: > 0 } && FromCredentialScope(authorization) is { } signedRegion)
         {
             return signedRegion;
         }
 
-        if (!string.IsNullOrEmpty(query))
+        if (query is { Length: > 0 })
         {
             var credential = System.Web.HttpUtility.ParseQueryString(query)["X-Amz-Credential"];
-            if (credential is not null && FromScope(credential) is { } presignedRegion)
+            if (credential is not null && FromScope(credential.AsSpan()) is { } presignedRegion)
             {
                 return presignedRegion;
             }
         }
 
-        return string.IsNullOrEmpty(host) ? null : FromHost(host!);
+        return host is { Length: > 0 } ? FromHostCached(host) : null;
     }
 
     /// <summary>
@@ -69,15 +101,59 @@ internal static class AwsRequestRegion
         }
 
         start += CredentialKey.Length;
-        var end = authorization.IndexOfAny([',', ' '], start);
-        return FromScope(end < 0 ? authorization[start..] : authorization[start..end]);
+        var span = authorization.AsSpan(start);
+        var end = span.IndexOfAny(',', ' ');
+        return FromScope(end < 0 ? span : span.Slice(0, end));
     }
 
     /// <summary>The region in a credential: <c>AKID/date/region/service/aws4_request</c>.</summary>
-    private static string? FromScope(string credential)
+    private static string? FromScope(ReadOnlySpan<char> credential)
     {
-        var parts = credential.Split('/');
-        return parts.Length >= 5 && IsRegionName(parts[2]) ? parts[2] : null;
+        // Expect at least 4 slashes (5 parts), with the region in part index 2.
+        var s1 = credential.IndexOf('/');
+        if (s1 < 0)
+        {
+            return null;
+        }
+
+        var rest1 = credential.Slice(s1 + 1);
+        var s2 = rest1.IndexOf('/');
+        if (s2 < 0)
+        {
+            return null;
+        }
+
+        var rest2 = rest1.Slice(s2 + 1);
+        var s3 = rest2.IndexOf('/');
+        if (s3 < 0)
+        {
+            return null;
+        }
+
+        var region = rest2.Slice(0, s3);
+        var rest3 = rest2.Slice(s3 + 1);
+        if (rest3.IndexOf('/') < 0)
+        {
+            return null;
+        }
+
+        return IsRegionName(region) ? InternCommonRegion(region) : null;
+    }
+
+    private static string? FromHostCached(string host)
+    {
+        if (HostRegionCache.TryGetValue(host, out var cached))
+        {
+            return cached;
+        }
+
+        var region = FromHost(host);
+        if (HostRegionCache.Count < MaxCachedHosts)
+        {
+            HostRegionCache.TryAdd(host, region);
+        }
+
+        return region;
     }
 
     /// <summary>
@@ -87,7 +163,7 @@ internal static class AwsRequestRegion
     internal static string? FromHost(string host)
     {
         var labels = host.Split('.');
-        if (labels.Length >= 4 && labels[0] is "sqs" or "sns" or "events" && IsRegionName(labels[1]))
+        if (labels.Length >= 4 && labels[0] is "sqs" or "sns" or "events" && IsRegionName(labels[1].AsSpan()))
         {
             return labels[1];
         }
@@ -96,18 +172,18 @@ internal static class AwsRequestRegion
         // s3-us-west-2.amazonaws.com, and S3 Express's s3express-control.us-west-2.amazonaws.com.
         for (var i = 0; i + 2 < labels.Length; i++)
         {
-            if (labels[i] is "s3" or "s3express-control" && IsRegionName(labels[i + 1]))
+            if (labels[i] is "s3" or "s3express-control" && IsRegionName(labels[i + 1].AsSpan()))
             {
                 return labels[i + 1];
             }
 
-            if (labels[i].StartsWith("s3-", StringComparison.Ordinal) && IsRegionName(labels[i].Substring(3)))
+            if (labels[i].StartsWith("s3-", StringComparison.Ordinal) && IsRegionName(labels[i].AsSpan(3)))
             {
                 return labels[i].Substring(3);
             }
         }
 
-        if (labels.Length >= 4 && labels[1] == "queue" && IsRegionName(labels[0]))
+        if (labels.Length >= 4 && labels[1] == "queue" && IsRegionName(labels[0].AsSpan()))
         {
             return labels[0];
         }
@@ -116,12 +192,12 @@ internal static class AwsRequestRegion
         // account-based endpoints SDKs resolve to, 123456789012.ddb.us-east-1.amazonaws.com, and the
         // SearchVectors endpoints, search-dynamodb.us-east-1.amazonaws.com and
         // 123456789012.search-ddb.us-east-1.amazonaws.com.
-        if (labels.Length >= 4 && labels[0] is "dynamodb" or "search-dynamodb" && IsRegionName(labels[1]))
+        if (labels.Length >= 4 && labels[0] is "dynamodb" or "search-dynamodb" && IsRegionName(labels[1].AsSpan()))
         {
             return labels[1];
         }
 
-        if (labels.Length >= 5 && labels[1] is "dynamodb" or "ddb" or "search-ddb" && IsRegionName(labels[2]))
+        if (labels.Length >= 5 && labels[1] is "dynamodb" or "ddb" or "search-ddb" && IsRegionName(labels[2].AsSpan()))
         {
             return labels[2];
         }
@@ -130,16 +206,19 @@ internal static class AwsRequestRegion
     }
 
     /// <summary>A plausible region name: lowercase letters and digits in hyphen-separated parts, e.g. <c>eu-west-2</c>.</summary>
-    internal static bool IsRegionName(string value)
+    internal static bool IsRegionName(string value) => IsRegionName(value.AsSpan());
+
+    internal static bool IsRegionName(ReadOnlySpan<char> value)
     {
-        if (value.Length is < 4 or > 32 || value[0] == '-' || value[^1] == '-')
+        if (value.Length is < 4 or > 32 || value[0] == '-' || value[value.Length - 1] == '-')
         {
             return false;
         }
 
         var hyphenated = false;
-        foreach (var c in value)
+        for (var i = 0; i < value.Length; i++)
         {
+            var c = value[i];
             if (c == '-')
             {
                 hyphenated = true;
@@ -152,4 +231,19 @@ internal static class AwsRequestRegion
 
         return hyphenated;
     }
+
+    private static string InternCommonRegion(ReadOnlySpan<char> region) => region switch
+    {
+        "us-east-1" => "us-east-1",
+        "us-east-2" => "us-east-2",
+        "us-west-1" => "us-west-1",
+        "us-west-2" => "us-west-2",
+        "eu-west-1" => "eu-west-1",
+        "eu-west-2" => "eu-west-2",
+        "eu-central-1" => "eu-central-1",
+        "ap-southeast-1" => "ap-southeast-1",
+        "ap-southeast-2" => "ap-southeast-2",
+        "ap-northeast-1" => "ap-northeast-1",
+        _ => region.ToString(),
+    };
 }

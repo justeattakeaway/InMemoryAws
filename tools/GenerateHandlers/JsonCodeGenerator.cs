@@ -13,6 +13,8 @@ internal sealed class JsonCodeGenerator
     private readonly JsonElement _shapes;
     private readonly bool _writeEmptyResponseLists;
     private readonly bool _keepEmptyNestedMaps;
+    private readonly SortedSet<string> _pendingDeserHelpers = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _writtenDeserHelpers = new(StringComparer.Ordinal);
 
     /// <param name="writeEmptyResponseLists">
     /// True to write a response's top-level list members even when empty (<c>"Rules": []</c>), as
@@ -81,6 +83,18 @@ internal sealed class JsonCodeGenerator
             }
         }
 
+        while (_pendingDeserHelpers.Count > 0)
+        {
+            var shapeName = _pendingDeserHelpers.Min!;
+            _pendingDeserHelpers.Remove(shapeName);
+            if (!_writtenDeserHelpers.Add(shapeName))
+            {
+                continue;
+            }
+
+            GenerateStructureDeserializerHelper(code, shapeName);
+        }
+
         code.AppendLine("}");
         return code.ToString();
     }
@@ -93,43 +107,55 @@ internal sealed class JsonCodeGenerator
         code.AppendLine("    {");
         code.AppendLine("        try");
         code.AppendLine("        {");
-
-        var members = new StringBuilder();
-        members.AppendLine("using var doc = JsonDocument.Parse(body);");
-        members.AppendLine("var root = doc.RootElement;");
-        members.AppendLine($"var request = new {opName}Request();");
-        members.AppendLine();
+        code.AppendLine("            var reader = new Utf8JsonReader(body.Span);");
+        code.AppendLine("            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)");
+        code.AppendLine("                throw new InternalSerializationException(string.Empty);");
+        code.AppendLine($"            var request = new {opName}Request();");
+        code.AppendLine("            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)");
+        code.AppendLine("            {");
+        code.AppendLine("                if (reader.TokenType != JsonTokenType.PropertyName)");
+        code.AppendLine("                    throw new InternalSerializationException(string.Empty);");
 
         if (inputShape.TryGetProperty("members", out var memberShapes))
         {
-            var memberCode = new StringBuilder();
+            var first = true;
             foreach (var member in memberShapes.EnumerateObject())
             {
                 var memberName = member.Name;
                 var shapeName = member.Value.GetProperty("shape").GetString()!;
                 var shape = _shapes.GetProperty(shapeName);
                 var shapeType = shape.GetProperty("type").GetString()!;
+                var keyword = first ? "if" : "else if";
+                first = false;
 
-                memberCode.AppendLine($"        // {memberName}");
-                GenerateDeserializeMember(memberCode, memberName, shapeName, shape, shapeType);
-                memberCode.AppendLine();
+                code.AppendLine($"                {keyword} (reader.ValueTextEquals(\"{memberName}\"u8))");
+                code.AppendLine("                {");
+                code.AppendLine("                    reader.Read();");
+                GenerateDeserializeMember(code, memberName, shapeName, shape, shapeType, "request", "                    ", isTopLevel: true);
+                code.AppendLine("                }");
             }
 
-            // The member code is written for a method body (8 spaces); it sits one block deeper here.
-            foreach (var line in memberCode.ToString().Split('\n'))
+            if (!first)
             {
-                members.AppendLine(line.Length >= 8 ? line[8..].TrimEnd('\r') : line.TrimEnd('\r'));
+                code.AppendLine("                else");
+                code.AppendLine("                {");
+                code.AppendLine("                    reader.Skip();");
+                code.AppendLine("                }");
+            }
+            else
+            {
+                code.AppendLine("                reader.Skip();");
             }
         }
-
-        members.AppendLine("return request;");
-
-        foreach (var line in members.ToString().TrimEnd().Split('\n'))
+        else
         {
-            var trimmed = line.TrimEnd('\r');
-            code.AppendLine(trimmed.Length == 0 ? string.Empty : "            " + trimmed);
+            code.AppendLine("                reader.Skip();");
         }
 
+        code.AppendLine("            }");
+        code.AppendLine("            if (reader.Read())");
+        code.AppendLine("                throw new InternalSerializationException(string.Empty);");
+        code.AppendLine("            return request;");
         code.AppendLine("        }");
         code.AppendLine("        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)");
         code.AppendLine("        {");
@@ -145,7 +171,8 @@ internal sealed class JsonCodeGenerator
 
         code.AppendLine($"    internal static void Serialize{opName}Response({opName}Response response, IBufferWriter<byte> bufferWriter)");
         code.AppendLine("    {");
-        code.AppendLine("        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });");
+        code.AppendLine("        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);");
+        code.AppendLine("        var writer = pooled.Writer;");
         code.AppendLine("        writer.WriteStartObject();");
         code.AppendLine();
 
@@ -174,7 +201,8 @@ internal sealed class JsonCodeGenerator
     {
         code.AppendLine($"    internal static void Serialize{opName}Response({opName}Response response, IBufferWriter<byte> bufferWriter)");
         code.AppendLine("    {");
-        code.AppendLine("        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });");
+        code.AppendLine("        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);");
+        code.AppendLine("        var writer = pooled.Writer;");
         code.AppendLine("        writer.WriteStartObject();");
         code.AppendLine("        writer.WriteEndObject();");
         code.AppendLine("        writer.Flush();");
@@ -299,125 +327,152 @@ internal sealed class JsonCodeGenerator
         }
     }
 
-    private void GenerateDeserializeMember(StringBuilder code, string memberName, string shapeName, JsonElement shape, string shapeType)
+    private void GenerateDeserializeMember(StringBuilder code, string memberName, string shapeName, JsonElement shape, string shapeType, string targetVar, string indent, bool isTopLevel)
     {
         var csharpPropertyName = ToPascalCase(memberName);
-        var jsonPropertyName = memberName;
+        var v = _deserVarCounter++;
 
         switch (shapeType)
         {
             case "string":
-                code.AppendLine($"        if (root.TryGetProperty(\"{jsonPropertyName}\", out var {jsonPropertyName}Elem))");
-                code.AppendLine($"            request.{csharpPropertyName} = {jsonPropertyName}Elem.GetString();");
+                code.AppendLine($"{indent}{targetVar}.{csharpPropertyName} = reader.GetString();");
                 break;
 
             case "integer":
-                code.AppendLine($"        if (root.TryGetProperty(\"{jsonPropertyName}\", out var {jsonPropertyName}Elem) && {jsonPropertyName}Elem.TryGetInt32(out var {jsonPropertyName}Val))");
-                code.AppendLine($"            request.{csharpPropertyName} = {jsonPropertyName}Val;");
+                code.AppendLine($"{indent}if (reader.TokenType == JsonTokenType.Number) {{ if (reader.TryGetInt32(out var _i{v})) {targetVar}.{csharpPropertyName} = _i{v}; }}");
+                code.AppendLine($"{indent}else throw new InvalidOperationException();");
                 break;
 
             case "long":
-                code.AppendLine($"        if (root.TryGetProperty(\"{jsonPropertyName}\", out var {jsonPropertyName}Elem) && {jsonPropertyName}Elem.TryGetInt64(out var {jsonPropertyName}Val))");
-                code.AppendLine($"            request.{csharpPropertyName} = {jsonPropertyName}Val;");
+                code.AppendLine($"{indent}if (reader.TokenType == JsonTokenType.Number) {{ if (reader.TryGetInt64(out var _i{v})) {targetVar}.{csharpPropertyName} = _i{v}; }}");
+                code.AppendLine($"{indent}else throw new InvalidOperationException();");
                 break;
 
             case "boolean":
-                code.AppendLine($"        if (root.TryGetProperty(\"{jsonPropertyName}\", out var {jsonPropertyName}Elem) && {jsonPropertyName}Elem.ValueKind == JsonValueKind.True || {jsonPropertyName}Elem.ValueKind == JsonValueKind.False)");
-                code.AppendLine($"            request.{csharpPropertyName} = {jsonPropertyName}Elem.GetBoolean();");
+                if (isTopLevel)
+                {
+                    code.AppendLine($"{indent}if (reader.TokenType is JsonTokenType.True or JsonTokenType.False) {targetVar}.{csharpPropertyName} = reader.GetBoolean();");
+                    code.AppendLine($"{indent}else reader.Skip();");
+                }
+                else
+                {
+                    code.AppendLine($"{indent}{targetVar}.{csharpPropertyName} = reader.GetBoolean();");
+                }
                 break;
 
             case "double":
             case "float":
-                code.AppendLine($"        if (root.TryGetProperty(\"{jsonPropertyName}\", out var {jsonPropertyName}Elem) && {jsonPropertyName}Elem.TryGetDouble(out var {jsonPropertyName}Val))");
-                code.AppendLine($"            request.{csharpPropertyName} = {jsonPropertyName}Val;");
+                code.AppendLine($"{indent}if (reader.TokenType == JsonTokenType.Number) {{ if (reader.TryGetDouble(out var _d{v})) {targetVar}.{csharpPropertyName} = _d{v}; }}");
+                code.AppendLine($"{indent}else throw new InvalidOperationException();");
                 break;
 
             case "timestamp":
-                code.AppendLine($"        if (root.TryGetProperty(\"{jsonPropertyName}\", out var {jsonPropertyName}Elem) && Serialization.AwsJsonTimestamp.TryRead({jsonPropertyName}Elem, out var {jsonPropertyName}Val))");
-                code.AppendLine($"            request.{csharpPropertyName} = {jsonPropertyName}Val;");
+                code.AppendLine($"{indent}if (Serialization.AwsJsonTimestamp.TryRead(ref reader, out var _dt{v})) {targetVar}.{csharpPropertyName} = _dt{v};");
+                code.AppendLine($"{indent}else reader.Skip();");
                 break;
 
             case "list":
+            {
                 var memberShape = shape.GetProperty("member").GetProperty("shape").GetString()!;
-                var memberType = _shapes.GetProperty(memberShape).GetProperty("type").GetString()!;
+                var memberType = _shapes.TryGetProperty(memberShape, out var lms) ? lms.GetProperty("type").GetString()! : "string";
 
-                // A list member that is not a list, or a string list entry that is not a string, is refused.
-                code.AppendLine($"        if (root.TryGetProperty(\"{jsonPropertyName}\", out var {jsonPropertyName}Elem) && Serialization.AwsJsonMemberTypes.IsList({jsonPropertyName}Elem))");
-                code.AppendLine("        {");
-                code.AppendLine($"            request.{csharpPropertyName} = new List<{GetCSharpType(memberShape, memberType)}>();");
-                code.AppendLine($"            foreach (var item in {jsonPropertyName}Elem.EnumerateArray())");
-                code.AppendLine("            {");
+                if (isTopLevel)
+                {
+                    code.AppendLine($"{indent}if (Serialization.AwsJsonMemberTypes.IsList(ref reader))");
+                }
+                else
+                {
+                    code.AppendLine($"{indent}if (reader.TokenType == JsonTokenType.StartArray)");
+                }
+
+                code.AppendLine($"{indent}{{");
+                code.AppendLine($"{indent}    var _list{v} = new List<{GetCSharpType(memberShape, memberType)}>();");
+                code.AppendLine($"{indent}    while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)");
+                code.AppendLine($"{indent}    {{");
 
                 if (memberType == "string")
                 {
-                    code.AppendLine($"                request.{csharpPropertyName}.Add(Serialization.AwsJsonMemberTypes.ReadListString(item));");
+                    if (isTopLevel)
+                    {
+                        code.AppendLine($"{indent}        _list{v}.Add(Serialization.AwsJsonMemberTypes.ReadListString(ref reader));");
+                    }
+                    else
+                    {
+                        code.AppendLine($"{indent}        _list{v}.Add(reader.GetString()!);");
+                    }
                 }
                 else if (memberType == "structure")
                 {
-                    var entryVar = $"entry{_deserVarCounter++}";
-                    code.AppendLine($"                var {entryVar} = new {memberShape}();");
-                    GenerateInlineStructureDeserialization(code, memberShape, "item", entryVar, "                ");
-                    code.AppendLine($"                request.{csharpPropertyName}.Add({entryVar});");
+                    _pendingDeserHelpers.Add(memberShape);
+                    code.AppendLine($"{indent}        if (reader.TokenType != JsonTokenType.StartObject) throw new InvalidOperationException();");
+                    code.AppendLine($"{indent}        _list{v}.Add(DeserializeStructure_{memberShape}(ref reader));");
                 }
                 else
                 {
-                    code.AppendLine($"                // TODO: Deserialize {memberType}");
+                    code.AppendLine($"{indent}        reader.Skip();");
                 }
 
-                code.AppendLine("            }");
-                code.AppendLine("        }");
+                code.AppendLine($"{indent}    }}");
+                code.AppendLine($"{indent}    {targetVar}.{csharpPropertyName} = _list{v};");
+                code.AppendLine($"{indent}}}");
+                if (!isTopLevel)
+                {
+                    code.AppendLine($"{indent}else reader.Skip();");
+                }
                 break;
+            }
 
             case "map":
+            {
                 var valueShape = shape.GetProperty("value").GetProperty("shape").GetString()!;
-                var valueType = _shapes.GetProperty(valueShape).GetProperty("type").GetString()!;
+                var valueType = _shapes.TryGetProperty(valueShape, out var mvs) ? mvs.GetProperty("type").GetString()! : "string";
 
-                code.AppendLine($"        if (root.TryGetProperty(\"{jsonPropertyName}\", out var {jsonPropertyName}Elem) && {jsonPropertyName}Elem.ValueKind == JsonValueKind.Object)");
-                code.AppendLine("        {");
-                code.AppendLine($"            request.{csharpPropertyName} = new Dictionary<string, {GetCSharpType(valueShape, valueType)}>();");
-                code.AppendLine($"            foreach (var prop in {jsonPropertyName}Elem.EnumerateObject())");
-                code.AppendLine("            {");
+                code.AppendLine($"{indent}if (reader.TokenType == JsonTokenType.StartObject)");
+                code.AppendLine($"{indent}{{");
+                code.AppendLine($"{indent}    var _map{v} = new Dictionary<string, {GetCSharpType(valueShape, valueType)}>();");
+                code.AppendLine($"{indent}    while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)");
+                code.AppendLine($"{indent}    {{");
+                code.AppendLine($"{indent}        var _k{v} = reader.GetString()!;");
+                code.AppendLine($"{indent}        reader.Read();");
 
                 if (valueType == "string")
                 {
-                    code.AppendLine($"                request.{csharpPropertyName}[prop.Name] = prop.Value.GetString()!;");
+                    code.AppendLine($"{indent}        _map{v}[_k{v}] = reader.GetString()!;");
                 }
                 else if (valueType == "structure")
                 {
-                    var mapEntryVar = $"mapVal{_deserVarCounter++}";
-                    code.AppendLine($"                var {mapEntryVar} = new {valueShape}();");
-                    GenerateInlineStructureDeserialization(code, valueShape, "prop.Value", mapEntryVar, "                ");
-                    code.AppendLine($"                request.{csharpPropertyName}[prop.Name] = {mapEntryVar};");
+                    _pendingDeserHelpers.Add(valueShape);
+                    code.AppendLine($"{indent}        if (reader.TokenType != JsonTokenType.StartObject) throw new InvalidOperationException();");
+                    code.AppendLine($"{indent}        _map{v}[_k{v}] = DeserializeStructure_{valueShape}(ref reader);");
                 }
                 else
                 {
-                    code.AppendLine($"                // TODO: Deserialize {valueType} value");
+                    code.AppendLine($"{indent}        reader.Skip();");
                 }
 
-                code.AppendLine("            }");
-                code.AppendLine("        }");
+                code.AppendLine($"{indent}    }}");
+                code.AppendLine($"{indent}    {targetVar}.{csharpPropertyName} = _map{v};");
+                code.AppendLine($"{indent}}}");
+                code.AppendLine($"{indent}else reader.Skip();");
                 break;
+            }
 
             case "blob":
-                code.AppendLine($"        if (root.TryGetProperty(\"{jsonPropertyName}\", out var {jsonPropertyName}Elem))");
-                code.AppendLine("        {");
-                code.AppendLine($"            var base64 = {jsonPropertyName}Elem.GetString();");
-                code.AppendLine("            if (base64 != null)");
-                code.AppendLine($"                request.{csharpPropertyName} = new MemoryStream(Convert.FromBase64String(base64));");
-                code.AppendLine("        }");
+                code.AppendLine($"{indent}var _b64_{v} = reader.GetString();");
+                code.AppendLine($"{indent}if (_b64_{v} != null) {targetVar}.{csharpPropertyName} = new MemoryStream(Convert.FromBase64String(_b64_{v}));");
                 break;
 
             case "structure":
-                code.AppendLine($"        if (root.TryGetProperty(\"{jsonPropertyName}\", out var {jsonPropertyName}Elem) && {jsonPropertyName}Elem.ValueKind == JsonValueKind.Object)");
-                code.AppendLine("        {");
-                code.AppendLine($"            var {jsonPropertyName}Val = new {shapeName}();");
-                GenerateInlineStructureDeserialization(code, shapeName, $"{jsonPropertyName}Elem", $"{jsonPropertyName}Val", "            ");
-                code.AppendLine($"            request.{csharpPropertyName} = {jsonPropertyName}Val;");
-                code.AppendLine("        }");
+            {
+                _pendingDeserHelpers.Add(shapeName);
+                code.AppendLine($"{indent}if (reader.TokenType == JsonTokenType.StartObject)");
+                code.AppendLine($"{indent}    {targetVar}.{csharpPropertyName} = DeserializeStructure_{shapeName}(ref reader);");
+                code.AppendLine($"{indent}else reader.Skip();");
                 break;
+            }
 
             default:
-                code.AppendLine($"        // TODO: Implement {shapeType} deserialization for {csharpPropertyName}");
+                code.AppendLine($"{indent}reader.Skip();");
                 break;
         }
     }
@@ -587,152 +642,76 @@ internal sealed class JsonCodeGenerator
     }
 
     /// <summary>
-    /// Generates inline deserialization code for all members of a structure from a JSON element.
-    /// Used for deserializing structures within lists and maps.
+    /// Generates a helper method that reads a structure shape from a <see cref="Utf8JsonReader"/>
+    /// positioned on <see cref="JsonTokenType.StartObject"/>.
     /// </summary>
-    private void GenerateInlineStructureDeserialization(StringBuilder code, string shapeName, string sourceElement, string targetVar, string indent)
+    private void GenerateStructureDeserializerHelper(StringBuilder code, string shapeName)
     {
-        if (!_shapes.TryGetProperty(shapeName, out var shape))
+        code.AppendLine($"    private static {shapeName} DeserializeStructure_{shapeName}(ref Utf8JsonReader reader)");
+        code.AppendLine("    {");
+        code.AppendLine($"        var result = new {shapeName}();");
+
+        if (!_shapes.TryGetProperty(shapeName, out var shape) || !shape.TryGetProperty("members", out var members))
         {
-            code.AppendLine($"{indent}// Shape {shapeName} not found");
+            code.AppendLine("        reader.Skip();");
+            code.AppendLine("        return result;");
+            code.AppendLine("    }");
+            code.AppendLine();
             return;
         }
 
-        if (!shape.TryGetProperty("members", out var members))
+        if (_keepEmptyNestedMaps)
         {
-            return;
+            foreach (var member in members.EnumerateObject())
+            {
+                var memberShapeName = member.Value.GetProperty("shape").GetString()!;
+                if (_shapes.TryGetProperty(memberShapeName, out var ms) && ms.GetProperty("type").GetString() == "map")
+                {
+                    code.AppendLine($"        result.{ToPascalCase(member.Name)} = null;");
+                }
+            }
         }
 
+        code.AppendLine("        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)");
+        code.AppendLine("        {");
+
+        var first = true;
         foreach (var member in members.EnumerateObject())
         {
             var memberName = member.Name;
             var memberShapeName = member.Value.GetProperty("shape").GetString()!;
-
             if (!_shapes.TryGetProperty(memberShapeName, out var memberShape))
+            {
                 continue;
+            }
 
             var memberType = memberShape.GetProperty("type").GetString()!;
-            var csharpPropertyName = ToPascalCase(memberName);
-            var jsonPropertyName = memberName;
-            var v = _deserVarCounter++;
+            var keyword = first ? "if" : "else if";
+            first = false;
 
-            switch (memberType)
-            {
-                case "string":
-                    code.AppendLine($"{indent}if ({sourceElement}.TryGetProperty(\"{jsonPropertyName}\", out var _e{v}))");
-                    code.AppendLine($"{indent}    {targetVar}.{csharpPropertyName} = _e{v}.GetString();");
-                    break;
-
-                case "integer":
-                    code.AppendLine($"{indent}if ({sourceElement}.TryGetProperty(\"{jsonPropertyName}\", out var _e{v}) && _e{v}.TryGetInt32(out var _i{v}))");
-                    code.AppendLine($"{indent}    {targetVar}.{csharpPropertyName} = _i{v};");
-                    break;
-
-                case "long":
-                    code.AppendLine($"{indent}if ({sourceElement}.TryGetProperty(\"{jsonPropertyName}\", out var _e{v}) && _e{v}.TryGetInt64(out var _i{v}))");
-                    code.AppendLine($"{indent}    {targetVar}.{csharpPropertyName} = _i{v};");
-                    break;
-
-                case "boolean":
-                    code.AppendLine($"{indent}if ({sourceElement}.TryGetProperty(\"{jsonPropertyName}\", out var _e{v}))");
-                    code.AppendLine($"{indent}    {targetVar}.{csharpPropertyName} = _e{v}.GetBoolean();");
-                    break;
-
-                case "double":
-                case "float":
-                    code.AppendLine($"{indent}if ({sourceElement}.TryGetProperty(\"{jsonPropertyName}\", out var _e{v}) && _e{v}.TryGetDouble(out var _d{v}))");
-                    code.AppendLine($"{indent}    {targetVar}.{csharpPropertyName} = _d{v};");
-                    break;
-
-                case "timestamp":
-                    code.AppendLine($"{indent}if ({sourceElement}.TryGetProperty(\"{jsonPropertyName}\", out var _e{v}) && Serialization.AwsJsonTimestamp.TryRead(_e{v}, out var _dt{v}))");
-                    code.AppendLine($"{indent}    {targetVar}.{csharpPropertyName} = _dt{v};");
-                    break;
-
-                case "map":
-                {
-                    var mapValueShape = memberShape.GetProperty("value").GetProperty("shape").GetString()!;
-                    var mapValueType = _shapes.TryGetProperty(mapValueShape, out var mvs) ? mvs.GetProperty("type").GetString()! : "string";
-
-                    code.AppendLine($"{indent}if ({sourceElement}.TryGetProperty(\"{jsonPropertyName}\", out var _e{v}) && _e{v}.ValueKind == JsonValueKind.Object)");
-                    code.AppendLine($"{indent}{{");
-                    code.AppendLine($"{indent}    {targetVar}.{csharpPropertyName} = new Dictionary<string, {GetCSharpType(mapValueShape, mapValueType)}>();");
-                    code.AppendLine($"{indent}    foreach (var _p{v} in _e{v}.EnumerateObject())");
-                    code.AppendLine($"{indent}    {{");
-
-                    if (mapValueType == "string")
-                    {
-                        code.AppendLine($"{indent}        {targetVar}.{csharpPropertyName}[_p{v}.Name] = _p{v}.Value.GetString()!;");
-                    }
-                    else if (mapValueType == "structure")
-                    {
-                        var mapEntryVar = $"_mv{v}";
-                        code.AppendLine($"{indent}        var {mapEntryVar} = new {mapValueShape}();");
-                        GenerateInlineStructureDeserialization(code, mapValueShape, $"_p{v}.Value", mapEntryVar, $"{indent}        ");
-                        code.AppendLine($"{indent}        {targetVar}.{csharpPropertyName}[_p{v}.Name] = {mapEntryVar};");
-                    }
-
-                    code.AppendLine($"{indent}    }}");
-                    code.AppendLine($"{indent}}}");
-                    if (_keepEmptyNestedMaps)
-                    {
-                        code.AppendLine($"{indent}else");
-                        code.AppendLine($"{indent}    {targetVar}.{csharpPropertyName} = null;");
-                    }
-
-                    break;
-                }
-
-                case "list":
-                {
-                    var listMemberShape = memberShape.GetProperty("member").GetProperty("shape").GetString()!;
-                    var listMemberType = _shapes.TryGetProperty(listMemberShape, out var lms) ? lms.GetProperty("type").GetString()! : "string";
-
-                    code.AppendLine($"{indent}if ({sourceElement}.TryGetProperty(\"{jsonPropertyName}\", out var _e{v}) && _e{v}.ValueKind == JsonValueKind.Array)");
-                    code.AppendLine($"{indent}{{");
-                    code.AppendLine($"{indent}    {targetVar}.{csharpPropertyName} = new List<{GetCSharpType(listMemberShape, listMemberType)}>();");
-                    code.AppendLine($"{indent}    foreach (var _li{v} in _e{v}.EnumerateArray())");
-                    code.AppendLine($"{indent}    {{");
-
-                    if (listMemberType == "string")
-                    {
-                        code.AppendLine($"{indent}        {targetVar}.{csharpPropertyName}.Add(_li{v}.GetString()!);");
-                    }
-                    else if (listMemberType == "structure")
-                    {
-                        var listEntryVar = $"_le{v}";
-                        code.AppendLine($"{indent}        var {listEntryVar} = new {listMemberShape}();");
-                        GenerateInlineStructureDeserialization(code, listMemberShape, $"_li{v}", listEntryVar, $"{indent}        ");
-                        code.AppendLine($"{indent}        {targetVar}.{csharpPropertyName}.Add({listEntryVar});");
-                    }
-
-                    code.AppendLine($"{indent}    }}");
-                    code.AppendLine($"{indent}}}");
-                    break;
-                }
-
-                case "blob":
-                    code.AppendLine($"{indent}if ({sourceElement}.TryGetProperty(\"{jsonPropertyName}\", out var _e{v}))");
-                    code.AppendLine($"{indent}{{");
-                    code.AppendLine($"{indent}    var _b64_{v} = _e{v}.GetString();");
-                    code.AppendLine($"{indent}    if (_b64_{v} != null)");
-                    code.AppendLine($"{indent}        {targetVar}.{csharpPropertyName} = new MemoryStream(Convert.FromBase64String(_b64_{v}));");
-                    code.AppendLine($"{indent}}}");
-                    break;
-
-                case "structure":
-                {
-                    var nestedVar = $"_ns{v}";
-                    code.AppendLine($"{indent}if ({sourceElement}.TryGetProperty(\"{jsonPropertyName}\", out var _e{v}) && _e{v}.ValueKind == JsonValueKind.Object)");
-                    code.AppendLine($"{indent}{{");
-                    code.AppendLine($"{indent}    var {nestedVar} = new {memberShapeName}();");
-                    GenerateInlineStructureDeserialization(code, memberShapeName, $"_e{v}", nestedVar, $"{indent}    ");
-                    code.AppendLine($"{indent}    {targetVar}.{csharpPropertyName} = {nestedVar};");
-                    code.AppendLine($"{indent}}}");
-                    break;
-                }
-            }
+            code.AppendLine($"            {keyword} (reader.ValueTextEquals(\"{memberName}\"u8))");
+            code.AppendLine("            {");
+            code.AppendLine("                reader.Read();");
+            GenerateDeserializeMember(code, memberName, memberShapeName, memberShape, memberType, "result", "                ", isTopLevel: false);
+            code.AppendLine("            }");
         }
+
+        if (!first)
+        {
+            code.AppendLine("            else");
+            code.AppendLine("            {");
+            code.AppendLine("                reader.Skip();");
+            code.AppendLine("            }");
+        }
+        else
+        {
+            code.AppendLine("            reader.Skip();");
+        }
+
+        code.AppendLine("        }");
+        code.AppendLine("        return result;");
+        code.AppendLine("    }");
+        code.AppendLine();
     }
 
     private static string ToCamelCase(string str)

@@ -85,6 +85,33 @@ internal sealed class SnsTopicResource
 
     private volatile string? _signatureVersion;
     private volatile string? _deliveryPolicy;
+    private volatile CachedPolicy? _cachedPolicy;
+
+    private sealed class CachedPolicy(string? raw, ResourcePolicy? parsed)
+    {
+        public string? Raw { get; } = raw;
+        public ResourcePolicy? Parsed { get; } = parsed;
+    }
+
+    /// <summary>The parsed topic <c>Policy</c>, cached by raw JSON reference.</summary>
+    internal ResourcePolicy? GetParsedPolicy()
+    {
+        string? document;
+        lock (SubscriptionGate)
+        {
+            document = Attributes.GetValueOrDefault(SnsTopicAttributes.Policy);
+        }
+
+        var cached = _cachedPolicy;
+        if (cached is not null && ReferenceEquals(cached.Raw, document))
+        {
+            return cached.Parsed;
+        }
+
+        var parsed = ResourcePolicy.Parse(ResourcePolicyKind.Topic, document);
+        _cachedPolicy = new CachedPolicy(document, parsed);
+        return parsed;
+    }
 
     /// <summary>The <c>SignatureVersion</c> attribute, readable without <see cref="SubscriptionGate"/>.</summary>
     public string? SignatureVersion => _signatureVersion;

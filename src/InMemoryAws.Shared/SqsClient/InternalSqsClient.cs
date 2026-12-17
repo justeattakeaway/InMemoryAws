@@ -51,24 +51,67 @@ internal sealed partial class InternalSqsClient
         }
 
         // One trailing slash addresses the same queue.
-        var segments = (queueUrl.EndsWith('/') ? queueUrl.Substring(0, queueUrl.Length - 1) : queueUrl).Split('/');
-        if (queueUrl.StartsWith('/')
-            && segments.Length > 2
-            && (segments[1].Length == 0 || !segments[1].All(c => c is >= '0' and <= '9')))
+        var span = queueUrl.AsSpan();
+        if (span.Length > 0 && span[span.Length - 1] == '/')
         {
-            var endpoint = Caller?.Endpoint ?? _cloud.ServiceUrl?.ToString().TrimEnd('/') ?? $"https://sqs.{_region}.amazonaws.com";
-            throw SqsRequestValidation.Error("InvalidAddress", $"The address {endpoint}/ is not valid for this endpoint.");
+            span = span.Slice(0, span.Length - 1);
+        }
+
+        // Path-only QueueUrl: first segment after leading '/' must be digits when there are > 2 segments.
+        if (queueUrl.StartsWith('/'))
+        {
+            var secondSlash = span.Slice(1).IndexOf('/');
+            if (secondSlash >= 0)
+            {
+                var firstSegment = span.Slice(1, secondSlash);
+                if (!IsAccountIdSegment(firstSegment))
+                {
+                    var endpoint = Caller?.Endpoint ?? _cloud.ServiceUrl?.ToString().TrimEnd('/') ?? $"https://sqs.{_region}.amazonaws.com";
+                    throw SqsRequestValidation.Error("InvalidAddress", $"The address {endpoint}/ is not valid for this endpoint.");
+                }
+            }
+        }
+
+        var lastSlash = span.LastIndexOf('/');
+        if (lastSlash < 0)
+        {
+            return span.Length == queueUrl.Length ? queueUrl : span.ToString();
         }
 
         // A path segment after the account id and the queue name addresses no queue.
-        if (segments.Length >= 3 && IsAccountIdSegment(segments[segments.Length - 3]) && !IsAccountIdSegment(segments[segments.Length - 2]))
+        var beforeLast = span.Slice(0, lastSlash);
+        var prevSlash = beforeLast.LastIndexOf('/');
+        if (prevSlash >= 0)
         {
-            throw new InternalQueueDoesNotExistException();
+            var segMinus2 = beforeLast.Slice(prevSlash + 1);
+            var beforePrev = beforeLast.Slice(0, prevSlash);
+            var prevPrevSlash = beforePrev.LastIndexOf('/');
+            var segMinus3 = prevPrevSlash >= 0 ? beforePrev.Slice(prevPrevSlash + 1) : beforePrev;
+            if (IsAccountIdSegment(segMinus3) && !IsAccountIdSegment(segMinus2))
+            {
+                throw new InternalQueueDoesNotExistException();
+            }
         }
 
-        return segments[segments.Length - 1];
+        return span.Slice(lastSlash + 1).ToString();
 
-        static bool IsAccountIdSegment(string segment) => segment.Length > 0 && segment.All(c => c is >= '0' and <= '9');
+        static bool IsAccountIdSegment(ReadOnlySpan<char> segment)
+        {
+            if (segment.Length == 0)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < segment.Length; i++)
+            {
+                if (segment[i] is not (>= '0' and <= '9'))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
     }
 
     private static string GetQueueNameFromArn(string queueArn)

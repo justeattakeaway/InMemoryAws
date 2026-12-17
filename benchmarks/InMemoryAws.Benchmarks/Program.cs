@@ -14,4 +14,10 @@ using InMemoryAws.Benchmarks;
 var config = DefaultConfig.Instance
     .AddJob(Job.Default.WithToolchain(InProcessEmitToolchain.Instance).WithWarmupCount(5).WithIterationCount(20));
 
+if (args.Length > 0 && string.Equals(args[0], "--profile", StringComparison.OrdinalIgnoreCase))
+{
+    return await ScenarioProfiler.RunAsync(args);
+}
+
 BenchmarkSwitcher.FromAssembly(typeof(WireBenchmarks).Assembly).Run(args, config);
+return 0;

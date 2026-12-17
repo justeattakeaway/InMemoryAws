@@ -47,8 +47,9 @@ internal static partial class EventBridgeWireProtocol
         Exception? failure = null;
         try
         {
-            response = await TryDispatchAsync(operation, body, client, output, cancellationToken).ConfigureAwait(false)
-                ? new WireResponse(HttpStatusCode.OK, ContentType, WireResponse.NewRequestId())
+            var requestId = await TryDispatchAsync(operation, body, client, output, cancellationToken).ConfigureAwait(false);
+            response = requestId is not null
+                ? new WireResponse(HttpStatusCode.OK, ContentType, requestId)
                 : AwsJsonErrors.UnknownOperation(output, ErrorNamespace, ContentType, queryCompatible: false);
         }
         catch (OperationCanceledException)

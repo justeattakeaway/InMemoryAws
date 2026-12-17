@@ -28,4 +28,22 @@ internal static class AwsJsonMemberTypes
         JsonValueKind.Object => throw new InternalSerializationException("Start of structure or map found where not expected"),
         _ => throw new InternalSerializationException(string.Empty),
     };
+
+    /// <summary>Streaming equivalent of <see cref="IsList(JsonElement)"/>.</summary>
+    public static bool IsList(ref Utf8JsonReader reader) => reader.TokenType switch
+    {
+        JsonTokenType.StartArray => true,
+        JsonTokenType.Null => false,
+        _ => throw new InternalSerializationException("Unexpected field type"),
+    };
+
+    /// <summary>Streaming equivalent of <see cref="ReadListString(JsonElement)"/>.</summary>
+    public static string ReadListString(ref Utf8JsonReader reader) => reader.TokenType switch
+    {
+        JsonTokenType.String => reader.GetString()!,
+        JsonTokenType.Null => null!,
+        JsonTokenType.Number => throw new InternalSerializationException("NUMBER_VALUE cannot be converted to String"),
+        JsonTokenType.StartObject => throw new InternalSerializationException("Start of structure or map found where not expected"),
+        _ => throw new InternalSerializationException(string.Empty),
+    };
 }

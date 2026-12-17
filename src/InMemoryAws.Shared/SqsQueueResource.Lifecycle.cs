@@ -51,7 +51,7 @@ internal sealed partial class SqsQueueResource
         public bool IsIdle => Waiting.Count == 0 && Held == 0;
     }
 
-    private sealed class InFlightMessage(Message message, string? groupId, ITimer visibilityTimer)
+    private sealed class InFlightMessage(Message message, string? groupId, ITimer visibilityTimer, DateTimeOffset receivedAt)
     {
         public Message Message { get; } = message;
 
@@ -59,6 +59,8 @@ internal sealed partial class SqsQueueResource
         public string? GroupId { get; } = groupId;
 
         public ITimer VisibilityTimer { get; } = visibilityTimer;
+
+        public DateTimeOffset ReceivedAt { get; } = receivedAt;
     }
 
     /// <summary>Runs <paramref name="action"/> on group <paramref name="groupId"/> under its lock, creating the group if need be.</summary>
@@ -142,7 +144,7 @@ internal sealed partial class SqsQueueResource
     /// An infinite <paramref name="visibilityTimeout"/> starts no timer: a receive starts it once it
     /// returns (see <see cref="StartVisibilityTimeout"/>).
     /// </remarks>
-    private void EnterFlight(Message message, string receiptHandle, TimeSpan visibilityTimeout, string? groupId, FifoGroup? group)
+    private void EnterFlight(Message message, string receiptHandle, TimeSpan visibilityTimeout, DateTimeOffset receivedAt, string? groupId, FifoGroup? group)
     {
         // Registered before the timer starts: a timer that fires at once must find the message to
         // return and the slot to release.
@@ -159,7 +161,7 @@ internal sealed partial class SqsQueueResource
             group.Held++;
         }
 
-        _inFlight[receiptHandle] = new InFlightMessage(message, groupId, timer);
+        _inFlight[receiptHandle] = new InFlightMessage(message, groupId, timer, receivedAt);
         if (visibilityTimeout != Timeout.InfiniteTimeSpan)
         {
             timer.Change(visibilityTimeout, Timeout.InfiniteTimeSpan);
@@ -339,6 +341,16 @@ internal sealed partial class SqsQueueResource
     /// <param name="handle">The handle as issued, without any characters appended to it.</param>
     private ReceiptHandleState ResolveReceiptHandle(string? receiptHandle, out string handle, out string messageId, out DateTimeOffset receivedAt)
     {
+        // Fast path: an exact match for a currently in-flight handle minted by this queue needs no
+        // base64 decoding or re-encoding.
+        if (receiptHandle is not null && _inFlight.TryGetValue(receiptHandle, out var inFlight))
+        {
+            handle = receiptHandle;
+            messageId = inFlight.Message.MessageId!;
+            receivedAt = inFlight.ReceivedAt;
+            return ReceiptHandleState.Current;
+        }
+
         handle = string.Empty;
         messageId = string.Empty;
         receivedAt = default;
@@ -463,7 +475,7 @@ internal sealed partial class SqsQueueResource
                 {
                     // The handle is still the message's latest, so it hides the message again.
                     TryTakeWaiting(messageId, (message, groupId, group) =>
-                        EnterFlight(message, handle, visibilityTimeout, groupId, group));
+                        EnterFlight(message, handle, visibilityTimeout, receivedAt, groupId, group));
                 }
 
                 return SqsReceiptHandleOutcome.Done;
@@ -722,14 +734,20 @@ internal sealed partial class SqsQueueResource
         return moved;
     }
 
-    private static Message CopyOf(Message source) => new()
+    private static Message CopyOf(Message source) => CopyOf(source, copySystemAttributes: true, copyMessageAttributes: true);
+
+    private static Message CopyOf(Message source, bool copySystemAttributes, bool copyMessageAttributes) => new()
     {
         MessageId = source.MessageId,
         Body = source.Body,
         MD5OfBody = source.MD5OfBody,
         ReceiptHandle = source.ReceiptHandle,
-        Attributes = source.Attributes.ToInitializedDictionary(),
-        MessageAttributes = source.MessageAttributes.ToInitializedDictionary(),
-        MD5OfMessageAttributes = source.MD5OfMessageAttributes
+        Attributes = copySystemAttributes && source.Attributes is { Count: > 0 }
+            ? new Dictionary<string, string>(source.Attributes)
+            : null,
+        MessageAttributes = copyMessageAttributes && source.MessageAttributes is { Count: > 0 }
+            ? new Dictionary<string, MessageAttributeValue>(source.MessageAttributes)
+            : null,
+        MD5OfMessageAttributes = copyMessageAttributes ? source.MD5OfMessageAttributes : null,
     };
 }

@@ -12,9 +12,9 @@ internal static partial class SqsWireProtocol
 {
     /// <summary>
     /// Runs the Sqs operation named <paramref name="operation"/> on the JSON <paramref name="body"/> and
-    /// writes its JSON response. Returns false, writing nothing, when Sqs has no such operation.
+    /// writes its JSON response. Returns the request id, or null (writing nothing) when Sqs has no such operation.
     /// </summary>
-    private static async ValueTask<bool> TryDispatchJsonAsync(
+    private static async ValueTask<string?> TryDispatchJsonAsync(
         string operation,
         ReadOnlyMemory<byte> body,
         InternalSqsClient client,
@@ -28,164 +28,164 @@ internal static partial class SqsWireProtocol
                 var request = SqsJsonSerializers.DeserializeAddPermissionRequest(body);
                 var response = await client.AddPermissionAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeAddPermissionResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "CancelMessageMoveTask":
             {
                 var request = SqsJsonSerializers.DeserializeCancelMessageMoveTaskRequest(body);
                 var response = await client.CancelMessageMoveTaskAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeCancelMessageMoveTaskResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ChangeMessageVisibility":
             {
                 var request = SqsJsonSerializers.DeserializeChangeMessageVisibilityRequest(body);
                 var response = await client.ChangeMessageVisibilityAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeChangeMessageVisibilityResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ChangeMessageVisibilityBatch":
             {
                 var request = SqsJsonSerializers.DeserializeChangeMessageVisibilityBatchRequest(body);
                 var response = await client.ChangeMessageVisibilityBatchAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeChangeMessageVisibilityBatchResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "CreateQueue":
             {
                 var request = SqsJsonSerializers.DeserializeCreateQueueRequest(body);
                 var response = await client.CreateQueueAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeCreateQueueResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DeleteMessage":
             {
                 var request = SqsJsonSerializers.DeserializeDeleteMessageRequest(body);
                 var response = await client.DeleteMessageAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeDeleteMessageResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DeleteMessageBatch":
             {
                 var request = SqsJsonSerializers.DeserializeDeleteMessageBatchRequest(body);
                 var response = await client.DeleteMessageBatchAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeDeleteMessageBatchResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DeleteQueue":
             {
                 var request = SqsJsonSerializers.DeserializeDeleteQueueRequest(body);
                 var response = await client.DeleteQueueAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeDeleteQueueResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "GetQueueAttributes":
             {
                 var request = SqsJsonSerializers.DeserializeGetQueueAttributesRequest(body);
                 var response = await client.GetQueueAttributesAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeGetQueueAttributesResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "GetQueueUrl":
             {
                 var request = SqsJsonSerializers.DeserializeGetQueueUrlRequest(body);
                 var response = await client.GetQueueUrlAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeGetQueueUrlResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ListDeadLetterSourceQueues":
             {
                 var request = SqsJsonSerializers.DeserializeListDeadLetterSourceQueuesRequest(body);
                 var response = await client.ListDeadLetterSourceQueuesAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeListDeadLetterSourceQueuesResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ListMessageMoveTasks":
             {
                 var request = SqsJsonSerializers.DeserializeListMessageMoveTasksRequest(body);
                 var response = await client.ListMessageMoveTasksAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeListMessageMoveTasksResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ListQueueTags":
             {
                 var request = SqsJsonSerializers.DeserializeListQueueTagsRequest(body);
                 var response = await client.ListQueueTagsAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeListQueueTagsResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ListQueues":
             {
                 var request = SqsJsonSerializers.DeserializeListQueuesRequest(body);
                 var response = await client.ListQueuesAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeListQueuesResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "PurgeQueue":
             {
                 var request = SqsJsonSerializers.DeserializePurgeQueueRequest(body);
                 var response = await client.PurgeQueueAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializePurgeQueueResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ReceiveMessage":
             {
                 var request = SqsJsonSerializers.DeserializeReceiveMessageRequest(body);
                 var response = await client.ReceiveMessageAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeReceiveMessageResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "RemovePermission":
             {
                 var request = SqsJsonSerializers.DeserializeRemovePermissionRequest(body);
                 var response = await client.RemovePermissionAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeRemovePermissionResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "SendMessage":
             {
                 var request = SqsJsonSerializers.DeserializeSendMessageRequest(body);
                 var response = await client.SendMessageAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeSendMessageResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "SendMessageBatch":
             {
                 var request = SqsJsonSerializers.DeserializeSendMessageBatchRequest(body);
                 var response = await client.SendMessageBatchAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeSendMessageBatchResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "SetQueueAttributes":
             {
                 var request = SqsJsonSerializers.DeserializeSetQueueAttributesRequest(body);
                 var response = await client.SetQueueAttributesAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeSetQueueAttributesResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "StartMessageMoveTask":
             {
                 var request = SqsJsonSerializers.DeserializeStartMessageMoveTaskRequest(body);
                 var response = await client.StartMessageMoveTaskAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeStartMessageMoveTaskResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "TagQueue":
             {
                 var request = SqsJsonSerializers.DeserializeTagQueueRequest(body);
                 var response = await client.TagQueueAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeTagQueueResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "UntagQueue":
             {
                 var request = SqsJsonSerializers.DeserializeUntagQueueRequest(body);
                 var response = await client.UntagQueueAsync(request, cancellationToken).ConfigureAwait(false);
                 SqsJsonSerializers.SerializeUntagQueueResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             default:
-                return false;
+                return null;
         }
     }
 }

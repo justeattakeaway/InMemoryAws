@@ -1,3 +1,6 @@
+#if NET8_0_OR_GREATER
+using System.Buffers;
+#endif
 using InMemoryAws.Sns.Model;
 
 namespace InMemoryAws;
@@ -17,14 +20,13 @@ internal static class SnsEnvelope
     /// <summary>The <c>SignatureVersion</c> of a topic that hasn't set one: SHA1withRSA.</summary>
     public const string DefaultSignatureVersion = "1";
 
-    /// <summary>The members SNS signs, when present: a FIFO topic's <c>SequenceNumber</c> is not one of them.</summary>
-    private static readonly HashSet<string> SignedKeys = new(StringComparer.Ordinal)
-    {
-        "Message", "MessageId", "Subject", "SubscribeURL", "Timestamp", "Token", "TopicArn", "Type",
-    };
-
     /// <summary>The <c>Signature</c> and <c>SigningCertURL</c> where no signing certificate can be built (netstandard2.0).</summary>
     private const string Placeholder = "EXAMPLE";
+
+#if NET8_0_OR_GREATER
+    private static readonly SearchValues<char> JsonEscapeChars = SearchValues.Create(
+        "\0\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1A\x1B\x1C\x1D\x1E\x1F\"\\");
+#endif
 
     /// <summary>
     /// A <c>Notification</c>: Type, MessageId, SequenceNumber (from a FIFO topic), TopicArn, Subject
@@ -44,33 +46,42 @@ internal static class SnsEnvelope
         SnsNotificationStamp stamp,
         bool replayed = false)
     {
-        var members = new List<KeyValuePair<string, string>>(12)
-        {
-            new("Type", "Notification"),
-            new("MessageId", messageId),
-        };
+        var timestamp = stamp.Timestamp(cloud);
+        var signed = stamp.Signature(
+            signatureVersion,
+            message,
+            () => SignNotification(cloud, signatureVersion, message, messageId, subject, timestamp, topicArn));
+
+        var capacity = 640 + message.Length + topicArn.Length + unsubscribeUrl.Length + (subject?.Length ?? 0);
+        var json = new StringBuilder(capacity);
+        json.Append("{\n");
+        AppendMember(json, "Type", "Notification", first: true);
+        AppendMember(json, "MessageId", messageId);
         if (sequenceNumber is not null)
         {
-            members.Add(new("SequenceNumber", sequenceNumber));
+            AppendMember(json, "SequenceNumber", sequenceNumber);
         }
 
-        members.Add(new("TopicArn", topicArn));
+        AppendMember(json, "TopicArn", topicArn);
         if (subject is not null)
         {
-            members.Add(new("Subject", subject));
+            AppendMember(json, "Subject", subject);
         }
 
-        members.Add(new("Message", message));
-        members.Add(new("Timestamp", stamp.Timestamp(cloud)));
-        AddSignature(members, signatureVersion, stamp.Signature(signatureVersion, message, () => Sign(cloud, members, signatureVersion)));
-        members.Add(new("UnsubscribeURL", unsubscribeUrl));
+        AppendMember(json, "Message", message);
+        AppendMember(json, "Timestamp", timestamp);
+        AppendMember(json, "SignatureVersion", signatureVersion);
+        AppendMember(json, "Signature", signed.Signature);
+        AppendMember(json, "SigningCertURL", signed.CertificateUrl);
+        AppendMember(json, "UnsubscribeURL", unsubscribeUrl);
         if (replayed)
         {
             // Not signed: an archive replay marks its copy without changing what was signed.
-            members.Add(new("Replayed", "true"));
+            AppendMember(json, "Replayed", "true");
         }
 
-        return Write(members, attributes);
+        AppendAttributes(json, attributes);
+        return json.Append("\n}").ToString();
     }
 
     /// <summary>
@@ -86,42 +97,34 @@ internal static class SnsEnvelope
         string message,
         string subscribeUrl)
     {
-        var members = new List<KeyValuePair<string, string>>(10)
-        {
-            new("Type", "SubscriptionConfirmation"),
-            new("MessageId", messageId),
-            new("Token", token),
-            new("TopicArn", topicArn),
-            new("Message", message),
-            new("SubscribeURL", subscribeUrl),
-            new("Timestamp", SnsHttpDelivery.Timestamp(cloud)),
-        };
-        AddSignature(members, signatureVersion, Sign(cloud, members, signatureVersion));
+        var timestamp = SnsHttpDelivery.Timestamp(cloud);
+        var signed = SignConfirmation(cloud, signatureVersion, message, messageId, subscribeUrl, timestamp, token, topicArn);
 
-        return Write(members, attributes: null);
+        var capacity = 640 + message.Length + topicArn.Length + subscribeUrl.Length + token.Length;
+        var json = new StringBuilder(capacity);
+        json.Append("{\n");
+        AppendMember(json, "Type", "SubscriptionConfirmation", first: true);
+        AppendMember(json, "MessageId", messageId);
+        AppendMember(json, "Token", token);
+        AppendMember(json, "TopicArn", topicArn);
+        AppendMember(json, "Message", message);
+        AppendMember(json, "SubscribeURL", subscribeUrl);
+        AppendMember(json, "Timestamp", timestamp);
+        AppendMember(json, "SignatureVersion", signatureVersion);
+        AppendMember(json, "Signature", signed.Signature);
+        AppendMember(json, "SigningCertURL", signed.CertificateUrl);
+
+        return json.Append("\n}").ToString();
     }
 
-    /// <summary>
-    /// The string SNS signs: <c>Key\nValue\n</c> for each of <paramref name="members"/>, in key order.
-    /// </summary>
-    private static string CanonicalString(IEnumerable<KeyValuePair<string, string>> members)
-    {
-        var canonical = new StringBuilder();
-        foreach (var (key, value) in members.Where(member => SignedKeys.Contains(member.Key)).OrderBy(member => member.Key, StringComparer.Ordinal))
-        {
-            canonical.Append(key).Append('\n').Append(value).Append('\n');
-        }
-
-        return canonical.ToString();
-    }
-
-    /// <summary>
-    /// The Signature and SigningCertURL for the members already present: for a notification Message,
-    /// MessageId, Subject, Timestamp, TopicArn and Type (its UnsubscribeURL comes after, unsigned), for
-    /// a confirmation Message, MessageId, SubscribeURL, Timestamp, Token, TopicArn and Type.
-    /// </summary>
-    private static (string Signature, string CertificateUrl) Sign(
-        InMemoryAwsCloud cloud, List<KeyValuePair<string, string>> members, string signatureVersion)
+    private static (string Signature, string CertificateUrl) SignNotification(
+        InMemoryAwsCloud cloud,
+        string signatureVersion,
+        string message,
+        string messageId,
+        string? subject,
+        string timestamp,
+        string topicArn)
     {
         var certificate = SnsSigningCertificate.Current;
         if (certificate is null)
@@ -129,68 +132,113 @@ internal static class SnsEnvelope
             return (Placeholder, Placeholder);
         }
 
-        return (certificate.Sign(CanonicalString(members), signatureVersion) ?? Placeholder,
-            SnsHttpDelivery.SigningCertUrl(cloud, certificate, members.Find(member => member.Key == "TopicArn").Value));
-    }
-
-    /// <summary>Appends SignatureVersion, Signature and SigningCertURL.</summary>
-    private static void AddSignature(
-        List<KeyValuePair<string, string>> members, string signatureVersion, (string Signature, string CertificateUrl) signed)
-    {
-        members.Add(new("SignatureVersion", signatureVersion));
-        members.Add(new("Signature", signed.Signature));
-        members.Add(new("SigningCertURL", signed.CertificateUrl));
-    }
-
-    private static string Write(List<KeyValuePair<string, string>> members, Dictionary<string, MessageAttributeValue>? attributes)
-    {
-        var json = new StringBuilder("{\n");
-        for (var i = 0; i < members.Count; i++)
+        // Fixed alphabetical order of SNS signed notification keys: Message, MessageId, [Subject], Timestamp, TopicArn, Type.
+        var canonical = new StringBuilder(128 + message.Length + messageId.Length + (subject?.Length ?? 0) + timestamp.Length + topicArn.Length);
+        canonical.Append("Message\n").Append(message).Append('\n')
+            .Append("MessageId\n").Append(messageId).Append('\n');
+        if (subject is not null)
         {
-            if (i > 0)
+            canonical.Append("Subject\n").Append(subject).Append('\n');
+        }
+
+        canonical.Append("Timestamp\n").Append(timestamp).Append('\n')
+            .Append("TopicArn\n").Append(topicArn).Append('\n')
+            .Append("Type\nNotification\n");
+
+        return (certificate.Sign(canonical.ToString(), signatureVersion) ?? Placeholder,
+            SnsHttpDelivery.SigningCertUrl(cloud, certificate, topicArn));
+    }
+
+    private static (string Signature, string CertificateUrl) SignConfirmation(
+        InMemoryAwsCloud cloud,
+        string signatureVersion,
+        string message,
+        string messageId,
+        string subscribeUrl,
+        string timestamp,
+        string token,
+        string topicArn)
+    {
+        var certificate = SnsSigningCertificate.Current;
+        if (certificate is null)
+        {
+            return (Placeholder, Placeholder);
+        }
+
+        // Fixed alphabetical order: Message, MessageId, SubscribeURL, Timestamp, Token, TopicArn, Type.
+        var canonical = new StringBuilder(160 + message.Length + messageId.Length + subscribeUrl.Length + timestamp.Length + token.Length + topicArn.Length);
+        canonical.Append("Message\n").Append(message).Append('\n')
+            .Append("MessageId\n").Append(messageId).Append('\n')
+            .Append("SubscribeURL\n").Append(subscribeUrl).Append('\n')
+            .Append("Timestamp\n").Append(timestamp).Append('\n')
+            .Append("Token\n").Append(token).Append('\n')
+            .Append("TopicArn\n").Append(topicArn).Append('\n')
+            .Append("Type\nSubscriptionConfirmation\n");
+
+        return (certificate.Sign(canonical.ToString(), signatureVersion) ?? Placeholder,
+            SnsHttpDelivery.SigningCertUrl(cloud, certificate, topicArn));
+    }
+
+    private static void AppendMember(StringBuilder json, string key, string value, bool first = false)
+    {
+        if (!first)
+        {
+            json.Append(",\n");
+        }
+
+        json.Append("  \"").Append(key).Append("\" : ");
+        AppendString(json, value);
+    }
+
+    private static void AppendAttributes(StringBuilder json, Dictionary<string, MessageAttributeValue>? attributes)
+    {
+        if (attributes is not { Count: > 0 })
+        {
+            return;
+        }
+
+        json.Append(",\n  \"MessageAttributes\" : {\n");
+        var first = true;
+        foreach (var (name, value) in attributes)
+        {
+            if (!first)
             {
                 json.Append(",\n");
             }
 
-            json.Append("  ");
-            AppendString(json, members[i].Key);
-            json.Append(" : ");
-            AppendString(json, members[i].Value);
+            first = false;
+            json.Append("    ");
+            AppendString(json, name);
+            json.Append(" : {\"Type\":");
+            AppendString(json, value.DataType ?? string.Empty);
+            json.Append(",\"Value\":");
+            AppendString(json, value.StringValue ?? Convert.ToBase64String(value.BinaryValue?.ToArray() ?? []));
+            json.Append('}');
         }
 
-        if (attributes is { Count: > 0 })
-        {
-            json.Append(",\n  \"MessageAttributes\" : {\n");
-            var first = true;
-            foreach (var (name, value) in attributes)
-            {
-                if (!first)
-                {
-                    json.Append(",\n");
-                }
-
-                first = false;
-                json.Append("    ");
-                AppendString(json, name);
-                json.Append(" : {\"Type\":");
-                AppendString(json, value.DataType ?? string.Empty);
-                json.Append(",\"Value\":");
-                AppendString(json, value.StringValue ?? Convert.ToBase64String(value.BinaryValue?.ToArray() ?? []));
-                json.Append('}');
-            }
-
-            json.Append("\n  }");
-        }
-
-        return json.Append("\n}").ToString();
+        json.Append("\n  }");
     }
 
     /// <summary>A JSON string literal, escaping only the quote, the backslash and control characters.</summary>
     private static void AppendString(StringBuilder json, string value)
     {
         json.Append('"');
-        foreach (var c in value)
+        var span = value.AsSpan();
+        while (!span.IsEmpty)
         {
+            var idx = IndexOfEscapeChar(span);
+            if (idx < 0)
+            {
+                json.Append(span);
+                break;
+            }
+
+            if (idx > 0)
+            {
+                json.Append(span.Slice(0, idx));
+            }
+
+            var c = span[idx];
             switch (c)
             {
                 case '"':
@@ -214,16 +262,33 @@ internal static class SnsEnvelope
                 case '\t':
                     json.Append("\\t");
                     break;
-                case < ' ':
+                default:
                     json.Append("\\u00").Append(((int)c).ToString("X2", NumberFormatInfo.InvariantInfo));
                     break;
-                default:
-                    json.Append(c);
-                    break;
             }
+
+            span = span.Slice(idx + 1);
         }
 
         json.Append('"');
+    }
+
+    private static int IndexOfEscapeChar(ReadOnlySpan<char> span)
+    {
+#if NET8_0_OR_GREATER
+        return span.IndexOfAny(JsonEscapeChars);
+#else
+        for (var i = 0; i < span.Length; i++)
+        {
+            var c = span[i];
+            if (c < ' ' || c == '"' || c == '\\')
+            {
+                return i;
+            }
+        }
+
+        return -1;
+#endif
     }
 }
 
@@ -235,7 +300,10 @@ internal static class SnsEnvelope
 internal sealed class SnsNotificationStamp
 {
     private readonly object _gate = new();
-    private readonly Dictionary<(string Version, string Body), (string Signature, string CertificateUrl)> _signatures = [];
+    private Dictionary<(string Version, string Body), (string Signature, string CertificateUrl)>? _moreSignatures;
+    private string? _firstVersion;
+    private string? _firstBody;
+    private (string Signature, string CertificateUrl) _firstSigned;
     private string? _timestamp;
 
     /// <summary>The message's Timestamp: when it was first written into an envelope.</summary>
@@ -257,10 +325,25 @@ internal sealed class SnsNotificationStamp
     {
         lock (_gate)
         {
-            if (!_signatures.TryGetValue((signatureVersion, body), out var signed))
+            if (_firstVersion is null)
+            {
+                _firstSigned = sign();
+                _firstVersion = signatureVersion;
+                _firstBody = body;
+                return _firstSigned;
+            }
+
+            if (string.Equals(_firstVersion, signatureVersion, StringComparison.Ordinal)
+                && string.Equals(_firstBody, body, StringComparison.Ordinal))
+            {
+                return _firstSigned;
+            }
+
+            _moreSignatures ??= [];
+            if (!_moreSignatures.TryGetValue((signatureVersion, body), out var signed))
             {
                 signed = sign();
-                _signatures[(signatureVersion, body)] = signed;
+                _moreSignatures[(signatureVersion, body)] = signed;
             }
 
             return signed;

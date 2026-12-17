@@ -16,14 +16,48 @@ internal readonly record struct Arn(string Value, string Partition, string Servi
 {
     public static bool TryParse([NotNullWhen(true)] string? value, out Arn arn)
     {
-        var parts = value?.Split([':'], 6);
-        if (parts is not { Length: 6 } || !string.Equals(parts[0], "arn", StringComparison.Ordinal))
+        if (value is null || !value.StartsWith("arn:", StringComparison.Ordinal))
         {
             arn = default;
             return false;
         }
 
-        arn = new Arn(value!, parts[1], parts[2], parts[3], parts[4], parts[5]);
+        var c1 = 3; // after "arn"
+        var c2 = value.IndexOf(':', c1 + 1);
+        if (c2 < 0)
+        {
+            arn = default;
+            return false;
+        }
+
+        var c3 = value.IndexOf(':', c2 + 1);
+        if (c3 < 0)
+        {
+            arn = default;
+            return false;
+        }
+
+        var c4 = value.IndexOf(':', c3 + 1);
+        if (c4 < 0)
+        {
+            arn = default;
+            return false;
+        }
+
+        var c5 = value.IndexOf(':', c4 + 1);
+        if (c5 < 0)
+        {
+            arn = default;
+            return false;
+        }
+
+        arn = new Arn(
+            value,
+            value.Substring(c1 + 1, c2 - c1 - 1),
+            value.Substring(c2 + 1, c3 - c2 - 1),
+            value.Substring(c3 + 1, c4 - c3 - 1),
+            value.Substring(c4 + 1, c5 - c4 - 1),
+            value.Substring(c5 + 1));
         return true;
     }
 

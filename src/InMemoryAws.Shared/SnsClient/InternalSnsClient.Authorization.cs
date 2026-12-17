@@ -20,13 +20,8 @@ internal sealed partial class InternalSnsClient
     /// </remarks>
     private void Authorize(SnsTopicResource topic, string action, IReadOnlyDictionary<string, string?>? serviceKeys = null)
     {
-        string? document;
-        lock (topic.SubscriptionGate)
-        {
-            document = topic.Attributes.GetValueOrDefault(SnsTopicAttributes.Policy);
-        }
-
-        if (ResourcePolicy.Parse(ResourcePolicyKind.Topic, document) is not { } policy)
+        var policy = topic.GetParsedPolicy();
+        if (policy is null || !policy.HasExplicitDeny)
         {
             return;
         }

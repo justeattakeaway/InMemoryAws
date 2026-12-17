@@ -12,9 +12,9 @@ internal static partial class EventBridgeWireProtocol
 {
     /// <summary>
     /// Runs the EventBridge operation named <paramref name="operation"/> on the JSON <paramref name="body"/> and
-    /// writes its JSON response. Returns false, writing nothing, when EventBridge has no such operation.
+    /// writes its JSON response. Returns the request id, or null (writing nothing) when EventBridge has no such operation.
     /// </summary>
-    private static async ValueTask<bool> TryDispatchAsync(
+    private static async ValueTask<string?> TryDispatchAsync(
         string operation,
         ReadOnlyMemory<byte> body,
         InternalEventBridgeClient client,
@@ -31,7 +31,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.ActivateEventSourceAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeActivateEventSourceResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "CancelReplay":
             {
@@ -41,7 +41,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.CancelReplayAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeCancelReplayResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "CreateApiDestination":
             {
@@ -51,7 +51,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.CreateApiDestinationAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeCreateApiDestinationResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "CreateArchive":
             {
@@ -61,7 +61,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.CreateArchiveAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeCreateArchiveResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "CreateConnection":
             {
@@ -71,7 +71,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.CreateConnectionAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeCreateConnectionResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "CreateEndpoint":
             {
@@ -81,7 +81,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.CreateEndpointAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeCreateEndpointResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "CreateEventBus":
             {
@@ -91,7 +91,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.CreateEventBusAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeCreateEventBusResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "CreatePartnerEventSource":
             {
@@ -101,7 +101,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.CreatePartnerEventSourceAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeCreatePartnerEventSourceResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DeactivateEventSource":
             {
@@ -111,7 +111,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DeactivateEventSourceAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDeactivateEventSourceResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DeauthorizeConnection":
             {
@@ -121,7 +121,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DeauthorizeConnectionAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDeauthorizeConnectionResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DeleteApiDestination":
             {
@@ -131,7 +131,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DeleteApiDestinationAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDeleteApiDestinationResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DeleteArchive":
             {
@@ -141,7 +141,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DeleteArchiveAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDeleteArchiveResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DeleteConnection":
             {
@@ -151,7 +151,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DeleteConnectionAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDeleteConnectionResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DeleteEndpoint":
             {
@@ -161,7 +161,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DeleteEndpointAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDeleteEndpointResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DeleteEventBus":
             {
@@ -171,7 +171,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DeleteEventBusAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDeleteEventBusResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DeletePartnerEventSource":
             {
@@ -181,7 +181,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DeletePartnerEventSourceAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDeletePartnerEventSourceResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DeleteRule":
             {
@@ -191,7 +191,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DeleteRuleAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDeleteRuleResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DescribeApiDestination":
             {
@@ -201,7 +201,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DescribeApiDestinationAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDescribeApiDestinationResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DescribeArchive":
             {
@@ -211,7 +211,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DescribeArchiveAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDescribeArchiveResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DescribeConnection":
             {
@@ -221,7 +221,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DescribeConnectionAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDescribeConnectionResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DescribeEndpoint":
             {
@@ -231,7 +231,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DescribeEndpointAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDescribeEndpointResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DescribeEventBus":
             {
@@ -241,7 +241,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DescribeEventBusAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDescribeEventBusResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DescribeEventSource":
             {
@@ -251,7 +251,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DescribeEventSourceAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDescribeEventSourceResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DescribePartnerEventSource":
             {
@@ -261,7 +261,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DescribePartnerEventSourceAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDescribePartnerEventSourceResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DescribeReplay":
             {
@@ -271,7 +271,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DescribeReplayAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDescribeReplayResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DescribeRule":
             {
@@ -281,7 +281,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DescribeRuleAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDescribeRuleResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "DisableRule":
             {
@@ -291,7 +291,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.DisableRuleAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeDisableRuleResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "EnableRule":
             {
@@ -301,7 +301,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.EnableRuleAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeEnableRuleResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ListApiDestinations":
             {
@@ -311,7 +311,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.ListApiDestinationsAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeListApiDestinationsResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ListArchives":
             {
@@ -321,7 +321,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.ListArchivesAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeListArchivesResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ListConnections":
             {
@@ -331,7 +331,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.ListConnectionsAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeListConnectionsResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ListEndpoints":
             {
@@ -341,7 +341,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.ListEndpointsAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeListEndpointsResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ListEventBuses":
             {
@@ -351,7 +351,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.ListEventBusesAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeListEventBusesResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ListEventSources":
             {
@@ -361,7 +361,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.ListEventSourcesAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeListEventSourcesResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ListPartnerEventSourceAccounts":
             {
@@ -371,7 +371,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.ListPartnerEventSourceAccountsAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeListPartnerEventSourceAccountsResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ListPartnerEventSources":
             {
@@ -381,7 +381,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.ListPartnerEventSourcesAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeListPartnerEventSourcesResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ListReplays":
             {
@@ -391,7 +391,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.ListReplaysAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeListReplaysResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ListRuleNamesByTarget":
             {
@@ -401,7 +401,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.ListRuleNamesByTargetAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeListRuleNamesByTargetResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ListRules":
             {
@@ -411,7 +411,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.ListRulesAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeListRulesResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ListTagsForResource":
             {
@@ -421,7 +421,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.ListTagsForResourceAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeListTagsForResourceResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "ListTargetsByRule":
             {
@@ -431,21 +431,21 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.ListTargetsByRuleAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeListTargetsByRuleResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "PutEvents":
             {
                 var request = EventBridgeJsonSerializers.DeserializePutEventsRequest(body);
                 var response = await client.PutEventsAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializePutEventsResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "PutPartnerEvents":
             {
                 var request = EventBridgeJsonSerializers.DeserializePutPartnerEventsRequest(body);
                 var response = await client.PutPartnerEventsAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializePutPartnerEventsResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "PutPermission":
             {
@@ -455,7 +455,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.PutPermissionAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializePutPermissionResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "PutRule":
             {
@@ -465,7 +465,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.PutRuleAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializePutRuleResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "PutTargets":
             {
@@ -475,7 +475,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.PutTargetsAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializePutTargetsResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "RemovePermission":
             {
@@ -485,7 +485,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.RemovePermissionAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeRemovePermissionResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "RemoveTargets":
             {
@@ -495,7 +495,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.RemoveTargetsAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeRemoveTargetsResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "StartReplay":
             {
@@ -505,7 +505,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.StartReplayAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeStartReplayResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "TagResource":
             {
@@ -515,7 +515,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.TagResourceAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeTagResourceResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "TestEventPattern":
             {
@@ -525,7 +525,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.TestEventPatternAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeTestEventPatternResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "UntagResource":
             {
@@ -535,7 +535,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.UntagResourceAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeUntagResourceResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "UpdateApiDestination":
             {
@@ -545,7 +545,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.UpdateApiDestinationAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeUpdateApiDestinationResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "UpdateArchive":
             {
@@ -555,7 +555,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.UpdateArchiveAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeUpdateArchiveResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "UpdateConnection":
             {
@@ -565,7 +565,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.UpdateConnectionAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeUpdateConnectionResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "UpdateEndpoint":
             {
@@ -575,7 +575,7 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.UpdateEndpointAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeUpdateEndpointResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             case "UpdateEventBus":
             {
@@ -585,10 +585,10 @@ internal static partial class EventBridgeWireProtocol
                 AwsValidation.ThrowIfAny(violations);
                 var response = await client.UpdateEventBusAsync(request, cancellationToken).ConfigureAwait(false);
                 EventBridgeJsonSerializers.SerializeUpdateEventBusResponse(response, output);
-                return true;
+                return response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
             }
             default:
-                return false;
+                return null;
         }
     }
 }

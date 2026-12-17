@@ -7,7 +7,6 @@
 using System.Buffers;
 using System.Globalization;
 using System.Text;
-using System.Xml;
 using InMemoryAws.Sns.Model;
 using Endpoint = InMemoryAws.Sns.Model.Endpoint;
 using InMemoryAws.Http;
@@ -19,9 +18,11 @@ namespace InMemoryAws.Http.Handlers;
 /// </summary>
 internal static class SnsQuerySerializers
 {
-    internal static AddPermissionRequest DeserializeAddPermissionRequest(ReadOnlySpan<byte> requestBytes)
+    internal static AddPermissionRequest DeserializeAddPermissionRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeAddPermissionRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static AddPermissionRequest DeserializeAddPermissionRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new AddPermissionRequest();
 
         // TopicArn
@@ -41,22 +42,22 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeAddPermissionResponse(AddPermissionResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeAddPermissionResponse(AddPermissionResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("AddPermissionResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("AddPermissionResponse");
     }
 
-    internal static CheckIfPhoneNumberIsOptedOutRequest DeserializeCheckIfPhoneNumberIsOptedOutRequest(ReadOnlySpan<byte> requestBytes)
+    internal static CheckIfPhoneNumberIsOptedOutRequest DeserializeCheckIfPhoneNumberIsOptedOutRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeCheckIfPhoneNumberIsOptedOutRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static CheckIfPhoneNumberIsOptedOutRequest DeserializeCheckIfPhoneNumberIsOptedOutRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new CheckIfPhoneNumberIsOptedOutRequest();
 
         // phoneNumber
@@ -66,27 +67,27 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeCheckIfPhoneNumberIsOptedOutResponse(CheckIfPhoneNumberIsOptedOutResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeCheckIfPhoneNumberIsOptedOutResponse(CheckIfPhoneNumberIsOptedOutResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("CheckIfPhoneNumberIsOptedOutResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("CheckIfPhoneNumberIsOptedOutResult");
             // isOptedOut
             if (SdkCompatibility.HasNonDefaultValue(response.IsOptedOut))
                 writer.WriteElementString("isOptedOut", SdkCompatibility.GetValue(response.IsOptedOut).ToString().ToLowerInvariant());
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("CheckIfPhoneNumberIsOptedOutResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("CheckIfPhoneNumberIsOptedOutResponse");
     }
 
-    internal static ConfirmSubscriptionRequest DeserializeConfirmSubscriptionRequest(ReadOnlySpan<byte> requestBytes)
+    internal static ConfirmSubscriptionRequest DeserializeConfirmSubscriptionRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeConfirmSubscriptionRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static ConfirmSubscriptionRequest DeserializeConfirmSubscriptionRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new ConfirmSubscriptionRequest();
 
         // TopicArn
@@ -104,27 +105,27 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeConfirmSubscriptionResponse(ConfirmSubscriptionResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeConfirmSubscriptionResponse(ConfirmSubscriptionResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("ConfirmSubscriptionResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ConfirmSubscriptionResult");
             // SubscriptionArn
             if (response.SubscriptionArn != null)
                 writer.WriteElementString("SubscriptionArn", response.SubscriptionArn);
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("ConfirmSubscriptionResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("ConfirmSubscriptionResponse");
     }
 
-    internal static CreatePlatformApplicationRequest DeserializeCreatePlatformApplicationRequest(ReadOnlySpan<byte> requestBytes)
+    internal static CreatePlatformApplicationRequest DeserializeCreatePlatformApplicationRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeCreatePlatformApplicationRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static CreatePlatformApplicationRequest DeserializeCreatePlatformApplicationRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new CreatePlatformApplicationRequest();
 
         // Name
@@ -141,27 +142,27 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeCreatePlatformApplicationResponse(CreatePlatformApplicationResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeCreatePlatformApplicationResponse(CreatePlatformApplicationResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("CreatePlatformApplicationResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("CreatePlatformApplicationResult");
             // PlatformApplicationArn
             if (response.PlatformApplicationArn != null)
                 writer.WriteElementString("PlatformApplicationArn", response.PlatformApplicationArn);
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("CreatePlatformApplicationResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("CreatePlatformApplicationResponse");
     }
 
-    internal static CreatePlatformEndpointRequest DeserializeCreatePlatformEndpointRequest(ReadOnlySpan<byte> requestBytes)
+    internal static CreatePlatformEndpointRequest DeserializeCreatePlatformEndpointRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeCreatePlatformEndpointRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static CreatePlatformEndpointRequest DeserializeCreatePlatformEndpointRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new CreatePlatformEndpointRequest();
 
         // PlatformApplicationArn
@@ -182,27 +183,27 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeCreatePlatformEndpointResponse(CreatePlatformEndpointResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeCreatePlatformEndpointResponse(CreatePlatformEndpointResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("CreatePlatformEndpointResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("CreatePlatformEndpointResult");
             // EndpointArn
             if (response.EndpointArn != null)
                 writer.WriteElementString("EndpointArn", response.EndpointArn);
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("CreatePlatformEndpointResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("CreatePlatformEndpointResponse");
     }
 
-    internal static CreateSMSSandboxPhoneNumberRequest DeserializeCreateSMSSandboxPhoneNumberRequest(ReadOnlySpan<byte> requestBytes)
+    internal static CreateSMSSandboxPhoneNumberRequest DeserializeCreateSMSSandboxPhoneNumberRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeCreateSMSSandboxPhoneNumberRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static CreateSMSSandboxPhoneNumberRequest DeserializeCreateSMSSandboxPhoneNumberRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new CreateSMSSandboxPhoneNumberRequest();
 
         // PhoneNumber
@@ -216,24 +217,24 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeCreateSMSSandboxPhoneNumberResponse(CreateSMSSandboxPhoneNumberResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeCreateSMSSandboxPhoneNumberResponse(CreateSMSSandboxPhoneNumberResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("CreateSMSSandboxPhoneNumberResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("CreateSMSSandboxPhoneNumberResult");
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("CreateSMSSandboxPhoneNumberResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("CreateSMSSandboxPhoneNumberResponse");
     }
 
-    internal static CreateTopicRequest DeserializeCreateTopicRequest(ReadOnlySpan<byte> requestBytes)
+    internal static CreateTopicRequest DeserializeCreateTopicRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeCreateTopicRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static CreateTopicRequest DeserializeCreateTopicRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new CreateTopicRequest();
 
         // Name
@@ -253,27 +254,27 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeCreateTopicResponse(CreateTopicResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeCreateTopicResponse(CreateTopicResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("CreateTopicResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("CreateTopicResult");
             // TopicArn
             if (response.TopicArn != null)
                 writer.WriteElementString("TopicArn", response.TopicArn);
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("CreateTopicResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("CreateTopicResponse");
     }
 
-    internal static DeleteEndpointRequest DeserializeDeleteEndpointRequest(ReadOnlySpan<byte> requestBytes)
+    internal static DeleteEndpointRequest DeserializeDeleteEndpointRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeDeleteEndpointRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static DeleteEndpointRequest DeserializeDeleteEndpointRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new DeleteEndpointRequest();
 
         // EndpointArn
@@ -283,22 +284,22 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeDeleteEndpointResponse(DeleteEndpointResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeDeleteEndpointResponse(DeleteEndpointResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("DeleteEndpointResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("DeleteEndpointResponse");
     }
 
-    internal static DeletePlatformApplicationRequest DeserializeDeletePlatformApplicationRequest(ReadOnlySpan<byte> requestBytes)
+    internal static DeletePlatformApplicationRequest DeserializeDeletePlatformApplicationRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeDeletePlatformApplicationRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static DeletePlatformApplicationRequest DeserializeDeletePlatformApplicationRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new DeletePlatformApplicationRequest();
 
         // PlatformApplicationArn
@@ -308,22 +309,22 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeDeletePlatformApplicationResponse(DeletePlatformApplicationResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeDeletePlatformApplicationResponse(DeletePlatformApplicationResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("DeletePlatformApplicationResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("DeletePlatformApplicationResponse");
     }
 
-    internal static DeleteSMSSandboxPhoneNumberRequest DeserializeDeleteSMSSandboxPhoneNumberRequest(ReadOnlySpan<byte> requestBytes)
+    internal static DeleteSMSSandboxPhoneNumberRequest DeserializeDeleteSMSSandboxPhoneNumberRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeDeleteSMSSandboxPhoneNumberRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static DeleteSMSSandboxPhoneNumberRequest DeserializeDeleteSMSSandboxPhoneNumberRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new DeleteSMSSandboxPhoneNumberRequest();
 
         // PhoneNumber
@@ -333,24 +334,24 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeDeleteSMSSandboxPhoneNumberResponse(DeleteSMSSandboxPhoneNumberResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeDeleteSMSSandboxPhoneNumberResponse(DeleteSMSSandboxPhoneNumberResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("DeleteSMSSandboxPhoneNumberResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("DeleteSMSSandboxPhoneNumberResult");
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("DeleteSMSSandboxPhoneNumberResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("DeleteSMSSandboxPhoneNumberResponse");
     }
 
-    internal static DeleteTopicRequest DeserializeDeleteTopicRequest(ReadOnlySpan<byte> requestBytes)
+    internal static DeleteTopicRequest DeserializeDeleteTopicRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeDeleteTopicRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static DeleteTopicRequest DeserializeDeleteTopicRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new DeleteTopicRequest();
 
         // TopicArn
@@ -360,22 +361,22 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeDeleteTopicResponse(DeleteTopicResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeDeleteTopicResponse(DeleteTopicResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("DeleteTopicResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("DeleteTopicResponse");
     }
 
-    internal static GetDataProtectionPolicyRequest DeserializeGetDataProtectionPolicyRequest(ReadOnlySpan<byte> requestBytes)
+    internal static GetDataProtectionPolicyRequest DeserializeGetDataProtectionPolicyRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeGetDataProtectionPolicyRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static GetDataProtectionPolicyRequest DeserializeGetDataProtectionPolicyRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new GetDataProtectionPolicyRequest();
 
         // ResourceArn
@@ -385,27 +386,27 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeGetDataProtectionPolicyResponse(GetDataProtectionPolicyResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeGetDataProtectionPolicyResponse(GetDataProtectionPolicyResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("GetDataProtectionPolicyResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("GetDataProtectionPolicyResult");
             // DataProtectionPolicy
             if (response.DataProtectionPolicy != null)
                 writer.WriteElementString("DataProtectionPolicy", response.DataProtectionPolicy);
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("GetDataProtectionPolicyResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("GetDataProtectionPolicyResponse");
     }
 
-    internal static GetEndpointAttributesRequest DeserializeGetEndpointAttributesRequest(ReadOnlySpan<byte> requestBytes)
+    internal static GetEndpointAttributesRequest DeserializeGetEndpointAttributesRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeGetEndpointAttributesRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static GetEndpointAttributesRequest DeserializeGetEndpointAttributesRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new GetEndpointAttributesRequest();
 
         // EndpointArn
@@ -415,27 +416,27 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeGetEndpointAttributesResponse(GetEndpointAttributesResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeGetEndpointAttributesResponse(GetEndpointAttributesResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("GetEndpointAttributesResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("GetEndpointAttributesResult");
             // Attributes
             if (response.Attributes != null)
-                SerializeMap_MapStringToString(writer, "Attributes", response.Attributes);
-        writer.WriteEndElement(); // Result
+                SerializeMap_MapStringToString(ref writer, "Attributes", response.Attributes);
+        writer.WriteEndElement("GetEndpointAttributesResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("GetEndpointAttributesResponse");
     }
 
-    internal static GetPlatformApplicationAttributesRequest DeserializeGetPlatformApplicationAttributesRequest(ReadOnlySpan<byte> requestBytes)
+    internal static GetPlatformApplicationAttributesRequest DeserializeGetPlatformApplicationAttributesRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeGetPlatformApplicationAttributesRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static GetPlatformApplicationAttributesRequest DeserializeGetPlatformApplicationAttributesRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new GetPlatformApplicationAttributesRequest();
 
         // PlatformApplicationArn
@@ -445,27 +446,27 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeGetPlatformApplicationAttributesResponse(GetPlatformApplicationAttributesResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeGetPlatformApplicationAttributesResponse(GetPlatformApplicationAttributesResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("GetPlatformApplicationAttributesResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("GetPlatformApplicationAttributesResult");
             // Attributes
             if (response.Attributes != null)
-                SerializeMap_MapStringToString(writer, "Attributes", response.Attributes);
-        writer.WriteEndElement(); // Result
+                SerializeMap_MapStringToString(ref writer, "Attributes", response.Attributes);
+        writer.WriteEndElement("GetPlatformApplicationAttributesResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("GetPlatformApplicationAttributesResponse");
     }
 
-    internal static GetSMSAttributesRequest DeserializeGetSMSAttributesRequest(ReadOnlySpan<byte> requestBytes)
+    internal static GetSMSAttributesRequest DeserializeGetSMSAttributesRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeGetSMSAttributesRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static GetSMSAttributesRequest DeserializeGetSMSAttributesRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new GetSMSAttributesRequest();
 
         // attributes
@@ -474,53 +475,53 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeGetSMSAttributesResponse(GetSMSAttributesResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeGetSMSAttributesResponse(GetSMSAttributesResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("GetSMSAttributesResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("GetSMSAttributesResult");
             // attributes
             if (response.Attributes != null)
-                SerializeMap_MapStringToString(writer, "attributes", response.Attributes);
-        writer.WriteEndElement(); // Result
+                SerializeMap_MapStringToString(ref writer, "attributes", response.Attributes);
+        writer.WriteEndElement("GetSMSAttributesResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("GetSMSAttributesResponse");
     }
 
-    internal static GetSMSSandboxAccountStatusRequest DeserializeGetSMSSandboxAccountStatusRequest(ReadOnlySpan<byte> requestBytes)
+    internal static GetSMSSandboxAccountStatusRequest DeserializeGetSMSSandboxAccountStatusRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeGetSMSSandboxAccountStatusRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static GetSMSSandboxAccountStatusRequest DeserializeGetSMSSandboxAccountStatusRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new GetSMSSandboxAccountStatusRequest();
 
         return request;
     }
 
-    internal static void SerializeGetSMSSandboxAccountStatusResponse(GetSMSSandboxAccountStatusResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeGetSMSSandboxAccountStatusResponse(GetSMSSandboxAccountStatusResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("GetSMSSandboxAccountStatusResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("GetSMSSandboxAccountStatusResult");
             // IsInSandbox
             if (SdkCompatibility.HasNonDefaultValue(response.IsInSandbox))
                 writer.WriteElementString("IsInSandbox", SdkCompatibility.GetValue(response.IsInSandbox).ToString().ToLowerInvariant());
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("GetSMSSandboxAccountStatusResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("GetSMSSandboxAccountStatusResponse");
     }
 
-    internal static GetSubscriptionAttributesRequest DeserializeGetSubscriptionAttributesRequest(ReadOnlySpan<byte> requestBytes)
+    internal static GetSubscriptionAttributesRequest DeserializeGetSubscriptionAttributesRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeGetSubscriptionAttributesRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static GetSubscriptionAttributesRequest DeserializeGetSubscriptionAttributesRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new GetSubscriptionAttributesRequest();
 
         // SubscriptionArn
@@ -530,27 +531,27 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeGetSubscriptionAttributesResponse(GetSubscriptionAttributesResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeGetSubscriptionAttributesResponse(GetSubscriptionAttributesResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("GetSubscriptionAttributesResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("GetSubscriptionAttributesResult");
             // Attributes
             if (response.Attributes != null)
-                SerializeMap_SubscriptionAttributesMap(writer, "Attributes", response.Attributes);
-        writer.WriteEndElement(); // Result
+                SerializeMap_SubscriptionAttributesMap(ref writer, "Attributes", response.Attributes);
+        writer.WriteEndElement("GetSubscriptionAttributesResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("GetSubscriptionAttributesResponse");
     }
 
-    internal static GetTopicAttributesRequest DeserializeGetTopicAttributesRequest(ReadOnlySpan<byte> requestBytes)
+    internal static GetTopicAttributesRequest DeserializeGetTopicAttributesRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeGetTopicAttributesRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static GetTopicAttributesRequest DeserializeGetTopicAttributesRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new GetTopicAttributesRequest();
 
         // TopicArn
@@ -560,27 +561,27 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeGetTopicAttributesResponse(GetTopicAttributesResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeGetTopicAttributesResponse(GetTopicAttributesResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("GetTopicAttributesResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("GetTopicAttributesResult");
             // Attributes
             if (response.Attributes != null)
-                SerializeMap_TopicAttributesMap(writer, "Attributes", response.Attributes);
-        writer.WriteEndElement(); // Result
+                SerializeMap_TopicAttributesMap(ref writer, "Attributes", response.Attributes);
+        writer.WriteEndElement("GetTopicAttributesResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("GetTopicAttributesResponse");
     }
 
-    internal static ListEndpointsByPlatformApplicationRequest DeserializeListEndpointsByPlatformApplicationRequest(ReadOnlySpan<byte> requestBytes)
+    internal static ListEndpointsByPlatformApplicationRequest DeserializeListEndpointsByPlatformApplicationRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeListEndpointsByPlatformApplicationRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static ListEndpointsByPlatformApplicationRequest DeserializeListEndpointsByPlatformApplicationRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new ListEndpointsByPlatformApplicationRequest();
 
         // PlatformApplicationArn
@@ -594,30 +595,30 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeListEndpointsByPlatformApplicationResponse(ListEndpointsByPlatformApplicationResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeListEndpointsByPlatformApplicationResponse(ListEndpointsByPlatformApplicationResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("ListEndpointsByPlatformApplicationResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ListEndpointsByPlatformApplicationResult");
             // Endpoints
             if (response.Endpoints != null)
-                SerializeList_ListOfEndpoints(writer, "Endpoints", response.Endpoints);
+                SerializeList_ListOfEndpoints(ref writer, "Endpoints", response.Endpoints);
             // NextToken
             if (response.NextToken != null)
                 writer.WriteElementString("NextToken", response.NextToken);
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("ListEndpointsByPlatformApplicationResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("ListEndpointsByPlatformApplicationResponse");
     }
 
-    internal static ListOriginationNumbersRequest DeserializeListOriginationNumbersRequest(ReadOnlySpan<byte> requestBytes)
+    internal static ListOriginationNumbersRequest DeserializeListOriginationNumbersRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeListOriginationNumbersRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static ListOriginationNumbersRequest DeserializeListOriginationNumbersRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new ListOriginationNumbersRequest();
 
         // NextToken
@@ -631,11 +632,10 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeListOriginationNumbersResponse(ListOriginationNumbersResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeListOriginationNumbersResponse(ListOriginationNumbersResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("ListOriginationNumbersResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ListOriginationNumbersResult");
             // NextToken
@@ -643,18 +643,19 @@ internal static class SnsQuerySerializers
                 writer.WriteElementString("NextToken", response.NextToken);
             // PhoneNumbers
             if (response.PhoneNumbers != null)
-                SerializeList_PhoneNumberInformationList(writer, "PhoneNumbers", response.PhoneNumbers);
-        writer.WriteEndElement(); // Result
+                SerializeList_PhoneNumberInformationList(ref writer, "PhoneNumbers", response.PhoneNumbers);
+        writer.WriteEndElement("ListOriginationNumbersResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("ListOriginationNumbersResponse");
     }
 
-    internal static ListPhoneNumbersOptedOutRequest DeserializeListPhoneNumbersOptedOutRequest(ReadOnlySpan<byte> requestBytes)
+    internal static ListPhoneNumbersOptedOutRequest DeserializeListPhoneNumbersOptedOutRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeListPhoneNumbersOptedOutRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static ListPhoneNumbersOptedOutRequest DeserializeListPhoneNumbersOptedOutRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new ListPhoneNumbersOptedOutRequest();
 
         // nextToken
@@ -664,30 +665,30 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeListPhoneNumbersOptedOutResponse(ListPhoneNumbersOptedOutResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeListPhoneNumbersOptedOutResponse(ListPhoneNumbersOptedOutResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("ListPhoneNumbersOptedOutResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ListPhoneNumbersOptedOutResult");
             // phoneNumbers
             if (response.PhoneNumbers != null)
-                SerializeList_PhoneNumberList(writer, "phoneNumbers", response.PhoneNumbers);
+                SerializeList_PhoneNumberList(ref writer, "phoneNumbers", response.PhoneNumbers);
             // nextToken
             if (response.NextToken != null)
                 writer.WriteElementString("nextToken", response.NextToken);
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("ListPhoneNumbersOptedOutResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("ListPhoneNumbersOptedOutResponse");
     }
 
-    internal static ListPlatformApplicationsRequest DeserializeListPlatformApplicationsRequest(ReadOnlySpan<byte> requestBytes)
+    internal static ListPlatformApplicationsRequest DeserializeListPlatformApplicationsRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeListPlatformApplicationsRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static ListPlatformApplicationsRequest DeserializeListPlatformApplicationsRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new ListPlatformApplicationsRequest();
 
         // NextToken
@@ -697,30 +698,30 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeListPlatformApplicationsResponse(ListPlatformApplicationsResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeListPlatformApplicationsResponse(ListPlatformApplicationsResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("ListPlatformApplicationsResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ListPlatformApplicationsResult");
             // PlatformApplications
             if (response.PlatformApplications != null)
-                SerializeList_ListOfPlatformApplications(writer, "PlatformApplications", response.PlatformApplications);
+                SerializeList_ListOfPlatformApplications(ref writer, "PlatformApplications", response.PlatformApplications);
             // NextToken
             if (response.NextToken != null)
                 writer.WriteElementString("NextToken", response.NextToken);
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("ListPlatformApplicationsResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("ListPlatformApplicationsResponse");
     }
 
-    internal static ListSMSSandboxPhoneNumbersRequest DeserializeListSMSSandboxPhoneNumbersRequest(ReadOnlySpan<byte> requestBytes)
+    internal static ListSMSSandboxPhoneNumbersRequest DeserializeListSMSSandboxPhoneNumbersRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeListSMSSandboxPhoneNumbersRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static ListSMSSandboxPhoneNumbersRequest DeserializeListSMSSandboxPhoneNumbersRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new ListSMSSandboxPhoneNumbersRequest();
 
         // NextToken
@@ -734,30 +735,30 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeListSMSSandboxPhoneNumbersResponse(ListSMSSandboxPhoneNumbersResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeListSMSSandboxPhoneNumbersResponse(ListSMSSandboxPhoneNumbersResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("ListSMSSandboxPhoneNumbersResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ListSMSSandboxPhoneNumbersResult");
             // PhoneNumbers
             if (response.PhoneNumbers != null)
-                SerializeList_SMSSandboxPhoneNumberList(writer, "PhoneNumbers", response.PhoneNumbers);
+                SerializeList_SMSSandboxPhoneNumberList(ref writer, "PhoneNumbers", response.PhoneNumbers);
             // NextToken
             if (response.NextToken != null)
                 writer.WriteElementString("NextToken", response.NextToken);
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("ListSMSSandboxPhoneNumbersResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("ListSMSSandboxPhoneNumbersResponse");
     }
 
-    internal static ListSubscriptionsRequest DeserializeListSubscriptionsRequest(ReadOnlySpan<byte> requestBytes)
+    internal static ListSubscriptionsRequest DeserializeListSubscriptionsRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeListSubscriptionsRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static ListSubscriptionsRequest DeserializeListSubscriptionsRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new ListSubscriptionsRequest();
 
         // NextToken
@@ -767,30 +768,30 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeListSubscriptionsResponse(ListSubscriptionsResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeListSubscriptionsResponse(ListSubscriptionsResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("ListSubscriptionsResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ListSubscriptionsResult");
             // Subscriptions
             if (response.Subscriptions != null)
-                SerializeList_SubscriptionsList(writer, "Subscriptions", response.Subscriptions);
+                SerializeList_SubscriptionsList(ref writer, "Subscriptions", response.Subscriptions);
             // NextToken
             if (response.NextToken != null)
                 writer.WriteElementString("NextToken", response.NextToken);
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("ListSubscriptionsResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("ListSubscriptionsResponse");
     }
 
-    internal static ListSubscriptionsByTopicRequest DeserializeListSubscriptionsByTopicRequest(ReadOnlySpan<byte> requestBytes)
+    internal static ListSubscriptionsByTopicRequest DeserializeListSubscriptionsByTopicRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeListSubscriptionsByTopicRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static ListSubscriptionsByTopicRequest DeserializeListSubscriptionsByTopicRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new ListSubscriptionsByTopicRequest();
 
         // TopicArn
@@ -804,30 +805,30 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeListSubscriptionsByTopicResponse(ListSubscriptionsByTopicResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeListSubscriptionsByTopicResponse(ListSubscriptionsByTopicResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("ListSubscriptionsByTopicResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ListSubscriptionsByTopicResult");
             // Subscriptions
             if (response.Subscriptions != null)
-                SerializeList_SubscriptionsList(writer, "Subscriptions", response.Subscriptions);
+                SerializeList_SubscriptionsList(ref writer, "Subscriptions", response.Subscriptions);
             // NextToken
             if (response.NextToken != null)
                 writer.WriteElementString("NextToken", response.NextToken);
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("ListSubscriptionsByTopicResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("ListSubscriptionsByTopicResponse");
     }
 
-    internal static ListTagsForResourceRequest DeserializeListTagsForResourceRequest(ReadOnlySpan<byte> requestBytes)
+    internal static ListTagsForResourceRequest DeserializeListTagsForResourceRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeListTagsForResourceRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static ListTagsForResourceRequest DeserializeListTagsForResourceRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new ListTagsForResourceRequest();
 
         // ResourceArn
@@ -837,27 +838,27 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeListTagsForResourceResponse(ListTagsForResourceResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeListTagsForResourceResponse(ListTagsForResourceResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("ListTagsForResourceResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ListTagsForResourceResult");
             // Tags
             if (response.Tags != null)
-                SerializeList_TagList(writer, "Tags", response.Tags);
-        writer.WriteEndElement(); // Result
+                SerializeList_TagList(ref writer, "Tags", response.Tags);
+        writer.WriteEndElement("ListTagsForResourceResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("ListTagsForResourceResponse");
     }
 
-    internal static ListTopicsRequest DeserializeListTopicsRequest(ReadOnlySpan<byte> requestBytes)
+    internal static ListTopicsRequest DeserializeListTopicsRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeListTopicsRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static ListTopicsRequest DeserializeListTopicsRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new ListTopicsRequest();
 
         // NextToken
@@ -867,30 +868,30 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeListTopicsResponse(ListTopicsResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeListTopicsResponse(ListTopicsResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("ListTopicsResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ListTopicsResult");
             // Topics
             if (response.Topics != null)
-                SerializeList_TopicsList(writer, "Topics", response.Topics);
+                SerializeList_TopicsList(ref writer, "Topics", response.Topics);
             // NextToken
             if (response.NextToken != null)
                 writer.WriteElementString("NextToken", response.NextToken);
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("ListTopicsResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("ListTopicsResponse");
     }
 
-    internal static OptInPhoneNumberRequest DeserializeOptInPhoneNumberRequest(ReadOnlySpan<byte> requestBytes)
+    internal static OptInPhoneNumberRequest DeserializeOptInPhoneNumberRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeOptInPhoneNumberRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static OptInPhoneNumberRequest DeserializeOptInPhoneNumberRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new OptInPhoneNumberRequest();
 
         // phoneNumber
@@ -900,24 +901,24 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeOptInPhoneNumberResponse(OptInPhoneNumberResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeOptInPhoneNumberResponse(OptInPhoneNumberResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("OptInPhoneNumberResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("OptInPhoneNumberResult");
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("OptInPhoneNumberResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("OptInPhoneNumberResponse");
     }
 
-    internal static PublishRequest DeserializePublishRequest(ReadOnlySpan<byte> requestBytes)
+    internal static PublishRequest DeserializePublishRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializePublishRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static PublishRequest DeserializePublishRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new PublishRequest();
 
         // TopicArn
@@ -958,11 +959,10 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializePublishResponse(PublishResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializePublishResponse(PublishResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("PublishResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("PublishResult");
             // MessageId
@@ -971,17 +971,18 @@ internal static class SnsQuerySerializers
             // SequenceNumber
             if (response.SequenceNumber != null)
                 writer.WriteElementString("SequenceNumber", response.SequenceNumber);
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("PublishResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("PublishResponse");
     }
 
-    internal static PublishBatchRequest DeserializePublishBatchRequest(ReadOnlySpan<byte> requestBytes)
+    internal static PublishBatchRequest DeserializePublishBatchRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializePublishBatchRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static PublishBatchRequest DeserializePublishBatchRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new PublishBatchRequest();
 
         // TopicArn
@@ -994,30 +995,30 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializePublishBatchResponse(PublishBatchResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializePublishBatchResponse(PublishBatchResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("PublishBatchResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("PublishBatchResult");
             // Successful
             if (response.Successful != null)
-                SerializeList_PublishBatchResultEntryList(writer, "Successful", response.Successful);
+                SerializeList_PublishBatchResultEntryList(ref writer, "Successful", response.Successful);
             // Failed
             if (response.Failed != null)
-                SerializeList_BatchResultErrorEntryList(writer, "Failed", response.Failed);
-        writer.WriteEndElement(); // Result
+                SerializeList_BatchResultErrorEntryList(ref writer, "Failed", response.Failed);
+        writer.WriteEndElement("PublishBatchResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("PublishBatchResponse");
     }
 
-    internal static PutDataProtectionPolicyRequest DeserializePutDataProtectionPolicyRequest(ReadOnlySpan<byte> requestBytes)
+    internal static PutDataProtectionPolicyRequest DeserializePutDataProtectionPolicyRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializePutDataProtectionPolicyRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static PutDataProtectionPolicyRequest DeserializePutDataProtectionPolicyRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new PutDataProtectionPolicyRequest();
 
         // ResourceArn
@@ -1031,22 +1032,22 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializePutDataProtectionPolicyResponse(PutDataProtectionPolicyResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializePutDataProtectionPolicyResponse(PutDataProtectionPolicyResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("PutDataProtectionPolicyResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("PutDataProtectionPolicyResponse");
     }
 
-    internal static RemovePermissionRequest DeserializeRemovePermissionRequest(ReadOnlySpan<byte> requestBytes)
+    internal static RemovePermissionRequest DeserializeRemovePermissionRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeRemovePermissionRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static RemovePermissionRequest DeserializeRemovePermissionRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new RemovePermissionRequest();
 
         // TopicArn
@@ -1060,22 +1061,22 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeRemovePermissionResponse(RemovePermissionResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeRemovePermissionResponse(RemovePermissionResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("RemovePermissionResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("RemovePermissionResponse");
     }
 
-    internal static SetEndpointAttributesRequest DeserializeSetEndpointAttributesRequest(ReadOnlySpan<byte> requestBytes)
+    internal static SetEndpointAttributesRequest DeserializeSetEndpointAttributesRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeSetEndpointAttributesRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static SetEndpointAttributesRequest DeserializeSetEndpointAttributesRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new SetEndpointAttributesRequest();
 
         // EndpointArn
@@ -1088,22 +1089,22 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeSetEndpointAttributesResponse(SetEndpointAttributesResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeSetEndpointAttributesResponse(SetEndpointAttributesResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("SetEndpointAttributesResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("SetEndpointAttributesResponse");
     }
 
-    internal static SetPlatformApplicationAttributesRequest DeserializeSetPlatformApplicationAttributesRequest(ReadOnlySpan<byte> requestBytes)
+    internal static SetPlatformApplicationAttributesRequest DeserializeSetPlatformApplicationAttributesRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeSetPlatformApplicationAttributesRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static SetPlatformApplicationAttributesRequest DeserializeSetPlatformApplicationAttributesRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new SetPlatformApplicationAttributesRequest();
 
         // PlatformApplicationArn
@@ -1116,22 +1117,22 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeSetPlatformApplicationAttributesResponse(SetPlatformApplicationAttributesResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeSetPlatformApplicationAttributesResponse(SetPlatformApplicationAttributesResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("SetPlatformApplicationAttributesResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("SetPlatformApplicationAttributesResponse");
     }
 
-    internal static SetSMSAttributesRequest DeserializeSetSMSAttributesRequest(ReadOnlySpan<byte> requestBytes)
+    internal static SetSMSAttributesRequest DeserializeSetSMSAttributesRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeSetSMSAttributesRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static SetSMSAttributesRequest DeserializeSetSMSAttributesRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new SetSMSAttributesRequest();
 
         // attributes
@@ -1140,24 +1141,24 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeSetSMSAttributesResponse(SetSMSAttributesResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeSetSMSAttributesResponse(SetSMSAttributesResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("SetSMSAttributesResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("SetSMSAttributesResult");
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("SetSMSAttributesResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("SetSMSAttributesResponse");
     }
 
-    internal static SetSubscriptionAttributesRequest DeserializeSetSubscriptionAttributesRequest(ReadOnlySpan<byte> requestBytes)
+    internal static SetSubscriptionAttributesRequest DeserializeSetSubscriptionAttributesRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeSetSubscriptionAttributesRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static SetSubscriptionAttributesRequest DeserializeSetSubscriptionAttributesRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new SetSubscriptionAttributesRequest();
 
         // SubscriptionArn
@@ -1175,22 +1176,22 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeSetSubscriptionAttributesResponse(SetSubscriptionAttributesResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeSetSubscriptionAttributesResponse(SetSubscriptionAttributesResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("SetSubscriptionAttributesResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("SetSubscriptionAttributesResponse");
     }
 
-    internal static SetTopicAttributesRequest DeserializeSetTopicAttributesRequest(ReadOnlySpan<byte> requestBytes)
+    internal static SetTopicAttributesRequest DeserializeSetTopicAttributesRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeSetTopicAttributesRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static SetTopicAttributesRequest DeserializeSetTopicAttributesRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new SetTopicAttributesRequest();
 
         // TopicArn
@@ -1208,22 +1209,22 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeSetTopicAttributesResponse(SetTopicAttributesResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeSetTopicAttributesResponse(SetTopicAttributesResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("SetTopicAttributesResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("SetTopicAttributesResponse");
     }
 
-    internal static SubscribeRequest DeserializeSubscribeRequest(ReadOnlySpan<byte> requestBytes)
+    internal static SubscribeRequest DeserializeSubscribeRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeSubscribeRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static SubscribeRequest DeserializeSubscribeRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new SubscribeRequest();
 
         // TopicArn
@@ -1248,27 +1249,27 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeSubscribeResponse(SubscribeResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeSubscribeResponse(SubscribeResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("SubscribeResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("SubscribeResult");
             // SubscriptionArn
             if (response.SubscriptionArn != null)
                 writer.WriteElementString("SubscriptionArn", response.SubscriptionArn);
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("SubscribeResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("SubscribeResponse");
     }
 
-    internal static TagResourceRequest DeserializeTagResourceRequest(ReadOnlySpan<byte> requestBytes)
+    internal static TagResourceRequest DeserializeTagResourceRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeTagResourceRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static TagResourceRequest DeserializeTagResourceRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new TagResourceRequest();
 
         // ResourceArn
@@ -1281,24 +1282,24 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeTagResourceResponse(TagResourceResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeTagResourceResponse(TagResourceResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("TagResourceResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("TagResourceResult");
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("TagResourceResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("TagResourceResponse");
     }
 
-    internal static UnsubscribeRequest DeserializeUnsubscribeRequest(ReadOnlySpan<byte> requestBytes)
+    internal static UnsubscribeRequest DeserializeUnsubscribeRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeUnsubscribeRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static UnsubscribeRequest DeserializeUnsubscribeRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new UnsubscribeRequest();
 
         // SubscriptionArn
@@ -1308,22 +1309,22 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeUnsubscribeResponse(UnsubscribeResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeUnsubscribeResponse(UnsubscribeResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("UnsubscribeResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("UnsubscribeResponse");
     }
 
-    internal static UntagResourceRequest DeserializeUntagResourceRequest(ReadOnlySpan<byte> requestBytes)
+    internal static UntagResourceRequest DeserializeUntagResourceRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeUntagResourceRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static UntagResourceRequest DeserializeUntagResourceRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new UntagResourceRequest();
 
         // ResourceArn
@@ -1336,24 +1337,24 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeUntagResourceResponse(UntagResourceResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeUntagResourceResponse(UntagResourceResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("UntagResourceResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("UntagResourceResult");
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("UntagResourceResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("UntagResourceResponse");
     }
 
-    internal static VerifySMSSandboxPhoneNumberRequest DeserializeVerifySMSSandboxPhoneNumberRequest(ReadOnlySpan<byte> requestBytes)
+    internal static VerifySMSSandboxPhoneNumberRequest DeserializeVerifySMSSandboxPhoneNumberRequest(ReadOnlySpan<byte> requestBytes) =>
+        DeserializeVerifySMSSandboxPhoneNumberRequest(QueryStringParser.Parse(requestBytes));
+
+    internal static VerifySMSSandboxPhoneNumberRequest DeserializeVerifySMSSandboxPhoneNumberRequest(Dictionary<string, string> queryParams)
     {
-        var queryParams = QueryStringParser.Parse(requestBytes);
         var request = new VerifySMSSandboxPhoneNumberRequest();
 
         // PhoneNumber
@@ -1367,160 +1368,158 @@ internal static class SnsQuerySerializers
         return request;
     }
 
-    internal static void SerializeVerifySMSSandboxPhoneNumberResponse(VerifySMSSandboxPhoneNumberResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeVerifySMSSandboxPhoneNumberResponse(VerifySMSSandboxPhoneNumberResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };
-        using var writer = XmlWriter.Create(stream, settings);
+        var writer = new Utf8XmlWriter(buffer);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("VerifySMSSandboxPhoneNumberResponse", "http://sns.amazonaws.com/doc/2010-03-31/");
         writer.WriteStartElement("VerifySMSSandboxPhoneNumberResult");
-        writer.WriteEndElement(); // Result
+        writer.WriteEndElement("VerifySMSSandboxPhoneNumberResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", System.Guid.NewGuid().ToString());
-        writer.WriteEndElement(); // ResponseMetadata
-        writer.WriteEndElement(); // Response
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("VerifySMSSandboxPhoneNumberResponse");
     }
 
     // Helper methods
 
     private static List<string>? DeserializeList_ActionsList(Dictionary<string, string> queryParams, string prefix)
     {
-        var list = new List<string>();
+        List<string>? list = null;
         int index = 1;
         while (true)
         {
             var key = $"{prefix}.member.{index}";
             if (queryParams.TryGetValue(key, out var value))
-                list.Add(value);
+                (list ??= new()).Add(value);
             else
                 break;
             index++;
         }
-        return list.Count > 0 ? list : null;
+        return list;
     }
 
     private static List<string>? DeserializeList_DelegatesList(Dictionary<string, string> queryParams, string prefix)
     {
-        var list = new List<string>();
+        List<string>? list = null;
         int index = 1;
         while (true)
         {
             var key = $"{prefix}.member.{index}";
             if (queryParams.TryGetValue(key, out var value))
-                list.Add(value);
+                (list ??= new()).Add(value);
             else
                 break;
             index++;
         }
-        return list.Count > 0 ? list : null;
+        return list;
     }
 
     private static List<string>? DeserializeList_ListString(Dictionary<string, string> queryParams, string prefix)
     {
-        var list = new List<string>();
+        List<string>? list = null;
         int index = 1;
         while (true)
         {
             var key = $"{prefix}.member.{index}";
             if (queryParams.TryGetValue(key, out var value))
-                list.Add(value);
+                (list ??= new()).Add(value);
             else
                 break;
             index++;
         }
-        return list.Count > 0 ? list : null;
+        return list;
     }
 
     private static List<PublishBatchRequestEntry>? DeserializeList_PublishBatchRequestEntryList(Dictionary<string, string> queryParams, string prefix)
     {
-        var list = new List<PublishBatchRequestEntry>();
+        List<PublishBatchRequestEntry>? list = null;
         int index = 1;
         while (true)
         {
             var key = $"{prefix}.member.{index}";
             var item = DeserializeStructure_PublishBatchRequestEntry(queryParams, key);
             if (item != null)
-                list.Add(item);
+                (list ??= new()).Add(item);
             else
                 break;
             index++;
         }
-        return list.Count > 0 ? list : null;
+        return list;
     }
 
     private static List<string>? DeserializeList_TagKeyList(Dictionary<string, string> queryParams, string prefix)
     {
-        var list = new List<string>();
+        List<string>? list = null;
         int index = 1;
         while (true)
         {
             var key = $"{prefix}.member.{index}";
             if (queryParams.TryGetValue(key, out var value))
-                list.Add(value);
+                (list ??= new()).Add(value);
             else
                 break;
             index++;
         }
-        return list.Count > 0 ? list : null;
+        return list;
     }
 
     private static List<Tag>? DeserializeList_TagList(Dictionary<string, string> queryParams, string prefix)
     {
-        var list = new List<Tag>();
+        List<Tag>? list = null;
         int index = 1;
         while (true)
         {
             var key = $"{prefix}.member.{index}";
             var item = DeserializeStructure_Tag(queryParams, key);
             if (item != null)
-                list.Add(item);
+                (list ??= new()).Add(item);
             else
                 break;
             index++;
         }
-        return list.Count > 0 ? list : null;
+        return list;
     }
 
     private static Dictionary<string, string>? DeserializeMap_MapStringToString(Dictionary<string, string> queryParams, string prefix)
     {
-        var map = new Dictionary<string, string>();
+        Dictionary<string, string>? map = null;
         int index = 1;
         while (true)
         {
             var keyParam = $"{prefix}.entry.{index}.key";
-            var valueParam = $"{prefix}.entry.{index}.value";
             if (!queryParams.TryGetValue(keyParam, out var key))
                 break;
+            var valueParam = $"{prefix}.entry.{index}.value";
 
             if (queryParams.TryGetValue(valueParam, out var value))
             {
-                map[key] = value;
+                (map ??= new())[key] = value;
             }
             else
                 break;
             index++;
         }
-        return map.Count > 0 ? map : null;
+        return map;
     }
 
     private static Dictionary<string, MessageAttributeValue>? DeserializeMap_MessageAttributeMap(Dictionary<string, string> queryParams, string prefix)
     {
-        var map = new Dictionary<string, MessageAttributeValue>();
+        Dictionary<string, MessageAttributeValue>? map = null;
         int index = 1;
         while (true)
         {
             var keyParam = $"{prefix}.entry.{index}.Name";
-            var valueParam = $"{prefix}.entry.{index}.Value";
             if (!queryParams.TryGetValue(keyParam, out var key))
                 break;
+            var valueParam = $"{prefix}.entry.{index}.Value";
 
             if (key != null)
             {
                 var structure = DeserializeStructure_MessageAttributeValue(queryParams, valueParam);
                 if (structure != null)
                 {
-                    map[key] = structure;
+                    (map ??= new())[key] = structure;
                 }
                 else
                 {
@@ -1531,154 +1530,154 @@ internal static class SnsQuerySerializers
                 break;
             index++;
         }
-        return map.Count > 0 ? map : null;
+        return map;
     }
 
     private static Dictionary<string, string>? DeserializeMap_SubscriptionAttributesMap(Dictionary<string, string> queryParams, string prefix)
     {
-        var map = new Dictionary<string, string>();
+        Dictionary<string, string>? map = null;
         int index = 1;
         while (true)
         {
             var keyParam = $"{prefix}.entry.{index}.key";
-            var valueParam = $"{prefix}.entry.{index}.value";
             if (!queryParams.TryGetValue(keyParam, out var key))
                 break;
+            var valueParam = $"{prefix}.entry.{index}.value";
 
             if (queryParams.TryGetValue(valueParam, out var value))
             {
-                map[key] = value;
+                (map ??= new())[key] = value;
             }
             else
                 break;
             index++;
         }
-        return map.Count > 0 ? map : null;
+        return map;
     }
 
     private static Dictionary<string, string>? DeserializeMap_TopicAttributesMap(Dictionary<string, string> queryParams, string prefix)
     {
-        var map = new Dictionary<string, string>();
+        Dictionary<string, string>? map = null;
         int index = 1;
         while (true)
         {
             var keyParam = $"{prefix}.entry.{index}.key";
-            var valueParam = $"{prefix}.entry.{index}.value";
             if (!queryParams.TryGetValue(keyParam, out var key))
                 break;
+            var valueParam = $"{prefix}.entry.{index}.value";
 
             if (queryParams.TryGetValue(valueParam, out var value))
             {
-                map[key] = value;
+                (map ??= new())[key] = value;
             }
             else
                 break;
             index++;
         }
-        return map.Count > 0 ? map : null;
+        return map;
     }
 
-    private static void SerializeList_BatchResultErrorEntryList(XmlWriter writer, string elementName, List<BatchResultErrorEntry> list)
+    private static void SerializeList_BatchResultErrorEntryList(ref Utf8XmlWriter writer, string elementName, List<BatchResultErrorEntry> list)
     {
         writer.WriteStartElement(elementName);
         foreach (var item in list)
         {
-            SerializeStructure_BatchResultErrorEntry(writer, "member", item);
+            SerializeStructure_BatchResultErrorEntry(ref writer, "member", item);
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeList_ListOfEndpoints(XmlWriter writer, string elementName, List<Endpoint> list)
+    private static void SerializeList_ListOfEndpoints(ref Utf8XmlWriter writer, string elementName, List<Endpoint> list)
     {
         writer.WriteStartElement(elementName);
         foreach (var item in list)
         {
-            SerializeStructure_Endpoint(writer, "member", item);
+            SerializeStructure_Endpoint(ref writer, "member", item);
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeList_ListOfPlatformApplications(XmlWriter writer, string elementName, List<PlatformApplication> list)
+    private static void SerializeList_ListOfPlatformApplications(ref Utf8XmlWriter writer, string elementName, List<PlatformApplication> list)
     {
         writer.WriteStartElement(elementName);
         foreach (var item in list)
         {
-            SerializeStructure_PlatformApplication(writer, "member", item);
+            SerializeStructure_PlatformApplication(ref writer, "member", item);
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeList_PhoneNumberInformationList(XmlWriter writer, string elementName, List<PhoneNumberInformation> list)
+    private static void SerializeList_PhoneNumberInformationList(ref Utf8XmlWriter writer, string elementName, List<PhoneNumberInformation> list)
     {
         writer.WriteStartElement(elementName);
         foreach (var item in list)
         {
-            SerializeStructure_PhoneNumberInformation(writer, "member", item);
+            SerializeStructure_PhoneNumberInformation(ref writer, "member", item);
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeList_PhoneNumberList(XmlWriter writer, string elementName, List<string> list)
+    private static void SerializeList_PhoneNumberList(ref Utf8XmlWriter writer, string elementName, List<string> list)
     {
         writer.WriteStartElement(elementName);
         foreach (var item in list)
         {
             writer.WriteElementString("member", item);
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeList_PublishBatchResultEntryList(XmlWriter writer, string elementName, List<PublishBatchResultEntry> list)
+    private static void SerializeList_PublishBatchResultEntryList(ref Utf8XmlWriter writer, string elementName, List<PublishBatchResultEntry> list)
     {
         writer.WriteStartElement(elementName);
         foreach (var item in list)
         {
-            SerializeStructure_PublishBatchResultEntry(writer, "member", item);
+            SerializeStructure_PublishBatchResultEntry(ref writer, "member", item);
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeList_SMSSandboxPhoneNumberList(XmlWriter writer, string elementName, List<SMSSandboxPhoneNumber> list)
+    private static void SerializeList_SMSSandboxPhoneNumberList(ref Utf8XmlWriter writer, string elementName, List<SMSSandboxPhoneNumber> list)
     {
         writer.WriteStartElement(elementName);
         foreach (var item in list)
         {
-            SerializeStructure_SMSSandboxPhoneNumber(writer, "member", item);
+            SerializeStructure_SMSSandboxPhoneNumber(ref writer, "member", item);
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeList_SubscriptionsList(XmlWriter writer, string elementName, List<Subscription> list)
+    private static void SerializeList_SubscriptionsList(ref Utf8XmlWriter writer, string elementName, List<Subscription> list)
     {
         writer.WriteStartElement(elementName);
         foreach (var item in list)
         {
-            SerializeStructure_Subscription(writer, "member", item);
+            SerializeStructure_Subscription(ref writer, "member", item);
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeList_TagList(XmlWriter writer, string elementName, List<Tag> list)
+    private static void SerializeList_TagList(ref Utf8XmlWriter writer, string elementName, List<Tag> list)
     {
         writer.WriteStartElement(elementName);
         foreach (var item in list)
         {
-            SerializeStructure_Tag(writer, "member", item);
+            SerializeStructure_Tag(ref writer, "member", item);
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeList_TopicsList(XmlWriter writer, string elementName, List<Topic> list)
+    private static void SerializeList_TopicsList(ref Utf8XmlWriter writer, string elementName, List<Topic> list)
     {
         writer.WriteStartElement(elementName);
         foreach (var item in list)
         {
-            SerializeStructure_Topic(writer, "member", item);
+            SerializeStructure_Topic(ref writer, "member", item);
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeMap_MapStringToString(XmlWriter writer, string elementName, Dictionary<string, string> map)
+    private static void SerializeMap_MapStringToString(ref Utf8XmlWriter writer, string elementName, Dictionary<string, string> map)
     {
         writer.WriteStartElement(elementName);
         foreach (var kvp in map)
@@ -1686,12 +1685,12 @@ internal static class SnsQuerySerializers
             writer.WriteStartElement("entry");
             writer.WriteElementString("key", kvp.Key);
             writer.WriteElementString("value", kvp.Value);
-            writer.WriteEndElement();
+            writer.WriteEndElement("entry");
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeMap_SubscriptionAttributesMap(XmlWriter writer, string elementName, Dictionary<string, string> map)
+    private static void SerializeMap_SubscriptionAttributesMap(ref Utf8XmlWriter writer, string elementName, Dictionary<string, string> map)
     {
         writer.WriteStartElement(elementName);
         foreach (var kvp in map)
@@ -1699,12 +1698,12 @@ internal static class SnsQuerySerializers
             writer.WriteStartElement("entry");
             writer.WriteElementString("key", kvp.Key);
             writer.WriteElementString("value", kvp.Value);
-            writer.WriteEndElement();
+            writer.WriteEndElement("entry");
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeMap_TopicAttributesMap(XmlWriter writer, string elementName, Dictionary<string, string> map)
+    private static void SerializeMap_TopicAttributesMap(ref Utf8XmlWriter writer, string elementName, Dictionary<string, string> map)
     {
         writer.WriteStartElement(elementName);
         foreach (var kvp in map)
@@ -1712,9 +1711,9 @@ internal static class SnsQuerySerializers
             writer.WriteStartElement("entry");
             writer.WriteElementString("key", kvp.Key);
             writer.WriteElementString("value", kvp.Value);
-            writer.WriteEndElement();
+            writer.WriteEndElement("entry");
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
     private static MessageAttributeValue? DeserializeStructure_MessageAttributeValue(Dictionary<string, string> queryParams, string prefix)
@@ -1838,7 +1837,7 @@ internal static class SnsQuerySerializers
         return hasAnyValue ? structure : null;
     }
 
-    private static void SerializeStructure_BatchResultErrorEntry(XmlWriter writer, string elementName, BatchResultErrorEntry structure)
+    private static void SerializeStructure_BatchResultErrorEntry(ref Utf8XmlWriter writer, string elementName, BatchResultErrorEntry structure)
     {
         writer.WriteStartElement(elementName);
         if (structure.Id != null)
@@ -1849,18 +1848,18 @@ internal static class SnsQuerySerializers
             writer.WriteElementString("Message", structure.Message);
         if (SdkCompatibility.HasNonDefaultValue(structure.SenderFault))
             writer.WriteElementString("SenderFault", SdkCompatibility.GetValue(structure.SenderFault).ToString().ToLowerInvariant());
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeStructure_Endpoint(XmlWriter writer, string elementName, Endpoint structure)
+    private static void SerializeStructure_Endpoint(ref Utf8XmlWriter writer, string elementName, Endpoint structure)
     {
         writer.WriteStartElement(elementName);
         if (structure.EndpointArn != null)
             writer.WriteElementString("EndpointArn", structure.EndpointArn);
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeStructure_PhoneNumberInformation(XmlWriter writer, string elementName, PhoneNumberInformation structure)
+    private static void SerializeStructure_PhoneNumberInformation(ref Utf8XmlWriter writer, string elementName, PhoneNumberInformation structure)
     {
         writer.WriteStartElement(elementName);
         if (structure.PhoneNumber != null)
@@ -1871,18 +1870,18 @@ internal static class SnsQuerySerializers
             writer.WriteElementString("Iso2CountryCode", structure.Iso2CountryCode);
         if (structure.RouteType != null)
             writer.WriteElementString("RouteType", structure.RouteType);
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeStructure_PlatformApplication(XmlWriter writer, string elementName, PlatformApplication structure)
+    private static void SerializeStructure_PlatformApplication(ref Utf8XmlWriter writer, string elementName, PlatformApplication structure)
     {
         writer.WriteStartElement(elementName);
         if (structure.PlatformApplicationArn != null)
             writer.WriteElementString("PlatformApplicationArn", structure.PlatformApplicationArn);
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeStructure_PublishBatchResultEntry(XmlWriter writer, string elementName, PublishBatchResultEntry structure)
+    private static void SerializeStructure_PublishBatchResultEntry(ref Utf8XmlWriter writer, string elementName, PublishBatchResultEntry structure)
     {
         writer.WriteStartElement(elementName);
         if (structure.Id != null)
@@ -1891,20 +1890,20 @@ internal static class SnsQuerySerializers
             writer.WriteElementString("MessageId", structure.MessageId);
         if (structure.SequenceNumber != null)
             writer.WriteElementString("SequenceNumber", structure.SequenceNumber);
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeStructure_SMSSandboxPhoneNumber(XmlWriter writer, string elementName, SMSSandboxPhoneNumber structure)
+    private static void SerializeStructure_SMSSandboxPhoneNumber(ref Utf8XmlWriter writer, string elementName, SMSSandboxPhoneNumber structure)
     {
         writer.WriteStartElement(elementName);
         if (structure.PhoneNumber != null)
             writer.WriteElementString("PhoneNumber", structure.PhoneNumber);
         if (structure.Status != null)
             writer.WriteElementString("Status", structure.Status);
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeStructure_Subscription(XmlWriter writer, string elementName, Subscription structure)
+    private static void SerializeStructure_Subscription(ref Utf8XmlWriter writer, string elementName, Subscription structure)
     {
         writer.WriteStartElement(elementName);
         if (structure.SubscriptionArn != null)
@@ -1917,25 +1916,25 @@ internal static class SnsQuerySerializers
             writer.WriteElementString("Endpoint", structure.Endpoint);
         if (structure.TopicArn != null)
             writer.WriteElementString("TopicArn", structure.TopicArn);
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeStructure_Tag(XmlWriter writer, string elementName, Tag structure)
+    private static void SerializeStructure_Tag(ref Utf8XmlWriter writer, string elementName, Tag structure)
     {
         writer.WriteStartElement(elementName);
         if (structure.Key != null)
             writer.WriteElementString("Key", structure.Key);
         if (structure.Value != null)
             writer.WriteElementString("Value", structure.Value);
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void SerializeStructure_Topic(XmlWriter writer, string elementName, Topic structure)
+    private static void SerializeStructure_Topic(ref Utf8XmlWriter writer, string elementName, Topic structure)
     {
         writer.WriteStartElement(elementName);
         if (structure.TopicArn != null)
             writer.WriteElementString("TopicArn", structure.TopicArn);
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
 }

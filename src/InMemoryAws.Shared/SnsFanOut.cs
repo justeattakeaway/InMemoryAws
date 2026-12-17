@@ -44,11 +44,14 @@ internal sealed partial class SnsFanOut
         string? DeduplicationId,
         string? SequenceNumber = null)
     {
+        private SnsNotificationStamp? _stamp;
+
         /// <summary>
         /// The message's envelope Timestamp and signatures, shared by every subscription (and every
-        /// copy <c>with</c> makes of the message, such as a FIFO topic's sequenced one).
+        /// copy <c>with</c> makes of the message, such as a FIFO topic's sequenced one), created
+        /// lazily only when an envelope is actually built.
         /// </summary>
-        public SnsNotificationStamp Stamp { get; init; } = new();
+        public SnsNotificationStamp Stamp => _stamp ?? LazyInitializer.EnsureInitialized(ref _stamp, static () => new SnsNotificationStamp())!;
 
         /// <summary>Whether this is a copy an archive replay delivers: its envelope says <c>"Replayed": "true"</c>.</summary>
         public bool Replayed { get; init; }
@@ -56,6 +59,14 @@ internal sealed partial class SnsFanOut
 
     public PublishResponse Execute(PublishRequest request)
     {
+        if (_topic.Fifo is null && _topic.FanOutSubscriptions.Count == 0)
+        {
+            return new PublishResponse
+            {
+                MessageId = Guid.NewGuid().ToString(),
+            }.SetCommonProperties();
+        }
+
         var (messageId, sequenceNumber) = Publish(new OutboundMessage(
             Guid.NewGuid().ToString(),
             _topic.Arn,
@@ -141,19 +152,33 @@ internal sealed partial class SnsFanOut
     /// </summary>
     private void Deliver(OutboundMessage message)
     {
+        JsonPatternMatcher.FlattenedDocument? cachedAttributes = null;
         foreach (var subscription in _topic.FanOutSubscriptions)
         {
-            DeliverTo(subscription, message);
+            DeliverTo(subscription, message, ref cachedAttributes);
         }
     }
 
     private void DeliverTo(SnsSubscription subscription, OutboundMessage published)
     {
-        // With MessageStructure=json each protocol has its own body.
-        var message = published.MessageStructure is null
-            ? published
-            : published with { Body = SnsMessageStructure.Parse(published.Body, published.MessageStructure).BodyFor(subscription.Protocol) };
-        if (!SnsFilterPolicy.Matches(subscription, message.Body, message.Attributes))
+        JsonPatternMatcher.FlattenedDocument? cachedAttributes = null;
+        DeliverTo(subscription, published, ref cachedAttributes);
+    }
+
+    private void DeliverTo(SnsSubscription subscription, OutboundMessage published, ref JsonPatternMatcher.FlattenedDocument? cachedAttributes)
+    {
+        // With MessageStructure=json each protocol has its own body; ensure the shared stamp is initialized before copying.
+        var message = published;
+        if (published.MessageStructure is not null)
+        {
+            if (!subscription.Raw)
+            {
+                _ = published.Stamp;
+            }
+
+            message = published with { Body = SnsMessageStructure.Parse(published.Body, published.MessageStructure).BodyFor(subscription.Protocol) };
+        }
+        if (!SnsFilterPolicy.Matches(subscription, message.Body, message.Attributes, ref cachedAttributes))
         {
             return;
         }

@@ -24,18 +24,46 @@ namespace InMemoryAws;
 /// </remarks>
 internal sealed partial class ResourcePolicy
 {
+    private sealed class ParsedDocument(JsonObject document, bool hasExplicitDeny)
+    {
+        public JsonObject Document { get; } = document;
+        public bool HasExplicitDeny { get; } = hasExplicitDeny;
+    }
+
     /// <summary>Parsed documents, keyed by the text they were parsed from. A cached document is never changed.</summary>
-    private static readonly ConditionalWeakTable<string, JsonObject?> ParsedDocuments = new();
+    private static readonly ConditionalWeakTable<string, ParsedDocument?> ParsedDocuments = new();
 
     private readonly JsonObject _document;
 
-    private ResourcePolicy(ResourcePolicyKind kind, JsonObject document)
+    private ResourcePolicy(ResourcePolicyKind kind, JsonObject document, bool hasExplicitDeny)
     {
         Kind = kind;
         _document = document;
+        HasExplicitDeny = hasExplicitDeny;
+    }
+
+    private ResourcePolicy(ResourcePolicyKind kind, JsonObject document)
+        : this(kind, document, ComputeHasExplicitDeny(document))
+    {
     }
 
     public ResourcePolicyKind Kind { get; }
+
+    /// <summary>Whether the policy contains any statement with <c>"Effect": "Deny"</c>.</summary>
+    public bool HasExplicitDeny { get; }
+
+    private static bool ComputeHasExplicitDeny(JsonObject document)
+    {
+        foreach (var statement in StatementsOf(document))
+        {
+            if (string.Equals(AsString(statement["Effect"]), "Deny", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// The policy <paramref name="json"/> holds, or <see langword="null"/> when there is none: no
@@ -48,20 +76,25 @@ internal sealed partial class ResourcePolicy
             return null;
         }
 
-        var document = ParsedDocuments.GetValue(json!, static text =>
+        var entry = ParsedDocuments.GetValue(json!, static text =>
         {
             try
             {
                 var parsed = JsonNode.Parse(text) as JsonObject;
+                if (parsed is null)
+                {
+                    return null;
+                }
+
                 Materialize(parsed);
-                return parsed;
+                return new ParsedDocument(parsed, ComputeHasExplicitDeny(parsed));
             }
             catch (JsonException)
             {
                 return null;
             }
         });
-        return document is null ? null : new ResourcePolicy(kind, document);
+        return entry is null ? null : new ResourcePolicy(kind, entry.Document, entry.HasExplicitDeny);
     }
 
     /// <summary>

@@ -31,8 +31,8 @@ internal static partial class SnsWireProtocol
         ArrayBufferWriter<byte> output,
         CancellationToken cancellationToken)
     {
-        var action = QueryStringParser.GetValue(parameters.Span, "Action");
-        if (action is null || action.Length == 0)
+        var parsed = QueryStringParser.Parse(parameters.Span);
+        if (!parsed.TryGetValue("Action", out var action) || action.Length == 0)
         {
             return Error(output, "MissingAction", "No action was supplied with this request.", HttpStatusCode.BadRequest);
         }
@@ -44,8 +44,9 @@ internal static partial class SnsWireProtocol
         Exception? failure = null;
         try
         {
-            response = await TryDispatchAsync(action, parameters, client, output, cancellationToken).ConfigureAwait(false)
-                ? new WireResponse(HttpStatusCode.OK, ContentType, WireResponse.NewRequestId())
+            var requestId = await TryDispatchAsync(action, parsed, client, output, cancellationToken).ConfigureAwait(false);
+            response = requestId is not null
+                ? new WireResponse(HttpStatusCode.OK, ContentType, requestId)
                 : Error(output, "InvalidAction", $"The action {action} is not valid for this endpoint.", HttpStatusCode.BadRequest);
         }
         catch (OperationCanceledException)
@@ -77,18 +78,16 @@ internal static partial class SnsWireProtocol
     private static WireResponse Error(IBufferWriter<byte> output, string code, string message, HttpStatusCode status)
     {
         var requestId = WireResponse.NewRequestId();
-        var xml = $"""
-        <?xml version="1.0" encoding="UTF-8"?>
-        <ErrorResponse xmlns="{XmlNamespace}">
-            <Error>
-                <Type>{((int)status >= 500 ? "Receiver" : "Sender")}</Type>
-                <Code>{System.Security.SecurityElement.Escape(code)}</Code>
-                <Message>{System.Security.SecurityElement.Escape(message)}</Message>
-            </Error>
-            <RequestId>{requestId}</RequestId>
-        </ErrorResponse>
-        """;
-        output.Write(Encoding.UTF8.GetBytes(xml));
+        var writer = new Utf8XmlWriter(output);
+        writer.WriteXmlDeclaration();
+        writer.WriteStartElement("ErrorResponse", XmlNamespace);
+        writer.WriteStartElement("Error");
+        writer.WriteElementString("Type", (int)status >= 500 ? "Receiver" : "Sender");
+        writer.WriteElementString("Code", code);
+        writer.WriteElementString("Message", message);
+        writer.WriteEndElement("Error");
+        writer.WriteElementString("RequestId", requestId);
+        writer.WriteEndElement("ErrorResponse");
         return new WireResponse(status, ContentType, requestId);
     }
 }

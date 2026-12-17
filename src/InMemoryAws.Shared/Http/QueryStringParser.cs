@@ -27,7 +27,7 @@ internal static class QueryStringParser
     /// <returns>Dictionary of decoded key-value pairs.</returns>
     public static Dictionary<string, string> Parse(ReadOnlySpan<byte> utf8Bytes)
     {
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        var result = new Dictionary<string, string>(8, StringComparer.Ordinal);
 
         // Split on '&' character
         var remaining = utf8Bytes;
