@@ -53,8 +53,9 @@ internal static partial class SqsWireProtocol
         Exception? failure = null;
         try
         {
-            response = await TryDispatchQueryAsync(action, parameters, client, output, cancellationToken).ConfigureAwait(false)
-                ? new WireResponse(HttpStatusCode.OK, QueryContentType, WireResponse.NewRequestId())
+            var requestId = await TryDispatchQueryAsync(action, parameters, client, output, cancellationToken).ConfigureAwait(false);
+            response = requestId is not null
+                ? new WireResponse(HttpStatusCode.OK, QueryContentType, requestId)
                 : WriteQueryError(output, "InvalidAction", $"The action {action} is not valid for this endpoint.", HttpStatusCode.BadRequest);
         }
         catch (OperationCanceledException)
@@ -138,20 +139,17 @@ internal static partial class SqsWireProtocol
     private static WireResponse WriteQueryError(IBufferWriter<byte> output, string code, string message, HttpStatusCode statusCode)
     {
         var requestId = WireResponse.NewRequestId();
-        using var stream = new BufferWriterStream(output);
-        using (var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize }))
-        {
-            writer.WriteStartElement("ErrorResponse", SqsQuerySerializers.XmlNamespace);
-            writer.WriteStartElement("Error");
-            writer.WriteElementString("Type", (int)statusCode >= 500 ? "Receiver" : "Sender");
-            writer.WriteElementString("Code", code);
-            writer.WriteElementString("Message", XmlText(message));
-            writer.WriteStartElement("Detail");
-            writer.WriteEndElement();
-            writer.WriteEndElement();
-            writer.WriteElementString("RequestId", requestId);
-            writer.WriteEndElement();
-        }
+        var writer = new Utf8XmlWriter(output, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
+        writer.WriteStartElement("ErrorResponse", SqsQuerySerializers.XmlNamespace);
+        writer.WriteStartElement("Error");
+        writer.WriteElementString("Type", (int)statusCode >= 500 ? "Receiver" : "Sender");
+        writer.WriteElementString("Code", code);
+        writer.WriteElementString("Message", XmlText(message));
+        writer.WriteEmptyElement("Detail");
+        writer.WriteEndElement("Error");
+        writer.WriteElementString("RequestId", requestId);
+        writer.WriteEndElement("ErrorResponse");
 
         return new WireResponse(statusCode, QueryContentType, requestId);
     }

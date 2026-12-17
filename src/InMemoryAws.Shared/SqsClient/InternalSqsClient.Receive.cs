@@ -22,16 +22,21 @@ internal sealed partial class InternalSqsClient
         SqsRequestValidation.ValidateReceive(request, queue.IsFifo);
         cancellationToken.ThrowIfCancellationRequested();
 
+        var requestedSystemAttributes = GetRequestedSystemAttributes(request);
+        var includeSystemAttributes = requestedSystemAttributes is { Count: > 0 };
+        var includeMessageAttributes = request.MessageAttributeNames is { Count: > 0 };
+
         // A receive that names no wait time or visibility timeout takes the queue's; an explicit
         // zero is honoured (a short poll, or a message that is visible again immediately).
         var messages = await queue.ReceiveAsync(new SqsQueueResource.ReceiveRequest(
                 MaxMessages: request.MaxNumberOfMessages ?? 1,
                 VisibilityTimeout: request.VisibilityTimeout is { } visibilityTimeout ? TimeSpan.FromSeconds(visibilityTimeout) : queue.VisibilityTimeout,
                 WaitTime: request.WaitTimeSeconds is { } waitTime ? TimeSpan.FromSeconds(waitTime) : queue.ReceiveMessageWaitTime,
-                AttemptId: queue.IsFifo ? request.ReceiveRequestAttemptId : null),
+                AttemptId: queue.IsFifo ? request.ReceiveRequestAttemptId : null,
+                IncludeSystemAttributes: includeSystemAttributes,
+                IncludeMessageAttributes: includeMessageAttributes),
             cancellationToken).ConfigureAwait(true);
 
-        var requestedSystemAttributes = GetRequestedSystemAttributes(request);
         foreach (var message in messages)
         {
             FilterSystemAttributes(message, requestedSystemAttributes);
@@ -73,28 +78,47 @@ internal sealed partial class InternalSqsClient
     {
         if (message.MessageAttributes is { Count: > 0 } attributes && requestedMessageAttributes is { Count: > 0 })
         {
-            var returnAll = requestedMessageAttributes.Exists(name => name is "All" or ".*" or "*");
-            message.MessageAttributes = returnAll
-                ? attributes
-                : attributes
-                    .Where(attribute => requestedMessageAttributes.Exists(name => MatchesAttributeName(name, attribute.Key)))
-                    .ToDictionary();
-        }
-        else
-        {
-            message.MessageAttributes = null;
+            var returnAll = false;
+            for (var i = 0; i < requestedMessageAttributes.Count; i++)
+            {
+                if (requestedMessageAttributes[i] is "All" or ".*" or "*")
+                {
+                    returnAll = true;
+                    break;
+                }
+            }
+
+            if (returnAll)
+            {
+                message.MD5OfMessageAttributes ??= SqsMessageAttributeDigest.Compute(attributes);
+                return;
+            }
+
+            Dictionary<string, MessageAttributeValue>? filtered = null;
+            foreach (var pair in attributes)
+            {
+                for (var i = 0; i < requestedMessageAttributes.Count; i++)
+                {
+                    if (MatchesAttributeName(requestedMessageAttributes[i], pair.Key))
+                    {
+                        filtered ??= new Dictionary<string, MessageAttributeValue>(attributes.Count);
+                        filtered[pair.Key] = pair.Value;
+                        break;
+                    }
+                }
+            }
+
+            message.MessageAttributes = filtered;
+            message.MD5OfMessageAttributes = SqsMessageAttributeDigest.Compute(filtered);
+            return;
         }
 
-        if (message.MessageAttributes is { Count: 0 })
-        {
-            message.MessageAttributes = null;
-        }
-
-        message.MD5OfMessageAttributes = SqsMessageAttributeDigest.Compute(message.MessageAttributes);
+        message.MessageAttributes = null;
+        message.MD5OfMessageAttributes = null;
 
         static bool MatchesAttributeName(string requested, string attributeName) =>
             requested.EndsWith(".*", StringComparison.Ordinal)
-                ? attributeName.StartsWith(requested[..^2], StringComparison.Ordinal)
+                ? attributeName.StartsWith(requested.AsSpan(0, requested.Length - 2), StringComparison.Ordinal)
                 : string.Equals(requested, attributeName, StringComparison.Ordinal);
     }
 
@@ -102,24 +126,35 @@ internal sealed partial class InternalSqsClient
     {
         if (requestedSystemAttributes is null || requestedSystemAttributes.Count == 0)
         {
-            message.Attributes = ((Dictionary<string, string>?)null).ToInitializedDictionary();
+            message.Attributes = null;
             return;
         }
 
-        if (requestedSystemAttributes.Contains("All"))
+        for (var i = 0; i < requestedSystemAttributes.Count; i++)
         {
-            return; // Keep all attributes
+            if (string.Equals(requestedSystemAttributes[i], "All", StringComparison.Ordinal))
+            {
+                return; // Keep all attributes
+            }
         }
 
-        if (message.Attributes is not null)
+        if (message.Attributes is { Count: > 0 })
         {
-            var attributesToRemove = message.Attributes.Keys
-                .Where(key => !requestedSystemAttributes.Contains(key))
-                .ToList();
-
-            foreach (var key in attributesToRemove)
+            List<string>? toRemove = null;
+            foreach (var key in message.Attributes.Keys)
             {
-                message.Attributes.Remove(key);
+                if (!requestedSystemAttributes.Contains(key))
+                {
+                    (toRemove ??= new List<string>(message.Attributes.Count)).Add(key);
+                }
+            }
+
+            if (toRemove is not null)
+            {
+                for (var i = 0; i < toRemove.Count; i++)
+                {
+                    message.Attributes.Remove(toRemove[i]);
+                }
             }
         }
     }

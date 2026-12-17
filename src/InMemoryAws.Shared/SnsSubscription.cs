@@ -28,6 +28,7 @@ internal sealed class SnsSubscription
         {
             _filterPolicy = value ?? string.Empty;
             ParsedFilterPolicy = SnsFilterPolicy.Parse(_filterPolicy);
+            CompiledFilterPolicy = ParsedFilterPolicy is { } parsed ? JsonPatternMatcher.Compile(parsed) : null;
         }
     }
 
@@ -71,6 +72,8 @@ internal sealed class SnsSubscription
     public string ConfirmationToken { get; } = Guid.NewGuid().ToString("N");
 
     internal JsonObject? ParsedFilterPolicy { get; private set; }
+
+    internal JsonPatternMatcher.CompiledPattern? CompiledFilterPolicy { get; private set; }
 
     public bool IsSqs => string.Equals(Protocol, "sqs", StringComparison.OrdinalIgnoreCase);
 

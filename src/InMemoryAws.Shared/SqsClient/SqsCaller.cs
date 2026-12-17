@@ -1,3 +1,7 @@
+#if !ASPNETCORE
+using System.Collections.Concurrent;
+using InMemoryAws.Http;
+#endif
 using System.Net;
 #if ASPNETCORE
 using Microsoft.AspNetCore.Http;
@@ -22,6 +26,11 @@ internal sealed class SqsCaller
 
     /// <summary>Where a request handed straight to the in-memory handler comes from.</summary>
     private static readonly IPAddress InProcessAddress = IPAddress.Loopback;
+
+#if !ASPNETCORE
+    private const int MaxCachedUnsignedCallers = 64;
+    private static readonly ConcurrentDictionary<string, SqsCaller> UnsignedByEndpoint = new(StringComparer.Ordinal);
+#endif
 
     private SqsCaller(string? accessKeyId, IPAddress? sourceIp, string? endpoint = null)
     {
@@ -77,13 +86,29 @@ internal sealed class SqsCaller
     public static SqsCaller FromRequest(HttpRequestMessage request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var authorization = request.Headers.TryGetValues("Authorization", out var values)
-            ? string.Join(",", values)
+        var authorization = AwsRequestRegion.GetSingleOrJoinedHeader(request, "Authorization");
+        var query = request.RequestUri is { IsAbsoluteUri: true } uri ? uri.Query : null;
+        var accessKeyId = ExtractAccessKeyId(authorization, query);
+        var endpoint = request.RequestUri is { IsAbsoluteUri: true } absUri
+            ? absUri.GetLeftPart(UriPartial.Authority)
             : null;
-        return new SqsCaller(
-            ExtractAccessKeyId(authorization, request.RequestUri?.Query),
-            InProcessAddress,
-            request.RequestUri is { IsAbsoluteUri: true } uri ? uri.GetLeftPart(UriPartial.Authority) : null);
+        if (accessKeyId is null && endpoint is not null)
+        {
+            if (UnsignedByEndpoint.TryGetValue(endpoint, out var cached))
+            {
+                return cached;
+            }
+
+            var created = new SqsCaller(accessKeyId: null, InProcessAddress, endpoint);
+            if (UnsignedByEndpoint.Count < MaxCachedUnsignedCallers)
+            {
+                UnsignedByEndpoint.TryAdd(endpoint, created);
+            }
+
+            return created;
+        }
+
+        return new SqsCaller(accessKeyId, InProcessAddress, endpoint);
     }
 #else
     /// <summary>The caller behind a request the server received.</summary>

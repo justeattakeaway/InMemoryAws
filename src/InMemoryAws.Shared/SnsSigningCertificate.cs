@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Security.Cryptography;
 #if NET
 using System.Security.Cryptography.X509Certificates;
@@ -80,13 +81,46 @@ internal sealed class SnsSigningCertificate
         var hash = string.Equals(signatureVersion, "2", StringComparison.Ordinal)
             ? HashAlgorithmName.SHA256
             : HashAlgorithmName.SHA1;
-        var data = Encoding.UTF8.GetBytes(canonicalString);
         if (!_signers.TryTake(out var signer))
         {
             signer = RSA.Create();
             signer.ImportParameters(_parameters);
         }
 
+#if NET
+        var maxBytes = canonicalString.Length <= 256
+            ? Encoding.UTF8.GetMaxByteCount(canonicalString.Length)
+            : Encoding.UTF8.GetByteCount(canonicalString);
+        byte[]? rented = null;
+        Span<byte> data = maxBytes <= 1024
+            ? stackalloc byte[1024]
+            : (rented = ArrayPool<byte>.Shared.Rent(maxBytes));
+        try
+        {
+            var dataLen = Encoding.UTF8.GetBytes(canonicalString.AsSpan(), data);
+            Span<byte> signature = stackalloc byte[512];
+            if (signer.TrySignData(data.Slice(0, dataLen), signature, hash, RSASignaturePadding.Pkcs1, out var sigLen))
+            {
+                return Convert.ToBase64String(signature.Slice(0, sigLen));
+            }
+
+            return Convert.ToBase64String(signer.SignData(data.Slice(0, dataLen).ToArray(), hash, RSASignaturePadding.Pkcs1));
+        }
+        catch (CryptographicException)
+        {
+            return null;
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
+
+            _signers.Add(signer);
+        }
+#else
+        var data = Encoding.UTF8.GetBytes(canonicalString);
         try
         {
             return Convert.ToBase64String(signer.SignData(data, hash, RSASignaturePadding.Pkcs1));
@@ -99,6 +133,7 @@ internal sealed class SnsSigningCertificate
         {
             _signers.Add(signer);
         }
+#endif
     }
 
 #if NET

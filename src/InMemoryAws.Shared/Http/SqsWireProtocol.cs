@@ -126,8 +126,9 @@ internal static partial class SqsWireProtocol
         Exception? failure = null;
         try
         {
-            response = await TryDispatchJsonAsync(operation, body, client, output, cancellationToken).ConfigureAwait(false)
-                ? new WireResponse(HttpStatusCode.OK, JsonContentType, WireResponse.NewRequestId())
+            var requestId = await TryDispatchJsonAsync(operation, body, client, output, cancellationToken).ConfigureAwait(false);
+            response = requestId is not null
+                ? new WireResponse(HttpStatusCode.OK, JsonContentType, requestId)
                 : AwsJsonErrors.UnknownOperation(output, JsonErrorNamespace, JsonContentType, queryCompatible: true);
         }
         catch (OperationCanceledException)
@@ -152,13 +153,31 @@ internal static partial class SqsWireProtocol
     /// <summary>The operation of an <c>X-Amz-Target</c> value (<c>AmazonSQS.SendMessage</c>), or null.</summary>
     public static string? OperationFromTarget(string? target)
     {
-        if (string.IsNullOrEmpty(target))
+        if (target is null || target.Length == 0)
         {
             return null;
         }
 
-        var parts = target!.Split('.');
-        return parts.Length == 2 && parts[1].Length > 0 ? parts[1] : null;
+        var dot = target.IndexOf('.', StringComparison.Ordinal);
+        if (dot < 0 || dot == target.Length - 1 || target.IndexOf('.', dot + 1) >= 0)
+        {
+            return null;
+        }
+
+        // Return interned names for the hottest SQS operations to avoid Substring allocations.
+        var op = target.AsSpan(dot + 1);
+        return op switch
+        {
+            "SendMessage" => "SendMessage",
+            "ReceiveMessage" => "ReceiveMessage",
+            "DeleteMessage" => "DeleteMessage",
+            "SendMessageBatch" => "SendMessageBatch",
+            "DeleteMessageBatch" => "DeleteMessageBatch",
+            "ChangeMessageVisibility" => "ChangeMessageVisibility",
+            "ChangeMessageVisibilityBatch" => "ChangeMessageVisibilityBatch",
+            "GetQueueAttributes" => "GetQueueAttributes",
+            _ => target.Substring(dot + 1),
+        };
     }
 
     /// <summary>

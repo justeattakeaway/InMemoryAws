@@ -89,7 +89,7 @@ internal sealed partial class ResourcePolicy
 
     /// <summary>Whether a Deny statement applies to the request.</summary>
     public bool DeniesExplicitly(RequestContext request) =>
-        Statements().Any(statement =>
+        HasExplicitDeny && Statements().Any(statement =>
             string.Equals(AsString(statement["Effect"]), "Deny", StringComparison.Ordinal)
             && Applies(statement, request) == true);
 

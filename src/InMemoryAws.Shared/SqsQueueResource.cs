@@ -110,7 +110,9 @@ internal sealed partial class SqsQueueResource
         public ITimer? Timer { get; set; }
     }
 
-    public string Arn => $"arn:aws:sqs:{Region}:{AccountId}:{Name}";
+    private string? _arn;
+
+    public string Arn => _arn ??= $"arn:aws:sqs:{Region}:{AccountId}:{Name}";
 
     /// <summary>
     /// Tells this queue apart from an earlier or later queue of the same name (and so the same ARN),

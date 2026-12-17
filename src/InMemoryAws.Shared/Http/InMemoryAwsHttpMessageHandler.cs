@@ -95,7 +95,10 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
         if (request.Headers.TryGetValues("x-amz-target", out var targets)
             || (request.Content?.Headers.TryGetValues("x-amz-target", out targets) ?? false))
         {
-            return targets.FirstOrDefault();
+            foreach (var target in targets)
+            {
+                return target;
+            }
         }
 
         return null;
@@ -129,12 +132,37 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
         return ToHttpResponse(wire, output.Writer);
     }
 
+    private static readonly System.Net.Http.Headers.MediaTypeHeaderValue SqsJsonContentType = new(SqsWireProtocol.JsonContentType);
+    private static readonly System.Net.Http.Headers.MediaTypeHeaderValue EventBridgeJsonContentType = new(EventBridgeWireProtocol.ContentType);
+    private static readonly System.Net.Http.Headers.MediaTypeHeaderValue SqsQueryXmlContentType = new(SqsWireProtocol.QueryContentType);
+    private static readonly System.Net.Http.Headers.MediaTypeHeaderValue SnsXmlContentType = new("text/xml") { CharSet = "utf-8" };
+
     /// <summary>
     /// The header for a wire protocol's Content-Type: a media type with at most a charset. Built,
     /// rather than added as text that HttpClient would parse when the SDK reads it.
     /// </summary>
     private static System.Net.Http.Headers.MediaTypeHeaderValue ContentTypeHeader(string contentType)
     {
+        if (ReferenceEquals(contentType, SqsWireProtocol.JsonContentType))
+        {
+            return SqsJsonContentType;
+        }
+
+        if (ReferenceEquals(contentType, SnsWireProtocol.ContentType))
+        {
+            return SnsXmlContentType;
+        }
+
+        if (ReferenceEquals(contentType, EventBridgeWireProtocol.ContentType))
+        {
+            return EventBridgeJsonContentType;
+        }
+
+        if (ReferenceEquals(contentType, SqsWireProtocol.QueryContentType))
+        {
+            return SqsQueryXmlContentType;
+        }
+
         var semicolon = contentType.IndexOf(';', StringComparison.Ordinal);
         return semicolon < 0
             ? new System.Net.Http.Headers.MediaTypeHeaderValue(contentType)

@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using InMemoryAws.Sqs.Model;
 
 namespace InMemoryAws;
@@ -98,27 +97,32 @@ internal static class SqsServiceDelivery
             return Outcome.QueueNotFound;
         }
 
-        var policyRequest = ResourcePolicy.ServiceRequest(SqsActionName.SendMessage, queue.Arn, request.ServicePrincipal, request.SourceArn);
-        if (request.SourceAccount is not null)
+        var policyJson = queue.Attributes?.GetValueOrDefault(InternalQueueAttributeName.Policy);
+        if (!string.IsNullOrEmpty(policyJson))
         {
-            policyRequest = policyRequest with { SourceAccount = request.SourceAccount, SetsSourceOwner = false };
-        }
+            var policyRequest = ResourcePolicy.ServiceRequest(SqsActionName.SendMessage, queue.Arn, request.ServicePrincipal, request.SourceArn);
+            if (request.SourceAccount is not null)
+            {
+                policyRequest = policyRequest with { SourceAccount = request.SourceAccount, SetsSourceOwner = false };
+            }
 
-        var policy = ResourcePolicy.Parse(ResourcePolicyKind.Queue, queue.Attributes?.GetValueOrDefault(InternalQueueAttributeName.Policy));
-        switch (policy?.EvaluateServiceDelivery(policyRequest) ?? ResourcePolicy.ServiceDeliveryVerdict.Admitted)
-        {
-            case ResourcePolicy.ServiceDeliveryVerdict.ExplicitlyDenied:
-                return Outcome.ExplicitlyDenied;
-            case ResourcePolicy.ServiceDeliveryVerdict.NotAllowed:
-                return Outcome.NotAllowed;
+            var policy = ResourcePolicy.Parse(ResourcePolicyKind.Queue, policyJson);
+            switch (policy?.EvaluateServiceDelivery(policyRequest) ?? ResourcePolicy.ServiceDeliveryVerdict.Admitted)
+            {
+                case ResourcePolicy.ServiceDeliveryVerdict.ExplicitlyDenied:
+                    return Outcome.ExplicitlyDenied;
+                case ResourcePolicy.ServiceDeliveryVerdict.NotAllowed:
+                    return Outcome.NotAllowed;
+            }
         }
 
         var message = new Message
         {
             MessageId = Guid.NewGuid().ToString(),
             Body = request.Body,
-            MD5OfBody = Md5Hex(request.Body),
+            MD5OfBody = SqsMessageAttributeDigest.ComputeMd5Hex(request.Body),
             MessageAttributes = request.MessageAttributes,
+            MD5OfMessageAttributes = SqsMessageAttributeDigest.Compute(request.MessageAttributes),
         };
         if (request.TraceHeader is not null)
         {
@@ -129,12 +133,5 @@ internal static class SqsServiceDelivery
         return queue.AcceptSent(message, messageGroupId, request.DeduplicationId, delaySeconds: null, cloud.TimeProvider, out _)
             ? Outcome.Delivered
             : Outcome.Duplicate;
-    }
-
-    private static string Md5Hex(string body)
-    {
-#pragma warning disable CA5351, CA1308 // SQS's MD5 digest is lowercase hex
-        return Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(body))).ToLowerInvariant();
-#pragma warning restore CA5351, CA1308
     }
 }

@@ -1,3 +1,6 @@
+using System.Buffers;
+using System.Buffers.Text;
+
 namespace InMemoryAws;
 
 /// <summary>
@@ -12,12 +15,50 @@ internal static class SqsReceiptHandle
 
     public static string Create(SqsQueueResource queue, string messageId, DateTimeOffset receivedAt)
     {
-#pragma warning disable CA1308
-        var guid = Guid.NewGuid().ToString().ToLowerInvariant();
-#pragma warning restore CA1308
-        // Invariant: TryParse reads the timestamp back with the invariant culture.
-        return Encode(guid, queue.Arn, messageId,
-            FormattableString.Invariant($"{receivedAt.ToUnixTimeMilliseconds() / 1000.0}"), queue.Incarnation);
+        var guid = Guid.NewGuid();
+        var receivedSeconds = receivedAt.ToUnixTimeMilliseconds() / 1000.0;
+        var queueArn = queue.Arn;
+        var incarnation = queue.Incarnation;
+
+        // 36 (guid) + 1 + arn + 1 + msgId + 1 + 32 (double) + 1 + 32 (incarnation)
+        var maxBytes = 128 + Encoding.UTF8.GetMaxByteCount(queueArn.Length) + Encoding.UTF8.GetMaxByteCount(messageId.Length) + incarnation.Length;
+        byte[]? rented = null;
+        Span<byte> buffer = maxBytes <= 512
+            ? stackalloc byte[512]
+            : (rented = ArrayPool<byte>.Shared.Rent(maxBytes));
+
+        try
+        {
+            var pos = 0;
+            Utf8Formatter.TryFormat(guid, buffer.Slice(pos), out var guidBytes);
+            pos += guidBytes;
+            buffer[pos++] = (byte)' ';
+
+            pos += Encoding.UTF8.GetBytes(queueArn.AsSpan(), buffer.Slice(pos));
+            buffer[pos++] = (byte)' ';
+
+            pos += Encoding.UTF8.GetBytes(messageId.AsSpan(), buffer.Slice(pos));
+            buffer[pos++] = (byte)' ';
+
+            Utf8Formatter.TryFormat(receivedSeconds, buffer.Slice(pos), out var secBytes);
+            pos += secBytes;
+            buffer[pos++] = (byte)' ';
+
+            pos += Encoding.UTF8.GetBytes(incarnation.AsSpan(), buffer.Slice(pos));
+
+#if NET
+            return Convert.ToBase64String(buffer.Slice(0, pos));
+#else
+            return Convert.ToBase64String(buffer.Slice(0, pos).ToArray());
+#endif
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
+        }
     }
 
     private static string Encode(string guid, string queueArn, string messageId, string receivedSeconds, string incarnation) =>
@@ -34,7 +75,7 @@ internal static class SqsReceiptHandle
     public static SqsReceiptHandleSyntax TryParse(string receiptHandle, out Parsed handle)
     {
         handle = default;
-        if (receiptHandle.Length == 0 || !receiptHandle.All(IsBase64Character))
+        if (receiptHandle.Length == 0 || !AllBase64Characters(receiptHandle))
         {
             return SqsReceiptHandleSyntax.NotAHandle;
         }
@@ -44,7 +85,7 @@ internal static class SqsReceiptHandle
         var end = padding >= 0
             ? Math.Min(receiptHandle.Length, (padding / 4 + 1) * 4)
             : receiptHandle.Length - receiptHandle.Length % 4;
-        if (!TryDecode(receiptHandle.Substring(0, end), out var decoded)
+        if (!TryDecode(receiptHandle.AsSpan(0, end), out var decoded)
             || decoded.Split([' '], 5) is not [var guid, var arn, var id, var receivedSeconds, var rest]
             || rest.Length < IncarnationLength
             || !double.TryParse(receivedSeconds, NumberStyles.Float, NumberFormatInfo.InvariantInfo, out var seconds))
@@ -63,17 +104,30 @@ internal static class SqsReceiptHandle
         return SqsReceiptHandleSyntax.Valid;
     }
 
+    private static bool AllBase64Characters(string value)
+    {
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (!IsBase64Character(value[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static bool IsBase64Character(char c) =>
         c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '+' or '/' or '=';
 
-    private static bool TryDecode(string base64, out string decoded)
+    private static bool TryDecode(ReadOnlySpan<char> base64, out string decoded)
     {
         decoded = string.Empty;
 #if NETSTANDARD2_0
         byte[] buffer;
         try
         {
-            buffer = Convert.FromBase64String(base64);
+            buffer = Convert.FromBase64String(base64.ToString());
         }
         catch (FormatException)
         {
@@ -83,7 +137,7 @@ internal static class SqsReceiptHandle
 #else
         var bufferLength = base64.Length * 3 / 4;
         var buffer = bufferLength <= 1024 ? stackalloc byte[bufferLength] : new byte[bufferLength];
-        if (!Convert.TryFromBase64String(base64, buffer, out var written))
+        if (!Convert.TryFromBase64Chars(base64, buffer, out var written))
         {
             return false;
         }

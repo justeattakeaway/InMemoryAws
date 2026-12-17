@@ -4,7 +4,6 @@
 
 using System.Buffers;
 using System.Globalization;
-using System.Xml;
 using InMemoryAws.Sqs.Model;
 
 namespace InMemoryAws.Http.Handlers;
@@ -54,16 +53,15 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeAddPermissionResponse(AddPermissionResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeAddPermissionResponse(AddPermissionResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("AddPermissionResponse", XmlNamespace);
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("AddPermissionResponse");
     }
 
     internal static CancelMessageMoveTaskRequest DeserializeCancelMessageMoveTaskRequest(Dictionary<string, string> parameters)
@@ -75,19 +73,18 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeCancelMessageMoveTaskResponse(CancelMessageMoveTaskResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeCancelMessageMoveTaskResponse(CancelMessageMoveTaskResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("CancelMessageMoveTaskResponse", XmlNamespace);
         writer.WriteStartElement("CancelMessageMoveTaskResult");
         if (response.ApproximateNumberOfMessagesMoved.HasValue) writer.WriteElementString("ApproximateNumberOfMessagesMoved", response.ApproximateNumberOfMessagesMoved.Value.ToString(CultureInfo.InvariantCulture));
-        writer.WriteEndElement();
+        writer.WriteEndElement("CancelMessageMoveTaskResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("CancelMessageMoveTaskResponse");
     }
 
     internal static ChangeMessageVisibilityRequest DeserializeChangeMessageVisibilityRequest(Dictionary<string, string> parameters)
@@ -105,16 +102,15 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeChangeMessageVisibilityResponse(ChangeMessageVisibilityResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeChangeMessageVisibilityResponse(ChangeMessageVisibilityResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("ChangeMessageVisibilityResponse", XmlNamespace);
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("ChangeMessageVisibilityResponse");
     }
 
     internal static ChangeMessageVisibilityBatchRequest DeserializeChangeMessageVisibilityBatchRequest(Dictionary<string, string> parameters)
@@ -141,32 +137,31 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeChangeMessageVisibilityBatchResponse(ChangeMessageVisibilityBatchResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeChangeMessageVisibilityBatchResponse(ChangeMessageVisibilityBatchResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("ChangeMessageVisibilityBatchResponse", XmlNamespace);
         writer.WriteStartElement("ChangeMessageVisibilityBatchResult");
         if (response.Successful is { Count: > 0 } v14List)
         {
             foreach (var v14Item in v14List)
             {
-                WriteChangeMessageVisibilityBatchResultEntry(writer, "ChangeMessageVisibilityBatchResultEntry", v14Item);
+                WriteChangeMessageVisibilityBatchResultEntry(ref writer, "ChangeMessageVisibilityBatchResultEntry", v14Item);
             }
         }
         if (response.Failed is { Count: > 0 } v15List)
         {
             foreach (var v15Item in v15List)
             {
-                WriteBatchResultErrorEntry(writer, "BatchResultErrorEntry", v15Item);
+                WriteBatchResultErrorEntry(ref writer, "BatchResultErrorEntry", v15Item);
             }
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement("ChangeMessageVisibilityBatchResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("ChangeMessageVisibilityBatchResponse");
     }
 
     internal static CreateQueueRequest DeserializeCreateQueueRequest(Dictionary<string, string> parameters)
@@ -210,19 +205,18 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeCreateQueueResponse(CreateQueueResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeCreateQueueResponse(CreateQueueResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("CreateQueueResponse", XmlNamespace);
         writer.WriteStartElement("CreateQueueResult");
         if (response.QueueUrl != null) writer.WriteElementString("QueueUrl", XmlText(response.QueueUrl));
-        writer.WriteEndElement();
+        writer.WriteEndElement("CreateQueueResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("CreateQueueResponse");
     }
 
     internal static DeleteMessageRequest DeserializeDeleteMessageRequest(Dictionary<string, string> parameters)
@@ -237,16 +231,15 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeDeleteMessageResponse(DeleteMessageResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeDeleteMessageResponse(DeleteMessageResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("DeleteMessageResponse", XmlNamespace);
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("DeleteMessageResponse");
     }
 
     internal static DeleteMessageBatchRequest DeserializeDeleteMessageBatchRequest(Dictionary<string, string> parameters)
@@ -273,32 +266,31 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeDeleteMessageBatchResponse(DeleteMessageBatchResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeDeleteMessageBatchResponse(DeleteMessageBatchResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("DeleteMessageBatchResponse", XmlNamespace);
         writer.WriteStartElement("DeleteMessageBatchResult");
         if (response.Successful is { Count: > 0 } v26List)
         {
             foreach (var v26Item in v26List)
             {
-                WriteDeleteMessageBatchResultEntry(writer, "DeleteMessageBatchResultEntry", v26Item);
+                WriteDeleteMessageBatchResultEntry(ref writer, "DeleteMessageBatchResultEntry", v26Item);
             }
         }
         if (response.Failed is { Count: > 0 } v27List)
         {
             foreach (var v27Item in v27List)
             {
-                WriteBatchResultErrorEntry(writer, "BatchResultErrorEntry", v27Item);
+                WriteBatchResultErrorEntry(ref writer, "BatchResultErrorEntry", v27Item);
             }
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement("DeleteMessageBatchResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("DeleteMessageBatchResponse");
     }
 
     internal static DeleteQueueRequest DeserializeDeleteQueueRequest(Dictionary<string, string> parameters)
@@ -310,16 +302,15 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeDeleteQueueResponse(DeleteQueueResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeDeleteQueueResponse(DeleteQueueResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("DeleteQueueResponse", XmlNamespace);
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("DeleteQueueResponse");
     }
 
     internal static GetQueueAttributesRequest DeserializeGetQueueAttributesRequest(Dictionary<string, string> parameters)
@@ -345,10 +336,10 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeGetQueueAttributesResponse(GetQueueAttributesResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeGetQueueAttributesResponse(GetQueueAttributesResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("GetQueueAttributesResponse", XmlNamespace);
         writer.WriteStartElement("GetQueueAttributesResult");
         if (response.Attributes is { Count: > 0 } v32Map)
@@ -358,15 +349,14 @@ internal static class SqsQuerySerializers
                 writer.WriteStartElement("Attribute");
                 writer.WriteElementString("Name", XmlText(v32Entry.Key));
                 writer.WriteElementString("Value", XmlText(v32Entry.Value));
-                writer.WriteEndElement();
+                writer.WriteEndElement("Attribute");
             }
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement("GetQueueAttributesResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("GetQueueAttributesResponse");
     }
 
     internal static GetQueueUrlRequest DeserializeGetQueueUrlRequest(Dictionary<string, string> parameters)
@@ -381,19 +371,18 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeGetQueueUrlResponse(GetQueueUrlResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeGetQueueUrlResponse(GetQueueUrlResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("GetQueueUrlResponse", XmlNamespace);
         writer.WriteStartElement("GetQueueUrlResult");
         if (response.QueueUrl != null) writer.WriteElementString("QueueUrl", XmlText(response.QueueUrl));
-        writer.WriteEndElement();
+        writer.WriteEndElement("GetQueueUrlResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("GetQueueUrlResponse");
     }
 
     internal static ListDeadLetterSourceQueuesRequest DeserializeListDeadLetterSourceQueuesRequest(Dictionary<string, string> parameters)
@@ -411,10 +400,10 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeListDeadLetterSourceQueuesResponse(ListDeadLetterSourceQueuesResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeListDeadLetterSourceQueuesResponse(ListDeadLetterSourceQueuesResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("ListDeadLetterSourceQueuesResponse", XmlNamespace);
         writer.WriteStartElement("ListDeadLetterSourceQueuesResult");
         if (response.QueueUrls is { Count: > 0 } v38List)
@@ -425,12 +414,11 @@ internal static class SqsQuerySerializers
             }
         }
         if (response.NextToken != null) writer.WriteElementString("NextToken", XmlText(response.NextToken));
-        writer.WriteEndElement();
+        writer.WriteEndElement("ListDeadLetterSourceQueuesResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("ListDeadLetterSourceQueuesResponse");
     }
 
     internal static ListMessageMoveTasksRequest DeserializeListMessageMoveTasksRequest(Dictionary<string, string> parameters)
@@ -445,25 +433,24 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeListMessageMoveTasksResponse(ListMessageMoveTasksResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeListMessageMoveTasksResponse(ListMessageMoveTasksResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("ListMessageMoveTasksResponse", XmlNamespace);
         writer.WriteStartElement("ListMessageMoveTasksResult");
         if (response.Results is { Count: > 0 } v41List)
         {
             foreach (var v41Item in v41List)
             {
-                WriteListMessageMoveTasksResultEntry(writer, "ListMessageMoveTasksResultEntry", v41Item);
+                WriteListMessageMoveTasksResultEntry(ref writer, "ListMessageMoveTasksResultEntry", v41Item);
             }
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement("ListMessageMoveTasksResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("ListMessageMoveTasksResponse");
     }
 
     internal static ListQueueTagsRequest DeserializeListQueueTagsRequest(Dictionary<string, string> parameters)
@@ -475,10 +462,10 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeListQueueTagsResponse(ListQueueTagsResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeListQueueTagsResponse(ListQueueTagsResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("ListQueueTagsResponse", XmlNamespace);
         writer.WriteStartElement("ListQueueTagsResult");
         if (response.Tags is { Count: > 0 } v43Map)
@@ -488,15 +475,14 @@ internal static class SqsQuerySerializers
                 writer.WriteStartElement("Tag");
                 writer.WriteElementString("Key", XmlText(v43Entry.Key));
                 writer.WriteElementString("Value", XmlText(v43Entry.Value));
-                writer.WriteEndElement();
+                writer.WriteEndElement("Tag");
             }
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement("ListQueueTagsResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("ListQueueTagsResponse");
     }
 
     internal static ListQueuesRequest DeserializeListQueuesRequest(Dictionary<string, string> parameters)
@@ -514,10 +500,10 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeListQueuesResponse(ListQueuesResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeListQueuesResponse(ListQueuesResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("ListQueuesResponse", XmlNamespace);
         writer.WriteStartElement("ListQueuesResult");
         if (response.QueueUrls is { Count: > 0 } v47List)
@@ -528,12 +514,11 @@ internal static class SqsQuerySerializers
             }
         }
         if (response.NextToken != null) writer.WriteElementString("NextToken", XmlText(response.NextToken));
-        writer.WriteEndElement();
+        writer.WriteEndElement("ListQueuesResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("ListQueuesResponse");
     }
 
     internal static PurgeQueueRequest DeserializePurgeQueueRequest(Dictionary<string, string> parameters)
@@ -545,16 +530,15 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializePurgeQueueResponse(PurgeQueueResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializePurgeQueueResponse(PurgeQueueResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("PurgeQueueResponse", XmlNamespace);
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("PurgeQueueResponse");
     }
 
     internal static ReceiveMessageRequest DeserializeReceiveMessageRequest(Dictionary<string, string> parameters)
@@ -620,25 +604,24 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeReceiveMessageResponse(ReceiveMessageResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeReceiveMessageResponse(ReceiveMessageResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("ReceiveMessageResponse", XmlNamespace);
         writer.WriteStartElement("ReceiveMessageResult");
         if (response.Messages is { Count: > 0 } v60List)
         {
             foreach (var v60Item in v60List)
             {
-                WriteMessage(writer, "Message", v60Item);
+                WriteMessage(ref writer, "Message", v60Item);
             }
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement("ReceiveMessageResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("ReceiveMessageResponse");
     }
 
     internal static RemovePermissionRequest DeserializeRemovePermissionRequest(Dictionary<string, string> parameters)
@@ -653,16 +636,15 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeRemovePermissionResponse(RemovePermissionResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeRemovePermissionResponse(RemovePermissionResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("RemovePermissionResponse", XmlNamespace);
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("RemovePermissionResponse");
     }
 
     internal static SendMessageRequest DeserializeSendMessageRequest(Dictionary<string, string> parameters)
@@ -716,10 +698,10 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeSendMessageResponse(SendMessageResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeSendMessageResponse(SendMessageResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("SendMessageResponse", XmlNamespace);
         writer.WriteStartElement("SendMessageResult");
         if (response.MD5OfMessageBody != null) writer.WriteElementString("MD5OfMessageBody", XmlText(response.MD5OfMessageBody));
@@ -727,12 +709,11 @@ internal static class SqsQuerySerializers
         if (response.MD5OfMessageSystemAttributes != null) writer.WriteElementString("MD5OfMessageSystemAttributes", XmlText(response.MD5OfMessageSystemAttributes));
         if (response.MessageId != null) writer.WriteElementString("MessageId", XmlText(response.MessageId));
         if (response.SequenceNumber != null) writer.WriteElementString("SequenceNumber", XmlText(response.SequenceNumber));
-        writer.WriteEndElement();
+        writer.WriteEndElement("SendMessageResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("SendMessageResponse");
     }
 
     internal static SendMessageBatchRequest DeserializeSendMessageBatchRequest(Dictionary<string, string> parameters)
@@ -759,32 +740,31 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeSendMessageBatchResponse(SendMessageBatchResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeSendMessageBatchResponse(SendMessageBatchResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("SendMessageBatchResponse", XmlNamespace);
         writer.WriteStartElement("SendMessageBatchResult");
         if (response.Successful is { Count: > 0 } v75List)
         {
             foreach (var v75Item in v75List)
             {
-                WriteSendMessageBatchResultEntry(writer, "SendMessageBatchResultEntry", v75Item);
+                WriteSendMessageBatchResultEntry(ref writer, "SendMessageBatchResultEntry", v75Item);
             }
         }
         if (response.Failed is { Count: > 0 } v76List)
         {
             foreach (var v76Item in v76List)
             {
-                WriteBatchResultErrorEntry(writer, "BatchResultErrorEntry", v76Item);
+                WriteBatchResultErrorEntry(ref writer, "BatchResultErrorEntry", v76Item);
             }
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement("SendMessageBatchResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("SendMessageBatchResponse");
     }
 
     internal static SetQueueAttributesRequest DeserializeSetQueueAttributesRequest(Dictionary<string, string> parameters)
@@ -812,16 +792,15 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeSetQueueAttributesResponse(SetQueueAttributesResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeSetQueueAttributesResponse(SetQueueAttributesResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("SetQueueAttributesResponse", XmlNamespace);
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("SetQueueAttributesResponse");
     }
 
     internal static StartMessageMoveTaskRequest DeserializeStartMessageMoveTaskRequest(Dictionary<string, string> parameters)
@@ -839,19 +818,18 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeStartMessageMoveTaskResponse(StartMessageMoveTaskResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeStartMessageMoveTaskResponse(StartMessageMoveTaskResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("StartMessageMoveTaskResponse", XmlNamespace);
         writer.WriteStartElement("StartMessageMoveTaskResult");
         if (response.TaskHandle != null) writer.WriteElementString("TaskHandle", XmlText(response.TaskHandle));
-        writer.WriteEndElement();
+        writer.WriteEndElement("StartMessageMoveTaskResult");
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("StartMessageMoveTaskResponse");
     }
 
     internal static TagQueueRequest DeserializeTagQueueRequest(Dictionary<string, string> parameters)
@@ -879,16 +857,15 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeTagQueueResponse(TagQueueResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeTagQueueResponse(TagQueueResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("TagQueueResponse", XmlNamespace);
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("TagQueueResponse");
     }
 
     internal static UntagQueueRequest DeserializeUntagQueueRequest(Dictionary<string, string> parameters)
@@ -914,16 +891,15 @@ internal static class SqsQuerySerializers
         return request;
     }
 
-    internal static void SerializeUntagQueueResponse(UntagQueueResponse response, IBufferWriter<byte> buffer)
+    internal static void SerializeUntagQueueResponse(UntagQueueResponse response, IBufferWriter<byte> buffer, string? requestId = null)
     {
-        using var stream = new BufferWriterStream(buffer);
-        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);
+        writer.WriteXmlDeclaration();
         writer.WriteStartElement("UntagQueueResponse", XmlNamespace);
         writer.WriteStartElement("ResponseMetadata");
-        writer.WriteElementString("RequestId", Guid.NewGuid().ToString());
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-        writer.Flush();
+        writer.WriteElementString("RequestId", requestId ?? WireResponse.NewRequestId());
+        writer.WriteEndElement("ResponseMetadata");
+        writer.WriteEndElement("UntagQueueResponse");
     }
 
     private static ChangeMessageVisibilityBatchRequestEntry? ReadChangeMessageVisibilityBatchRequestEntry(Dictionary<string, string> parameters, string prefix)
@@ -1073,31 +1049,31 @@ internal static class SqsQuerySerializers
         return hasAny ? structure : null;
     }
 
-    private static void WriteBatchResultErrorEntry(XmlWriter writer, string elementName, BatchResultErrorEntry structure)
+    private static void WriteBatchResultErrorEntry(ref Utf8XmlWriter writer, string elementName, BatchResultErrorEntry structure)
     {
         writer.WriteStartElement(elementName);
         if (structure.Id != null) writer.WriteElementString("Id", XmlText(structure.Id));
         if (structure.SenderFault.HasValue) writer.WriteElementString("SenderFault", structure.SenderFault.Value ? "true" : "false");
         if (structure.Code != null) writer.WriteElementString("Code", XmlText(structure.Code));
         if (structure.Message != null) writer.WriteElementString("Message", XmlText(structure.Message));
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void WriteChangeMessageVisibilityBatchResultEntry(XmlWriter writer, string elementName, ChangeMessageVisibilityBatchResultEntry structure)
+    private static void WriteChangeMessageVisibilityBatchResultEntry(ref Utf8XmlWriter writer, string elementName, ChangeMessageVisibilityBatchResultEntry structure)
     {
         writer.WriteStartElement(elementName);
         if (structure.Id != null) writer.WriteElementString("Id", XmlText(structure.Id));
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void WriteDeleteMessageBatchResultEntry(XmlWriter writer, string elementName, DeleteMessageBatchResultEntry structure)
+    private static void WriteDeleteMessageBatchResultEntry(ref Utf8XmlWriter writer, string elementName, DeleteMessageBatchResultEntry structure)
     {
         writer.WriteStartElement(elementName);
         if (structure.Id != null) writer.WriteElementString("Id", XmlText(structure.Id));
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void WriteListMessageMoveTasksResultEntry(XmlWriter writer, string elementName, ListMessageMoveTasksResultEntry structure)
+    private static void WriteListMessageMoveTasksResultEntry(ref Utf8XmlWriter writer, string elementName, ListMessageMoveTasksResultEntry structure)
     {
         writer.WriteStartElement(elementName);
         if (structure.TaskHandle != null) writer.WriteElementString("TaskHandle", XmlText(structure.TaskHandle));
@@ -1109,10 +1085,10 @@ internal static class SqsQuerySerializers
         if (structure.ApproximateNumberOfMessagesToMove.HasValue) writer.WriteElementString("ApproximateNumberOfMessagesToMove", structure.ApproximateNumberOfMessagesToMove.Value.ToString(CultureInfo.InvariantCulture));
         if (structure.FailureReason != null) writer.WriteElementString("FailureReason", XmlText(structure.FailureReason));
         if (structure.StartedTimestamp.HasValue) writer.WriteElementString("StartedTimestamp", structure.StartedTimestamp.Value.ToString(CultureInfo.InvariantCulture));
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void WriteMessage(XmlWriter writer, string elementName, Message structure)
+    private static void WriteMessage(ref Utf8XmlWriter writer, string elementName, Message structure)
     {
         writer.WriteStartElement(elementName);
         if (structure.MessageId != null) writer.WriteElementString("MessageId", XmlText(structure.MessageId));
@@ -1126,7 +1102,7 @@ internal static class SqsQuerySerializers
                 writer.WriteStartElement("Attribute");
                 writer.WriteElementString("Name", XmlText(v117Entry.Key));
                 writer.WriteElementString("Value", XmlText(v117Entry.Value));
-                writer.WriteEndElement();
+                writer.WriteEndElement("Attribute");
             }
         }
         if (structure.MD5OfMessageAttributes != null) writer.WriteElementString("MD5OfMessageAttributes", XmlText(structure.MD5OfMessageAttributes));
@@ -1136,14 +1112,14 @@ internal static class SqsQuerySerializers
             {
                 writer.WriteStartElement("MessageAttribute");
                 writer.WriteElementString("Name", XmlText(v118Entry.Key));
-                WriteMessageAttributeValue(writer, "Value", v118Entry.Value);
-                writer.WriteEndElement();
+                WriteMessageAttributeValue(ref writer, "Value", v118Entry.Value);
+                writer.WriteEndElement("MessageAttribute");
             }
         }
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void WriteMessageAttributeValue(XmlWriter writer, string elementName, MessageAttributeValue structure)
+    private static void WriteMessageAttributeValue(ref Utf8XmlWriter writer, string elementName, MessageAttributeValue structure)
     {
         writer.WriteStartElement(elementName);
         if (structure.StringValue != null) writer.WriteElementString("StringValue", XmlText(structure.StringValue));
@@ -1163,10 +1139,10 @@ internal static class SqsQuerySerializers
             }
         }
         if (structure.DataType != null) writer.WriteElementString("DataType", XmlText(structure.DataType));
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
-    private static void WriteSendMessageBatchResultEntry(XmlWriter writer, string elementName, SendMessageBatchResultEntry structure)
+    private static void WriteSendMessageBatchResultEntry(ref Utf8XmlWriter writer, string elementName, SendMessageBatchResultEntry structure)
     {
         writer.WriteStartElement(elementName);
         if (structure.Id != null) writer.WriteElementString("Id", XmlText(structure.Id));
@@ -1175,7 +1151,7 @@ internal static class SqsQuerySerializers
         if (structure.MD5OfMessageAttributes != null) writer.WriteElementString("MD5OfMessageAttributes", XmlText(structure.MD5OfMessageAttributes));
         if (structure.MD5OfMessageSystemAttributes != null) writer.WriteElementString("MD5OfMessageSystemAttributes", XmlText(structure.MD5OfMessageSystemAttributes));
         if (structure.SequenceNumber != null) writer.WriteElementString("SequenceNumber", XmlText(structure.SequenceNumber));
-        writer.WriteEndElement();
+        writer.WriteEndElement(elementName);
     }
 
     private static MemoryStream ReadBlob(string value) => new(Convert.FromBase64String(value));

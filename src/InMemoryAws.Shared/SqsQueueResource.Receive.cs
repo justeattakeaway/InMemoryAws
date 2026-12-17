@@ -13,7 +13,13 @@ internal sealed partial class SqsQueueResource
     /// <param name="VisibilityTimeout">How long received messages stay in flight; zero makes them visible again as the receive returns.</param>
     /// <param name="WaitTime">How long to wait for a message when none is visible; zero for a short poll.</param>
     /// <param name="AttemptId">A FIFO receive's <c>ReceiveRequestAttemptId</c>: a retry under the same id gets the same batch back.</param>
-    internal readonly record struct ReceiveRequest(int MaxMessages, TimeSpan VisibilityTimeout, TimeSpan WaitTime, string? AttemptId);
+    internal readonly record struct ReceiveRequest(
+        int MaxMessages,
+        TimeSpan VisibilityTimeout,
+        TimeSpan WaitTime,
+        string? AttemptId,
+        bool IncludeSystemAttributes = true,
+        bool IncludeMessageAttributes = true);
 
     /// <summary>
     /// Receives up to <see cref="ReceiveRequest.MaxMessages"/> visible messages, waiting up to
@@ -86,7 +92,7 @@ internal sealed partial class SqsQueueResource
             {
                 // Handed to this receive alone. If it was due for the dead-letter queue instead,
                 // the next time round goes back to waiting.
-                TryDeliver(handedMessage, TimeProvider.GetUtcNow(), batch, groupId: null, group: null);
+                TryDeliver(handedMessage, TimeProvider.GetUtcNow(), batch, receive, groupId: null, group: null);
             }
         }
 
@@ -95,7 +101,7 @@ internal sealed partial class SqsQueueResource
             var now = TimeProvider.GetUtcNow();
             while (batch.Count < receive.MaxMessages && _waiting.TryDequeue(out var message))
             {
-                TryDeliver(message, now, batch, groupId: null, group: null);
+                TryDeliver(message, now, batch, receive, groupId: null, group: null);
             }
         }
     }
@@ -213,7 +219,7 @@ internal sealed partial class SqsQueueResource
                 while (batch.Count < receive.MaxMessages && held.Waiting.First is { } head)
                 {
                     held.Waiting.RemoveFirst();
-                    TryDeliver(head.Value, now, batch, groupId, held);
+                    TryDeliver(head.Value, now, batch, receive, groupId, held);
                 }
 
                 return true;
@@ -229,7 +235,7 @@ internal sealed partial class SqsQueueResource
     /// <see cref="MaxReceiveCount"/> (redriven). On a FIFO queue the caller holds <paramref name="group"/>'s lock.
     /// </summary>
     /// <remarks>The message's visibility timeout is not started: <see cref="ReceiveAsync"/> starts it once the batch is complete.</remarks>
-    private void TryDeliver(Message message, DateTimeOffset now, List<Message> batch, string? groupId, FifoGroup? group)
+    private void TryDeliver(Message message, DateTimeOffset now, List<Message> batch, ReceiveRequest receive, string? groupId, FifoGroup? group)
     {
         if (IsExpired(message, now))
         {
@@ -268,10 +274,12 @@ internal sealed partial class SqsQueueResource
         }
 
         var receiptHandle = SqsReceiptHandle.Create(this, message.MessageId!, now);
-        var received = CopyOf(message);
+        // When a FIFO receive carries AttemptId, a retry may ask for different attributes, so keep them all.
+        var copyAll = receive.AttemptId is not null;
+        var received = CopyOf(message, copyAll || receive.IncludeSystemAttributes, copyAll || receive.IncludeMessageAttributes);
         received.ReceiptHandle = receiptHandle;
         batch.Add(received);
-        EnterFlight(message, receiptHandle, Timeout.InfiniteTimeSpan, groupId, group);
+        EnterFlight(message, receiptHandle, Timeout.InfiniteTimeSpan, now, groupId, group);
     }
 
     private bool IsAtMaxReceiveCount(Message message)

@@ -12,11 +12,11 @@ internal static partial class SnsWireProtocol
 {
     /// <summary>
     /// Runs the Sns operation named <paramref name="action"/> and writes its XML response.
-    /// Returns false, writing nothing, when Sns has no such operation.
+    /// Returns the request id, or null (writing nothing) when Sns has no such operation.
     /// </summary>
-    private static async ValueTask<bool> TryDispatchAsync(
+    private static async ValueTask<string?> TryDispatchAsync(
         string action,
-        ReadOnlyMemory<byte> parameters,
+        Dictionary<string, string> parameters,
         InternalSnsClient client,
         IBufferWriter<byte> output,
         CancellationToken cancellationToken)
@@ -25,300 +25,342 @@ internal static partial class SnsWireProtocol
         {
             case "AddPermission":
             {
-                var request = SnsQuerySerializers.DeserializeAddPermissionRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeAddPermissionRequest(parameters);
                 var response = await client.AddPermissionAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeAddPermissionResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeAddPermissionResponse(response, output, requestId);
+                return requestId;
             }
             case "CheckIfPhoneNumberIsOptedOut":
             {
-                var request = SnsQuerySerializers.DeserializeCheckIfPhoneNumberIsOptedOutRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeCheckIfPhoneNumberIsOptedOutRequest(parameters);
                 var response = await client.CheckIfPhoneNumberIsOptedOutAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeCheckIfPhoneNumberIsOptedOutResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeCheckIfPhoneNumberIsOptedOutResponse(response, output, requestId);
+                return requestId;
             }
             case "ConfirmSubscription":
             {
-                var request = SnsQuerySerializers.DeserializeConfirmSubscriptionRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeConfirmSubscriptionRequest(parameters);
                 var response = await client.ConfirmSubscriptionAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeConfirmSubscriptionResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeConfirmSubscriptionResponse(response, output, requestId);
+                return requestId;
             }
             case "CreatePlatformApplication":
             {
-                var request = SnsQuerySerializers.DeserializeCreatePlatformApplicationRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeCreatePlatformApplicationRequest(parameters);
                 var response = await client.CreatePlatformApplicationAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeCreatePlatformApplicationResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeCreatePlatformApplicationResponse(response, output, requestId);
+                return requestId;
             }
             case "CreatePlatformEndpoint":
             {
-                var request = SnsQuerySerializers.DeserializeCreatePlatformEndpointRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeCreatePlatformEndpointRequest(parameters);
                 var response = await client.CreatePlatformEndpointAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeCreatePlatformEndpointResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeCreatePlatformEndpointResponse(response, output, requestId);
+                return requestId;
             }
             case "CreateSMSSandboxPhoneNumber":
             {
-                var request = SnsQuerySerializers.DeserializeCreateSMSSandboxPhoneNumberRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeCreateSMSSandboxPhoneNumberRequest(parameters);
                 var response = await client.CreateSMSSandboxPhoneNumberAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeCreateSMSSandboxPhoneNumberResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeCreateSMSSandboxPhoneNumberResponse(response, output, requestId);
+                return requestId;
             }
             case "CreateTopic":
             {
-                var request = SnsQuerySerializers.DeserializeCreateTopicRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeCreateTopicRequest(parameters);
                 var response = await client.CreateTopicAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeCreateTopicResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeCreateTopicResponse(response, output, requestId);
+                return requestId;
             }
             case "DeleteEndpoint":
             {
-                var request = SnsQuerySerializers.DeserializeDeleteEndpointRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeDeleteEndpointRequest(parameters);
                 var response = await client.DeleteEndpointAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeDeleteEndpointResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeDeleteEndpointResponse(response, output, requestId);
+                return requestId;
             }
             case "DeletePlatformApplication":
             {
-                var request = SnsQuerySerializers.DeserializeDeletePlatformApplicationRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeDeletePlatformApplicationRequest(parameters);
                 var response = await client.DeletePlatformApplicationAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeDeletePlatformApplicationResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeDeletePlatformApplicationResponse(response, output, requestId);
+                return requestId;
             }
             case "DeleteSMSSandboxPhoneNumber":
             {
-                var request = SnsQuerySerializers.DeserializeDeleteSMSSandboxPhoneNumberRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeDeleteSMSSandboxPhoneNumberRequest(parameters);
                 var response = await client.DeleteSMSSandboxPhoneNumberAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeDeleteSMSSandboxPhoneNumberResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeDeleteSMSSandboxPhoneNumberResponse(response, output, requestId);
+                return requestId;
             }
             case "DeleteTopic":
             {
-                var request = SnsQuerySerializers.DeserializeDeleteTopicRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeDeleteTopicRequest(parameters);
                 var response = await client.DeleteTopicAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeDeleteTopicResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeDeleteTopicResponse(response, output, requestId);
+                return requestId;
             }
             case "GetDataProtectionPolicy":
             {
-                var request = SnsQuerySerializers.DeserializeGetDataProtectionPolicyRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeGetDataProtectionPolicyRequest(parameters);
                 var response = await client.GetDataProtectionPolicyAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeGetDataProtectionPolicyResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeGetDataProtectionPolicyResponse(response, output, requestId);
+                return requestId;
             }
             case "GetEndpointAttributes":
             {
-                var request = SnsQuerySerializers.DeserializeGetEndpointAttributesRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeGetEndpointAttributesRequest(parameters);
                 var response = await client.GetEndpointAttributesAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeGetEndpointAttributesResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeGetEndpointAttributesResponse(response, output, requestId);
+                return requestId;
             }
             case "GetPlatformApplicationAttributes":
             {
-                var request = SnsQuerySerializers.DeserializeGetPlatformApplicationAttributesRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeGetPlatformApplicationAttributesRequest(parameters);
                 var response = await client.GetPlatformApplicationAttributesAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeGetPlatformApplicationAttributesResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeGetPlatformApplicationAttributesResponse(response, output, requestId);
+                return requestId;
             }
             case "GetSMSAttributes":
             {
-                var request = SnsQuerySerializers.DeserializeGetSMSAttributesRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeGetSMSAttributesRequest(parameters);
                 var response = await client.GetSMSAttributesAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeGetSMSAttributesResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeGetSMSAttributesResponse(response, output, requestId);
+                return requestId;
             }
             case "GetSMSSandboxAccountStatus":
             {
-                var request = SnsQuerySerializers.DeserializeGetSMSSandboxAccountStatusRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeGetSMSSandboxAccountStatusRequest(parameters);
                 var response = await client.GetSMSSandboxAccountStatusAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeGetSMSSandboxAccountStatusResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeGetSMSSandboxAccountStatusResponse(response, output, requestId);
+                return requestId;
             }
             case "GetSubscriptionAttributes":
             {
-                var request = SnsQuerySerializers.DeserializeGetSubscriptionAttributesRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeGetSubscriptionAttributesRequest(parameters);
                 var response = await client.GetSubscriptionAttributesAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeGetSubscriptionAttributesResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeGetSubscriptionAttributesResponse(response, output, requestId);
+                return requestId;
             }
             case "GetTopicAttributes":
             {
-                var request = SnsQuerySerializers.DeserializeGetTopicAttributesRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeGetTopicAttributesRequest(parameters);
                 var response = await client.GetTopicAttributesAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeGetTopicAttributesResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeGetTopicAttributesResponse(response, output, requestId);
+                return requestId;
             }
             case "ListEndpointsByPlatformApplication":
             {
-                var request = SnsQuerySerializers.DeserializeListEndpointsByPlatformApplicationRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeListEndpointsByPlatformApplicationRequest(parameters);
                 var response = await client.ListEndpointsByPlatformApplicationAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeListEndpointsByPlatformApplicationResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeListEndpointsByPlatformApplicationResponse(response, output, requestId);
+                return requestId;
             }
             case "ListOriginationNumbers":
             {
-                var request = SnsQuerySerializers.DeserializeListOriginationNumbersRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeListOriginationNumbersRequest(parameters);
                 var response = await client.ListOriginationNumbersAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeListOriginationNumbersResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeListOriginationNumbersResponse(response, output, requestId);
+                return requestId;
             }
             case "ListPhoneNumbersOptedOut":
             {
-                var request = SnsQuerySerializers.DeserializeListPhoneNumbersOptedOutRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeListPhoneNumbersOptedOutRequest(parameters);
                 var response = await client.ListPhoneNumbersOptedOutAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeListPhoneNumbersOptedOutResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeListPhoneNumbersOptedOutResponse(response, output, requestId);
+                return requestId;
             }
             case "ListPlatformApplications":
             {
-                var request = SnsQuerySerializers.DeserializeListPlatformApplicationsRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeListPlatformApplicationsRequest(parameters);
                 var response = await client.ListPlatformApplicationsAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeListPlatformApplicationsResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeListPlatformApplicationsResponse(response, output, requestId);
+                return requestId;
             }
             case "ListSMSSandboxPhoneNumbers":
             {
-                var request = SnsQuerySerializers.DeserializeListSMSSandboxPhoneNumbersRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeListSMSSandboxPhoneNumbersRequest(parameters);
                 var response = await client.ListSMSSandboxPhoneNumbersAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeListSMSSandboxPhoneNumbersResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeListSMSSandboxPhoneNumbersResponse(response, output, requestId);
+                return requestId;
             }
             case "ListSubscriptions":
             {
-                var request = SnsQuerySerializers.DeserializeListSubscriptionsRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeListSubscriptionsRequest(parameters);
                 var response = await client.ListSubscriptionsAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeListSubscriptionsResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeListSubscriptionsResponse(response, output, requestId);
+                return requestId;
             }
             case "ListSubscriptionsByTopic":
             {
-                var request = SnsQuerySerializers.DeserializeListSubscriptionsByTopicRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeListSubscriptionsByTopicRequest(parameters);
                 var response = await client.ListSubscriptionsByTopicAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeListSubscriptionsByTopicResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeListSubscriptionsByTopicResponse(response, output, requestId);
+                return requestId;
             }
             case "ListTagsForResource":
             {
-                var request = SnsQuerySerializers.DeserializeListTagsForResourceRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeListTagsForResourceRequest(parameters);
                 var response = await client.ListTagsForResourceAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeListTagsForResourceResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeListTagsForResourceResponse(response, output, requestId);
+                return requestId;
             }
             case "ListTopics":
             {
-                var request = SnsQuerySerializers.DeserializeListTopicsRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeListTopicsRequest(parameters);
                 var response = await client.ListTopicsAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeListTopicsResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeListTopicsResponse(response, output, requestId);
+                return requestId;
             }
             case "OptInPhoneNumber":
             {
-                var request = SnsQuerySerializers.DeserializeOptInPhoneNumberRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeOptInPhoneNumberRequest(parameters);
                 var response = await client.OptInPhoneNumberAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeOptInPhoneNumberResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeOptInPhoneNumberResponse(response, output, requestId);
+                return requestId;
             }
             case "Publish":
             {
-                var request = SnsQuerySerializers.DeserializePublishRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializePublishRequest(parameters);
                 var response = await client.PublishAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializePublishResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializePublishResponse(response, output, requestId);
+                return requestId;
             }
             case "PublishBatch":
             {
-                var request = SnsQuerySerializers.DeserializePublishBatchRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializePublishBatchRequest(parameters);
                 var response = await client.PublishBatchAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializePublishBatchResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializePublishBatchResponse(response, output, requestId);
+                return requestId;
             }
             case "PutDataProtectionPolicy":
             {
-                var request = SnsQuerySerializers.DeserializePutDataProtectionPolicyRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializePutDataProtectionPolicyRequest(parameters);
                 var response = await client.PutDataProtectionPolicyAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializePutDataProtectionPolicyResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializePutDataProtectionPolicyResponse(response, output, requestId);
+                return requestId;
             }
             case "RemovePermission":
             {
-                var request = SnsQuerySerializers.DeserializeRemovePermissionRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeRemovePermissionRequest(parameters);
                 var response = await client.RemovePermissionAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeRemovePermissionResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeRemovePermissionResponse(response, output, requestId);
+                return requestId;
             }
             case "SetEndpointAttributes":
             {
-                var request = SnsQuerySerializers.DeserializeSetEndpointAttributesRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeSetEndpointAttributesRequest(parameters);
                 var response = await client.SetEndpointAttributesAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeSetEndpointAttributesResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeSetEndpointAttributesResponse(response, output, requestId);
+                return requestId;
             }
             case "SetPlatformApplicationAttributes":
             {
-                var request = SnsQuerySerializers.DeserializeSetPlatformApplicationAttributesRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeSetPlatformApplicationAttributesRequest(parameters);
                 var response = await client.SetPlatformApplicationAttributesAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeSetPlatformApplicationAttributesResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeSetPlatformApplicationAttributesResponse(response, output, requestId);
+                return requestId;
             }
             case "SetSMSAttributes":
             {
-                var request = SnsQuerySerializers.DeserializeSetSMSAttributesRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeSetSMSAttributesRequest(parameters);
                 var response = await client.SetSMSAttributesAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeSetSMSAttributesResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeSetSMSAttributesResponse(response, output, requestId);
+                return requestId;
             }
             case "SetSubscriptionAttributes":
             {
-                var request = SnsQuerySerializers.DeserializeSetSubscriptionAttributesRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeSetSubscriptionAttributesRequest(parameters);
                 var response = await client.SetSubscriptionAttributesAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeSetSubscriptionAttributesResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeSetSubscriptionAttributesResponse(response, output, requestId);
+                return requestId;
             }
             case "SetTopicAttributes":
             {
-                var request = SnsQuerySerializers.DeserializeSetTopicAttributesRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeSetTopicAttributesRequest(parameters);
                 var response = await client.SetTopicAttributesAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeSetTopicAttributesResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeSetTopicAttributesResponse(response, output, requestId);
+                return requestId;
             }
             case "Subscribe":
             {
-                var request = SnsQuerySerializers.DeserializeSubscribeRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeSubscribeRequest(parameters);
                 var response = await client.SubscribeAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeSubscribeResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeSubscribeResponse(response, output, requestId);
+                return requestId;
             }
             case "TagResource":
             {
-                var request = SnsQuerySerializers.DeserializeTagResourceRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeTagResourceRequest(parameters);
                 var response = await client.TagResourceAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeTagResourceResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeTagResourceResponse(response, output, requestId);
+                return requestId;
             }
             case "Unsubscribe":
             {
-                var request = SnsQuerySerializers.DeserializeUnsubscribeRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeUnsubscribeRequest(parameters);
                 var response = await client.UnsubscribeAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeUnsubscribeResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeUnsubscribeResponse(response, output, requestId);
+                return requestId;
             }
             case "UntagResource":
             {
-                var request = SnsQuerySerializers.DeserializeUntagResourceRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeUntagResourceRequest(parameters);
                 var response = await client.UntagResourceAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeUntagResourceResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeUntagResourceResponse(response, output, requestId);
+                return requestId;
             }
             case "VerifySMSSandboxPhoneNumber":
             {
-                var request = SnsQuerySerializers.DeserializeVerifySMSSandboxPhoneNumberRequest(parameters.Span);
+                var request = SnsQuerySerializers.DeserializeVerifySMSSandboxPhoneNumberRequest(parameters);
                 var response = await client.VerifySMSSandboxPhoneNumberAsync(request, cancellationToken).ConfigureAwait(false);
-                SnsQuerySerializers.SerializeVerifySMSSandboxPhoneNumberResponse(response, output);
-                return true;
+                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
+                SnsQuerySerializers.SerializeVerifySMSSandboxPhoneNumberResponse(response, output, requestId);
+                return requestId;
             }
             default:
-                return false;
+                return null;
         }
     }
 }

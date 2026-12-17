@@ -96,7 +96,6 @@ internal sealed class SqsQueryCodeGenerator
         code.AppendLine();
         code.AppendLine("using System.Buffers;");
         code.AppendLine("using System.Globalization;");
-        code.AppendLine("using System.Xml;");
         code.AppendLine($"using {_modelNamespace};");
         code.AppendLine();
         code.AppendLine("namespace InMemoryAws.Http.Handlers;");
@@ -186,9 +185,9 @@ internal sealed class SqsQueryCodeGenerator
         code.AppendLine("{");
         code.AppendLine("    /// <summary>");
         code.AppendLine("    /// Runs the SQS operation named <paramref name=\"action\"/> and writes its XML response.");
-        code.AppendLine("    /// Returns false, writing nothing, when SQS has no such operation.");
+        code.AppendLine("    /// Returns the request id, or null (writing nothing) when SQS has no such operation.");
         code.AppendLine("    /// </summary>");
-        code.AppendLine("    private static async ValueTask<bool> TryDispatchQueryAsync(");
+        code.AppendLine("    private static async ValueTask<string?> TryDispatchQueryAsync(");
         code.AppendLine("        string action,");
         code.AppendLine("        Dictionary<string, string> parameters,");
         code.AppendLine("        InternalSqsClient client,");
@@ -209,13 +208,14 @@ internal sealed class SqsQueryCodeGenerator
             code.AppendLine("            {");
             code.AppendLine($"                var request = SqsQuerySerializers.Deserialize{opName}Request(parameters);");
             code.AppendLine($"                var response = await client.{opName}Async(request, cancellationToken).ConfigureAwait(false);");
-            code.AppendLine($"                SqsQuerySerializers.Serialize{opName}Response(response, output);");
-            code.AppendLine("                return true;");
+            code.AppendLine("                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();");
+            code.AppendLine($"                SqsQuerySerializers.Serialize{opName}Response(response, output, requestId);");
+            code.AppendLine("                return requestId;");
             code.AppendLine("            }");
         }
 
         code.AppendLine("            default:");
-        code.AppendLine("                return false;");
+        code.AppendLine("                return null;");
         code.AppendLine("        }");
         code.AppendLine("    }");
         code.AppendLine();
@@ -248,10 +248,10 @@ internal sealed class SqsQueryCodeGenerator
 
     private void GenerateResponseSerializer(StringBuilder code, string opName, string? shapeName)
     {
-        code.AppendLine($"    internal static void Serialize{opName}Response({opName}Response response, IBufferWriter<byte> buffer)");
+        code.AppendLine($"    internal static void Serialize{opName}Response({opName}Response response, IBufferWriter<byte> buffer, string? requestId = null)");
         code.AppendLine("    {");
-        code.AppendLine("        using var stream = new BufferWriterStream(buffer);");
-        code.AppendLine("        using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });");
+        code.AppendLine("        var writer = new Utf8XmlWriter(buffer, entitizeNewLines: true);");
+        code.AppendLine("        writer.WriteXmlDeclaration();");
         code.AppendLine($"        writer.WriteStartElement(\"{opName}Response\", XmlNamespace);");
         if (shapeName is not null)
         {
@@ -261,14 +261,13 @@ internal sealed class SqsQueryCodeGenerator
                 GenerateMemberWrite(code, "        ", shapeName, member.Name, member.Value, $"response.{Property(member.Name)}");
             }
 
-            code.AppendLine("        writer.WriteEndElement();");
+            code.AppendLine($"        writer.WriteEndElement(\"{opName}Result\");");
         }
 
         code.AppendLine("        writer.WriteStartElement(\"ResponseMetadata\");");
-        code.AppendLine("        writer.WriteElementString(\"RequestId\", Guid.NewGuid().ToString());");
-        code.AppendLine("        writer.WriteEndElement();");
-        code.AppendLine("        writer.WriteEndElement();");
-        code.AppendLine("        writer.Flush();");
+        code.AppendLine("        writer.WriteElementString(\"RequestId\", requestId ?? WireResponse.NewRequestId());");
+        code.AppendLine("        writer.WriteEndElement(\"ResponseMetadata\");");
+        code.AppendLine($"        writer.WriteEndElement(\"{opName}Response\");");
         code.AppendLine("    }");
         code.AppendLine();
     }
@@ -291,7 +290,7 @@ internal sealed class SqsQueryCodeGenerator
 
     private void GenerateStructureWriter(StringBuilder code, string shapeName)
     {
-        code.AppendLine($"    private static void Write{shapeName}(XmlWriter writer, string elementName, {shapeName} structure)");
+        code.AppendLine($"    private static void Write{shapeName}(ref Utf8XmlWriter writer, string elementName, {shapeName} structure)");
         code.AppendLine("    {");
         code.AppendLine("        writer.WriteStartElement(elementName);");
         foreach (var member in Members(shapeName))
@@ -299,7 +298,7 @@ internal sealed class SqsQueryCodeGenerator
             GenerateMemberWrite(code, "        ", shapeName, member.Name, member.Value, $"structure.{Property(member.Name)}");
         }
 
-        code.AppendLine("        writer.WriteEndElement();");
+        code.AppendLine("        writer.WriteEndElement(elementName);");
         code.AppendLine("    }");
         code.AppendLine();
     }
@@ -468,7 +467,7 @@ internal sealed class SqsQueryCodeGenerator
                 code.AppendLine($"{indent}    }}");
                 if (!flattened)
                 {
-                    code.AppendLine($"{indent}    writer.WriteEndElement();");
+                    code.AppendLine($"{indent}    writer.WriteEndElement(\"{wireName}\");");
                 }
 
                 code.AppendLine($"{indent}}}");
@@ -490,14 +489,15 @@ internal sealed class SqsQueryCodeGenerator
 
                 code.AppendLine($"{indent}    foreach (var {v}Entry in {v}Map)");
                 code.AppendLine($"{indent}    {{");
-                code.AppendLine($"{indent}        writer.WriteStartElement(\"{(flattened ? wireName : "entry")}\");");
+                var entryElem = flattened ? wireName : "entry";
+                code.AppendLine($"{indent}        writer.WriteStartElement(\"{entryElem}\");");
                 code.AppendLine($"{indent}        writer.WriteElementString(\"{keyName}\", XmlText({v}Entry.Key));");
                 AppendItemWrite(code, $"{indent}        ", valueShapeName, valueType, valueName, $"{v}Entry.Value");
-                code.AppendLine($"{indent}        writer.WriteEndElement();");
+                code.AppendLine($"{indent}        writer.WriteEndElement(\"{entryElem}\");");
                 code.AppendLine($"{indent}    }}");
                 if (!flattened)
                 {
-                    code.AppendLine($"{indent}    writer.WriteEndElement();");
+                    code.AppendLine($"{indent}    writer.WriteEndElement(\"{wireName}\");");
                 }
 
                 code.AppendLine($"{indent}}}");
@@ -505,7 +505,7 @@ internal sealed class SqsQueryCodeGenerator
             }
             case "structure":
                 _pendingHelpers.Add($"WriteStructure_{targetShapeName}");
-                code.AppendLine($"{indent}if ({valueExpr} != null) Write{targetShapeName}(writer, \"{wireName}\", {valueExpr});");
+                code.AppendLine($"{indent}if ({valueExpr} != null) Write{targetShapeName}(ref writer, \"{wireName}\", {valueExpr});");
                 break;
             default:
                 throw new NotSupportedException($"{ownerShape}.{memberName}: Query writing of '{type}' is not supported.");
@@ -524,7 +524,7 @@ internal sealed class SqsQueryCodeGenerator
                 break;
             case "structure":
                 _pendingHelpers.Add($"WriteStructure_{shapeName}");
-                code.AppendLine($"{indent}Write{shapeName}(writer, \"{elementName}\", {valueExpr});");
+                code.AppendLine($"{indent}Write{shapeName}(ref writer, \"{elementName}\", {valueExpr});");
                 break;
             default:
                 throw new NotSupportedException($"{shapeName}: Query writing of '{type}' items is not supported.");

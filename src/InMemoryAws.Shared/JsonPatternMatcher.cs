@@ -25,24 +25,90 @@ namespace InMemoryAws;
 /// </remarks>
 internal static class JsonPatternMatcher
 {
-    public static bool Matches(JsonObject pattern, JsonObject? document)
+    /// <summary>Pre-expanded pattern rules, compiled once when a filter policy or rule pattern is configured.</summary>
+    internal sealed class CompiledPattern
     {
-        var fields = new Dictionary<string, List<FieldValue>>(StringComparer.Ordinal);
-        if (document is not null)
-        {
-            Flatten(document, path: null, [], fields);
-        }
+        internal List<List<KeyCondition>> Rules { get; }
 
-        return ExpandRules(pattern, path: null).Any(rule => MatchesRule(rule, fields));
+        public bool IsEmpty { get; }
+
+        internal CompiledPattern(List<List<KeyCondition>> rules, bool isEmpty)
+        {
+            Rules = rules;
+            IsEmpty = isEmpty;
+        }
     }
 
+    /// <summary>Flattened leaf values of a document, reusable across multiple patterns for the same message.</summary>
+    internal sealed class FlattenedDocument
+    {
+        internal Dictionary<string, List<FieldValue>> Fields { get; }
+
+        internal FlattenedDocument(Dictionary<string, List<FieldValue>> fields) => Fields = fields;
+    }
+
+    public static CompiledPattern Compile(JsonObject pattern) =>
+        new(ExpandRules(pattern, path: null), pattern.Count == 0);
+
+    public static FlattenedDocument FlattenDocument(JsonObject? document)
+    {
+        var fields = new Dictionary<string, List<FieldValue>>(document?.Count ?? 0, StringComparer.Ordinal);
+        if (document is not null)
+        {
+            Flatten(document, path: null, elements: null, fields);
+        }
+
+        return new FlattenedDocument(fields);
+    }
+
+    public static bool Matches(CompiledPattern compiled, FlattenedDocument document)
+    {
+        var rules = compiled.Rules;
+        for (var i = 0; i < rules.Count; i++)
+        {
+            if (MatchesRule(rules[i], document.Fields))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool Matches(CompiledPattern compiled, JsonObject? document) =>
+        Matches(compiled, FlattenDocument(document));
+
+    public static bool Matches(JsonObject pattern, JsonObject? document) =>
+        Matches(Compile(pattern), FlattenDocument(document));
+
+    private static readonly (JsonArray Array, int Index)[] EmptyElements = [];
+
     /// <summary>A value of the document, with the array elements it lies within.</summary>
-    private sealed record FieldValue(JsonNode? Value, (JsonArray Array, int Index)[] Elements);
+    internal sealed record FieldValue(JsonNode? Value, (JsonArray Array, int Index)[] Elements);
 
     /// <summary>One key of a rule: the dotted path it names and the candidates its value may match.</summary>
-    private sealed record KeyCondition(string Path, JsonArray Candidates);
+    internal sealed class KeyCondition
+    {
+        public string Path { get; }
+        public JsonArray Candidates { get; }
+        public bool HasExistsFalse { get; }
 
-    private static void Flatten(JsonNode? node, string? path, List<(JsonArray, int)> elements, Dictionary<string, List<FieldValue>> fields)
+        public KeyCondition(string path, JsonArray candidates)
+        {
+            Path = path;
+            Candidates = candidates;
+            for (var i = 0; i < candidates.Count; i++)
+            {
+                if (IsExistsFalse(candidates[i]))
+                {
+                    HasExistsFalse = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    private static void Flatten(JsonNode? node, string? path, List<(JsonArray, int)>? elements, Dictionary<string, List<FieldValue>> fields)
     {
         switch (node)
         {
@@ -54,6 +120,7 @@ internal static class JsonPatternMatcher
                 break;
 
             case JsonArray array:
+                elements ??= [];
                 for (var i = 0; i < array.Count; i++)
                 {
                     elements.Add((array, i));
@@ -70,9 +137,10 @@ internal static class JsonPatternMatcher
 
                 if (!fields.TryGetValue(path, out var values))
                 {
-                    fields[path] = values = [];
+                    fields[path] = values = new List<FieldValue>(1);
                 }
-                values.Add(new FieldValue(node, [.. elements]));
+
+                values.Add(new FieldValue(node, elements is { Count: > 0 } ? elements.ToArray() : EmptyElements));
                 break;
         }
     }
@@ -112,28 +180,68 @@ internal static class JsonPatternMatcher
 
     private static bool MatchesRule(List<KeyCondition> rule, Dictionary<string, List<FieldValue>> fields)
     {
-        // For each key that needs a value, the document's values that satisfy it.
-        var choices = new List<List<FieldValue>>();
-        foreach (var condition in rule)
+        // Only keys whose matching values all lie inside arrays can constrain each other's array
+        // placement; flat/scalar matches skip placement search with zero allocations.
+        List<List<FieldValue>>? choices = null;
+        for (var i = 0; i < rule.Count; i++)
         {
+            var condition = rule[i];
             if (!fields.TryGetValue(condition.Path, out var values))
             {
-                if (condition.Candidates.Any(IsExistsFalse))
+                if (condition.HasExistsFalse)
                 {
                     continue;
                 }
+
                 return false;
             }
 
-            var matching = values.Where(v => condition.Candidates.Any(c => MatchCandidate(c, v.Value))).ToList();
-            if (matching.Count == 0)
+            List<FieldValue>? arrayBound = null;
+            var matchedScalar = false;
+            for (var j = 0; j < values.Count; j++)
+            {
+                var v = values[j];
+                if (!MatchesAnyCandidate(condition.Candidates, v.Value))
+                {
+                    continue;
+                }
+
+                if (v.Elements.Length == 0)
+                {
+                    matchedScalar = true;
+                    break;
+                }
+
+                (arrayBound ??= []).Add(v);
+            }
+
+            if (matchedScalar)
+            {
+                continue;
+            }
+
+            if (arrayBound is null)
             {
                 return false;
             }
-            choices.Add(matching);
+
+            (choices ??= []).Add(arrayBound);
         }
 
-        return choices.Count < 2 || ChooseConsistent(DistinctPlacements(choices), 0, []);
+        return choices is null || choices.Count < 2 || ChooseConsistent(DistinctPlacements(choices), 0, []);
+    }
+
+    private static bool MatchesAnyCandidate(JsonArray candidates, JsonNode? value)
+    {
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            if (MatchCandidate(candidates[i], value))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

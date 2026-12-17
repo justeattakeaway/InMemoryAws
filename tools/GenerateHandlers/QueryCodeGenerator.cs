@@ -36,7 +36,6 @@ internal sealed class QueryCodeGenerator
         code.AppendLine("using System.Buffers;");
         code.AppendLine("using System.Globalization;");
         code.AppendLine("using System.Text;");
-        code.AppendLine("using System.Xml;");
         code.AppendLine($"using {_modelNamespace};");
         // Disambiguate types that conflict with ASP.NET Core (e.g., Endpoint vs Microsoft.AspNetCore.Http.Endpoint)
         code.AppendLine($"using Endpoint = {_modelNamespace}.Endpoint;");
@@ -89,9 +88,11 @@ internal sealed class QueryCodeGenerator
 
     private void GenerateRequestDeserializer(StringBuilder code, string opName, JsonElement inputShape)
     {
-        code.AppendLine($"    internal static {opName}Request Deserialize{opName}Request(ReadOnlySpan<byte> requestBytes)");
+        code.AppendLine($"    internal static {opName}Request Deserialize{opName}Request(ReadOnlySpan<byte> requestBytes) =>");
+        code.AppendLine($"        Deserialize{opName}Request(QueryStringParser.Parse(requestBytes));");
+        code.AppendLine();
+        code.AppendLine($"    internal static {opName}Request Deserialize{opName}Request(Dictionary<string, string> queryParams)");
         code.AppendLine("    {");
-        code.AppendLine("        var queryParams = QueryStringParser.Parse(requestBytes);");
         code.AppendLine($"        var request = new {opName}Request();");
         code.AppendLine();
 
@@ -166,11 +167,10 @@ internal sealed class QueryCodeGenerator
 
     private void GenerateResponseSerializer(StringBuilder code, string opName, JsonElement outputShape, string resultWrapper)
     {
-        code.AppendLine($"    internal static void Serialize{opName}Response({opName}Response response, IBufferWriter<byte> buffer)");
+        code.AppendLine($"    internal static void Serialize{opName}Response({opName}Response response, IBufferWriter<byte> buffer, string? requestId = null)");
         code.AppendLine("    {");
-        code.AppendLine("        using var stream = new BufferWriterStream(buffer);");
-        code.AppendLine("        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };");
-        code.AppendLine("        using var writer = XmlWriter.Create(stream, settings);");
+        code.AppendLine("        var writer = new Utf8XmlWriter(buffer);");
+        code.AppendLine("        writer.WriteXmlDeclaration();");
         code.AppendLine($"        writer.WriteStartElement(\"{opName}Response\", \"{_xmlNamespace}\");");
         code.AppendLine($"        writer.WriteStartElement(\"{resultWrapper}\");");
 
@@ -188,29 +188,26 @@ internal sealed class QueryCodeGenerator
             }
         }
 
-        code.AppendLine("        writer.WriteEndElement(); // Result");
+        code.AppendLine($"        writer.WriteEndElement(\"{resultWrapper}\");");
         code.AppendLine("        writer.WriteStartElement(\"ResponseMetadata\");");
-        code.AppendLine("        writer.WriteElementString(\"RequestId\", System.Guid.NewGuid().ToString());");
-        code.AppendLine("        writer.WriteEndElement(); // ResponseMetadata");
-        code.AppendLine("        writer.WriteEndElement(); // Response");
-        code.AppendLine("        writer.Flush();");
+        code.AppendLine("        writer.WriteElementString(\"RequestId\", requestId ?? WireResponse.NewRequestId());");
+        code.AppendLine("        writer.WriteEndElement(\"ResponseMetadata\");");
+        code.AppendLine($"        writer.WriteEndElement(\"{opName}Response\");");
         code.AppendLine("    }");
         code.AppendLine();
     }
 
     private void GenerateEmptyResponseSerializer(StringBuilder code, string opName)
     {
-        code.AppendLine($"    internal static void Serialize{opName}Response({opName}Response response, IBufferWriter<byte> buffer)");
+        code.AppendLine($"    internal static void Serialize{opName}Response({opName}Response response, IBufferWriter<byte> buffer, string? requestId = null)");
         code.AppendLine("    {");
-        code.AppendLine("        using var stream = new BufferWriterStream(buffer);");
-        code.AppendLine("        var settings = new XmlWriterSettings { OmitXmlDeclaration = false, Encoding = new System.Text.UTF8Encoding(false), CloseOutput = false };");
-        code.AppendLine("        using var writer = XmlWriter.Create(stream, settings);");
+        code.AppendLine("        var writer = new Utf8XmlWriter(buffer);");
+        code.AppendLine("        writer.WriteXmlDeclaration();");
         code.AppendLine($"        writer.WriteStartElement(\"{opName}Response\", \"{_xmlNamespace}\");");
         code.AppendLine("        writer.WriteStartElement(\"ResponseMetadata\");");
-        code.AppendLine("        writer.WriteElementString(\"RequestId\", System.Guid.NewGuid().ToString());");
-        code.AppendLine("        writer.WriteEndElement(); // ResponseMetadata");
-        code.AppendLine("        writer.WriteEndElement(); // Response");
-        code.AppendLine("        writer.Flush();");
+        code.AppendLine("        writer.WriteElementString(\"RequestId\", requestId ?? WireResponse.NewRequestId());");
+        code.AppendLine("        writer.WriteEndElement(\"ResponseMetadata\");");
+        code.AppendLine($"        writer.WriteEndElement(\"{opName}Response\");");
         code.AppendLine("    }");
         code.AppendLine();
     }
@@ -245,19 +242,19 @@ internal sealed class QueryCodeGenerator
 
             case "list":
                 code.AppendLine($"            if ({sourceVar}.{csharpPropertyName} != null)");
-                code.AppendLine($"                SerializeList_{shapeName}(writer, \"{memberName}\", {sourceVar}.{csharpPropertyName});");
+                code.AppendLine($"                SerializeList_{shapeName}(ref writer, \"{memberName}\", {sourceVar}.{csharpPropertyName});");
                 _generatedHelpers.Add($"SerializeList_{shapeName}");
                 break;
 
             case "map":
                 code.AppendLine($"            if ({sourceVar}.{csharpPropertyName} != null)");
-                code.AppendLine($"                SerializeMap_{shapeName}(writer, \"{memberName}\", {sourceVar}.{csharpPropertyName});");
+                code.AppendLine($"                SerializeMap_{shapeName}(ref writer, \"{memberName}\", {sourceVar}.{csharpPropertyName});");
                 _generatedHelpers.Add($"SerializeMap_{shapeName}");
                 break;
 
             case "structure":
                 code.AppendLine($"            if ({sourceVar}.{csharpPropertyName} != null)");
-                code.AppendLine($"                SerializeStructure_{shapeName}(writer, \"{memberName}\", {sourceVar}.{csharpPropertyName});");
+                code.AppendLine($"                SerializeStructure_{shapeName}(ref writer, \"{memberName}\", {sourceVar}.{csharpPropertyName});");
                 _generatedHelpers.Add($"SerializeStructure_{shapeName}");
                 break;
         }
@@ -330,7 +327,7 @@ internal sealed class QueryCodeGenerator
 
         code.AppendLine($"    private static List<{csharpType}>? DeserializeList_{shapeName}(Dictionary<string, string> queryParams, string prefix)");
         code.AppendLine("    {");
-        code.AppendLine($"        var list = new List<{csharpType}>();");
+        code.AppendLine($"        List<{csharpType}>? list = null;");
         code.AppendLine("        int index = 1;");
         code.AppendLine("        while (true)");
         code.AppendLine("        {");
@@ -339,7 +336,7 @@ internal sealed class QueryCodeGenerator
         if (memberType == "string")
         {
             code.AppendLine("            if (queryParams.TryGetValue(key, out var value))");
-            code.AppendLine("                list.Add(value);");
+            code.AppendLine("                (list ??= new()).Add(value);");
             code.AppendLine("            else");
             code.AppendLine("                break;");
         }
@@ -348,7 +345,7 @@ internal sealed class QueryCodeGenerator
             _generatedHelpers.Add($"DeserializeStructure_{memberShape}");
             code.AppendLine($"            var item = DeserializeStructure_{memberShape}(queryParams, key);");
             code.AppendLine("            if (item != null)");
-            code.AppendLine("                list.Add(item);");
+            code.AppendLine("                (list ??= new()).Add(item);");
             code.AppendLine("            else");
             code.AppendLine("                break;");
         }
@@ -360,7 +357,7 @@ internal sealed class QueryCodeGenerator
 
         code.AppendLine("            index++;");
         code.AppendLine("        }");
-        code.AppendLine("        return list.Count > 0 ? list : null;");
+        code.AppendLine("        return list;");
         code.AppendLine("    }");
         code.AppendLine();
     }
@@ -386,21 +383,21 @@ internal sealed class QueryCodeGenerator
 
         code.AppendLine($"    private static Dictionary<string, {valueCSharType}>? DeserializeMap_{shapeName}(Dictionary<string, string> queryParams, string prefix)");
         code.AppendLine("    {");
-        code.AppendLine($"        var map = new Dictionary<string, {valueCSharType}>();");
+        code.AppendLine($"        Dictionary<string, {valueCSharType}>? map = null;");
         code.AppendLine("        int index = 1;");
         code.AppendLine("        while (true)");
         code.AppendLine("        {");
         code.AppendLine($"            var keyParam = $\"{{prefix}}.entry.{{index}}.{keyParam}\";");
-        code.AppendLine($"            var valueParam = $\"{{prefix}}.entry.{{index}}.{valueParam}\";");
         code.AppendLine("            if (!queryParams.TryGetValue(keyParam, out var key))");
         code.AppendLine("                break;");
+        code.AppendLine($"            var valueParam = $\"{{prefix}}.entry.{{index}}.{valueParam}\";");
         code.AppendLine();
 
         if (valueType == "string")
         {
             code.AppendLine("            if (queryParams.TryGetValue(valueParam, out var value))");
             code.AppendLine("            {");
-            code.AppendLine("                map[key] = value;");
+            code.AppendLine("                (map ??= new())[key] = value;");
             code.AppendLine("            }");
             code.AppendLine("            else");
             code.AppendLine("                break;");
@@ -412,7 +409,7 @@ internal sealed class QueryCodeGenerator
             code.AppendLine($"                var structure = DeserializeStructure_{valueShape}(queryParams, valueParam);");
             code.AppendLine("                if (structure != null)");
             code.AppendLine("                {");
-            code.AppendLine("                    map[key] = structure;");
+            code.AppendLine("                    (map ??= new())[key] = structure;");
             code.AppendLine("                }");
             code.AppendLine("                else");
             code.AppendLine("                {");
@@ -435,7 +432,7 @@ internal sealed class QueryCodeGenerator
         }
         code.AppendLine("            index++;");
         code.AppendLine("        }");
-        code.AppendLine("        return map.Count > 0 ? map : null;");
+        code.AppendLine("        return map;");
         code.AppendLine("    }");
         code.AppendLine();
     }
@@ -453,7 +450,7 @@ internal sealed class QueryCodeGenerator
         var memberType = _shapes.GetProperty(memberShape).GetProperty("type").GetString()!;
         string csharpType = GetCSharpType(memberShape, memberType);
 
-        code.AppendLine($"    private static void SerializeList_{shapeName}(XmlWriter writer, string elementName, List<{csharpType}> list)");
+        code.AppendLine($"    private static void SerializeList_{shapeName}(ref Utf8XmlWriter writer, string elementName, List<{csharpType}> list)");
         code.AppendLine("    {");
         code.AppendLine("        writer.WriteStartElement(elementName);");
         code.AppendLine("        foreach (var item in list)");
@@ -465,7 +462,7 @@ internal sealed class QueryCodeGenerator
         }
         else if (memberType == "structure")
         {
-            code.AppendLine($"            SerializeStructure_{memberShape}(writer, \"member\", item);");
+            code.AppendLine($"            SerializeStructure_{memberShape}(ref writer, \"member\", item);");
             _generatedHelpers.Add($"SerializeStructure_{memberShape}");
         }
         else
@@ -474,7 +471,7 @@ internal sealed class QueryCodeGenerator
         }
 
         code.AppendLine("        }");
-        code.AppendLine("        writer.WriteEndElement();");
+        code.AppendLine("        writer.WriteEndElement(elementName);");
         code.AppendLine("    }");
         code.AppendLine();
     }
@@ -492,7 +489,7 @@ internal sealed class QueryCodeGenerator
         var valueType = _shapes.GetProperty(valueShape).GetProperty("type").GetString()!;
         string valueCSharType = GetCSharpType(valueShape, valueType);
 
-        code.AppendLine($"    private static void SerializeMap_{shapeName}(XmlWriter writer, string elementName, Dictionary<string, {valueCSharType}> map)");
+        code.AppendLine($"    private static void SerializeMap_{shapeName}(ref Utf8XmlWriter writer, string elementName, Dictionary<string, {valueCSharType}> map)");
         code.AppendLine("    {");
         code.AppendLine("        writer.WriteStartElement(elementName);");
         code.AppendLine("        foreach (var kvp in map)");
@@ -506,7 +503,7 @@ internal sealed class QueryCodeGenerator
         }
         else if (valueType == "structure")
         {
-            code.AppendLine($"            SerializeStructure_{valueShape}(writer, \"value\", kvp.Value);");
+            code.AppendLine($"            SerializeStructure_{valueShape}(ref writer, \"value\", kvp.Value);");
             _generatedHelpers.Add($"SerializeStructure_{valueShape}");
         }
         else
@@ -514,9 +511,9 @@ internal sealed class QueryCodeGenerator
             code.AppendLine("            writer.WriteElementString(\"value\", kvp.Value?.ToString() ?? \"\");");
         }
 
-        code.AppendLine("            writer.WriteEndElement();");
+        code.AppendLine("            writer.WriteEndElement(\"entry\");");
         code.AppendLine("        }");
-        code.AppendLine("        writer.WriteEndElement();");
+        code.AppendLine("        writer.WriteEndElement(elementName);");
         code.AppendLine("    }");
         code.AppendLine();
     }
@@ -530,7 +527,7 @@ internal sealed class QueryCodeGenerator
             return;
         }
 
-        code.AppendLine($"    private static void SerializeStructure_{shapeName}(XmlWriter writer, string elementName, {shapeName} structure)");
+        code.AppendLine($"    private static void SerializeStructure_{shapeName}(ref Utf8XmlWriter writer, string elementName, {shapeName} structure)");
         code.AppendLine("    {");
         code.AppendLine("        writer.WriteStartElement(elementName);");
 
@@ -568,7 +565,7 @@ internal sealed class QueryCodeGenerator
             }
         }
 
-        code.AppendLine("        writer.WriteEndElement();");
+        code.AppendLine("        writer.WriteEndElement(elementName);");
         code.AppendLine("    }");
         code.AppendLine();
     }

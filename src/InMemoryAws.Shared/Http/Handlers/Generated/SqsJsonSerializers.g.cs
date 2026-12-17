@@ -19,39 +19,57 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new AddPermissionRequest();
-
-            // QueueUrl
-            if (root.TryGetProperty("QueueUrl", out var QueueUrlElem))
-                request.QueueUrl = QueueUrlElem.GetString();
-
-            // Label
-            if (root.TryGetProperty("Label", out var LabelElem))
-                request.Label = LabelElem.GetString();
-
-            // AWSAccountIds
-            if (root.TryGetProperty("AWSAccountIds", out var AWSAccountIdsElem) && Serialization.AwsJsonMemberTypes.IsList(AWSAccountIdsElem))
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
-                request.AWSAccountIds = new List<string>();
-                foreach (var item in AWSAccountIdsElem.EnumerateArray())
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueUrl"u8))
                 {
-                    request.AWSAccountIds.Add(Serialization.AwsJsonMemberTypes.ReadListString(item));
+                    reader.Read();
+                    request.QueueUrl = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("Label"u8))
+                {
+                    reader.Read();
+                    request.Label = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("AWSAccountIds"u8))
+                {
+                    reader.Read();
+                    if (Serialization.AwsJsonMemberTypes.IsList(ref reader))
+                    {
+                        var _list2 = new List<string>();
+                        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                        {
+                            _list2.Add(Serialization.AwsJsonMemberTypes.ReadListString(ref reader));
+                        }
+                        request.AWSAccountIds = _list2;
+                    }
+                }
+                else if (reader.ValueTextEquals("Actions"u8))
+                {
+                    reader.Read();
+                    if (Serialization.AwsJsonMemberTypes.IsList(ref reader))
+                    {
+                        var _list3 = new List<string>();
+                        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                        {
+                            _list3.Add(Serialization.AwsJsonMemberTypes.ReadListString(ref reader));
+                        }
+                        request.Actions = _list3;
+                    }
+                }
+                else
+                {
+                    reader.Skip();
                 }
             }
-
-            // Actions
-            if (root.TryGetProperty("Actions", out var ActionsElem) && Serialization.AwsJsonMemberTypes.IsList(ActionsElem))
-            {
-                request.Actions = new List<string>();
-                foreach (var item in ActionsElem.EnumerateArray())
-                {
-                    request.Actions.Add(Serialization.AwsJsonMemberTypes.ReadListString(item));
-                }
-            }
-
-
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -62,7 +80,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeAddPermissionResponse(AddPermissionResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
         writer.WriteEndObject();
         writer.Flush();
@@ -72,15 +91,26 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new CancelMessageMoveTaskRequest();
-
-            // TaskHandle
-            if (root.TryGetProperty("TaskHandle", out var TaskHandleElem))
-                request.TaskHandle = TaskHandleElem.GetString();
-
-
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("TaskHandle"u8))
+                {
+                    reader.Read();
+                    request.TaskHandle = reader.GetString();
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -91,7 +121,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeCancelMessageMoveTaskResponse(CancelMessageMoveTaskResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
 
         // ApproximateNumberOfMessagesMoved
@@ -106,23 +137,37 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new ChangeMessageVisibilityRequest();
-
-            // QueueUrl
-            if (root.TryGetProperty("QueueUrl", out var QueueUrlElem))
-                request.QueueUrl = QueueUrlElem.GetString();
-
-            // ReceiptHandle
-            if (root.TryGetProperty("ReceiptHandle", out var ReceiptHandleElem))
-                request.ReceiptHandle = ReceiptHandleElem.GetString();
-
-            // VisibilityTimeout
-            if (root.TryGetProperty("VisibilityTimeout", out var VisibilityTimeoutElem) && VisibilityTimeoutElem.TryGetInt32(out var VisibilityTimeoutVal))
-                request.VisibilityTimeout = VisibilityTimeoutVal;
-
-
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueUrl"u8))
+                {
+                    reader.Read();
+                    request.QueueUrl = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("ReceiptHandle"u8))
+                {
+                    reader.Read();
+                    request.ReceiptHandle = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("VisibilityTimeout"u8))
+                {
+                    reader.Read();
+                    if (reader.TokenType == JsonTokenType.Number) { if (reader.TryGetInt32(out var _i7)) request.VisibilityTimeout = _i7; }
+                    else throw new InvalidOperationException();
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -133,7 +178,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeChangeMessageVisibilityResponse(ChangeMessageVisibilityResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
         writer.WriteEndObject();
         writer.Flush();
@@ -143,32 +189,40 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new ChangeMessageVisibilityBatchRequest();
-
-            // QueueUrl
-            if (root.TryGetProperty("QueueUrl", out var QueueUrlElem))
-                request.QueueUrl = QueueUrlElem.GetString();
-
-            // Entries
-            if (root.TryGetProperty("Entries", out var EntriesElem) && Serialization.AwsJsonMemberTypes.IsList(EntriesElem))
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
-                request.Entries = new List<ChangeMessageVisibilityBatchRequestEntry>();
-                foreach (var item in EntriesElem.EnumerateArray())
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueUrl"u8))
                 {
-                    var entry0 = new ChangeMessageVisibilityBatchRequestEntry();
-                    if (item.TryGetProperty("Id", out var _e1))
-                        entry0.Id = _e1.GetString();
-                    if (item.TryGetProperty("ReceiptHandle", out var _e2))
-                        entry0.ReceiptHandle = _e2.GetString();
-                    if (item.TryGetProperty("VisibilityTimeout", out var _e3) && _e3.TryGetInt32(out var _i3))
-                        entry0.VisibilityTimeout = _i3;
-                    request.Entries.Add(entry0);
+                    reader.Read();
+                    request.QueueUrl = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("Entries"u8))
+                {
+                    reader.Read();
+                    if (Serialization.AwsJsonMemberTypes.IsList(ref reader))
+                    {
+                        var _list9 = new List<ChangeMessageVisibilityBatchRequestEntry>();
+                        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                        {
+                            if (reader.TokenType != JsonTokenType.StartObject) throw new InvalidOperationException();
+                            _list9.Add(DeserializeStructure_ChangeMessageVisibilityBatchRequestEntry(ref reader));
+                        }
+                        request.Entries = _list9;
+                    }
+                }
+                else
+                {
+                    reader.Skip();
                 }
             }
-
-
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -179,7 +233,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeChangeMessageVisibilityBatchResponse(ChangeMessageVisibilityBatchResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
 
         // Successful
@@ -226,35 +281,58 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new CreateQueueRequest();
-
-            // QueueName
-            if (root.TryGetProperty("QueueName", out var QueueNameElem))
-                request.QueueName = QueueNameElem.GetString();
-
-            // Attributes
-            if (root.TryGetProperty("Attributes", out var AttributesElem) && AttributesElem.ValueKind == JsonValueKind.Object)
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
-                request.Attributes = new Dictionary<string, string>();
-                foreach (var prop in AttributesElem.EnumerateObject())
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueName"u8))
                 {
-                    request.Attributes[prop.Name] = prop.Value.GetString()!;
+                    reader.Read();
+                    request.QueueName = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("Attributes"u8))
+                {
+                    reader.Read();
+                    if (reader.TokenType == JsonTokenType.StartObject)
+                    {
+                        var _map11 = new Dictionary<string, string>();
+                        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+                        {
+                            var _k11 = reader.GetString()!;
+                            reader.Read();
+                            _map11[_k11] = reader.GetString()!;
+                        }
+                        request.Attributes = _map11;
+                    }
+                    else reader.Skip();
+                }
+                else if (reader.ValueTextEquals("tags"u8))
+                {
+                    reader.Read();
+                    if (reader.TokenType == JsonTokenType.StartObject)
+                    {
+                        var _map12 = new Dictionary<string, string>();
+                        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+                        {
+                            var _k12 = reader.GetString()!;
+                            reader.Read();
+                            _map12[_k12] = reader.GetString()!;
+                        }
+                        request.Tags = _map12;
+                    }
+                    else reader.Skip();
+                }
+                else
+                {
+                    reader.Skip();
                 }
             }
-
-            // tags
-            if (root.TryGetProperty("tags", out var tagsElem) && tagsElem.ValueKind == JsonValueKind.Object)
-            {
-                request.Tags = new Dictionary<string, string>();
-                foreach (var prop in tagsElem.EnumerateObject())
-                {
-                    request.Tags[prop.Name] = prop.Value.GetString()!;
-                }
-            }
-
-
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -265,7 +343,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeCreateQueueResponse(CreateQueueResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
 
         // QueueUrl
@@ -280,19 +359,31 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new DeleteMessageRequest();
-
-            // QueueUrl
-            if (root.TryGetProperty("QueueUrl", out var QueueUrlElem))
-                request.QueueUrl = QueueUrlElem.GetString();
-
-            // ReceiptHandle
-            if (root.TryGetProperty("ReceiptHandle", out var ReceiptHandleElem))
-                request.ReceiptHandle = ReceiptHandleElem.GetString();
-
-
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueUrl"u8))
+                {
+                    reader.Read();
+                    request.QueueUrl = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("ReceiptHandle"u8))
+                {
+                    reader.Read();
+                    request.ReceiptHandle = reader.GetString();
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -303,7 +394,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeDeleteMessageResponse(DeleteMessageResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
         writer.WriteEndObject();
         writer.Flush();
@@ -313,30 +405,40 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new DeleteMessageBatchRequest();
-
-            // QueueUrl
-            if (root.TryGetProperty("QueueUrl", out var QueueUrlElem))
-                request.QueueUrl = QueueUrlElem.GetString();
-
-            // Entries
-            if (root.TryGetProperty("Entries", out var EntriesElem) && Serialization.AwsJsonMemberTypes.IsList(EntriesElem))
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
-                request.Entries = new List<DeleteMessageBatchRequestEntry>();
-                foreach (var item in EntriesElem.EnumerateArray())
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueUrl"u8))
                 {
-                    var entry4 = new DeleteMessageBatchRequestEntry();
-                    if (item.TryGetProperty("Id", out var _e5))
-                        entry4.Id = _e5.GetString();
-                    if (item.TryGetProperty("ReceiptHandle", out var _e6))
-                        entry4.ReceiptHandle = _e6.GetString();
-                    request.Entries.Add(entry4);
+                    reader.Read();
+                    request.QueueUrl = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("Entries"u8))
+                {
+                    reader.Read();
+                    if (Serialization.AwsJsonMemberTypes.IsList(ref reader))
+                    {
+                        var _list16 = new List<DeleteMessageBatchRequestEntry>();
+                        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                        {
+                            if (reader.TokenType != JsonTokenType.StartObject) throw new InvalidOperationException();
+                            _list16.Add(DeserializeStructure_DeleteMessageBatchRequestEntry(ref reader));
+                        }
+                        request.Entries = _list16;
+                    }
+                }
+                else
+                {
+                    reader.Skip();
                 }
             }
-
-
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -347,7 +449,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeDeleteMessageBatchResponse(DeleteMessageBatchResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
 
         // Successful
@@ -394,15 +497,26 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new DeleteQueueRequest();
-
-            // QueueUrl
-            if (root.TryGetProperty("QueueUrl", out var QueueUrlElem))
-                request.QueueUrl = QueueUrlElem.GetString();
-
-
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueUrl"u8))
+                {
+                    reader.Read();
+                    request.QueueUrl = reader.GetString();
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -413,7 +527,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeDeleteQueueResponse(DeleteQueueResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
         writer.WriteEndObject();
         writer.Flush();
@@ -423,25 +538,39 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new GetQueueAttributesRequest();
-
-            // QueueUrl
-            if (root.TryGetProperty("QueueUrl", out var QueueUrlElem))
-                request.QueueUrl = QueueUrlElem.GetString();
-
-            // AttributeNames
-            if (root.TryGetProperty("AttributeNames", out var AttributeNamesElem) && Serialization.AwsJsonMemberTypes.IsList(AttributeNamesElem))
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
-                request.AttributeNames = new List<string>();
-                foreach (var item in AttributeNamesElem.EnumerateArray())
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueUrl"u8))
                 {
-                    request.AttributeNames.Add(Serialization.AwsJsonMemberTypes.ReadListString(item));
+                    reader.Read();
+                    request.QueueUrl = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("AttributeNames"u8))
+                {
+                    reader.Read();
+                    if (Serialization.AwsJsonMemberTypes.IsList(ref reader))
+                    {
+                        var _list19 = new List<string>();
+                        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                        {
+                            _list19.Add(Serialization.AwsJsonMemberTypes.ReadListString(ref reader));
+                        }
+                        request.AttributeNames = _list19;
+                    }
+                }
+                else
+                {
+                    reader.Skip();
                 }
             }
-
-
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -452,7 +581,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeGetQueueAttributesResponse(GetQueueAttributesResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
 
         // Attributes
@@ -475,19 +605,31 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new GetQueueUrlRequest();
-
-            // QueueName
-            if (root.TryGetProperty("QueueName", out var QueueNameElem))
-                request.QueueName = QueueNameElem.GetString();
-
-            // QueueOwnerAWSAccountId
-            if (root.TryGetProperty("QueueOwnerAWSAccountId", out var QueueOwnerAWSAccountIdElem))
-                request.QueueOwnerAWSAccountId = QueueOwnerAWSAccountIdElem.GetString();
-
-
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueName"u8))
+                {
+                    reader.Read();
+                    request.QueueName = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("QueueOwnerAWSAccountId"u8))
+                {
+                    reader.Read();
+                    request.QueueOwnerAWSAccountId = reader.GetString();
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -498,7 +640,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeGetQueueUrlResponse(GetQueueUrlResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
 
         // QueueUrl
@@ -513,23 +656,37 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new ListDeadLetterSourceQueuesRequest();
-
-            // QueueUrl
-            if (root.TryGetProperty("QueueUrl", out var QueueUrlElem))
-                request.QueueUrl = QueueUrlElem.GetString();
-
-            // NextToken
-            if (root.TryGetProperty("NextToken", out var NextTokenElem))
-                request.NextToken = NextTokenElem.GetString();
-
-            // MaxResults
-            if (root.TryGetProperty("MaxResults", out var MaxResultsElem) && MaxResultsElem.TryGetInt32(out var MaxResultsVal))
-                request.MaxResults = MaxResultsVal;
-
-
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueUrl"u8))
+                {
+                    reader.Read();
+                    request.QueueUrl = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("NextToken"u8))
+                {
+                    reader.Read();
+                    request.NextToken = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("MaxResults"u8))
+                {
+                    reader.Read();
+                    if (reader.TokenType == JsonTokenType.Number) { if (reader.TryGetInt32(out var _i24)) request.MaxResults = _i24; }
+                    else throw new InvalidOperationException();
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -540,7 +697,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeListDeadLetterSourceQueuesResponse(ListDeadLetterSourceQueuesResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
 
         // queueUrls
@@ -567,19 +725,32 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new ListMessageMoveTasksRequest();
-
-            // SourceArn
-            if (root.TryGetProperty("SourceArn", out var SourceArnElem))
-                request.SourceArn = SourceArnElem.GetString();
-
-            // MaxResults
-            if (root.TryGetProperty("MaxResults", out var MaxResultsElem) && MaxResultsElem.TryGetInt32(out var MaxResultsVal))
-                request.MaxResults = MaxResultsVal;
-
-
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("SourceArn"u8))
+                {
+                    reader.Read();
+                    request.SourceArn = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("MaxResults"u8))
+                {
+                    reader.Read();
+                    if (reader.TokenType == JsonTokenType.Number) { if (reader.TryGetInt32(out var _i26)) request.MaxResults = _i26; }
+                    else throw new InvalidOperationException();
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -590,7 +761,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeListMessageMoveTasksResponse(ListMessageMoveTasksResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
 
         // Results
@@ -632,15 +804,26 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new ListQueueTagsRequest();
-
-            // QueueUrl
-            if (root.TryGetProperty("QueueUrl", out var QueueUrlElem))
-                request.QueueUrl = QueueUrlElem.GetString();
-
-
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueUrl"u8))
+                {
+                    reader.Read();
+                    request.QueueUrl = reader.GetString();
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -651,7 +834,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeListQueueTagsResponse(ListQueueTagsResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
 
         // Tags
@@ -674,23 +858,37 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new ListQueuesRequest();
-
-            // QueueNamePrefix
-            if (root.TryGetProperty("QueueNamePrefix", out var QueueNamePrefixElem))
-                request.QueueNamePrefix = QueueNamePrefixElem.GetString();
-
-            // NextToken
-            if (root.TryGetProperty("NextToken", out var NextTokenElem))
-                request.NextToken = NextTokenElem.GetString();
-
-            // MaxResults
-            if (root.TryGetProperty("MaxResults", out var MaxResultsElem) && MaxResultsElem.TryGetInt32(out var MaxResultsVal))
-                request.MaxResults = MaxResultsVal;
-
-
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueNamePrefix"u8))
+                {
+                    reader.Read();
+                    request.QueueNamePrefix = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("NextToken"u8))
+                {
+                    reader.Read();
+                    request.NextToken = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("MaxResults"u8))
+                {
+                    reader.Read();
+                    if (reader.TokenType == JsonTokenType.Number) { if (reader.TryGetInt32(out var _i30)) request.MaxResults = _i30; }
+                    else throw new InvalidOperationException();
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -701,7 +899,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeListQueuesResponse(ListQueuesResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
 
         // QueueUrls
@@ -728,15 +927,26 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new PurgeQueueRequest();
-
-            // QueueUrl
-            if (root.TryGetProperty("QueueUrl", out var QueueUrlElem))
-                request.QueueUrl = QueueUrlElem.GetString();
-
-
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueUrl"u8))
+                {
+                    reader.Read();
+                    request.QueueUrl = reader.GetString();
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -747,7 +957,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializePurgeQueueResponse(PurgeQueueResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
         writer.WriteEndObject();
         writer.Flush();
@@ -757,61 +968,88 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new ReceiveMessageRequest();
-
-            // QueueUrl
-            if (root.TryGetProperty("QueueUrl", out var QueueUrlElem))
-                request.QueueUrl = QueueUrlElem.GetString();
-
-            // AttributeNames
-            if (root.TryGetProperty("AttributeNames", out var AttributeNamesElem) && Serialization.AwsJsonMemberTypes.IsList(AttributeNamesElem))
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
-                request.AttributeNames = new List<string>();
-                foreach (var item in AttributeNamesElem.EnumerateArray())
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueUrl"u8))
                 {
-                    request.AttributeNames.Add(Serialization.AwsJsonMemberTypes.ReadListString(item));
+                    reader.Read();
+                    request.QueueUrl = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("AttributeNames"u8))
+                {
+                    reader.Read();
+                    if (Serialization.AwsJsonMemberTypes.IsList(ref reader))
+                    {
+                        var _list33 = new List<string>();
+                        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                        {
+                            _list33.Add(Serialization.AwsJsonMemberTypes.ReadListString(ref reader));
+                        }
+                        request.AttributeNames = _list33;
+                    }
+                }
+                else if (reader.ValueTextEquals("MessageSystemAttributeNames"u8))
+                {
+                    reader.Read();
+                    if (Serialization.AwsJsonMemberTypes.IsList(ref reader))
+                    {
+                        var _list34 = new List<string>();
+                        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                        {
+                            _list34.Add(Serialization.AwsJsonMemberTypes.ReadListString(ref reader));
+                        }
+                        request.MessageSystemAttributeNames = _list34;
+                    }
+                }
+                else if (reader.ValueTextEquals("MessageAttributeNames"u8))
+                {
+                    reader.Read();
+                    if (Serialization.AwsJsonMemberTypes.IsList(ref reader))
+                    {
+                        var _list35 = new List<string>();
+                        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                        {
+                            _list35.Add(Serialization.AwsJsonMemberTypes.ReadListString(ref reader));
+                        }
+                        request.MessageAttributeNames = _list35;
+                    }
+                }
+                else if (reader.ValueTextEquals("MaxNumberOfMessages"u8))
+                {
+                    reader.Read();
+                    if (reader.TokenType == JsonTokenType.Number) { if (reader.TryGetInt32(out var _i36)) request.MaxNumberOfMessages = _i36; }
+                    else throw new InvalidOperationException();
+                }
+                else if (reader.ValueTextEquals("VisibilityTimeout"u8))
+                {
+                    reader.Read();
+                    if (reader.TokenType == JsonTokenType.Number) { if (reader.TryGetInt32(out var _i37)) request.VisibilityTimeout = _i37; }
+                    else throw new InvalidOperationException();
+                }
+                else if (reader.ValueTextEquals("WaitTimeSeconds"u8))
+                {
+                    reader.Read();
+                    if (reader.TokenType == JsonTokenType.Number) { if (reader.TryGetInt32(out var _i38)) request.WaitTimeSeconds = _i38; }
+                    else throw new InvalidOperationException();
+                }
+                else if (reader.ValueTextEquals("ReceiveRequestAttemptId"u8))
+                {
+                    reader.Read();
+                    request.ReceiveRequestAttemptId = reader.GetString();
+                }
+                else
+                {
+                    reader.Skip();
                 }
             }
-
-            // MessageSystemAttributeNames
-            if (root.TryGetProperty("MessageSystemAttributeNames", out var MessageSystemAttributeNamesElem) && Serialization.AwsJsonMemberTypes.IsList(MessageSystemAttributeNamesElem))
-            {
-                request.MessageSystemAttributeNames = new List<string>();
-                foreach (var item in MessageSystemAttributeNamesElem.EnumerateArray())
-                {
-                    request.MessageSystemAttributeNames.Add(Serialization.AwsJsonMemberTypes.ReadListString(item));
-                }
-            }
-
-            // MessageAttributeNames
-            if (root.TryGetProperty("MessageAttributeNames", out var MessageAttributeNamesElem) && Serialization.AwsJsonMemberTypes.IsList(MessageAttributeNamesElem))
-            {
-                request.MessageAttributeNames = new List<string>();
-                foreach (var item in MessageAttributeNamesElem.EnumerateArray())
-                {
-                    request.MessageAttributeNames.Add(Serialization.AwsJsonMemberTypes.ReadListString(item));
-                }
-            }
-
-            // MaxNumberOfMessages
-            if (root.TryGetProperty("MaxNumberOfMessages", out var MaxNumberOfMessagesElem) && MaxNumberOfMessagesElem.TryGetInt32(out var MaxNumberOfMessagesVal))
-                request.MaxNumberOfMessages = MaxNumberOfMessagesVal;
-
-            // VisibilityTimeout
-            if (root.TryGetProperty("VisibilityTimeout", out var VisibilityTimeoutElem) && VisibilityTimeoutElem.TryGetInt32(out var VisibilityTimeoutVal))
-                request.VisibilityTimeout = VisibilityTimeoutVal;
-
-            // WaitTimeSeconds
-            if (root.TryGetProperty("WaitTimeSeconds", out var WaitTimeSecondsElem) && WaitTimeSecondsElem.TryGetInt32(out var WaitTimeSecondsVal))
-                request.WaitTimeSeconds = WaitTimeSecondsVal;
-
-            // ReceiveRequestAttemptId
-            if (root.TryGetProperty("ReceiveRequestAttemptId", out var ReceiveRequestAttemptIdElem))
-                request.ReceiveRequestAttemptId = ReceiveRequestAttemptIdElem.GetString();
-
-
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -822,7 +1060,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeReceiveMessageResponse(ReceiveMessageResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
 
         // Messages
@@ -904,19 +1143,31 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new RemovePermissionRequest();
-
-            // QueueUrl
-            if (root.TryGetProperty("QueueUrl", out var QueueUrlElem))
-                request.QueueUrl = QueueUrlElem.GetString();
-
-            // Label
-            if (root.TryGetProperty("Label", out var LabelElem))
-                request.Label = LabelElem.GetString();
-
-
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueUrl"u8))
+                {
+                    reader.Read();
+                    request.QueueUrl = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("Label"u8))
+                {
+                    reader.Read();
+                    request.Label = reader.GetString();
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -927,7 +1178,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeRemovePermissionResponse(RemovePermissionResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
         writer.WriteEndObject();
         writer.Flush();
@@ -937,103 +1189,81 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new SendMessageRequest();
-
-            // QueueUrl
-            if (root.TryGetProperty("QueueUrl", out var QueueUrlElem))
-                request.QueueUrl = QueueUrlElem.GetString();
-
-            // MessageBody
-            if (root.TryGetProperty("MessageBody", out var MessageBodyElem))
-                request.MessageBody = MessageBodyElem.GetString();
-
-            // DelaySeconds
-            if (root.TryGetProperty("DelaySeconds", out var DelaySecondsElem) && DelaySecondsElem.TryGetInt32(out var DelaySecondsVal))
-                request.DelaySeconds = DelaySecondsVal;
-
-            // MessageAttributes
-            if (root.TryGetProperty("MessageAttributes", out var MessageAttributesElem) && MessageAttributesElem.ValueKind == JsonValueKind.Object)
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
-                request.MessageAttributes = new Dictionary<string, MessageAttributeValue>();
-                foreach (var prop in MessageAttributesElem.EnumerateObject())
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueUrl"u8))
                 {
-                    var mapVal7 = new MessageAttributeValue();
-                    if (prop.Value.TryGetProperty("StringValue", out var _e8))
-                        mapVal7.StringValue = _e8.GetString();
-                    if (prop.Value.TryGetProperty("BinaryValue", out var _e9))
+                    reader.Read();
+                    request.QueueUrl = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("MessageBody"u8))
+                {
+                    reader.Read();
+                    request.MessageBody = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("DelaySeconds"u8))
+                {
+                    reader.Read();
+                    if (reader.TokenType == JsonTokenType.Number) { if (reader.TryGetInt32(out var _i44)) request.DelaySeconds = _i44; }
+                    else throw new InvalidOperationException();
+                }
+                else if (reader.ValueTextEquals("MessageAttributes"u8))
+                {
+                    reader.Read();
+                    if (reader.TokenType == JsonTokenType.StartObject)
                     {
-                        var _b64_9 = _e9.GetString();
-                        if (_b64_9 != null)
-                            mapVal7.BinaryValue = new MemoryStream(Convert.FromBase64String(_b64_9));
-                    }
-                    if (prop.Value.TryGetProperty("StringListValues", out var _e10) && _e10.ValueKind == JsonValueKind.Array)
-                    {
-                        mapVal7.StringListValues = new List<string>();
-                        foreach (var _li10 in _e10.EnumerateArray())
+                        var _map45 = new Dictionary<string, MessageAttributeValue>();
+                        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
                         {
-                            mapVal7.StringListValues.Add(_li10.GetString()!);
+                            var _k45 = reader.GetString()!;
+                            reader.Read();
+                            if (reader.TokenType != JsonTokenType.StartObject) throw new InvalidOperationException();
+                            _map45[_k45] = DeserializeStructure_MessageAttributeValue(ref reader);
                         }
+                        request.MessageAttributes = _map45;
                     }
-                    if (prop.Value.TryGetProperty("BinaryListValues", out var _e11) && _e11.ValueKind == JsonValueKind.Array)
+                    else reader.Skip();
+                }
+                else if (reader.ValueTextEquals("MessageSystemAttributes"u8))
+                {
+                    reader.Read();
+                    if (reader.TokenType == JsonTokenType.StartObject)
                     {
-                        mapVal7.BinaryListValues = new List<MemoryStream>();
-                        foreach (var _li11 in _e11.EnumerateArray())
+                        var _map46 = new Dictionary<string, MessageSystemAttributeValue>();
+                        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
                         {
+                            var _k46 = reader.GetString()!;
+                            reader.Read();
+                            if (reader.TokenType != JsonTokenType.StartObject) throw new InvalidOperationException();
+                            _map46[_k46] = DeserializeStructure_MessageSystemAttributeValue(ref reader);
                         }
+                        request.MessageSystemAttributes = _map46;
                     }
-                    if (prop.Value.TryGetProperty("DataType", out var _e12))
-                        mapVal7.DataType = _e12.GetString();
-                    request.MessageAttributes[prop.Name] = mapVal7;
+                    else reader.Skip();
+                }
+                else if (reader.ValueTextEquals("MessageDeduplicationId"u8))
+                {
+                    reader.Read();
+                    request.MessageDeduplicationId = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("MessageGroupId"u8))
+                {
+                    reader.Read();
+                    request.MessageGroupId = reader.GetString();
+                }
+                else
+                {
+                    reader.Skip();
                 }
             }
-
-            // MessageSystemAttributes
-            if (root.TryGetProperty("MessageSystemAttributes", out var MessageSystemAttributesElem) && MessageSystemAttributesElem.ValueKind == JsonValueKind.Object)
-            {
-                request.MessageSystemAttributes = new Dictionary<string, MessageSystemAttributeValue>();
-                foreach (var prop in MessageSystemAttributesElem.EnumerateObject())
-                {
-                    var mapVal13 = new MessageSystemAttributeValue();
-                    if (prop.Value.TryGetProperty("StringValue", out var _e14))
-                        mapVal13.StringValue = _e14.GetString();
-                    if (prop.Value.TryGetProperty("BinaryValue", out var _e15))
-                    {
-                        var _b64_15 = _e15.GetString();
-                        if (_b64_15 != null)
-                            mapVal13.BinaryValue = new MemoryStream(Convert.FromBase64String(_b64_15));
-                    }
-                    if (prop.Value.TryGetProperty("StringListValues", out var _e16) && _e16.ValueKind == JsonValueKind.Array)
-                    {
-                        mapVal13.StringListValues = new List<string>();
-                        foreach (var _li16 in _e16.EnumerateArray())
-                        {
-                            mapVal13.StringListValues.Add(_li16.GetString()!);
-                        }
-                    }
-                    if (prop.Value.TryGetProperty("BinaryListValues", out var _e17) && _e17.ValueKind == JsonValueKind.Array)
-                    {
-                        mapVal13.BinaryListValues = new List<MemoryStream>();
-                        foreach (var _li17 in _e17.EnumerateArray())
-                        {
-                        }
-                    }
-                    if (prop.Value.TryGetProperty("DataType", out var _e18))
-                        mapVal13.DataType = _e18.GetString();
-                    request.MessageSystemAttributes[prop.Name] = mapVal13;
-                }
-            }
-
-            // MessageDeduplicationId
-            if (root.TryGetProperty("MessageDeduplicationId", out var MessageDeduplicationIdElem))
-                request.MessageDeduplicationId = MessageDeduplicationIdElem.GetString();
-
-            // MessageGroupId
-            if (root.TryGetProperty("MessageGroupId", out var MessageGroupIdElem))
-                request.MessageGroupId = MessageGroupIdElem.GetString();
-
-
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -1044,7 +1274,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeSendMessageResponse(SendMessageResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
 
         // MD5OfMessageBody
@@ -1075,104 +1306,40 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new SendMessageBatchRequest();
-
-            // QueueUrl
-            if (root.TryGetProperty("QueueUrl", out var QueueUrlElem))
-                request.QueueUrl = QueueUrlElem.GetString();
-
-            // Entries
-            if (root.TryGetProperty("Entries", out var EntriesElem) && Serialization.AwsJsonMemberTypes.IsList(EntriesElem))
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
-                request.Entries = new List<SendMessageBatchRequestEntry>();
-                foreach (var item in EntriesElem.EnumerateArray())
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueUrl"u8))
                 {
-                    var entry19 = new SendMessageBatchRequestEntry();
-                    if (item.TryGetProperty("Id", out var _e20))
-                        entry19.Id = _e20.GetString();
-                    if (item.TryGetProperty("MessageBody", out var _e21))
-                        entry19.MessageBody = _e21.GetString();
-                    if (item.TryGetProperty("DelaySeconds", out var _e22) && _e22.TryGetInt32(out var _i22))
-                        entry19.DelaySeconds = _i22;
-                    if (item.TryGetProperty("MessageAttributes", out var _e23) && _e23.ValueKind == JsonValueKind.Object)
+                    reader.Read();
+                    request.QueueUrl = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("Entries"u8))
+                {
+                    reader.Read();
+                    if (Serialization.AwsJsonMemberTypes.IsList(ref reader))
                     {
-                        entry19.MessageAttributes = new Dictionary<string, MessageAttributeValue>();
-                        foreach (var _p23 in _e23.EnumerateObject())
+                        var _list50 = new List<SendMessageBatchRequestEntry>();
+                        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
                         {
-                            var _mv23 = new MessageAttributeValue();
-                            if (_p23.Value.TryGetProperty("StringValue", out var _e24))
-                                _mv23.StringValue = _e24.GetString();
-                            if (_p23.Value.TryGetProperty("BinaryValue", out var _e25))
-                            {
-                                var _b64_25 = _e25.GetString();
-                                if (_b64_25 != null)
-                                    _mv23.BinaryValue = new MemoryStream(Convert.FromBase64String(_b64_25));
-                            }
-                            if (_p23.Value.TryGetProperty("StringListValues", out var _e26) && _e26.ValueKind == JsonValueKind.Array)
-                            {
-                                _mv23.StringListValues = new List<string>();
-                                foreach (var _li26 in _e26.EnumerateArray())
-                                {
-                                    _mv23.StringListValues.Add(_li26.GetString()!);
-                                }
-                            }
-                            if (_p23.Value.TryGetProperty("BinaryListValues", out var _e27) && _e27.ValueKind == JsonValueKind.Array)
-                            {
-                                _mv23.BinaryListValues = new List<MemoryStream>();
-                                foreach (var _li27 in _e27.EnumerateArray())
-                                {
-                                }
-                            }
-                            if (_p23.Value.TryGetProperty("DataType", out var _e28))
-                                _mv23.DataType = _e28.GetString();
-                            entry19.MessageAttributes[_p23.Name] = _mv23;
+                            if (reader.TokenType != JsonTokenType.StartObject) throw new InvalidOperationException();
+                            _list50.Add(DeserializeStructure_SendMessageBatchRequestEntry(ref reader));
                         }
+                        request.Entries = _list50;
                     }
-                    if (item.TryGetProperty("MessageSystemAttributes", out var _e29) && _e29.ValueKind == JsonValueKind.Object)
-                    {
-                        entry19.MessageSystemAttributes = new Dictionary<string, MessageSystemAttributeValue>();
-                        foreach (var _p29 in _e29.EnumerateObject())
-                        {
-                            var _mv29 = new MessageSystemAttributeValue();
-                            if (_p29.Value.TryGetProperty("StringValue", out var _e30))
-                                _mv29.StringValue = _e30.GetString();
-                            if (_p29.Value.TryGetProperty("BinaryValue", out var _e31))
-                            {
-                                var _b64_31 = _e31.GetString();
-                                if (_b64_31 != null)
-                                    _mv29.BinaryValue = new MemoryStream(Convert.FromBase64String(_b64_31));
-                            }
-                            if (_p29.Value.TryGetProperty("StringListValues", out var _e32) && _e32.ValueKind == JsonValueKind.Array)
-                            {
-                                _mv29.StringListValues = new List<string>();
-                                foreach (var _li32 in _e32.EnumerateArray())
-                                {
-                                    _mv29.StringListValues.Add(_li32.GetString()!);
-                                }
-                            }
-                            if (_p29.Value.TryGetProperty("BinaryListValues", out var _e33) && _e33.ValueKind == JsonValueKind.Array)
-                            {
-                                _mv29.BinaryListValues = new List<MemoryStream>();
-                                foreach (var _li33 in _e33.EnumerateArray())
-                                {
-                                }
-                            }
-                            if (_p29.Value.TryGetProperty("DataType", out var _e34))
-                                _mv29.DataType = _e34.GetString();
-                            entry19.MessageSystemAttributes[_p29.Name] = _mv29;
-                        }
-                    }
-                    if (item.TryGetProperty("MessageDeduplicationId", out var _e35))
-                        entry19.MessageDeduplicationId = _e35.GetString();
-                    if (item.TryGetProperty("MessageGroupId", out var _e36))
-                        entry19.MessageGroupId = _e36.GetString();
-                    request.Entries.Add(entry19);
+                }
+                else
+                {
+                    reader.Skip();
                 }
             }
-
-
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -1183,7 +1350,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeSendMessageBatchResponse(SendMessageBatchResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
 
         // Successful
@@ -1240,25 +1408,42 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new SetQueueAttributesRequest();
-
-            // QueueUrl
-            if (root.TryGetProperty("QueueUrl", out var QueueUrlElem))
-                request.QueueUrl = QueueUrlElem.GetString();
-
-            // Attributes
-            if (root.TryGetProperty("Attributes", out var AttributesElem) && AttributesElem.ValueKind == JsonValueKind.Object)
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
-                request.Attributes = new Dictionary<string, string>();
-                foreach (var prop in AttributesElem.EnumerateObject())
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueUrl"u8))
                 {
-                    request.Attributes[prop.Name] = prop.Value.GetString()!;
+                    reader.Read();
+                    request.QueueUrl = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("Attributes"u8))
+                {
+                    reader.Read();
+                    if (reader.TokenType == JsonTokenType.StartObject)
+                    {
+                        var _map52 = new Dictionary<string, string>();
+                        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+                        {
+                            var _k52 = reader.GetString()!;
+                            reader.Read();
+                            _map52[_k52] = reader.GetString()!;
+                        }
+                        request.Attributes = _map52;
+                    }
+                    else reader.Skip();
+                }
+                else
+                {
+                    reader.Skip();
                 }
             }
-
-
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -1269,7 +1454,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeSetQueueAttributesResponse(SetQueueAttributesResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
         writer.WriteEndObject();
         writer.Flush();
@@ -1279,23 +1465,37 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new StartMessageMoveTaskRequest();
-
-            // SourceArn
-            if (root.TryGetProperty("SourceArn", out var SourceArnElem))
-                request.SourceArn = SourceArnElem.GetString();
-
-            // DestinationArn
-            if (root.TryGetProperty("DestinationArn", out var DestinationArnElem))
-                request.DestinationArn = DestinationArnElem.GetString();
-
-            // MaxNumberOfMessagesPerSecond
-            if (root.TryGetProperty("MaxNumberOfMessagesPerSecond", out var MaxNumberOfMessagesPerSecondElem) && MaxNumberOfMessagesPerSecondElem.TryGetInt32(out var MaxNumberOfMessagesPerSecondVal))
-                request.MaxNumberOfMessagesPerSecond = MaxNumberOfMessagesPerSecondVal;
-
-
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("SourceArn"u8))
+                {
+                    reader.Read();
+                    request.SourceArn = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("DestinationArn"u8))
+                {
+                    reader.Read();
+                    request.DestinationArn = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("MaxNumberOfMessagesPerSecond"u8))
+                {
+                    reader.Read();
+                    if (reader.TokenType == JsonTokenType.Number) { if (reader.TryGetInt32(out var _i55)) request.MaxNumberOfMessagesPerSecond = _i55; }
+                    else throw new InvalidOperationException();
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -1306,7 +1506,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeStartMessageMoveTaskResponse(StartMessageMoveTaskResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
 
         // TaskHandle
@@ -1321,25 +1522,42 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new TagQueueRequest();
-
-            // QueueUrl
-            if (root.TryGetProperty("QueueUrl", out var QueueUrlElem))
-                request.QueueUrl = QueueUrlElem.GetString();
-
-            // Tags
-            if (root.TryGetProperty("Tags", out var TagsElem) && TagsElem.ValueKind == JsonValueKind.Object)
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
-                request.Tags = new Dictionary<string, string>();
-                foreach (var prop in TagsElem.EnumerateObject())
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueUrl"u8))
                 {
-                    request.Tags[prop.Name] = prop.Value.GetString()!;
+                    reader.Read();
+                    request.QueueUrl = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("Tags"u8))
+                {
+                    reader.Read();
+                    if (reader.TokenType == JsonTokenType.StartObject)
+                    {
+                        var _map57 = new Dictionary<string, string>();
+                        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+                        {
+                            var _k57 = reader.GetString()!;
+                            reader.Read();
+                            _map57[_k57] = reader.GetString()!;
+                        }
+                        request.Tags = _map57;
+                    }
+                    else reader.Skip();
+                }
+                else
+                {
+                    reader.Skip();
                 }
             }
-
-
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -1350,7 +1568,8 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeTagQueueResponse(TagQueueResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
         writer.WriteEndObject();
         writer.Flush();
@@ -1360,25 +1579,39 @@ internal static class SqsJsonSerializers
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var reader = new Utf8JsonReader(body.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new InternalSerializationException(string.Empty);
             var request = new UntagQueueRequest();
-
-            // QueueUrl
-            if (root.TryGetProperty("QueueUrl", out var QueueUrlElem))
-                request.QueueUrl = QueueUrlElem.GetString();
-
-            // TagKeys
-            if (root.TryGetProperty("TagKeys", out var TagKeysElem) && Serialization.AwsJsonMemberTypes.IsList(TagKeysElem))
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
-                request.TagKeys = new List<string>();
-                foreach (var item in TagKeysElem.EnumerateArray())
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    throw new InternalSerializationException(string.Empty);
+                if (reader.ValueTextEquals("QueueUrl"u8))
                 {
-                    request.TagKeys.Add(Serialization.AwsJsonMemberTypes.ReadListString(item));
+                    reader.Read();
+                    request.QueueUrl = reader.GetString();
+                }
+                else if (reader.ValueTextEquals("TagKeys"u8))
+                {
+                    reader.Read();
+                    if (Serialization.AwsJsonMemberTypes.IsList(ref reader))
+                    {
+                        var _list59 = new List<string>();
+                        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                        {
+                            _list59.Add(Serialization.AwsJsonMemberTypes.ReadListString(ref reader));
+                        }
+                        request.TagKeys = _list59;
+                    }
+                }
+                else
+                {
+                    reader.Skip();
                 }
             }
-
-
+            if (reader.Read())
+                throw new InternalSerializationException(string.Empty);
             return request;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -1389,10 +1622,250 @@ internal static class SqsJsonSerializers
 
     internal static void SerializeUntagQueueResponse(UntagQueueResponse response, IBufferWriter<byte> bufferWriter)
     {
-        using var writer = new Utf8JsonWriter(bufferWriter, new JsonWriterOptions { SkipValidation = true });
+        using var pooled = PooledUtf8JsonWriter.Rent(bufferWriter);
+        var writer = pooled.Writer;
         writer.WriteStartObject();
         writer.WriteEndObject();
         writer.Flush();
+    }
+
+    private static ChangeMessageVisibilityBatchRequestEntry DeserializeStructure_ChangeMessageVisibilityBatchRequestEntry(ref Utf8JsonReader reader)
+    {
+        var result = new ChangeMessageVisibilityBatchRequestEntry();
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+        {
+            if (reader.ValueTextEquals("Id"u8))
+            {
+                reader.Read();
+                result.Id = reader.GetString();
+            }
+            else if (reader.ValueTextEquals("ReceiptHandle"u8))
+            {
+                reader.Read();
+                result.ReceiptHandle = reader.GetString();
+            }
+            else if (reader.ValueTextEquals("VisibilityTimeout"u8))
+            {
+                reader.Read();
+                if (reader.TokenType == JsonTokenType.Number) { if (reader.TryGetInt32(out var _i62)) result.VisibilityTimeout = _i62; }
+                else throw new InvalidOperationException();
+            }
+            else
+            {
+                reader.Skip();
+            }
+        }
+        return result;
+    }
+
+    private static DeleteMessageBatchRequestEntry DeserializeStructure_DeleteMessageBatchRequestEntry(ref Utf8JsonReader reader)
+    {
+        var result = new DeleteMessageBatchRequestEntry();
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+        {
+            if (reader.ValueTextEquals("Id"u8))
+            {
+                reader.Read();
+                result.Id = reader.GetString();
+            }
+            else if (reader.ValueTextEquals("ReceiptHandle"u8))
+            {
+                reader.Read();
+                result.ReceiptHandle = reader.GetString();
+            }
+            else
+            {
+                reader.Skip();
+            }
+        }
+        return result;
+    }
+
+    private static MessageAttributeValue DeserializeStructure_MessageAttributeValue(ref Utf8JsonReader reader)
+    {
+        var result = new MessageAttributeValue();
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+        {
+            if (reader.ValueTextEquals("StringValue"u8))
+            {
+                reader.Read();
+                result.StringValue = reader.GetString();
+            }
+            else if (reader.ValueTextEquals("BinaryValue"u8))
+            {
+                reader.Read();
+                var _b64_66 = reader.GetString();
+                if (_b64_66 != null) result.BinaryValue = new MemoryStream(Convert.FromBase64String(_b64_66));
+            }
+            else if (reader.ValueTextEquals("StringListValues"u8))
+            {
+                reader.Read();
+                if (reader.TokenType == JsonTokenType.StartArray)
+                {
+                    var _list67 = new List<string>();
+                    while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                    {
+                        _list67.Add(reader.GetString()!);
+                    }
+                    result.StringListValues = _list67;
+                }
+                else reader.Skip();
+            }
+            else if (reader.ValueTextEquals("BinaryListValues"u8))
+            {
+                reader.Read();
+                if (reader.TokenType == JsonTokenType.StartArray)
+                {
+                    var _list68 = new List<MemoryStream>();
+                    while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                    {
+                        reader.Skip();
+                    }
+                    result.BinaryListValues = _list68;
+                }
+                else reader.Skip();
+            }
+            else if (reader.ValueTextEquals("DataType"u8))
+            {
+                reader.Read();
+                result.DataType = reader.GetString();
+            }
+            else
+            {
+                reader.Skip();
+            }
+        }
+        return result;
+    }
+
+    private static MessageSystemAttributeValue DeserializeStructure_MessageSystemAttributeValue(ref Utf8JsonReader reader)
+    {
+        var result = new MessageSystemAttributeValue();
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+        {
+            if (reader.ValueTextEquals("StringValue"u8))
+            {
+                reader.Read();
+                result.StringValue = reader.GetString();
+            }
+            else if (reader.ValueTextEquals("BinaryValue"u8))
+            {
+                reader.Read();
+                var _b64_71 = reader.GetString();
+                if (_b64_71 != null) result.BinaryValue = new MemoryStream(Convert.FromBase64String(_b64_71));
+            }
+            else if (reader.ValueTextEquals("StringListValues"u8))
+            {
+                reader.Read();
+                if (reader.TokenType == JsonTokenType.StartArray)
+                {
+                    var _list72 = new List<string>();
+                    while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                    {
+                        _list72.Add(reader.GetString()!);
+                    }
+                    result.StringListValues = _list72;
+                }
+                else reader.Skip();
+            }
+            else if (reader.ValueTextEquals("BinaryListValues"u8))
+            {
+                reader.Read();
+                if (reader.TokenType == JsonTokenType.StartArray)
+                {
+                    var _list73 = new List<MemoryStream>();
+                    while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                    {
+                        reader.Skip();
+                    }
+                    result.BinaryListValues = _list73;
+                }
+                else reader.Skip();
+            }
+            else if (reader.ValueTextEquals("DataType"u8))
+            {
+                reader.Read();
+                result.DataType = reader.GetString();
+            }
+            else
+            {
+                reader.Skip();
+            }
+        }
+        return result;
+    }
+
+    private static SendMessageBatchRequestEntry DeserializeStructure_SendMessageBatchRequestEntry(ref Utf8JsonReader reader)
+    {
+        var result = new SendMessageBatchRequestEntry();
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+        {
+            if (reader.ValueTextEquals("Id"u8))
+            {
+                reader.Read();
+                result.Id = reader.GetString();
+            }
+            else if (reader.ValueTextEquals("MessageBody"u8))
+            {
+                reader.Read();
+                result.MessageBody = reader.GetString();
+            }
+            else if (reader.ValueTextEquals("DelaySeconds"u8))
+            {
+                reader.Read();
+                if (reader.TokenType == JsonTokenType.Number) { if (reader.TryGetInt32(out var _i77)) result.DelaySeconds = _i77; }
+                else throw new InvalidOperationException();
+            }
+            else if (reader.ValueTextEquals("MessageAttributes"u8))
+            {
+                reader.Read();
+                if (reader.TokenType == JsonTokenType.StartObject)
+                {
+                    var _map78 = new Dictionary<string, MessageAttributeValue>();
+                    while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+                    {
+                        var _k78 = reader.GetString()!;
+                        reader.Read();
+                        if (reader.TokenType != JsonTokenType.StartObject) throw new InvalidOperationException();
+                        _map78[_k78] = DeserializeStructure_MessageAttributeValue(ref reader);
+                    }
+                    result.MessageAttributes = _map78;
+                }
+                else reader.Skip();
+            }
+            else if (reader.ValueTextEquals("MessageSystemAttributes"u8))
+            {
+                reader.Read();
+                if (reader.TokenType == JsonTokenType.StartObject)
+                {
+                    var _map79 = new Dictionary<string, MessageSystemAttributeValue>();
+                    while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+                    {
+                        var _k79 = reader.GetString()!;
+                        reader.Read();
+                        if (reader.TokenType != JsonTokenType.StartObject) throw new InvalidOperationException();
+                        _map79[_k79] = DeserializeStructure_MessageSystemAttributeValue(ref reader);
+                    }
+                    result.MessageSystemAttributes = _map79;
+                }
+                else reader.Skip();
+            }
+            else if (reader.ValueTextEquals("MessageDeduplicationId"u8))
+            {
+                reader.Read();
+                result.MessageDeduplicationId = reader.GetString();
+            }
+            else if (reader.ValueTextEquals("MessageGroupId"u8))
+            {
+                reader.Read();
+                result.MessageGroupId = reader.GetString();
+            }
+            else
+            {
+                reader.Skip();
+            }
+        }
+        return result;
     }
 
 }

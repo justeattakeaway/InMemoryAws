@@ -1,6 +1,5 @@
 #pragma warning disable CS8600, CS8601, CS8602, CS8604, CS8619 // Nullable reference warnings - internal POCOs use nullable properties but values are set at runtime
 
-using System.Security.Cryptography;
 using InMemoryAws.Sqs.Model;
 
 namespace InMemoryAws;
@@ -30,6 +29,10 @@ internal sealed partial class InternalSqsClient
         EnsureKmsKeyExists(queue);
 
         var message = CreateMessage(request.MessageBody!, request.MessageAttributes, request.MessageSystemAttributes);
+        var md5OfAttributes = ReferenceEquals(message.MessageAttributes, request.MessageAttributes)
+            ? message.MD5OfMessageAttributes
+            : SqsMessageAttributeDigest.Compute(request.MessageAttributes);
+        var md5OfSystemAttributes = SqsMessageAttributeDigest.Compute(request.MessageSystemAttributes);
 
         if (!queue.AcceptSent(message, request.MessageGroupId, request.MessageDeduplicationId, request.DelaySeconds,
                 _cloud.TimeProvider, out var original))
@@ -39,8 +42,8 @@ internal sealed partial class InternalSqsClient
                 MessageId = original.MessageId,
                 SequenceNumber = original.SequenceNumber,
                 MD5OfMessageBody = message.MD5OfBody,
-                MD5OfMessageAttributes = SqsMessageAttributeDigest.Compute(request.MessageAttributes),
-                MD5OfMessageSystemAttributes = SqsMessageAttributeDigest.Compute(request.MessageSystemAttributes)
+                MD5OfMessageAttributes = md5OfAttributes,
+                MD5OfMessageSystemAttributes = md5OfSystemAttributes
             }.SetCommonProperties());
         }
 
@@ -49,8 +52,8 @@ internal sealed partial class InternalSqsClient
         {
             MessageId = message.MessageId,
             MD5OfMessageBody = message.MD5OfBody,
-            MD5OfMessageAttributes = SqsMessageAttributeDigest.Compute(request.MessageAttributes),
-            MD5OfMessageSystemAttributes = SqsMessageAttributeDigest.Compute(request.MessageSystemAttributes),
+            MD5OfMessageAttributes = md5OfAttributes,
+            MD5OfMessageSystemAttributes = md5OfSystemAttributes,
             SequenceNumber = message.Attributes?.GetValueOrDefault("SequenceNumber")
         }.SetCommonProperties());
     }
@@ -119,6 +122,9 @@ internal sealed partial class InternalSqsClient
             }
 
             var message = CreateMessage(entry.MessageBody!, entry.MessageAttributes, entry.MessageSystemAttributes);
+            var md5OfAttributes = ReferenceEquals(message.MessageAttributes, entry.MessageAttributes)
+                ? message.MD5OfMessageAttributes
+                : SqsMessageAttributeDigest.Compute(entry.MessageAttributes);
 
             var reportedMessageId = message.MessageId;
 
@@ -136,7 +142,7 @@ internal sealed partial class InternalSqsClient
                 Id = entry.Id,
                 MessageId = reportedMessageId,
                 MD5OfMessageBody = message.MD5OfBody,
-                MD5OfMessageAttributes = SqsMessageAttributeDigest.Compute(entry.MessageAttributes),
+                MD5OfMessageAttributes = md5OfAttributes,
                 MD5OfMessageSystemAttributes = SqsMessageAttributeDigest.Compute(entry.MessageSystemAttributes),
                 SequenceNumber = message.Attributes?.GetValueOrDefault("SequenceNumber")
             });
@@ -169,16 +175,11 @@ internal sealed partial class InternalSqsClient
         {
             MessageId = Guid.NewGuid().ToString(),
             Body = messageBody,
+            MD5OfBody = SqsMessageAttributeDigest.ComputeMd5Hex(messageBody),
             MessageAttributes = messageAttributes,
+            MD5OfMessageAttributes = SqsMessageAttributeDigest.Compute(messageAttributes),
             Attributes = attributes
         };
-
-#pragma warning disable CA5351
-        var hash = MD5.HashData(Encoding.UTF8.GetBytes(messageBody));
-#pragma warning restore CA5351
-#pragma warning disable CA1308
-        message.MD5OfBody = Convert.ToHexString(hash).ToLowerInvariant();
-#pragma warning restore CA1308
 
         return message;
     }
