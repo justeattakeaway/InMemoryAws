@@ -155,12 +155,19 @@ internal sealed partial class InternalSqsClient
     private Message CreateMessage(string messageBody, Dictionary<string, MessageAttributeValue>? messageAttributes, Dictionary<string, MessageSystemAttributeValue>? messageSystemAttributes)
     {
         // Validated by SqsRequestValidation.ValidateSend. SQS keeps a well-formed AWSTraceHeader
-        // and silently drops a malformed one; it stores Number attributes in canonical form.
+        // and silently drops a malformed one; it stores Number attributes in canonical form. A
+        // message that names no AWSTraceHeader takes the request's X-Amzn-Trace-Id header.
         Dictionary<string, string>? attributes = null;
-        if (messageSystemAttributes?.TryGetValue(InternalMessageSystemAttributeName.AWSTraceHeader, out var traceHeader) == true
-            && SqsRequestValidation.IsWellFormedTraceHeader(traceHeader))
+        if (messageSystemAttributes?.TryGetValue(InternalMessageSystemAttributeName.AWSTraceHeader, out var traceHeader) == true)
         {
-            attributes = new() { [InternalMessageSystemAttributeName.AWSTraceHeader] = traceHeader.StringValue };
+            if (SqsRequestValidation.IsWellFormedTraceHeader(traceHeader))
+            {
+                attributes = new() { [InternalMessageSystemAttributeName.AWSTraceHeader] = traceHeader.StringValue };
+            }
+        }
+        else if (Caller?.TraceHeader is { } requestTrace && SqsRequestValidation.IsWellFormedTraceHeader(requestTrace))
+        {
+            attributes = new() { [InternalMessageSystemAttributeName.AWSTraceHeader] = requestTrace };
         }
 
         messageAttributes = NormalizeNumberAttributes(messageAttributes);

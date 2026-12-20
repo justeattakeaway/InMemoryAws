@@ -343,7 +343,9 @@ internal static class SqsQueueValidation
             ? policy["redrivePermission"]!.GetValue<string>()
             : null;
         var sourceArns = policy["sourceQueueArns"] as JsonArray;
-        if (sourceArns?.Any(arn => arn?.GetValueKind() != JsonValueKind.String) == true)
+        // sourceQueueArns must be a list of strings: a lone string is not one.
+        if ((policy["sourceQueueArns"] is not null && sourceArns is null)
+            || sourceArns?.Any(arn => arn?.GetValueKind() != JsonValueKind.String) == true)
         {
             throw unsupported;
         }
