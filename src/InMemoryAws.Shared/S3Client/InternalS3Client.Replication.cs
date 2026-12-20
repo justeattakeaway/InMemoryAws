@@ -75,7 +75,7 @@ internal sealed partial class InternalS3Client
             {
                 if (rule.ID is { } id && !ids.Add(id))
                 {
-                    throw S3Errors.InvalidArgument("Rule Id must be unique.");
+                    throw S3Errors.InvalidArgument("Rule Id must be unique");
                 }
             }
 
@@ -305,8 +305,10 @@ internal sealed partial class InternalS3Client
             || (selection?.ReplicaModifications is { } replicaModifications && !IsStatus(replicaModifications.Status))
             || (metrics is not null && (!IsStatus(metrics.Status) || metrics.EventThreshold is { Minutes: null }))
             || (time is not null && (!IsStatus(time.Status) || time.Time?.Minutes is null))
-            || (destination.AccessControlTranslation is { } translation && translation.Owner != "Destination"))
+            || (destination.AccessControlTranslation is { } translation && translation.Owner != "Destination")
+            || destination.StorageClass is "OUTPOSTS" or "EXPRESS_ONEZONE")
         {
+            // The schema's destination storage classes leave out the ones no replica can be kept in.
             throw S3Errors.MalformedXml();
         }
     }
@@ -378,6 +380,11 @@ internal sealed partial class InternalS3Client
                 "Please refer to S3 Developer Guide for more information.");
         }
 
+        if (rule.Priority < 0)
+        {
+            throw S3Errors.InvalidRequest("Priority must be between 0 and 2147483647.");
+        }
+
         if (HasTagFilter(rule) && rule.DeleteMarkerReplication?.Status == "Enabled")
         {
             throw S3Errors.InvalidRequest(
@@ -389,6 +396,11 @@ internal sealed partial class InternalS3Client
         if (!destination.Bucket!.StartsWith("arn:aws:s3:::", StringComparison.Ordinal))
         {
             throw S3Errors.InvalidArgument("Invalid bucket ARN.");
+        }
+
+        if (destination.Bucket.Length == "arn:aws:s3:::".Length)
+        {
+            throw S3Errors.InvalidArgument("Failed to parse bucket ARN");
         }
 
         if (destination.Account is { } account && string.IsNullOrWhiteSpace(account))
@@ -413,6 +425,11 @@ internal sealed partial class InternalS3Client
         if (time is not null && metrics is null)
         {
             throw S3Errors.InvalidRequest("Replication destination must contain both ReplicationTime and Metrics or neither.");
+        }
+
+        if (metrics?.EventThreshold is not null && time?.Status != "Enabled")
+        {
+            throw S3Errors.InvalidArgument("Metrics cannot contain an event threshold when ReplicationTime is not specified or Disabled");
         }
 
         if (metrics?.EventThreshold is { Minutes: { } thresholdMinutes } && thresholdMinutes != 15)

@@ -71,7 +71,7 @@ internal sealed partial class InternalS3Client
             // not reported at all.
             var headerless = request.SSECustomerAlgorithm is null ? HeaderlessEncryption(bucket) : default;
             var sse = request.ServerSideEncryption ?? headerless.Algorithm ?? "AES256";
-            var bucketKey = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? headerless.BucketKeyEnabled : null);
+            var bucketKey = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? headerless.BucketKeyEnabled : NamedKmsBucketKey(bucket, request.ServerSideEncryption));
             var upload = new S3MultipartUpload
             {
                 UploadId = NewUploadId(),
@@ -172,6 +172,7 @@ internal sealed partial class InternalS3Client
             var sourceBucket = GetSourceBucket(sourceBucketName);
             var source = SourceVersion(sourceBucket, sourceKey, sourceVersionId);
             CheckCopySourceConditions(source, request.CopySourceIfMatch, request.CopySourceIfNoneMatch, request.CopySourceIfModifiedSince, request.CopySourceIfUnmodifiedSince);
+            CheckArchivedCopySource(source);
             var bucket = GetBucket(request.Bucket);
             var upload = GetUpload(bucket, request.Key, request.UploadId);
             var data = source.Data;

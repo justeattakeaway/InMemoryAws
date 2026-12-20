@@ -55,7 +55,7 @@ public static partial class S3Fidelity
         return HeadError(await Error(() => s3.GetObjectMetadataAsync(bucket, key), whenSucceeded));
     }
 
-    private static string ReasonPhrase(int status) => status switch
+    internal static string ReasonPhrase(int status) => status switch
     {
         301 => "Moved Permanently",
         400 => "Bad Request",
