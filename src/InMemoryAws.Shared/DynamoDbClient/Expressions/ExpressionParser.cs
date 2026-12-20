@@ -32,7 +32,6 @@ internal readonly record struct ExpressionToken(TokenKind Kind, string Text, int
 internal static class ExpressionErrors
 {
     public const int MaxExpressionBytes = 4096;
-    public const int MaxTokens = 1024;
     public const int MaxDepth = 16;
     public const int MaxInOperands = 100;
     public const int MaxOperators = 300;
@@ -130,11 +129,6 @@ internal static class ExpressionTokenizer
         var at = 0;
         while (at < text.Length)
         {
-            if (tokens.Count >= ExpressionErrors.MaxTokens)
-            {
-                throw DynamoDbErrors.Validation($"Invalid {member}: an expression may hold at most {ExpressionErrors.MaxTokens} tokens");
-            }
-
             var c = text[at];
             var start = at;
             if (char.IsWhiteSpace(c))
