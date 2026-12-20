@@ -735,7 +735,8 @@ internal sealed class RestXmlCodeGenerator
 
             GenerateBinding(code, input);
             code.AppendLine($"                var output = await client.{name}Async(input, cancellationToken).ConfigureAwait(false);");
-            var status = operation.GetProperty("http").TryGetProperty("responseCode", out var responseCode) ? responseCode.GetInt32() : 200;
+            var status = ResponseCodeOverrides.TryGetValue(name, out var overridden) ? overridden
+                : operation.GetProperty("http").TryGetProperty("responseCode", out var responseCode) ? responseCode.GetInt32() : 200;
             code.AppendLine($"                response.Status = {status.ToString(CultureInfo.InvariantCulture)};");
             if (output is not null)
             {
@@ -755,6 +756,15 @@ internal sealed class RestXmlCodeGenerator
         code.AppendLine("        }");
         code.AppendLine("    }");
     }
+
+    /// <summary>
+    /// Success statuses S3 answers that its model doesn't state: PutBucketPolicy answers 204 No Content,
+    /// though the model gives it none (so 200).
+    /// </summary>
+    private static readonly Dictionary<string, int> ResponseCodeOverrides = new(StringComparer.Ordinal)
+    {
+        ["PutBucketPolicy"] = 204,
+    };
 
     private bool IsEventStreamOutput(string output) =>
         Members(Shape(output)).Any(m => IsEventStream(ShapeOf(m.Member)));

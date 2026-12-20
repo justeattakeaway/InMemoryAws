@@ -4645,7 +4645,7 @@ internal static partial class S3WireProtocol
                 input.Policy = request.BodyText();
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 var output = await client.PutBucketPolicyAsync(input, cancellationToken).ConfigureAwait(false);
-                response.Status = 200;
+                response.Status = 204;
                 _ = output;
                 return;
             }
