@@ -55,9 +55,12 @@ internal sealed partial class SnsFanOut
 
         /// <summary>Whether this is a copy an archive replay delivers: its envelope says <c>"Replayed": "true"</c>.</summary>
         public bool Replayed { get; init; }
+
+        /// <summary>The X-Ray trace header SQS subscribers receive as <c>AWSTraceHeader</c>, if any.</summary>
+        public string? TraceHeader { get; init; }
     }
 
-    public PublishResponse Execute(PublishRequest request)
+    public PublishResponse Execute(PublishRequest request, string? traceHeader = null)
     {
         if (_topic.Fifo is null && _topic.FanOutSubscriptions.Count == 0)
         {
@@ -75,7 +78,7 @@ internal sealed partial class SnsFanOut
             request.MessageStructure,
             request.MessageAttributes,
             request.MessageGroupId,
-            request.MessageDeduplicationId));
+            request.MessageDeduplicationId) { TraceHeader = traceHeader });
 
         return new PublishResponse
         {
@@ -84,7 +87,7 @@ internal sealed partial class SnsFanOut
         }.SetCommonProperties();
     }
 
-    public PublishBatchResponse ExecuteBatch(PublishBatchRequest request)
+    public PublishBatchResponse ExecuteBatch(PublishBatchRequest request, string? traceHeader = null)
     {
         var response = new PublishBatchResponse
         {
@@ -104,7 +107,7 @@ internal sealed partial class SnsFanOut
                     entry.MessageStructure,
                     entry.MessageAttributes,
                     entry.MessageGroupId,
-                    entry.MessageDeduplicationId));
+                    entry.MessageDeduplicationId) { TraceHeader = traceHeader });
 
                 response.Successful.Add(new PublishBatchResultEntry
                 {

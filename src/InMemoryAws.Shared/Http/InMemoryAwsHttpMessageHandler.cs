@@ -127,7 +127,10 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
             : body.Memory;
 
         using var output = PooledArrayBufferWriter.Rent();
-        var client = new InternalSnsClient(_cloud, AwsRequestRegion.FromRequest(request));
+        var client = new InternalSnsClient(_cloud, AwsRequestRegion.FromRequest(request))
+        {
+            TraceHeader = request.Headers.TryGetValues(SnsTracing.HeaderName, out var trace) ? trace.FirstOrDefault() : null,
+        };
         var wire = await SnsWireProtocol.HandleAsync(parameters, client, output.Writer, cancellationToken).ConfigureAwait(false);
         return ToHttpResponse(wire, output.Writer);
     }

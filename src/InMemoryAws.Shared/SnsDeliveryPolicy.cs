@@ -81,7 +81,9 @@ internal sealed class SnsDeliveryPolicy
             var normalized = new JsonObject();
             foreach (var field in fields)
             {
-                normalized[field] = given[field]?.DeepClone();
+                normalized[field] = field == "backoffFunction" && given[field] is JsonValue named && named.TryGetValue<string>(out var function)
+                    ? JsonValue.Create(BackoffFunctions.FirstOrDefault(f => string.Equals(f, function, StringComparison.OrdinalIgnoreCase)) ?? function)
+                    : given[field]?.DeepClone();
             }
 
             return normalized;
@@ -142,10 +144,15 @@ internal sealed class SnsDeliveryPolicy
             throw new InternalInvalidParameterException($"{prefix}numRetries must be greater than or equal to 0");
         }
 
+        // A backoff function is named in any letter case (and stored in lower case).
         if (retry["backoffFunction"] is JsonNode backoff
-            && (backoff is not JsonValue value || !value.TryGetValue<string>(out var function) || !BackoffFunctions.Contains(function, StringComparer.Ordinal)))
+            && (backoff is not JsonValue value || !value.TryGetValue<string>(out var function) || !BackoffFunctions.Contains(function, StringComparer.OrdinalIgnoreCase)))
         {
-            throw new InternalInvalidParameterException($"{prefix}backoffFunction must be one of {string.Join(", ", BackoffFunctions)}");
+            const string policyPrefix = "Invalid parameter: DeliveryPolicy: ";
+            var path = prefix.StartsWith(policyPrefix, StringComparison.Ordinal) ? prefix[policyPrefix.Length..] : prefix;
+            var given = backoff is JsonValue text && text.TryGetValue<string>(out var named) ? named : backoff.ToJsonString();
+            throw new InternalInvalidParameterException(
+                $"{policyPrefix}Invalid JSON member value [{path}backoffFunction]: the value [{given}] is not a valid backoff function");
         }
     }
 
