@@ -1,5 +1,5 @@
 // Translated from behavioral/s3/check_rename_object_keeps_source_encryption_after_bucket_default_changes.py
-// (https://github.com/aws/aws-emulator-evaluation-suite, commit 5861b92).
+// (https://github.com/aws/aws-emulator-evaluation-suite, commit f50b34c).
 using Amazon.S3.Model;
 using static InMemoryAws.Tests.AwsEvaluationSuite.FidelityAssert;
 
