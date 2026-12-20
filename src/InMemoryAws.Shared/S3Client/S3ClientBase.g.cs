@@ -201,6 +201,9 @@ internal abstract class S3ClientBase
     public virtual Task<GetObjectTorrentOutput> GetObjectTorrentAsync(GetObjectTorrentRequest request, CancellationToken cancellationToken) =>
         throw S3Errors.NotImplemented("GetObjectTorrent");
 
+    public virtual Task<GetPartOutput> GetPartAsync(GetPartRequest request, CancellationToken cancellationToken) =>
+        throw S3Errors.NotImplemented("GetPart");
+
     public virtual Task<GetPublicAccessBlockOutput> GetPublicAccessBlockAsync(GetPublicAccessBlockRequest request, CancellationToken cancellationToken) =>
         throw S3Errors.NotImplemented("GetPublicAccessBlock");
 

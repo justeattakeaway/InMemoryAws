@@ -1312,6 +1312,44 @@ internal sealed partial class GetObjectTorrentRequest
     public string? ExpectedBucketOwner { get; set; }
 }
 
+internal sealed partial class GetPartOutput
+{
+    public ReadOnlyMemory<byte>? Body { get; set; }
+    public string? AcceptRanges { get; set; }
+    public long? ContentLength { get; set; }
+    public string? ETag { get; set; }
+    public string? MultipartUploadStatus { get; set; }
+    public string? ChecksumCRC32 { get; set; }
+    public string? ChecksumCRC32C { get; set; }
+    public string? ChecksumCRC64NVME { get; set; }
+    public string? ChecksumSHA1 { get; set; }
+    public string? ChecksumSHA256 { get; set; }
+    public string? ChecksumSHA512 { get; set; }
+    public string? ChecksumMD5 { get; set; }
+    public string? ChecksumXXHASH64 { get; set; }
+    public string? ChecksumXXHASH3 { get; set; }
+    public string? ChecksumXXHASH128 { get; set; }
+    public string? VersionId { get; set; }
+    public string? ContentRange { get; set; }
+    public string? ServerSideEncryption { get; set; }
+    public string? SSEKMSKeyId { get; set; }
+    public bool? BucketKeyEnabled { get; set; }
+    public string? StorageClass { get; set; }
+    public string? RequestCharged { get; set; }
+}
+
+internal sealed partial class GetPartRequest
+{
+    public string? Bucket { get; set; }
+    public string? Key { get; set; }
+    public string? Range { get; set; }
+    public string? RequestPayer { get; set; }
+    public string? UploadId { get; set; }
+    public int? PartNumber { get; set; }
+    public string? ExpectedBucketOwner { get; set; }
+    public string? ChecksumMode { get; set; }
+}
+
 internal sealed partial class GetPublicAccessBlockOutput
 {
     public global::InMemoryAws.S3.Model.PublicAccessBlockConfiguration? PublicAccessBlockConfiguration { get; set; }

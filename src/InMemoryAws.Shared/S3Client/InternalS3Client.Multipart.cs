@@ -350,6 +350,7 @@ internal sealed partial class InternalS3Client
                 Checksum = checksum,
                 ChecksumType = checksumType,
                 Parts = storedParts,
+                UploadId = upload.UploadId,
                 Tags = upload.Tags,
                 OwnerId = upload.OwnerId,
                 Acl = upload.Acl,
