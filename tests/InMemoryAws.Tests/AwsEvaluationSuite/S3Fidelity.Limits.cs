@@ -58,11 +58,17 @@ public static partial class S3Fidelity
         }
 
         using var response = await ctx.RawHttpClient(AwsServiceType.S3).SendAsync(request, ctx.CancellationToken);
-        var text = await response.Content.ReadAsStringAsync(ctx.CancellationToken);
+        return ErrorMembers(await response.Content.ReadAsByteArrayAsync(ctx.CancellationToken));
+    }
+
+    /// <summary>The elements of an S3 error document by name (empty when the body is not XML).</summary>
+    public static Dictionary<string, string> ErrorMembers(byte[] body)
+    {
         var members = new Dictionary<string, string>(StringComparer.Ordinal);
         try
         {
-            foreach (var element in XDocument.Parse(text).Root?.Elements() ?? [])
+            using var stream = new MemoryStream(body);
+            foreach (var element in XDocument.Load(stream).Root?.Elements() ?? [])
             {
                 members[element.Name.LocalName] = element.Value;
             }

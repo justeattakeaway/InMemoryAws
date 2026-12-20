@@ -234,6 +234,14 @@ internal sealed partial class InternalS3Client
                 try
                 {
                     var key = item.Key ?? throw S3Errors.MalformedXml();
+
+                    // Each entry is authorized as its own DeleteObject (or DeleteObjectVersion) on the
+                    // object, so a policy denying some keys refuses just those entries.
+                    if (Request is not null)
+                    {
+                        DenyExplicitly(bucket, item.VersionId is null ? "DeleteObject" : "DeleteObjectVersion", $"{bucket.Arn}/{key}");
+                    }
+
                     CheckDeleteConditions(bucket, key, item);
 
                     // A version id S3 could never have minted is NoSuchVersion for its key here, where
