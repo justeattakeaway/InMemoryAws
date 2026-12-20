@@ -258,7 +258,23 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
     {
         using var body = await PooledRequestBody.ReadAsync(request.Content, cancellationToken).ConfigureAwait(false);
         // Multi-valued headers joined as HttpClient writes them on the wire (and as clients sign them).
+        // On .NET the values are read as the client set them: parsing would rewrite some, such as
+        // Range: bytes=0-3,8-17 as bytes=0-3, 8-17, which no longer matches the signature.
         var headers = new List<KeyValuePair<string, string>>();
+#if NET
+        foreach (var header in request.Headers.NonValidated)
+        {
+            headers.Add(new KeyValuePair<string, string>(header.Key, header.Value.ToString()));
+        }
+
+        if (request.Content is not null)
+        {
+            foreach (var header in request.Content.Headers.NonValidated)
+            {
+                headers.Add(new KeyValuePair<string, string>(header.Key, header.Value.ToString()));
+            }
+        }
+#else
         foreach (var header in request.Headers)
         {
             headers.Add(new KeyValuePair<string, string>(header.Key, string.Join(", ", header.Value)));
@@ -271,6 +287,7 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
                 headers.Add(new KeyValuePair<string, string>(header.Key, string.Join(", ", header.Value)));
             }
         }
+#endif
 
         // The Host header a client signs, which HttpClient would add on the wire.
         if (request.Headers.Host is null && request.RequestUri is { IsAbsoluteUri: true } requestUri)

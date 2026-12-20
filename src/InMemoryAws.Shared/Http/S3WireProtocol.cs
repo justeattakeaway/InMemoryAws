@@ -118,7 +118,7 @@ internal static partial class S3WireProtocol
             }
 
             // A part or byte range of an object is Partial Content.
-            if (operation is "GetObject" or "HeadObject" && response.Header("Content-Range") is not null)
+            if (operation is "GetObject" or "HeadObject" or "GetPart" && response.Header("Content-Range") is not null)
             {
                 response.Status = 206;
             }

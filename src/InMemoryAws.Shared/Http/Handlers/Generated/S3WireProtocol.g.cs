@@ -332,6 +332,18 @@ internal static partial class S3WireProtocol
                 bestMissing = missing;
             }
 
+            // PutBucketDefaultStorageClass
+            literals = 1;
+            required = 0;
+            missing = 0 - required;
+            if (request.HasQuery("default-storage-class") && (literals > bestLiterals || (literals == bestLiterals && (required > bestRequired || (required == bestRequired && missing < bestMissing)))))
+            {
+                best = "PutBucketDefaultStorageClass";
+                bestLiterals = literals;
+                bestRequired = required;
+                bestMissing = missing;
+            }
+
             // PutBucketEncryption
             literals = 1;
             required = 0;
@@ -671,6 +683,18 @@ internal static partial class S3WireProtocol
             if (request.HasQuery("cors") && (literals > bestLiterals || (literals == bestLiterals && (required > bestRequired || (required == bestRequired && missing < bestMissing)))))
             {
                 best = "GetBucketCors";
+                bestLiterals = literals;
+                bestRequired = required;
+                bestMissing = missing;
+            }
+
+            // GetBucketDefaultStorageClass
+            literals = 1;
+            required = 0;
+            missing = 0 - required;
+            if (request.HasQuery("default-storage-class") && (literals > bestLiterals || (literals == bestLiterals && (required > bestRequired || (required == bestRequired && missing < bestMissing)))))
+            {
+                best = "GetBucketDefaultStorageClass";
                 bestLiterals = literals;
                 bestRequired = required;
                 bestMissing = missing;
@@ -1308,6 +1332,18 @@ internal static partial class S3WireProtocol
                 bestMissing = missing;
             }
 
+            // GetPart
+            literals = 1;
+            required = (request.HasQuery("uploadId") ? 1 : 0) + (request.HasQuery("partNumber") ? 1 : 0);
+            missing = 2 - required;
+            if (request.HasQuery("part") && (literals > bestLiterals || (literals == bestLiterals && (required > bestRequired || (required == bestRequired && missing < bestMissing)))))
+            {
+                best = "GetPart";
+                bestLiterals = literals;
+                bestRequired = required;
+                bestMissing = missing;
+            }
+
             // ListObjectAnnotations
             literals = 1;
             required = 0;
@@ -1396,27 +1432,28 @@ internal static partial class S3WireProtocol
             or "DeleteBucketReplication" or "DeleteBucketTagging" or "DeleteBucketWebsite" or "DeleteObject"
             or "DeleteObjectAnnotation" or "DeleteObjectTagging" or "DeleteObjects" or "DeletePublicAccessBlock"
             or "GetBucketAbac" or "GetBucketAccelerateConfiguration" or "GetBucketAcl" or "GetBucketAnalyticsConfiguration"
-            or "GetBucketCors" or "GetBucketEncryption" or "GetBucketIntelligentTieringConfiguration" or "GetBucketInventoryConfiguration"
-            or "GetBucketLifecycle" or "GetBucketLifecycleConfiguration" or "GetBucketLocation" or "GetBucketLogging"
-            or "GetBucketMetadataConfiguration" or "GetBucketMetadataTableConfiguration" or "GetBucketMetricsConfiguration" or "GetBucketNotification"
-            or "GetBucketNotificationConfiguration" or "GetBucketOwnershipControls" or "GetBucketPolicy" or "GetBucketPolicyStatus"
-            or "GetBucketReplication" or "GetBucketRequestPayment" or "GetBucketTagging" or "GetBucketVersioning"
-            or "GetBucketWebsite" or "GetObject" or "GetObjectAcl" or "GetObjectAnnotation"
-            or "GetObjectAttributes" or "GetObjectLegalHold" or "GetObjectLockConfiguration" or "GetObjectRetention"
-            or "GetObjectTagging" or "GetObjectTorrent" or "GetPublicAccessBlock" or "HeadBucket"
-            or "HeadObject" or "ListBucketAnalyticsConfigurations" or "ListBucketIntelligentTieringConfigurations" or "ListBucketInventoryConfigurations"
-            or "ListBucketMetricsConfigurations" or "ListBuckets" or "ListDirectoryBuckets" or "ListMultipartUploads"
-            or "ListObjectAnnotations" or "ListObjectVersions" or "ListObjects" or "ListObjectsV2"
-            or "ListParts" or "PutBucketAbac" or "PutBucketAccelerateConfiguration" or "PutBucketAcl"
-            or "PutBucketAnalyticsConfiguration" or "PutBucketCors" or "PutBucketEncryption" or "PutBucketIntelligentTieringConfiguration"
-            or "PutBucketInventoryConfiguration" or "PutBucketLifecycle" or "PutBucketLifecycleConfiguration" or "PutBucketLogging"
-            or "PutBucketMetricsConfiguration" or "PutBucketNotification" or "PutBucketNotificationConfiguration" or "PutBucketOwnershipControls"
-            or "PutBucketPolicy" or "PutBucketReplication" or "PutBucketRequestPayment" or "PutBucketTagging"
-            or "PutBucketVersioning" or "PutBucketWebsite" or "PutObject" or "PutObjectAcl"
-            or "PutObjectAnnotation" or "PutObjectLegalHold" or "PutObjectLockConfiguration" or "PutObjectRetention"
-            or "PutObjectTagging" or "PutPublicAccessBlock" or "RenameObject" or "RestoreObject"
-            or "SelectObjectContent" or "UpdateBucketMetadataAnnotationTableConfiguration" or "UpdateBucketMetadataInventoryTableConfiguration" or "UpdateBucketMetadataJournalTableConfiguration"
-            or "UpdateObjectEncryption" or "UploadPart" or "UploadPartCopy" or "WriteGetObjectResponse"
+            or "GetBucketCors" or "GetBucketDefaultStorageClass" or "GetBucketEncryption" or "GetBucketIntelligentTieringConfiguration"
+            or "GetBucketInventoryConfiguration" or "GetBucketLifecycle" or "GetBucketLifecycleConfiguration" or "GetBucketLocation"
+            or "GetBucketLogging" or "GetBucketMetadataConfiguration" or "GetBucketMetadataTableConfiguration" or "GetBucketMetricsConfiguration"
+            or "GetBucketNotification" or "GetBucketNotificationConfiguration" or "GetBucketOwnershipControls" or "GetBucketPolicy"
+            or "GetBucketPolicyStatus" or "GetBucketReplication" or "GetBucketRequestPayment" or "GetBucketTagging"
+            or "GetBucketVersioning" or "GetBucketWebsite" or "GetObject" or "GetObjectAcl"
+            or "GetObjectAnnotation" or "GetObjectAttributes" or "GetObjectLegalHold" or "GetObjectLockConfiguration"
+            or "GetObjectRetention" or "GetObjectTagging" or "GetObjectTorrent" or "GetPart"
+            or "GetPublicAccessBlock" or "HeadBucket" or "HeadObject" or "ListBucketAnalyticsConfigurations"
+            or "ListBucketIntelligentTieringConfigurations" or "ListBucketInventoryConfigurations" or "ListBucketMetricsConfigurations" or "ListBuckets"
+            or "ListDirectoryBuckets" or "ListMultipartUploads" or "ListObjectAnnotations" or "ListObjectVersions"
+            or "ListObjects" or "ListObjectsV2" or "ListParts" or "PutBucketAbac"
+            or "PutBucketAccelerateConfiguration" or "PutBucketAcl" or "PutBucketAnalyticsConfiguration" or "PutBucketCors"
+            or "PutBucketDefaultStorageClass" or "PutBucketEncryption" or "PutBucketIntelligentTieringConfiguration" or "PutBucketInventoryConfiguration"
+            or "PutBucketLifecycle" or "PutBucketLifecycleConfiguration" or "PutBucketLogging" or "PutBucketMetricsConfiguration"
+            or "PutBucketNotification" or "PutBucketNotificationConfiguration" or "PutBucketOwnershipControls" or "PutBucketPolicy"
+            or "PutBucketReplication" or "PutBucketRequestPayment" or "PutBucketTagging" or "PutBucketVersioning"
+            or "PutBucketWebsite" or "PutObject" or "PutObjectAcl" or "PutObjectAnnotation"
+            or "PutObjectLegalHold" or "PutObjectLockConfiguration" or "PutObjectRetention" or "PutObjectTagging"
+            or "PutPublicAccessBlock" or "RenameObject" or "RestoreObject" or "SelectObjectContent"
+            or "UpdateBucketMetadataAnnotationTableConfiguration" or "UpdateBucketMetadataInventoryTableConfiguration" or "UpdateBucketMetadataJournalTableConfiguration" or "UpdateObjectEncryption"
+            or "UploadPart" or "UploadPartCopy" or "WriteGetObjectResponse"
             => true,
         _ => false,
     };
@@ -2310,6 +2347,19 @@ internal static partial class S3WireProtocol
                     }
 
                     writer.EndElement();
+                }
+                return;
+            }
+            case "GetBucketDefaultStorageClass":
+            {
+                var input = new GetBucketDefaultStorageClassRequest();
+                input.Bucket = request.Bucket;
+                input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
+                var output = await client.GetBucketDefaultStorageClassAsync(input, cancellationToken).ConfigureAwait(false);
+                response.Status = 200;
+                if (output.DefaultStorageClassConfiguration is not null)
+                {
+                    S3XmlSerializers.Write_DefaultStorageClassConfiguration(response.StartXml(), "DefaultStorageClassConfiguration", output.DefaultStorageClassConfiguration);
                 }
                 return;
             }
@@ -3250,6 +3300,127 @@ internal static partial class S3WireProtocol
                 var output = await client.GetObjectTorrentAsync(input, cancellationToken).ConfigureAwait(false);
                 response.Status = 200;
                 response.Payload = output.Body;
+                if (output.RequestCharged is not null)
+                {
+                    response.SetHeader("x-amz-request-charged", output.RequestCharged);
+                }
+
+                return;
+            }
+            case "GetPart":
+            {
+                var input = new GetPartRequest();
+                input.Bucket = request.Bucket;
+                input.Key = request.Key;
+                input.Range = request.Header("Range");
+                input.RequestPayer = request.Header("x-amz-request-payer");
+                input.UploadId = request.Query("uploadId");
+                input.PartNumber = S3Wire.ParseInt(request.Query("partNumber"), "partNumber");
+                input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
+                input.ChecksumMode = request.Header("x-amz-checksum-mode");
+                var output = await client.GetPartAsync(input, cancellationToken).ConfigureAwait(false);
+                response.Status = 200;
+                response.Payload = output.Body;
+                if (output.AcceptRanges is not null)
+                {
+                    response.SetHeader("accept-ranges", output.AcceptRanges);
+                }
+
+                if (output.ContentLength is not null)
+                {
+                    response.SetHeader("Content-Length", S3Wire.FormatNumber(output.ContentLength.Value));
+                }
+
+                if (output.ETag is not null)
+                {
+                    response.SetHeader("ETag", output.ETag);
+                }
+
+                if (output.MultipartUploadStatus is not null)
+                {
+                    response.SetHeader("x-amz-multipart-upload-status", output.MultipartUploadStatus);
+                }
+
+                if (output.ChecksumCRC32 is not null)
+                {
+                    response.SetHeader("x-amz-checksum-crc32", output.ChecksumCRC32);
+                }
+
+                if (output.ChecksumCRC32C is not null)
+                {
+                    response.SetHeader("x-amz-checksum-crc32c", output.ChecksumCRC32C);
+                }
+
+                if (output.ChecksumCRC64NVME is not null)
+                {
+                    response.SetHeader("x-amz-checksum-crc64nvme", output.ChecksumCRC64NVME);
+                }
+
+                if (output.ChecksumSHA1 is not null)
+                {
+                    response.SetHeader("x-amz-checksum-sha1", output.ChecksumSHA1);
+                }
+
+                if (output.ChecksumSHA256 is not null)
+                {
+                    response.SetHeader("x-amz-checksum-sha256", output.ChecksumSHA256);
+                }
+
+                if (output.ChecksumSHA512 is not null)
+                {
+                    response.SetHeader("x-amz-checksum-sha512", output.ChecksumSHA512);
+                }
+
+                if (output.ChecksumMD5 is not null)
+                {
+                    response.SetHeader("x-amz-checksum-md5", output.ChecksumMD5);
+                }
+
+                if (output.ChecksumXXHASH64 is not null)
+                {
+                    response.SetHeader("x-amz-checksum-xxhash64", output.ChecksumXXHASH64);
+                }
+
+                if (output.ChecksumXXHASH3 is not null)
+                {
+                    response.SetHeader("x-amz-checksum-xxhash3", output.ChecksumXXHASH3);
+                }
+
+                if (output.ChecksumXXHASH128 is not null)
+                {
+                    response.SetHeader("x-amz-checksum-xxhash128", output.ChecksumXXHASH128);
+                }
+
+                if (output.VersionId is not null)
+                {
+                    response.SetHeader("x-amz-version-id", output.VersionId);
+                }
+
+                if (output.ContentRange is not null)
+                {
+                    response.SetHeader("Content-Range", output.ContentRange);
+                }
+
+                if (output.ServerSideEncryption is not null)
+                {
+                    response.SetHeader("x-amz-server-side-encryption", output.ServerSideEncryption);
+                }
+
+                if (output.SSEKMSKeyId is not null)
+                {
+                    response.SetHeader("x-amz-server-side-encryption-aws-kms-key-id", output.SSEKMSKeyId);
+                }
+
+                if (output.BucketKeyEnabled is not null)
+                {
+                    response.SetHeader("x-amz-server-side-encryption-bucket-key-enabled", (output.BucketKeyEnabled.Value ? "true" : "false"));
+                }
+
+                if (output.StorageClass is not null)
+                {
+                    response.SetHeader("x-amz-storage-class", output.StorageClass);
+                }
+
                 if (output.RequestCharged is not null)
                 {
                     response.SetHeader("x-amz-request-charged", output.RequestCharged);
@@ -4421,6 +4592,22 @@ internal static partial class S3WireProtocol
                 _ = output;
                 return;
             }
+            case "PutBucketDefaultStorageClass":
+            {
+                var input = new PutBucketDefaultStorageClassRequest();
+                input.Bucket = request.Bucket;
+                input.ContentMD5 = request.Header("Content-MD5");
+                input.ChecksumAlgorithm = request.Header("x-amz-sdk-checksum-algorithm");
+                input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
+                if (request.LoadXml() is { } root)
+                {
+                    input.DefaultStorageClassConfiguration = S3XmlSerializers.Read_DefaultStorageClassConfiguration(root);
+                }
+                var output = await client.PutBucketDefaultStorageClassAsync(input, cancellationToken).ConfigureAwait(false);
+                response.Status = 200;
+                _ = output;
+                return;
+            }
             case "PutBucketEncryption":
             {
                 var input = new PutBucketEncryptionRequest();
@@ -4591,7 +4778,7 @@ internal static partial class S3WireProtocol
                 input.Policy = request.BodyText();
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 var output = await client.PutBucketPolicyAsync(input, cancellationToken).ConfigureAwait(false);
-                response.Status = 200;
+                response.Status = 204;
                 _ = output;
                 return;
             }

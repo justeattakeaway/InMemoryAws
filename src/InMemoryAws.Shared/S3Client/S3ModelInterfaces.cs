@@ -160,6 +160,8 @@ internal sealed partial class PutObjectRequest : IS3ChecksumMembers;
 
 internal sealed partial class UploadPartOutput : IS3ChecksumMembers;
 
+internal sealed partial class GetPartOutput : IS3ChecksumMembers;
+
 internal sealed partial class UploadPartRequest : IS3ChecksumMembers;
 
 internal sealed partial class GetObjectOutput : IS3ObjectHeaders;

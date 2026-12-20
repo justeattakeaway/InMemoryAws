@@ -141,7 +141,7 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// Refuses a policy document S3 can't use: not a JSON object, over 20 KB, no statements, a
-    /// statement without a valid <c>Effect</c>, an action S3 doesn't define, a resource outside this
+    /// statement without a valid <c>Effect</c> or with both <c>Action</c> and <c>NotAction</c>, an action S3 doesn't define, a resource outside this
     /// bucket, or an <c>s3:</c> condition key S3 doesn't define (see <see cref="S3PolicyVocabulary"/>).
     /// </summary>
     private void ValidateBucketPolicy(S3Bucket bucket, string text)
@@ -181,6 +181,12 @@ internal sealed partial class InternalS3Client
 
         foreach (var statement in statements)
         {
+            // S3's policy parser takes Action and NotAction as one field, refused when it comes twice.
+            if (statement.ContainsKey("Action") && statement.ContainsKey("NotAction"))
+            {
+                throw MalformedPolicy("Statement/policy already has instance of Action");
+            }
+
             var effect = (statement["Effect"] as JsonValue)?.ToString();
             if (effect is not ("Allow" or "Deny"))
             {

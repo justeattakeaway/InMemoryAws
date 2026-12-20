@@ -515,6 +515,11 @@ internal sealed partial class DefaultRetention
     public global::InMemoryAws.S3.Model.EventHoldDuration? DefaultEventHold { get; set; }
 }
 
+internal sealed partial class DefaultStorageClassConfiguration
+{
+    public string? DefaultStorageClass { get; set; }
+}
+
 internal sealed partial class Delete
 {
     public List<global::InMemoryAws.S3.Model.ObjectIdentifier>? Objects { get; set; }
@@ -836,6 +841,17 @@ internal sealed partial class GetBucketCorsOutput
 }
 
 internal sealed partial class GetBucketCorsRequest
+{
+    public string? Bucket { get; set; }
+    public string? ExpectedBucketOwner { get; set; }
+}
+
+internal sealed partial class GetBucketDefaultStorageClassOutput
+{
+    public global::InMemoryAws.S3.Model.DefaultStorageClassConfiguration? DefaultStorageClassConfiguration { get; set; }
+}
+
+internal sealed partial class GetBucketDefaultStorageClassRequest
 {
     public string? Bucket { get; set; }
     public string? ExpectedBucketOwner { get; set; }
@@ -1294,6 +1310,44 @@ internal sealed partial class GetObjectTorrentRequest
     public string? Key { get; set; }
     public string? RequestPayer { get; set; }
     public string? ExpectedBucketOwner { get; set; }
+}
+
+internal sealed partial class GetPartOutput
+{
+    public ReadOnlyMemory<byte>? Body { get; set; }
+    public string? AcceptRanges { get; set; }
+    public long? ContentLength { get; set; }
+    public string? ETag { get; set; }
+    public string? MultipartUploadStatus { get; set; }
+    public string? ChecksumCRC32 { get; set; }
+    public string? ChecksumCRC32C { get; set; }
+    public string? ChecksumCRC64NVME { get; set; }
+    public string? ChecksumSHA1 { get; set; }
+    public string? ChecksumSHA256 { get; set; }
+    public string? ChecksumSHA512 { get; set; }
+    public string? ChecksumMD5 { get; set; }
+    public string? ChecksumXXHASH64 { get; set; }
+    public string? ChecksumXXHASH3 { get; set; }
+    public string? ChecksumXXHASH128 { get; set; }
+    public string? VersionId { get; set; }
+    public string? ContentRange { get; set; }
+    public string? ServerSideEncryption { get; set; }
+    public string? SSEKMSKeyId { get; set; }
+    public bool? BucketKeyEnabled { get; set; }
+    public string? StorageClass { get; set; }
+    public string? RequestCharged { get; set; }
+}
+
+internal sealed partial class GetPartRequest
+{
+    public string? Bucket { get; set; }
+    public string? Key { get; set; }
+    public string? Range { get; set; }
+    public string? RequestPayer { get; set; }
+    public string? UploadId { get; set; }
+    public int? PartNumber { get; set; }
+    public string? ExpectedBucketOwner { get; set; }
+    public string? ChecksumMode { get; set; }
 }
 
 internal sealed partial class GetPublicAccessBlockOutput
@@ -2190,6 +2244,15 @@ internal sealed partial class PutBucketCorsRequest
     public string? ContentMD5 { get; set; }
     public string? ChecksumAlgorithm { get; set; }
     public string? ExpectedBucketOwner { get; set; }
+}
+
+internal sealed partial class PutBucketDefaultStorageClassRequest
+{
+    public string? Bucket { get; set; }
+    public string? ContentMD5 { get; set; }
+    public string? ChecksumAlgorithm { get; set; }
+    public string? ExpectedBucketOwner { get; set; }
+    public global::InMemoryAws.S3.Model.DefaultStorageClassConfiguration? DefaultStorageClassConfiguration { get; set; }
 }
 
 internal sealed partial class PutBucketEncryptionRequest
@@ -3153,6 +3216,8 @@ internal sealed class PutBucketAclOutput { }
 internal sealed class PutBucketAnalyticsConfigurationOutput { }
 
 internal sealed class PutBucketCorsOutput { }
+
+internal sealed class PutBucketDefaultStorageClassOutput { }
 
 internal sealed class PutBucketEncryptionOutput { }
 

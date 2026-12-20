@@ -58,6 +58,7 @@ public static partial class S3Fidelity
     private static string ReasonPhrase(int status) => status switch
     {
         301 => "Moved Permanently",
+        304 => "Not Modified",
         400 => "Bad Request",
         403 => "Forbidden",
         404 => "Not Found",

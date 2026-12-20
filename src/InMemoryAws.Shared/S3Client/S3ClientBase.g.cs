@@ -111,6 +111,9 @@ internal abstract class S3ClientBase
     public virtual Task<GetBucketCorsOutput> GetBucketCorsAsync(GetBucketCorsRequest request, CancellationToken cancellationToken) =>
         throw S3Errors.NotImplemented("GetBucketCors");
 
+    public virtual Task<GetBucketDefaultStorageClassOutput> GetBucketDefaultStorageClassAsync(GetBucketDefaultStorageClassRequest request, CancellationToken cancellationToken) =>
+        throw S3Errors.NotImplemented("GetBucketDefaultStorageClass");
+
     public virtual Task<GetBucketEncryptionOutput> GetBucketEncryptionAsync(GetBucketEncryptionRequest request, CancellationToken cancellationToken) =>
         throw S3Errors.NotImplemented("GetBucketEncryption");
 
@@ -198,6 +201,9 @@ internal abstract class S3ClientBase
     public virtual Task<GetObjectTorrentOutput> GetObjectTorrentAsync(GetObjectTorrentRequest request, CancellationToken cancellationToken) =>
         throw S3Errors.NotImplemented("GetObjectTorrent");
 
+    public virtual Task<GetPartOutput> GetPartAsync(GetPartRequest request, CancellationToken cancellationToken) =>
+        throw S3Errors.NotImplemented("GetPart");
+
     public virtual Task<GetPublicAccessBlockOutput> GetPublicAccessBlockAsync(GetPublicAccessBlockRequest request, CancellationToken cancellationToken) =>
         throw S3Errors.NotImplemented("GetPublicAccessBlock");
 
@@ -257,6 +263,9 @@ internal abstract class S3ClientBase
 
     public virtual Task<PutBucketCorsOutput> PutBucketCorsAsync(PutBucketCorsRequest request, CancellationToken cancellationToken) =>
         throw S3Errors.NotImplemented("PutBucketCors");
+
+    public virtual Task<PutBucketDefaultStorageClassOutput> PutBucketDefaultStorageClassAsync(PutBucketDefaultStorageClassRequest request, CancellationToken cancellationToken) =>
+        throw S3Errors.NotImplemented("PutBucketDefaultStorageClass");
 
     public virtual Task<PutBucketEncryptionOutput> PutBucketEncryptionAsync(PutBucketEncryptionRequest request, CancellationToken cancellationToken) =>
         throw S3Errors.NotImplemented("PutBucketEncryption");

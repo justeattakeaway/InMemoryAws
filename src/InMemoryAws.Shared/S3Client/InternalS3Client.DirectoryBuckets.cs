@@ -360,10 +360,10 @@ internal sealed partial class InternalS3Client
                 throw S3Errors.InvalidArgument("ReplicationConfiguration is not valid, expected CreateBucketConfiguration");
             case "PutBucketAccelerateConfiguration":
                 throw S3Errors.InvalidArgument("AccelerateConfiguration is not valid, expected CreateBucketConfiguration");
-            case "PutBucketAcl" or "PutBucketLogging" or "PutBucketWebsite" or "PutBucketRequestPayment":
+            case "PutBucketAcl" or "PutBucketLogging" or "PutBucketWebsite" or "PutBucketRequestPayment" or "PutBucketDefaultStorageClass":
                 throw S3Errors.FunctionalityNotImplemented();
             case "GetBucketAccelerateConfiguration" or "GetBucketVersioning" or "GetBucketNotificationConfiguration"
-                or "GetBucketLogging" or "GetBucketWebsite" or "GetBucketRequestPayment":
+                or "GetBucketLogging" or "GetBucketWebsite" or "GetBucketRequestPayment" or "GetBucketDefaultStorageClass":
                 throw S3Errors.MethodNotAllowed("GET", "BUCKET");
             case "GetObjectLockConfiguration" or "PutObjectLockConfiguration":
                 throw DirectoryObjectLocks();
