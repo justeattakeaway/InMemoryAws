@@ -40,6 +40,12 @@ internal static class SnsPublishValidation
                 "Invalid parameter: TopicArn Reason: Both TopicArn and TargetArn specified. Use only one or the other.");
         }
 
+        if (hasTopic && !string.IsNullOrEmpty(request.PhoneNumber))
+        {
+            throw new InternalInvalidParameterException(
+                "Invalid parameter: TopicArn Reason: Both TopicArn and PhoneNumber specified. Use only one or the other.");
+        }
+
         if (hasTopic || hasTarget)
         {
             return hasTopic ? request.TopicArn! : request.TargetArn!;

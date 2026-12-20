@@ -432,7 +432,7 @@ internal sealed partial class InternalSnsClient
 
                 case SnsSubscriptionAttributes.RedrivePolicy:
                     var deadLetterTargetArn = SnsRedrivePolicy.ParseDeadLetterTargetArn(value);
-                    if (deadLetterTargetArn is not null && topic.IsFifo && subscription.IsSqs
+                    if (topic.IsFifo && subscription.IsSqs
                         && subscription.EndPoint.EndsWith(".fifo", StringComparison.Ordinal)
                         && !deadLetterTargetArn.EndsWith(".fifo", StringComparison.Ordinal))
                     {
@@ -441,7 +441,7 @@ internal sealed partial class InternalSnsClient
                     }
 
                     subscription.DeadLetterTargetArn = deadLetterTargetArn;
-                    subscription.RedrivePolicy = deadLetterTargetArn is null ? null : value;
+                    subscription.RedrivePolicy = value;
                     break;
 
                 case SnsSubscriptionAttributes.DeliveryPolicy:
@@ -473,7 +473,8 @@ internal sealed partial class InternalSnsClient
         catch (InternalInvalidParameterException ex) when (atSubscribe
             && ex.Message.StartsWith("Invalid parameter: ", StringComparison.Ordinal)
             && !ex.Message.StartsWith("Invalid parameter: Attributes Reason: ", StringComparison.Ordinal)
-            && name is SnsSubscriptionAttributes.FilterPolicy or SnsSubscriptionAttributes.ReplayPolicy or SnsSubscriptionAttributes.RawMessageDelivery)
+            && name is SnsSubscriptionAttributes.FilterPolicy or SnsSubscriptionAttributes.ReplayPolicy or SnsSubscriptionAttributes.RawMessageDelivery
+                or SnsSubscriptionAttributes.RedrivePolicy)
         {
             throw new InternalInvalidParameterException(
                 "Invalid parameter: Attributes Reason: " + ex.Message["Invalid parameter: ".Length..]);

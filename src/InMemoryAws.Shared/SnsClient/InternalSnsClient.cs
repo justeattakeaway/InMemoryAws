@@ -29,6 +29,9 @@ internal sealed partial class InternalSnsClient
     /// The region the request was made in; <see langword="null"/> for the cloud's
     /// <see cref="InMemoryAwsCloud.CurrentRegion"/>.
     /// </param>
+    /// <summary>The request's <c>X-Amzn-Trace-Id</c> header, which a publish hands on (see <see cref="SnsTracing"/>).</summary>
+    internal string? TraceHeader { get; init; }
+
     internal InternalSnsClient(InMemoryAwsCloud cloud, string? region = null)
     {
         _cloud = cloud;
@@ -43,6 +46,12 @@ internal sealed partial class InternalSnsClient
         var attributes = request.Attributes ?? [];
         var fifo = attributes.TryGetValue(SnsTopicAttributes.FifoTopic, out var fifoValue)
                    && string.Equals(fifoValue, "true", StringComparison.OrdinalIgnoreCase);
+        if (fifoValue is not null && !fifo && !string.Equals(fifoValue, "false", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InternalInvalidParameterException(
+                $"Invalid parameter: Attributes Reason: FifoTopic: Invalid value [{fifoValue}]. Must be true or false.");
+        }
+
         if (!SnsTopicAttributes.IsValidTopicName(request.Name, fifo))
         {
             throw new InternalInvalidParameterException("Invalid parameter: Topic Name");
@@ -50,7 +59,7 @@ internal sealed partial class InternalSnsClient
 
         foreach (var (name, value) in attributes)
         {
-            if (!SnsTopicAttributes.IsCreatable(name))
+            if (!SnsTopicAttributes.IsCreatable(name, fifo))
             {
                 throw new InternalInvalidParameterException($"Invalid parameter: Attributes Reason: Unknown attribute {name}");
             }
@@ -62,7 +71,7 @@ internal sealed partial class InternalSnsClient
             }
             else if (!name.Equals(SnsTopicAttributes.FifoTopic, StringComparison.Ordinal))
             {
-                SnsTopicAttributes.Validate(name, value, current: null);
+                SnsTopicAttributes.Validate(name, value, current: null, attributesReason: "Attributes Reason: ");
             }
         }
 

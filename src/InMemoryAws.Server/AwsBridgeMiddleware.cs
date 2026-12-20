@@ -159,7 +159,10 @@ internal sealed class AwsBridgeMiddleware
     private static async Task HandleSnsAsync(HttpContext context, ReadOnlyMemory<byte> parameters, InMemoryAwsCloud cloud, CancellationToken cancellationToken)
     {
         using var output = PooledArrayBufferWriter.Rent();
-        var client = new InternalSnsClient(cloud, AwsRequestRegion.FromHttpContext(context));
+        var client = new InternalSnsClient(cloud, AwsRequestRegion.FromHttpContext(context))
+        {
+            TraceHeader = context.Request.Headers.TryGetValue(SnsTracing.HeaderName, out var trace) ? trace.ToString() : null,
+        };
         var wire = await SnsWireProtocol.HandleAsync(parameters, client, output.Writer, cancellationToken).ConfigureAwait(false);
         await WriteAsync(context, wire, output.Writer, cancellationToken).ConfigureAwait(false);
     }

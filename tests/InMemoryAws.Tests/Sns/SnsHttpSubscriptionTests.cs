@@ -467,13 +467,14 @@ public sealed class SnsHttpSubscriptionTests : IDisposable
             AttributeValue = "Everything"
         }));
 
-        // Clearing a redrive policy with an empty object removes it.
-        await _sns.SetSubscriptionAttributesAsync(new SetSubscriptionAttributesRequest
+        // An empty object names no dead-letter queue, so SNS refuses it rather than clearing the policy.
+        var empty = await Assert.ThrowsAsync<InvalidParameterException>(() => _sns.SetSubscriptionAttributesAsync(new SetSubscriptionAttributesRequest
         {
             SubscriptionArn = subscribe.SubscriptionArn,
             AttributeName = "RedrivePolicy",
             AttributeValue = "{}"
-        });
+        }));
+        empty!.Message.ShouldBe("Invalid parameter: RedrivePolicy: Missing deadLetterTargetArn attribute");
         var attributes = await _sns.GetSubscriptionAttributesAsync(subscribe.SubscriptionArn);
         attributes.Attributes.ShouldNotContainKey("RedrivePolicy");
     }

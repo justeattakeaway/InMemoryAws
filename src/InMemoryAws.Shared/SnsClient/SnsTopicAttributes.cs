@@ -29,6 +29,12 @@ internal static class SnsTopicAttributes
     /// <summary>The most statements a topic <c>Policy</c> can hold.</summary>
     private const int MaxPolicyStatements = 100;
 
+    /// <summary>The largest topic <c>Policy</c>, in UTF-8 bytes: 30 KiB.</summary>
+    private const int MaxPolicyBytes = 30 * 1024;
+
+    /// <summary>The most distinct principals one statement of a topic <c>Policy</c> can name.</summary>
+    private const int MaxStatementPrincipals = 200;
+
     /// <summary>The longest an <c>ArchivePolicy</c> can keep messages, in days.</summary>
     private const int MaxArchiveRetentionDays = 365;
 
@@ -71,8 +77,10 @@ internal static class SnsTopicAttributes
         || (fifoTopic && SettableOnFifoTopics.Contains(name));
 
     /// <summary>Whether <c>CreateTopic</c> accepts <paramref name="name"/> in its attribute map.</summary>
-    public static bool IsCreatable(string name) =>
-        string.Equals(name, FifoTopic, StringComparison.Ordinal) || IsSettable(name, fifoTopic: true);
+    /// <remarks>Only a FIFO topic archives, so a standard topic's <c>ArchivePolicy</c> is an unknown attribute.</remarks>
+    public static bool IsCreatable(string name, bool fifoTopic) =>
+        string.Equals(name, FifoTopic, StringComparison.Ordinal)
+        || (IsSettable(name, fifoTopic: true) && (fifoTopic || !string.Equals(name, ArchivePolicy, StringComparison.Ordinal)));
 
     /// <summary>Whether <paramref name="name"/> is a valid topic name for a FIFO or a standard topic.</summary>
     public static bool IsValidTopicName(string? name, bool fifo)
@@ -182,7 +190,11 @@ internal static class SnsTopicAttributes
     /// Refuses a value SNS wouldn't store for <paramref name="name"/>. <paramref name="current"/> is the
     /// topic's present value, for attributes whose changes are limited.
     /// </summary>
-    public static void Validate(string name, string? value, string? current)
+    /// <param name="attributesReason">
+    /// What CreateTopic puts before the messages it words as an attribute's reason
+    /// (<c>Attributes Reason: </c>); SetTopicAttributes puts nothing.
+    /// </param>
+    public static void Validate(string name, string? value, string? current, string attributesReason = "")
     {
         value ??= string.Empty;
         switch (name)
@@ -190,12 +202,17 @@ internal static class SnsTopicAttributes
             case DisplayName:
                 if (value.Length > MaxDisplayNameLength)
                 {
-                    throw new InternalInvalidParameterException("Invalid parameter: DisplayName");
+                    throw new InternalInvalidParameterException($"Invalid parameter: {attributesReason}DisplayName");
                 }
 
                 break;
 
             case Policy:
+                if (System.Text.Encoding.UTF8.GetByteCount(value) > MaxPolicyBytes)
+                {
+                    throw new InternalInvalidParameterException($"Invalid parameter: {attributesReason}Policy is too large");
+                }
+
                 if (TryParseObject(value) is not { } document)
                 {
                     throw new InternalInvalidParameterException("Invalid parameter: Policy Error: null");
@@ -204,6 +221,18 @@ internal static class SnsTopicAttributes
                 if (document["Statement"] is JsonArray { Count: > MaxPolicyStatements })
                 {
                     throw new InternalInvalidParameterException("Invalid parameter: Policy contains too many statements!");
+                }
+
+                // Statements need distinct ids once there is more than one; a missing id counts as one.
+                var sids = Statements(document).Select(statement => statement["Sid"] is JsonValue sid ? sid.ToJsonString() : null).ToList();
+                if (sids.Count > 1 && sids.Distinct().Count() < sids.Count)
+                {
+                    throw new InternalInvalidParameterException("Invalid parameter: Every policy statement must have a unique ID");
+                }
+
+                if (Statements(document).Any(statement => DistinctAwsPrincipals(statement).Count > MaxStatementPrincipals))
+                {
+                    throw new InternalInvalidParameterException("Invalid parameter: Policy statement with too many principals!");
                 }
 
                 break;
@@ -216,7 +245,7 @@ internal static class SnsTopicAttributes
                 if (value is not ("1" or "2"))
                 {
                     throw new InternalInvalidParameterException(
-                        $"Invalid parameter: SignatureVersion: Invalid value '[{value}]'. Must be 1 or 2.");
+                        $"Invalid parameter: {attributesReason}SignatureVersion: Invalid value '[{value}]'. Must be 1 or 2.");
                 }
 
                 break;
@@ -255,7 +284,7 @@ internal static class SnsTopicAttributes
                 if (!TryParseArchivePolicy(value, out _))
                 {
                     throw new InternalInvalidParameterException(
-                        $"Invalid parameter: ArchivePolicy: MessageRetentionPeriod must be an integer between 1 and {MaxArchiveRetentionDays}");
+                        $"Invalid parameter: {attributesReason}ArchivePolicy: MessageRetentionPeriod value is invalid");
                 }
 
                 break;
@@ -329,4 +358,47 @@ internal static class SnsTopicAttributes
     /// <summary>A timestamp as SNS reports one in an attribute: ISO 8601 UTC, to the millisecond.</summary>
     public static string FormatTimestamp(DateTimeOffset timestamp) =>
         timestamp.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+    /// <summary>A policy's statements, whether <c>Statement</c> is one object or a list.</summary>
+    private static IEnumerable<JsonObject> Statements(JsonObject document) => document["Statement"] switch
+    {
+        JsonObject one => [one],
+        JsonArray list => list.OfType<JsonObject>(),
+        _ => [],
+    };
+
+    /// <summary>The distinct <c>Principal.AWS</c> values of a statement, in the order first named.</summary>
+    private static List<string> DistinctAwsPrincipals(JsonObject statement) =>
+        statement["Principal"] is JsonObject { } principal && principal["AWS"] is JsonArray list
+            ? list.OfType<JsonValue>().Select(v => v.TryGetValue<string>(out var s) ? s : v.ToJsonString()).Distinct(StringComparer.Ordinal).ToList()
+            : [];
+
+    /// <summary>
+    /// The text SNS stores for an attribute. A <c>Policy</c> statement naming one AWS principal more
+    /// than once keeps each once, and a single one as a plain string; any other value is kept as sent.
+    /// </summary>
+    public static string? Stored(string name, string? value)
+    {
+        if (!string.Equals(name, Policy, StringComparison.Ordinal) || value is null || TryParseObject(value) is not { } document)
+        {
+            return value;
+        }
+
+        var changed = false;
+        foreach (var statement in Statements(document))
+        {
+            if (statement["Principal"] is JsonObject principal && principal["AWS"] is JsonArray list)
+            {
+                var distinct = DistinctAwsPrincipals(statement);
+                if (distinct.Count < list.Count)
+                {
+                    principal["AWS"] = distinct.Count == 1
+                        ? JsonValue.Create(distinct[0])
+                        : new JsonArray(distinct.Select(p => (JsonNode?)JsonValue.Create(p)).ToArray());
+                    changed = true;
+                }
+            }
+        }
+
+        return changed ? document.ToJsonString() : value;
+    }
 }

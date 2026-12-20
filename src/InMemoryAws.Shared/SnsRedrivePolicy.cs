@@ -10,12 +10,11 @@ namespace InMemoryAws;
 internal static class SnsRedrivePolicy
 {
     /// <summary>
-    /// Validates the policy and returns the dead-letter queue ARN, or <see langword="null"/> when the
-    /// policy is an empty JSON object (which removes any existing redrive policy). Throws
-    /// <see cref="InternalInvalidParameterException"/> for a missing value, a malformed policy or a
-    /// target that is not an SQS queue.
+    /// Validates the policy and returns the dead-letter queue ARN. Throws
+    /// <see cref="InternalInvalidParameterException"/> for a missing value, a malformed policy, one
+    /// without a <c>deadLetterTargetArn</c> (<c>{}</c> included) or a target that is not an SQS queue.
     /// </summary>
-    public static string? ParseDeadLetterTargetArn(string? policy)
+    public static string ParseDeadLetterTargetArn(string? policy)
     {
         if (string.IsNullOrWhiteSpace(policy))
         {
@@ -37,9 +36,10 @@ internal static class SnsRedrivePolicy
             throw new InternalInvalidParameterException("Invalid parameter: RedrivePolicy: Redrive policy must be a JSON object");
         }
 
-        if (json.Count == 0)
+        // An empty object is refused like any policy without a target: it doesn't clear the policy.
+        if (!json.ContainsKey("deadLetterTargetArn"))
         {
-            return null;
+            throw new InternalInvalidParameterException("Invalid parameter: RedrivePolicy: Missing deadLetterTargetArn attribute");
         }
 
         if (json["deadLetterTargetArn"] is not JsonValue arnValue ||

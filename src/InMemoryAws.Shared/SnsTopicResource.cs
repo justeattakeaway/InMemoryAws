@@ -84,6 +84,8 @@ internal sealed class SnsTopicResource
     public Dictionary<string, string> Tags { get; } = new(StringComparer.Ordinal);
 
     private volatile string? _signatureVersion;
+
+    private volatile string? _tracingConfig;
     private volatile string? _deliveryPolicy;
     private volatile CachedPolicy? _cachedPolicy;
 
@@ -115,6 +117,9 @@ internal sealed class SnsTopicResource
 
     /// <summary>The <c>SignatureVersion</c> attribute, readable without <see cref="SubscriptionGate"/>.</summary>
     public string? SignatureVersion => _signatureVersion;
+
+    /// <summary>The topic's <c>TracingConfig</c>: <c>PassThrough</c> (also when unset) or <c>Active</c>.</summary>
+    public string? TracingConfig => _tracingConfig;
 
     /// <summary>The <c>DeliveryPolicy</c> attribute, readable without <see cref="SubscriptionGate"/>.</summary>
     public string? DeliveryPolicy => _deliveryPolicy;
@@ -289,13 +294,17 @@ internal sealed class SnsTopicResource
     /// Publishes a message to the topic's confirmed subscriptions. The request has been validated
     /// against the topic already.
     /// </summary>
-    public PublishResponse Publish(PublishRequest request) => _fanOut.Execute(request);
+    /// <param name="request">The message.</param>
+    /// <param name="traceHeader">The trace header SQS subscribers receive as <c>AWSTraceHeader</c> (see <see cref="SnsTracing"/>).</param>
+    public PublishResponse Publish(PublishRequest request, string? traceHeader = null) => _fanOut.Execute(request, traceHeader);
 
     /// <summary>
     /// Publishes each entry of a batch to the topic's confirmed subscriptions. The request has been
     /// validated against the topic already.
     /// </summary>
-    public PublishBatchResponse PublishBatch(PublishBatchRequest request) => _fanOut.ExecuteBatch(request);
+    /// <param name="request">The entries.</param>
+    /// <param name="traceHeader">The trace header SQS subscribers receive as <c>AWSTraceHeader</c> (see <see cref="SnsTracing"/>).</param>
+    public PublishBatchResponse PublishBatch(PublishBatchRequest request, string? traceHeader = null) => _fanOut.ExecuteBatch(request, traceHeader);
 
     /// <summary>
     /// A topic accepting more than 256 KiB only supports SQS and Lambda subscriptions (AWS also allows
@@ -330,10 +339,11 @@ internal sealed class SnsTopicResource
         }
         else
         {
-            Attributes[name] = value ?? string.Empty;
+            Attributes[name] = SnsTopicAttributes.Stored(name, value) ?? string.Empty;
         }
 
         _signatureVersion = Attributes.GetValueOrDefault(SnsTopicAttributes.SignatureVersion);
+        _tracingConfig = Attributes.GetValueOrDefault(SnsTopicAttributes.TracingConfig);
         _deliveryPolicy = Attributes.GetValueOrDefault(SnsTopicAttributes.DeliveryPolicy);
 
         if (Fifo is not { } fifo)
