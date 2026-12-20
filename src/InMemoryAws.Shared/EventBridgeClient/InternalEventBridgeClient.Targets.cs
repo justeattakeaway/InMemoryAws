@@ -17,6 +17,16 @@ internal sealed partial class InternalEventBridgeClient
         var rule = GetRule(request.EventBusName, request.Rule);
         ThrowIfManagedRule(rule);
         EventBridgeTargetInput.Validate(targets);
+
+        // EventBridge stores a Redshift Data target's omitted WithEvent as false.
+        foreach (var target in targets)
+        {
+            if (target.RedshiftDataParameters is { WithEvent: null } redshift)
+            {
+                redshift.WithEvent = false;
+            }
+        }
+
         rule.PutTargets(targets);
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "PutTargets", rule.Arn);
