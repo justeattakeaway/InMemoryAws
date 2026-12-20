@@ -88,8 +88,8 @@ ports, and a weekly workflow (`evaluation-suite-drift`) runs `--ref main --check
 
 ## SQS scope
 
-The SQS ports cover SQS without the services around it: 406 of the 446 checks in `behavioral/sqs`.
-401 pass and 5 are known gaps: four refusals SQS times (`FidelityGap.Validation`: a second
+The SQS ports cover SQS without the services around it: 443 of the 483 checks in `behavioral/sqs`.
+435 pass and 8 are known gaps: seven refusals SQS times (`FidelityGap.Validation`: a second
 PurgeQueue within 60 seconds, even of an empty queue, and CreateQueue of a name deleted moments before), and GetQueueAttributes
 with no attribute names (`FidelityGap.Other`), which answers every attribute for compatibility.
 
@@ -111,7 +111,7 @@ and its signature, FIFO ordering and deduplication, subscription dead-letter que
 deleted or misconfigured queues, topic and subscription attributes, tags, permissions and topic
 policies, validation, email subscriptions (which stay pending confirmation), and the bookkeeping
 of mobile push (platform applications and endpoints) and SMS (attributes, opt-outs, the sandbox):
-310 of the 349 checks in `behavioral/sns` and `behavioral/sns__sqs`. 307 pass and 3 are known
+366 of the 406 checks in `behavioral/sns` and `behavioral/sns__sqs`. 363 pass and 3 are known
 gaps, all kept deliberately:
 
 - **Push credentials** (1, `FidelityGap.Other`): platform credentials are never checked against a
@@ -121,7 +121,7 @@ gaps, all kept deliberately:
   expect such a delivery refused (and dead-lettered) don't pass. A policy that denies SNS, or admits
   it only for other topics, is enforced.
 
-These 39 checks are not ported, because they need another service
+These 40 checks are not ported, because they need another service
 ([UPSTREAM.md](UPSTREAM.md) gives each one's reason):
 
 - **HTTP/S or Lambda endpoints, which these checks build from Lambda functions and IAM roles** (13).
@@ -129,7 +129,7 @@ These 39 checks are not ported, because they need another service
 - **CloudFormation stacks** (9).
 - **CloudWatch Logs delivery-status logging (IAM, Logs)** (4).
 - **KMS keys** (2).
-- **IAM roles and role assumption** (7).
+- **IAM roles and role assumption** (8).
 
 
 ## EventBridge scope
@@ -139,9 +139,9 @@ rules, event patterns and TestEventPattern, PutEvents and its validation and par
 targets to SQS (standard and FIFO), SNS and other event buses, Input, InputPath and
 InputTransformer, target dead-letter queues and retry policies, bus resource policies, tags,
 archives and replays, scheduled rules, listing and pagination, partner event sources, global
-endpoints, connections and API destinations, and error codes: 361 of the 437 checks in
+endpoints, connections and API destinations, and error codes: 410 of the 487 checks in
 `behavioral/events`, `behavioral/events__sqs`, `behavioral/events__sns__sqs`, the `events__iam__*`
-directories and the `eventbridgev2*` directories. 350 pass and 11 are known gaps.
+directories and the `eventbridgev2*` directories. 399 pass and 11 are known gaps.
 
 Partner event sources are ported (12 checks): only a registered SaaS partner can create one, and
 the cloud's account never is one, so every partner-side operation is refused for the source's
@@ -168,7 +168,7 @@ and run on the cloud's clock like everything else.
 
 IAM is not emulated, and the checks that touch it were decided one by one:
 
-- **IAM only as setup** (7 checks): a check that creates a role only to put its ARN on a rule or
+- **IAM only as setup** (9 checks): a check that creates a role only to put its ARN on a rule or
   target, and really asserts what EventBridge does with it, is ported. The port uses
   `ctx.RoleArn(name)`, a well-formed role ARN the cloud stores and echoes but never assumes; the
   Python run's front proxy answers the IAM calls with a stub. Two of these also call
@@ -180,10 +180,10 @@ IAM is not emulated, and the checks that touch it were decided one by one:
   policies allow (a missing `iam:PassRole`, an identity-policy condition, a role denied by an
   explicit Deny), or that IAM refuses an unassumable role, is not ported.
 
-These 76 checks are not ported ([UPSTREAM.md](UPSTREAM.md) gives each one's reason):
+These 77 checks are not ported ([UPSTREAM.md](UPSTREAM.md) gives each one's reason):
 
 - **EventBridge v2** (`eventbridgev2`, `eventbridgev2__iam__sqs`, `eventbridgev2__iam__sns__sqs`): a newer, separate API with buses addressed by ARN, subscribers, event sources, JSONata transformers and `PutRawEvents`, not the `events` API this library emulates (45).
-- **IAM role and identity-policy enforcement**: each assumes an IAM role (`sts:AssumeRole`) and grades what that role's policies allow (9).
+- **IAM role and identity-policy enforcement**: each assumes an IAM role (`sts:AssumeRole`) and grades what that role's policies allow (10).
 - **IAM roles and role assumption** (1): PutRule refusing a role `events.amazonaws.com` can't assume.
 - **Lambda targets** (4).
 - **Step Functions targets** (4).
@@ -223,8 +223,8 @@ The DynamoDB ports cover the whole of DynamoDB that needs no other service: tabl
 item reads and writes, condition, update, projection and filter expressions and the legacy
 parameters, Query and Scan, batches and transactions, PartiQL, consumed capacity, size and
 validation limits, tags, resource policies, backups and point-in-time restore, time to live,
-vector indexes and `SearchVectors`, global tables (replicas in other regions), DynamoDB Streams, the JSON wire protocol (`x-amz-crc32`, `__type`) and concurrency: 1624 of the 1701
-checks in `behavioral/dynamodb`, `behavioral/dynamodbstreams` and `behavioral/dynamodb__dynamodbstreams`. 1595 pass and 29 are known gaps.
+vector indexes and `SearchVectors`, global tables (replicas in other regions), DynamoDB Streams, the JSON wire protocol (`x-amz-crc32`, `__type`) and concurrency: 1741 of the 1854
+checks in `behavioral/dynamodb`, `behavioral/dynamodbstreams` and `behavioral/dynamodb__dynamodbstreams`. 1707 pass and 34 are known gaps.
 
 `DynamoDbFidelity.cs` holds what the ports share:
 
@@ -255,11 +255,16 @@ The .NET SDK differs from boto3 in a few places the ports work around:
   and the two retry checks assert the .NET form.
 - **Refused calls:** an error throws, so a check's assertion that a refused call returned no
   `Items` stays as a comment.
+- **Endpoint discovery:** the .NET SDK sends no DescribeEndpoints for DynamoDB, so
+  `dynamodb.discovery-enabled-and-disabled-clients-share-items-and-refusals-on-own-table` does what
+  botocore's discovery does: it describes the endpoints itself and sends the discovering client's
+  table requests to the address they name. Its assertion that that client sent DescribeEndpoints
+  holds by construction; the rest is graded as in Python.
 
-The 10 checks that call STS only for the account id are ported with `ctx.Account`. These 77 checks
+The 10 checks that call STS only for the account id are ported with `ctx.Account`. These 113 checks
 are not ported, because they need another service:
 
-- **S3 (exports and imports)** (30): table exports and imports, and bulk puts from S3.
+- **S3 (exports and imports)** (66): table exports and imports, and bulk puts from S3.
 - **CloudFormation stacks** (12).
 - **Kinesis streaming destinations** (10).
 - **IAM roles, users and identity policies** (8): six assume an IAM role and grade what its
@@ -270,12 +275,13 @@ are not ported, because they need another service:
 - **IAM roles, role assumption and Lambda** (4).
 - **CloudWatch metrics** (2).
 
-The 29 known gaps, by root cause:
+The 34 known gaps, by root cause:
 
 | `FidelityGap` | Checks | What the library doesn't do |
 |---|---|---|
 | `DynamoDbAuthentication` | 5 | Signature checks: an unsigned, incompletely signed or tampered request is served |
-| `DynamoDbThroughput` | 13 | Throttling: provisioned throughput is reported, never enforced |
+| `DynamoDbThroughput` | 16 | Throttling: provisioned throughput is reported, never enforced |
+| `DynamoDbTransactionConflicts` | 2 | Conflicts: every request runs whole under the store's lock, so transactions never overlap and nothing is refused `TransactionConflict` |
 | `EmulatorBudget` | 11 | (see below) |
 
 Eight checks wait for their tables until `time_left() - 60` seconds, which is no time at all under
@@ -316,9 +322,9 @@ ranges and conditional requests, multipart uploads, copies, renames and appends,
 versioning, listing, tagging, Object Lock, ACLs and Object Ownership, bucket policies and Block
 Public Access, presigned URLs, POST uploads and SigV4, CORS, website hosting, lifecycle,
 replication, encryption and SSE-C, storage classes and restores, S3 Metadata and object
-annotations, the stored-only bucket configurations, and notifications: 1529 of the 1621 checks in
+annotations, the stored-only bucket configurations, and notifications: 1631 of the 1724 checks in
 `behavioral/s3`, `behavioral/s3__sqs`, `behavioral/s3__sns__sqs` and `behavioral/events__s3__sqs`.
-1515 pass and 14 are known gaps (see below).
+1616 pass and 15 are known gaps (see below).
 
 The context gives the cloud the fidelity clients' secret (`SecretAccessKeys`: `test`/`test`), so
 every S3 port runs with SigV4 verification on, as against AWS, and the checks about signatures,
@@ -340,21 +346,21 @@ ported with a well-formed stand-in key ARN (`S3Fidelity.KmsKeyArn`), as IAM role
 are. One that needs KMS itself to answer (an asymmetric or RSA key, UpdateObjectEncryption re-keying
 an object) is not.
 
-These 92 checks are not ported, because they need another service ([UPSTREAM.md](UPSTREAM.md)
+These 93 checks are not ported, because they need another service ([UPSTREAM.md](UPSTREAM.md)
 gives each one's reason):
 
 - **KMS keys** (41): asymmetric and RSA keys, UpdateObjectEncryption, and SSE-KMS replication.
 - **CloudFormation stacks** (29).
 - **S3 Control access points** (7): access points and their aliases and ARNs, made with `s3control`.
-- **S3 Tables** (6): checks that grade the answer of an `s3tables` call about a metadata
+- **S3 Tables** (7): checks that grade the answer of an `s3tables` call about a metadata
   configuration's tables. Checks that call S3 Tables only to clean those tables up are ported
   without the cleanup.
 - **IAM roles, users and identity policies, or role assumption** (8).
 - **Lambda functions, with IAM roles** (1): a notification to a Lambda function.
 
-The 14 known gaps:
+The 15 known gaps:
 
-- **The runner's budget** (6, `FidelityGap.EmulatorBudget`): five restore checks wait less than
+- **The runner's budget** (7, `FidelityGap.EmulatorBudget`): six restore checks wait less than
   the one minute an Expedited restore takes (the fastest AWS documents), and
   `s3.replication-prefix-rules-route-each-object-by-its-filter-whatever-the-priority` finds about 50
   seconds left for a round that needs a 10-second window and 45 seconds to spare.

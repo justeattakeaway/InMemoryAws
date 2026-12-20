@@ -639,6 +639,24 @@ internal static partial class S3XmlSerializers
         return value;
     }
 
+    internal static DefaultStorageClassConfiguration Read_DefaultStorageClassConfiguration(XElement element)
+    {
+        var value = new DefaultStorageClassConfiguration();
+        foreach (var child in element.Elements())
+        {
+            switch (child.Name.LocalName)
+            {
+                case "DefaultStorageClass":
+                    value.DefaultStorageClass = S3Xml.String(child);
+                    break;
+                default:
+                    throw S3Xml.UnexpectedElement(child);
+            }
+        }
+
+        return value;
+    }
+
     internal static Delete Read_Delete(XElement element)
     {
         var value = new Delete();
@@ -3677,6 +3695,17 @@ internal static partial class S3XmlSerializers
         if (value.DefaultEventHold is not null)
         {
             Write_EventHoldDuration(writer, "DefaultEventHold", value.DefaultEventHold);
+        }
+
+        writer.EndElement();
+    }
+
+    internal static void Write_DefaultStorageClassConfiguration(S3XmlWriter writer, string name, DefaultStorageClassConfiguration value)
+    {
+        writer.StartElement(name);
+        if (value.DefaultStorageClass is not null)
+        {
+            writer.Element("DefaultStorageClass", value.DefaultStorageClass);
         }
 
         writer.EndElement();

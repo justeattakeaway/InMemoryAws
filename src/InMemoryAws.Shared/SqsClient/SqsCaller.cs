@@ -24,6 +24,9 @@ internal sealed class SqsCaller
     /// <summary>A caller with no request behind it: the raw client, or code inside the library.</summary>
     public static readonly SqsCaller Unsigned = new(accessKeyId: null, sourceIp: null);
 
+    /// <summary>The request header X-Ray passes a trace on in.</summary>
+    private const string TraceHeaderName = "X-Amzn-Trace-Id";
+
     /// <summary>Where a request handed straight to the in-memory handler comes from.</summary>
     private static readonly IPAddress InProcessAddress = IPAddress.Loopback;
 
@@ -32,11 +35,12 @@ internal sealed class SqsCaller
     private static readonly ConcurrentDictionary<string, SqsCaller> UnsignedByEndpoint = new(StringComparer.Ordinal);
 #endif
 
-    private SqsCaller(string? accessKeyId, IPAddress? sourceIp, string? endpoint = null)
+    private SqsCaller(string? accessKeyId, IPAddress? sourceIp, string? endpoint = null, string? traceHeader = null)
     {
         AccessKeyId = accessKeyId;
         SourceIp = sourceIp;
         Endpoint = endpoint;
+        TraceHeader = traceHeader;
     }
 
     /// <summary>The access key the request was signed with, or <see langword="null"/> when it was not signed.</summary>
@@ -54,6 +58,12 @@ internal sealed class SqsCaller
     /// QueueUrl that endpoint does not serve.
     /// </summary>
     public string? Endpoint { get; }
+
+    /// <summary>
+    /// The request's <c>X-Amzn-Trace-Id</c> header, when it sent one: SQS stores it as the
+    /// <c>AWSTraceHeader</c> of each message the request sends that names none of its own.
+    /// </summary>
+    public string? TraceHeader { get; }
 
     /// <summary>
     /// Whether the caller is known to be exactly the account's root user: it signed with an account
@@ -92,6 +102,12 @@ internal sealed class SqsCaller
         var endpoint = request.RequestUri is { IsAbsoluteUri: true } absUri
             ? absUri.GetLeftPart(UriPartial.Authority)
             : null;
+        var traceHeader = AwsRequestRegion.GetSingleOrJoinedHeader(request, TraceHeaderName);
+        if (traceHeader is not null)
+        {
+            return new SqsCaller(accessKeyId, InProcessAddress, endpoint, traceHeader);
+        }
+
         if (accessKeyId is null && endpoint is not null)
         {
             if (UnsignedByEndpoint.TryGetValue(endpoint, out var cached))
@@ -121,10 +137,12 @@ internal sealed class SqsCaller
             remote = remote.MapToIPv4();
         }
 
+        var traceHeader = context.Request.Headers[TraceHeaderName].ToString();
         return new SqsCaller(
             ExtractAccessKeyId(context.Request.Headers.Authorization.ToString(), context.Request.QueryString.Value),
             remote ?? InProcessAddress,
-            $"{context.Request.Scheme}://{context.Request.Host}");
+            $"{context.Request.Scheme}://{context.Request.Host}",
+            traceHeader.Length == 0 ? null : traceHeader);
     }
 #endif
 

@@ -1,5 +1,5 @@
 // Translated from behavioral/s3/check_s3_website_hosting_bare_folder_path_redirects_to_trailing_slash.py
-// (https://github.com/aws/aws-emulator-evaluation-suite, commit 4df2823).
+// (https://github.com/aws/aws-emulator-evaluation-suite, commit f50b34c).
 using System.Net;
 using System.Text;
 using Amazon.S3;

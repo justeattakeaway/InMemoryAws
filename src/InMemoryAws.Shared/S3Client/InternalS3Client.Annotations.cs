@@ -32,6 +32,7 @@ internal sealed partial class InternalS3Client
         {
             var bucket = GetBucket(request.Bucket);
             var version = AnnotatedVersion(bucket, request.Key, request.VersionId, "PUT");
+            CheckAnnotationRetention(version);
             if (version.SseCustomerKeyMd5 is not null)
             {
                 throw S3Errors.InvalidRequest("Adding metadata to object with CUSTOMER_MANAGED encryption is not supported");
@@ -109,6 +110,7 @@ internal sealed partial class InternalS3Client
         {
             var bucket = GetBucket(request.Bucket);
             var version = AnnotatedVersion(bucket, request.Key, request.VersionId, "DELETE");
+            CheckAnnotationRetention(version);
             CheckObjectIfMatch(version, request.ObjectIfMatch);
             version.Annotations?.Remove(name);
             return Task.FromResult(new DeleteObjectAnnotationOutput());
@@ -192,6 +194,18 @@ internal sealed partial class InternalS3Client
         if (objectIfMatch is not null && !ETagMatches(objectIfMatch, version.ETag))
         {
             throw S3Errors.PreconditionFailed("x-amz-object-if-match");
+        }
+    }
+
+    /// <summary>
+    /// A version under an Object Lock retention in force (either mode; the bypass header doesn't lift it)
+    /// takes no annotation writes: adding or deleting one is <c>AccessDenied</c>.
+    /// </summary>
+    private void CheckAnnotationRetention(S3ObjectVersion version)
+    {
+        if (version.RetentionInForce(Now))
+        {
+            throw S3Errors.AccessDenied("Access Denied because object protected by object lock retention.");
         }
     }
 

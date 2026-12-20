@@ -356,7 +356,7 @@ internal static class JsonPatternMatcher
             "prefix" => MatchAffix(operand, value, isPrefix: true),
             "suffix" => MatchAffix(operand, value, isPrefix: false),
             "equals-ignore-case" => TryGetString(operand, out var eq) && TryGetString(value, out var s) &&
-                                    string.Equals(s, eq, StringComparison.OrdinalIgnoreCase),
+                                    EventRulerCaseForms.AreEqual(s, eq),
             "wildcard" => TryGetString(operand, out var wc) && TryGetString(value, out var w) && WildcardMatch(w, wc),
             "cidr" => TryGetString(operand, out var cidr) && TryGetString(value, out var ip) && CidrMatch(ip, cidr),
             "numeric" => operand is JsonArray numeric && MatchNumeric(numeric, value),
@@ -384,8 +384,8 @@ internal static class JsonPatternMatcher
             TryGetString(ic, out var ci))
         {
             return isPrefix
-                ? v.StartsWith(ci, StringComparison.OrdinalIgnoreCase)
-                : v.EndsWith(ci, StringComparison.OrdinalIgnoreCase);
+                ? EventRulerCaseForms.StartsWith(v, ci)
+                : EventRulerCaseForms.EndsWith(v, ci);
         }
 
         return false;
@@ -453,7 +453,7 @@ internal static class JsonPatternMatcher
     {
         "prefix" => value.StartsWith(operand, StringComparison.Ordinal),
         "suffix" => value.EndsWith(operand, StringComparison.Ordinal),
-        "equals-ignore-case" => string.Equals(value, operand, StringComparison.OrdinalIgnoreCase),
+        "equals-ignore-case" => EventRulerCaseForms.AreEqual(value, operand),
         "wildcard" => WildcardMatch(value, operand),
         _ => false
     };
@@ -569,8 +569,19 @@ internal static class JsonPatternMatcher
             !IPAddress.TryParse(cidr.AsSpan(0, slash), out var network) ||
             !int.TryParse(cidr.AsSpan(slash + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out var prefixLength) ||
             !IsStandardAddress(ip) ||
-            !IPAddress.TryParse(ip, out var address) ||
-            address!.AddressFamily != network!.AddressFamily)
+            !TryParseAddress(ip, out var address))
+        {
+            return false;
+        }
+
+        // A /0 block spans every address, of either family: Event Ruler matches it before it
+        // compares families.
+        if (prefixLength == 0)
+        {
+            return true;
+        }
+
+        if (address!.AddressFamily != network!.AddressFamily)
         {
             return false;
         }
@@ -599,6 +610,33 @@ internal static class JsonPatternMatcher
 
         var mask = (byte)(0xFF << (8 - remainingBits));
         return (addrBytes[fullBytes] & mask) == (netBytes[fullBytes] & mask);
+    }
+
+    /// <summary>
+    /// An event's address as Event Ruler reads it (through Java's <c>InetAddress</c>): an IPv4 octet
+    /// with leading zeros is decimal (<c>10.008.3.4</c> is <c>10.8.3.4</c>), where
+    /// <see cref="IPAddress.TryParse(string, out IPAddress)"/> would read it as octal.
+    /// </summary>
+    private static bool TryParseAddress(string ip, out IPAddress? address)
+    {
+        if (ip.Contains(':', StringComparison.Ordinal))
+        {
+            return IPAddress.TryParse(ip, out address);
+        }
+
+        var bytes = new byte[4];
+        var octets = ip.Split('.');
+        for (var i = 0; i < octets.Length; i++)
+        {
+            if (!byte.TryParse(octets[i], NumberStyles.None, CultureInfo.InvariantCulture, out bytes[i]))
+            {
+                address = null;
+                return false;
+            }
+        }
+
+        address = new IPAddress(bytes);
+        return true;
     }
 
     /// <summary>

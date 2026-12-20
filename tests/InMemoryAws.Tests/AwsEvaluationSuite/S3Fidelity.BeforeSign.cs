@@ -15,6 +15,26 @@ public static partial class S3Fidelity
     /// <summary>Whether a <c>before-sign</c> hook's request is a DeleteObjects (<c>before-sign.s3.DeleteObjects</c>).</summary>
     public static bool IsDeleteObjects(IRequest request) => request?.OriginalRequest is DeleteObjectsRequest;
 
+    /// <summary>
+    /// The request checksum botocore sends for <c>ChecksumAlgorithm=XXHASH64</c>, <c>XXHASH3</c> or
+    /// <c>XXHASH128</c> on an operation with a body (DeleteObjects), which the .NET SDK refuses to
+    /// compute: removes the SDK's own <c>x-amz-checksum-*</c> header, then sets
+    /// <c>x-amz-checksum-{algorithm}</c> to the body's digest and names the algorithm in
+    /// <c>x-amz-sdk-checksum-algorithm</c>. The request itself must leave ChecksumAlgorithm unset.
+    /// </summary>
+    public static void StampChecksum(IRequest request, string algorithm)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(algorithm);
+        foreach (var name in request.Headers.Keys.Where(k => k.StartsWith("x-amz-checksum-", StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            request.Headers.Remove(name);
+        }
+
+        SetRequestHeader(request, "x-amz-sdk-checksum-algorithm", algorithm);
+        SetRequestHeader(request, "x-amz-checksum-" + algorithm.ToLowerInvariant(), AnnotationChecksum(algorithm, RequestBody(request)));
+    }
+
     /// <summary>A request header's value, whatever the case of its name; null when absent.</summary>
     public static string? RequestHeader(IRequest request, string name)
     {

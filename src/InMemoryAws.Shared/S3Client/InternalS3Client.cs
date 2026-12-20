@@ -84,7 +84,8 @@ internal sealed partial class InternalS3Client : S3ClientBase
     /// <summary>
     /// A request signed for another region than the bucket's is refused: S3 answers it as a malformed
     /// authorization header naming the bucket's region (a HEAD request, which has no body, with a
-    /// redirect), and sends the bucket's region as <c>x-amz-bucket-region</c>, so SDKs can retry there.
+    /// redirect, or a bare 400 when it was sent to the bucket's own regional endpoint), and sends the
+    /// bucket's region as <c>x-amz-bucket-region</c>, so SDKs can retry there.
     /// </summary>
     private void CheckRegion(S3Bucket bucket)
     {
@@ -95,7 +96,10 @@ internal sealed partial class InternalS3Client : S3ClientBase
 
         if (Request.Method == "HEAD")
         {
-            throw new S3Exception("PermanentRedirect", "Moved Permanently", System.Net.HttpStatusCode.MovedPermanently)
+            var atBucketEndpoint = string.Equals(Http.AwsRequestRegion.FromHost(Request.Host), bucket.Region, StringComparison.Ordinal);
+            throw (atBucketEndpoint
+                    ? new S3Exception("AuthorizationHeaderMalformed", "Bad Request", System.Net.HttpStatusCode.BadRequest)
+                    : new S3Exception("PermanentRedirect", "Moved Permanently", System.Net.HttpStatusCode.MovedPermanently))
                 .WithHeader("x-amz-bucket-region", bucket.Region);
         }
 

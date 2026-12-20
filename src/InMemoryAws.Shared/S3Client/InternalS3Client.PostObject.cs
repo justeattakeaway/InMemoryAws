@@ -41,8 +41,8 @@ internal sealed partial class InternalS3Client
     /// <summary>
     /// Stores the form's file under its <c>key</c> field (with <c>${filename}</c> replaced by the file's
     /// name), once the policy admits the form (a form with no policy is anonymous, and admitted only
-    /// where everyone may write); answers as <c>success_action_status</c> asks (204 by
-    /// default, or 201 with a <c>PostResponse</c> document).
+    /// where everyone may write); answers a 303 to <c>success_action_redirect</c>, or as
+    /// <c>success_action_status</c> asks (204 by default, or 201 with a <c>PostResponse</c> document).
     /// </summary>
     internal void PostObject(S3WireRequest request, S3WireResponse response)
     {
@@ -103,7 +103,7 @@ internal sealed partial class InternalS3Client
                 Expires = form.Field("Expires"),
                 WebsiteRedirectLocation = form.Field("x-amz-website-redirect-location"),
                 Metadata = metadata,
-                StorageClass = storageClass,
+                StorageClass = WriteStorageClass(bucket, form.Field("x-amz-storage-class"), storageClass),
                 ServerSideEncryption = form.Field("x-amz-server-side-encryption") ?? "AES256",
                 ChecksumAlgorithm = "CRC64NVME",
                 Checksum = S3Checksums.Compute("CRC64NVME", data),
@@ -121,6 +121,19 @@ internal sealed partial class InternalS3Client
             if (VersionIdHeader(bucket, version) is { } versionId)
             {
                 response.SetHeader("x-amz-version-id", versionId);
+            }
+
+            // success_action_redirect (or its older name, redirect) sends the browser on, with the
+            // upload's bucket, key and ETag appended, and takes precedence over success_action_status.
+            if ((form.Field("success_action_redirect") ?? form.Field("redirect")) is { Length: > 0 } redirect)
+            {
+                response.Status = 303;
+                response.SetHeader("Location", redirect
+                    + (redirect.Contains('?', StringComparison.Ordinal) ? "&" : "?")
+                    + "bucket=" + Uri.EscapeDataString(bucket.Name)
+                    + "&key=" + Uri.EscapeDataString(key)
+                    + "&etag=" + Uri.EscapeDataString(version.ETag));
+                return;
             }
 
             switch (form.Field("success_action_status"))

@@ -138,6 +138,16 @@ internal sealed class DynamoStream
         return _trimmed + (next < 0 ? _records.Count : next);
     }
 
+    /// <summary>
+    /// Where an <c>AT_TIMESTAMP</c> iterator from <paramref name="time"/> starts: at the first kept
+    /// record created at or after it, so a time before the trim horizon starts at the oldest record.
+    /// </summary>
+    public int PositionAt(DateTimeOffset time)
+    {
+        var next = _records.FindIndex(r => r.CreatedAt >= time);
+        return _trimmed + (next < 0 ? _records.Count : next);
+    }
+
     /// <summary>Whether the stream was disabled long enough ago that DynamoDB has deleted it.</summary>
     public bool IsExpired(DateTimeOffset now) => DisabledAt is { } disabledAt && now.UtcDateTime - disabledAt >= Retention;
 

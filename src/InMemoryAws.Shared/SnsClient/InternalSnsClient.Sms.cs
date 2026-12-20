@@ -145,6 +145,14 @@ internal sealed partial class InternalSnsClient
         ArgumentNullException.ThrowIfNull(request);
 
         ValidateMaxResults(request.MaxResults, 30);
+
+        // AWS End User Messaging serves this listing, and it refuses an empty token rather than
+        // reading it as the first page.
+        if (request.NextToken is { Length: 0 })
+        {
+            throw new AwsServiceException("Invalid parameter: NextToken") { ErrorCode = "ValidationException" };
+        }
+
         _cloud.RecordOperation(AwsServiceName.Sns, "ListOriginationNumbers");
         return Task.FromResult(new ListOriginationNumbersResponse { PhoneNumbers = [] }.SetCommonProperties());
     }
@@ -236,6 +244,14 @@ internal sealed partial class InternalSnsClient
         ArgumentNullException.ThrowIfNull(request);
 
         ValidateMaxResults(request.MaxResults, MaxSandboxPage);
+
+        // AWS End User Messaging serves this listing, and it refuses an empty token rather than
+        // reading it as the first page.
+        if (request.NextToken is { Length: 0 })
+        {
+            throw new InternalInvalidParameterException("Invalid parameter: The following parameters are null, empty or invalid: ['nextToken']");
+        }
+
         var sms = _resources.Sms;
         List<SMSSandboxPhoneNumber> numbers;
         string? nextToken;

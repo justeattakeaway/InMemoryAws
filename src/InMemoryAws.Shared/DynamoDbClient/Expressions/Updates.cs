@@ -65,6 +65,7 @@ internal sealed class DeleteAction(DocumentPath path, DynamoValue value) : Updat
 internal sealed class UpdateProgram(string member, IReadOnlyList<UpdateAction> actions)
 {
     public const string IncorrectOperandType = "An operand in the update expression has an incorrect data type";
+    public const string LegacyAddTypeMismatch = "Type mismatch for attribute to update";
     public const string MissingOperandAttribute = "The provided expression refers to an attribute that does not exist in the item";
 
     public string Member { get; } = member;
@@ -360,11 +361,13 @@ internal sealed class UpdateProgram(string member, IReadOnlyList<UpdateAction> a
             return value;
         }
 
+        // The legacy ADD words a stored value of another type its own way.
+        var mismatch = Member == "AttributeUpdates" ? LegacyAddTypeMismatch : IncorrectOperandType;
         if (appends)
         {
             return held.Type == DynamoType.L
                 ? DynamoValue.FromList(held.L.Concat(value.L).ToList())
-                : throw DynamoDbErrors.Validation(IncorrectOperandType);
+                : throw DynamoDbErrors.Validation(mismatch);
         }
 
         if (held.Type == DynamoType.N && value.Type == DynamoType.N)
@@ -374,7 +377,7 @@ internal sealed class UpdateProgram(string member, IReadOnlyList<UpdateAction> a
 
         if (held.Type != value.Type)
         {
-            throw DynamoDbErrors.Validation(IncorrectOperandType);
+            throw DynamoDbErrors.Validation(mismatch);
         }
 
         return held.Type switch

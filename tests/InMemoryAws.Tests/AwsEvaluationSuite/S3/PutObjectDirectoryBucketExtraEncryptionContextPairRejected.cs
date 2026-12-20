@@ -1,5 +1,5 @@
 // Translated from behavioral/s3/check_put_object_directory_bucket_extra_encryption_context_pair_rejected.py
-// (https://github.com/aws/aws-emulator-evaluation-suite, commit 5861b92).
+// (https://github.com/aws/aws-emulator-evaluation-suite, commit f50b34c).
 using System.Text.Json;
 using Amazon.S3;
 using Amazon.S3.Model;

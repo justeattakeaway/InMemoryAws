@@ -434,7 +434,8 @@ internal sealed partial class SqsQueueResource
     /// <summary>
     /// Changes the visibility timeout of the message a receipt handle refers to, as SQS does: the
     /// current handle restarts it (zero makes the message visible at once); a lapsed handle hides
-    /// the visible message again; a stale handle, or one whose message is gone, is refused. The
+    /// the visible message again; a stale handle acts as the message's latest one on a standard
+    /// queue and is refused on a FIFO queue; a handle whose message is gone is refused. The
     /// message can stay in flight at most 12 hours from the handle's receive.
     /// </summary>
     /// <param name="receiptHandle">The handle a receive returned.</param>
@@ -442,6 +443,13 @@ internal sealed partial class SqsQueueResource
     public SqsReceiptHandleOutcome ChangeVisibility(string? receiptHandle, TimeSpan visibilityTimeout)
     {
         var state = ResolveReceiptHandle(receiptHandle, out var handle, out var messageId, out var receivedAt);
+        if (state == ReceiptHandleState.Stale && !IsFifo && _latestReceiptHandles.TryGetValue(messageId, out var latest))
+        {
+            // On a standard queue an earlier receive's handle still acts on the message: it changes
+            // the visibility of the copy the latest receive holds.
+            state = ResolveReceiptHandle(latest, out handle, out messageId, out receivedAt);
+        }
+
         if (state is ReceiptHandleState.Current or ReceiptHandleState.Lapsed)
         {
             if (TimeProvider.GetUtcNow() - receivedAt + visibilityTimeout > TimeSpan.FromSeconds(SqsRequestValidation.MaxVisibilityTimeoutSeconds))

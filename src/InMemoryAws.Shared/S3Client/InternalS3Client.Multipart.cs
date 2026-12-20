@@ -71,7 +71,7 @@ internal sealed partial class InternalS3Client
             // not reported at all.
             var headerless = request.SSECustomerAlgorithm is null ? HeaderlessEncryption(bucket) : default;
             var sse = request.ServerSideEncryption ?? headerless.Algorithm ?? "AES256";
-            var bucketKey = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? headerless.BucketKeyEnabled : null);
+            var bucketKey = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? headerless.BucketKeyEnabled : NamedKmsBucketKey(bucket, request.ServerSideEncryption));
             var upload = new S3MultipartUpload
             {
                 UploadId = NewUploadId(),
@@ -85,7 +85,7 @@ internal sealed partial class InternalS3Client
                 Expires = request.Expires,
                 WebsiteRedirectLocation = request.WebsiteRedirectLocation,
                 Metadata = metadata,
-                StorageClass = storageClass,
+                StorageClass = WriteStorageClass(bucket, request.StorageClass, storageClass),
                 ServerSideEncryption = sse,
                 SseKmsKeyId = SseKmsKeyArn(bucket, sse, request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? headerless.KmsKeyId : null)),
                 BucketKeyEnabled = bucketKey == true ? true : null,
@@ -172,6 +172,7 @@ internal sealed partial class InternalS3Client
             var sourceBucket = GetSourceBucket(sourceBucketName);
             var source = SourceVersion(sourceBucket, sourceKey, sourceVersionId);
             CheckCopySourceConditions(source, request.CopySourceIfMatch, request.CopySourceIfNoneMatch, request.CopySourceIfModifiedSince, request.CopySourceIfUnmodifiedSince);
+            CheckArchivedCopySource(source);
             var bucket = GetBucket(request.Bucket);
             var upload = GetUpload(bucket, request.Key, request.UploadId);
             var data = source.Data;
@@ -350,6 +351,7 @@ internal sealed partial class InternalS3Client
                 Checksum = checksum,
                 ChecksumType = checksumType,
                 Parts = storedParts,
+                UploadId = upload.UploadId,
                 Tags = upload.Tags,
                 OwnerId = upload.OwnerId,
                 Acl = upload.Acl,
@@ -458,6 +460,14 @@ internal sealed partial class InternalS3Client
             if (bucket.IsDirectory && !string.IsNullOrEmpty(request.Prefix) && request.Prefix![request.Prefix.Length - 1] != '/')
             {
                 throw S3Errors.InvalidRequest(DirectoryUnterminatedPrefix);
+            }
+
+            // An upload-id marker beside a key marker must be one an upload in the bucket carries
+            // (alone it is ignored).
+            if (!string.IsNullOrEmpty(request.KeyMarker) && !string.IsNullOrEmpty(request.UploadIdMarker)
+                && !bucket.Uploads.Values.Any(u => u.UploadId == request.UploadIdMarker))
+            {
+                throw S3Errors.InvalidArgument("Invalid uploadId marker", "upload-id-marker", request.UploadIdMarker);
             }
 
             var output = new ListMultipartUploadsOutput

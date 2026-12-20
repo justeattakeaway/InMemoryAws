@@ -211,6 +211,9 @@ internal sealed partial class S3ObjectVersion
     /// <summary>A multipart object's parts, in order; null for an object uploaded whole.</summary>
     public List<S3StoredPart>? Parts { get; init; }
 
+    /// <summary>The multipart upload that completed as this version (GetPart reads its parts); null otherwise.</summary>
+    public string? UploadId { get; init; }
+
     public List<Tag> Tags { get; set; } = [];
 
     /// <summary>The account that wrote the version (its owner).</summary>

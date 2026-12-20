@@ -117,18 +117,29 @@ internal sealed partial class InternalS3Client
     {
         RequireContentDigest();
         var retention = request.Retention ?? new ObjectLockRetention();
+        // A mode with no date is taken only beside an event hold, which dates the retention itself.
         if (retention.Mode is not (null or "GOVERNANCE" or "COMPLIANCE") || retention.EventHold is not (null or "ON" or "OFF")
-            || (retention.Mode is null) != (retention.RetainUntilDate is null))
+            || (retention.Mode is null && retention.RetainUntilDate is not null)
+            || (retention.Mode is not null && retention.RetainUntilDate is null && retention.EventHold is null))
         {
             throw S3Errors.MalformedXml();
         }
 
+        CheckEventHoldDuration(retention.EventHoldDuration);
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             RequireObjectLock(bucket);
             var version = LockTarget(bucket, request.Key, request.VersionId);
             var until = retention.RetainUntilDate is { } date ? TruncateToMilliseconds(date) : (DateTime?)null;
+            if (until is null && retention.Mode is not null && retention.EventHold == "OFF")
+            {
+                // Releasing a hold with no date fixes the retention at the release time plus the hold's duration.
+                var days = retention.EventHoldDuration is null ? version.EventHoldDays : retention.EventHoldDuration.Days;
+                var years = retention.EventHoldDuration is null ? version.EventHoldYears : retention.EventHoldDuration.Years;
+                until = S3ObjectVersion.HoldEnd(TruncateToMilliseconds(Now), days, years) ?? throw S3Errors.MalformedXml();
+            }
+
             var sameRetention = retention.Mode == version.RetentionMode && until == version.RetainUntil;
             if (until is { } newUntil && newUntil <= Now && !sameRetention)
             {
@@ -164,6 +175,20 @@ internal sealed partial class InternalS3Client
         }
     }
 
+    /// <summary>An event hold lasts at most 36,500 days or 100 years.</summary>
+    private static void CheckEventHoldDuration(EventHoldDuration? duration)
+    {
+        if (duration?.Days > 36500)
+        {
+            throw S3Errors.InvalidArgument("Event hold duration must be at most 36500 days.");
+        }
+
+        if (duration?.Years > 100)
+        {
+            throw S3Errors.InvalidArgument("Event hold duration must be at most 100 years.");
+        }
+    }
+
     /// <summary>A version's retention: <c>NoSuchObjectLockConfiguration</c> when it has none.</summary>
     public override Task<GetObjectRetentionOutput> GetObjectRetentionAsync(GetObjectRetentionRequest request, CancellationToken cancellationToken)
     {
@@ -182,7 +207,7 @@ internal sealed partial class InternalS3Client
                 Retention = new ObjectLockRetention
                 {
                     Mode = version.RetentionMode,
-                    RetainUntilDate = version.RetainUntil,
+                    RetainUntilDate = version.RetainUntilAt(Now),
                     EventHold = version.EventHold,
                     EventHoldDuration = version.EventHoldDays is null && version.EventHoldYears is null
                         ? null
@@ -263,13 +288,11 @@ internal sealed partial class InternalS3Client
     private void DenyBypass(S3Bucket bucket, S3ObjectVersion version) =>
         DenyExplicitly(bucket, "BypassGovernanceRetention", $"arn:aws:s3:::{bucket.Name}/{version.Key}");
 
-#pragma warning disable CA1822 // The hook is declared on the instance; other areas may use its state.
     partial void DescribeMore(S3Bucket bucket, S3ObjectVersion version, IS3ObjectHeaders output) =>
         DescribeObjectLock(version, output);
-#pragma warning restore CA1822
 
     /// <summary>The <c>x-amz-object-lock-*</c> headers GetObject and HeadObject answer for a version.</summary>
-    private static void DescribeObjectLock(S3ObjectVersion version, IS3ObjectHeaders output)
+    private void DescribeObjectLock(S3ObjectVersion version, IS3ObjectHeaders output)
     {
         if (output is not IS3ObjectLockMembers lockOutput)
         {
@@ -277,7 +300,7 @@ internal sealed partial class InternalS3Client
         }
 
         lockOutput.ObjectLockMode = version.RetentionMode;
-        lockOutput.ObjectLockRetainUntilDate = version.RetainUntil;
+        lockOutput.ObjectLockRetainUntilDate = version.RetainUntilAt(Now);
         lockOutput.ObjectLockLegalHoldStatus = version.LegalHold;
         lockOutput.ObjectLockEventHold = version.EventHold;
         lockOutput.ObjectLockEventHoldDurationDays = version.EventHoldDays;
@@ -452,8 +475,9 @@ internal sealed partial class InternalS3Client
             return version.IsDeleteMarker ? throw S3Errors.MethodNotAllowed(Request?.Method ?? "PUT", "DeleteMarker") : version;
         }
 
-        var current = bucket.Current(key);
-        return current is null || current.IsDeleteMarker ? throw S3Errors.NoSuchKey(key) : current;
+        // Behind a delete marker the key's lock state is the marker's, which a method can't act on.
+        var current = bucket.Current(key) ?? throw S3Errors.NoSuchKey(key);
+        return current.IsDeleteMarker ? throw S3Errors.MethodNotAllowed(Request?.Method ?? "GET", "DeleteMarker") : current;
     }
 
     /// <summary>
@@ -526,6 +550,17 @@ internal sealed partial class S3ObjectVersion
     public int? EventHoldDays { get; set; }
 
     public int? EventHoldYears { get; set; }
+
+    /// <summary>
+    /// The date the version is retained until, read at <paramref name="now"/>: while an event hold is on,
+    /// no earlier than now plus the hold's duration, so a hold put with no date follows the clock.
+    /// </summary>
+    public DateTime? RetainUntilAt(DateTime now) =>
+        EventHold == "ON" && HoldEnd(now, EventHoldDays, EventHoldYears) is { } end && !(RetainUntil >= end) ? end : RetainUntil;
+
+    /// <summary><paramref name="from"/> plus an event hold's duration; null with no duration.</summary>
+    public static DateTime? HoldEnd(DateTime from, int? days, int? years) =>
+        days is { } d ? from.AddDays(d) : years is { } y ? from.AddYears(y) : null;
 
     /// <summary>Whether the version's retention date is still to come.</summary>
     public bool RetentionInForce(DateTime now) => RetentionMode is not null && RetainUntil > now;

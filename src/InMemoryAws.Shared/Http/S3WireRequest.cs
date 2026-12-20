@@ -220,7 +220,7 @@ internal static class S3Addressing
         var path = rawPath.Length > 0 && rawPath[0] == '/' ? rawPath.Substring(1) : rawPath;
         if (BucketFromHost(host) is { } hostBucket)
         {
-            return (hostBucket, path.Length == 0 ? null : PercentDecode(path), true);
+            return (hostBucket, path.Length == 0 ? null : PathDecode(path), true);
         }
 
         if (path.Length == 0)
@@ -231,13 +231,16 @@ internal static class S3Addressing
         var slash = path.IndexOf('/', StringComparison.Ordinal);
         if (slash < 0)
         {
-            return (PercentDecode(path), null, false);
+            return (PathDecode(path), null, false);
         }
 
-        var bucket = PercentDecode(path.Substring(0, slash));
+        var bucket = PathDecode(path.Substring(0, slash));
         var key = path.Substring(slash + 1);
-        return (bucket, key.Length == 0 ? null : PercentDecode(key), false);
+        return (bucket, key.Length == 0 ? null : PathDecode(key), false);
     }
+
+    /// <summary>A path as S3 reads it: a raw <c>+</c> is a space (<c>%2B</c> is a plus), then percent-decoded.</summary>
+    public static string PathDecode(string rawPath) => PercentDecode(rawPath.Replace('+', ' '));
 
     private static string? BucketFromHost(string host)
     {

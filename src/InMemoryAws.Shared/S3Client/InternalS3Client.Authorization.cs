@@ -49,6 +49,7 @@ internal sealed partial class InternalS3Client
         ["CompleteMultipartUpload"] = "PutObject",
         ["AbortMultipartUpload"] = "AbortMultipartUpload",
         ["ListParts"] = "ListMultipartUploadParts",
+        ["GetPart"] = "GetObject",
         ["DeleteObject"] = "DeleteObject",
         ["GetObjectTagging"] = "GetObjectTagging",
         ["PutObjectTagging"] = "PutObjectTagging",

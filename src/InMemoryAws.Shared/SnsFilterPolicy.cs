@@ -125,6 +125,113 @@ internal static partial class SnsFilterPolicy
         {
             throw Invalid($"Filter policy can only have up to {MaxNestingDepth} levels of nesting");
         }
+
+        ValidateWildcardComplexity(document);
+    }
+
+    /// <summary>The most wildcards one <c>wildcard</c> pattern may hold.</summary>
+    private const int MaxWildcardsPerPattern = 3;
+
+    /// <summary>The most wildcard complexity points a filter policy may score.</summary>
+    private const int MaxWildcardComplexity = 100;
+
+    /// <summary>
+    /// SNS caps wildcard patterns: each holds at most <see cref="MaxWildcardsPerPattern"/> wildcards,
+    /// and the policy scores at most <see cref="MaxWildcardComplexity"/> points, where a pattern with
+    /// one wildcard is 1 point and one with more is 3 points a wildcard, and each field scores the sum
+    /// of its patterns' points times the number of its patterns, summed over the policy's fields.
+    /// </summary>
+    private static void ValidateWildcardComplexity(JsonNode? document)
+    {
+        long total = 0;
+        Walk(document);
+        if (total > MaxWildcardComplexity)
+        {
+            throw new InternalInvalidParameterException("Invalid parameter: Wildcard complexity too high");
+        }
+
+        void Walk(JsonNode? node)
+        {
+            switch (node)
+            {
+                case JsonObject obj:
+                    foreach (var (_, value) in obj)
+                    {
+                        Walk(value);
+                    }
+
+                    break;
+                case JsonArray array when array.Any(v => v is JsonObject):
+                    var patterns = new List<string>();
+                    foreach (var value in array)
+                    {
+                        if (value is JsonObject matcher)
+                        {
+                            CollectWildcards(matcher, patterns);
+                            if (!matcher.ContainsKey("wildcard") && !matcher.ContainsKey("anything-but"))
+                            {
+                                Walk(matcher);
+                            }
+                        }
+                    }
+
+                    long points = 0;
+                    foreach (var pattern in patterns)
+                    {
+                        var wildcards = CountWildcards(pattern);
+                        if (wildcards > MaxWildcardsPerPattern)
+                        {
+                            throw new InternalInvalidParameterException(
+                                "Invalid parameter: Wildcard complexity too high: pattern exceeds maximum allowed wildcards");
+                        }
+
+                        points += wildcards <= 1 ? wildcards : 3 * wildcards;
+                    }
+
+                    total += points * patterns.Count;
+                    break;
+            }
+        }
+    }
+
+    private static void CollectWildcards(JsonObject matcher, List<string> patterns)
+    {
+        if (matcher["wildcard"] is JsonValue wildcard && wildcard.TryGetValue<string>(out var pattern))
+        {
+            patterns.Add(pattern);
+        }
+
+        if (matcher["anything-but"] is JsonObject anythingBut)
+        {
+            switch (anythingBut["wildcard"])
+            {
+                case JsonValue value when value.TryGetValue<string>(out var single):
+                    patterns.Add(single);
+                    break;
+                case JsonArray list:
+                    patterns.AddRange(list.OfType<JsonValue>().Select(v => v.TryGetValue<string>(out var s) ? s : null).OfType<string>());
+                    break;
+            }
+        }
+    }
+
+    /// <summary>The unescaped <c>*</c> characters of a wildcard pattern.</summary>
+    private static int CountWildcards(string pattern)
+    {
+        var count = 0;
+        for (var i = 0; i < pattern.Length; i++)
+        {
+            if (pattern[i] == '\\')
+            {
+                i++;
+            }
+            else if (pattern[i] == '*')
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     private static InternalInvalidParameterException Invalid(string message) =>

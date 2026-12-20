@@ -260,6 +260,7 @@ internal static class S3RequestAuthentication
         var key = SigningKey(known.Secret, known.Date, known.Region, known.Service);
         var payloadHash = request.Query("X-Amz-Content-Sha256") ?? "UNSIGNED-PAYLOAD";
         VerifySignature(request, known.AccessKey, key, amzDate, scope, signedHeaders, signature, payloadHash, presigned: true);
+        RefuseUnsignedAmzHeaders(request, signedHeaders);
     }
 
     /// <summary>
@@ -281,7 +282,10 @@ internal static class S3RequestAuthentication
         var query = CanonicalQuery(request.RawQuery, presigned);
         var headers = CanonicalHeaders(request, signedHeaders);
         string? lastCanonical = null, lastStringToSign = null;
-        foreach (var path in new[] { UriEncode(S3Addressing.PercentDecode(request.RawPath), keepSlash: true), request.RawPath }.Distinct(StringComparer.Ordinal))
+        // A raw '+' is a space to S3, so a path holding one verifies only as encoded from its decoding.
+        var asDecoded = UriEncode(S3Addressing.PathDecode(request.RawPath), keepSlash: true);
+        var paths = request.RawPath.Contains('+', StringComparison.Ordinal) ? new[] { asDecoded } : new[] { asDecoded, request.RawPath };
+        foreach (var path in paths.Distinct(StringComparer.Ordinal))
         {
             var canonical = string.Join("\n", request.Method, path, query, headers, signedHeaders, payloadHash);
             var stringToSign = string.Join("\n", Algorithm, amzDate, scope, HexSha256(CanonicalBytes(canonical)));
@@ -381,8 +385,9 @@ internal static class S3RequestAuthentication
 
     /// <summary>The signed headers in SigV4's canonical form: <c>name:value</c> lines, values trimmed and spaces collapsed.</summary>
     /// <summary>
-    /// S3 requires every <c>x-amz-*</c> header of a request signed in its <c>Authorization</c> header to
-    /// be signed: one left out of <c>SignedHeaders</c> refuses the whole request, so it can't take effect.
+    /// S3 requires every <c>x-amz-*</c> header of a signed request (in its <c>Authorization</c> header or
+    /// a presigned URL) to be signed: one left out of <c>SignedHeaders</c> refuses the whole request, so it
+    /// can't take effect. The refusal names it in <c>HeadersNotSigned</c>.
     /// </summary>
     private static void RefuseUnsignedAmzHeaders(S3WireRequest request, string signedHeaders)
     {
@@ -391,7 +396,13 @@ internal static class S3RequestAuthentication
         {
             if (name.StartsWith("x-amz-", StringComparison.OrdinalIgnoreCase) && !signed.Contains(name))
             {
-                throw new S3Exception("AccessDenied", "There were headers present in the request which were not signed", HttpStatusCode.Forbidden);
+#pragma warning disable CA1308 // S3 names the header in lower case.
+                throw new S3Exception(
+                    "AccessDenied",
+                    "There were headers present in the request which were not signed",
+                    HttpStatusCode.Forbidden,
+                    ("HeadersNotSigned", name.ToLowerInvariant()));
+#pragma warning restore CA1308
             }
         }
     }

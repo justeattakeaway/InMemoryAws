@@ -9,6 +9,7 @@ internal sealed partial class InternalDynamoDbClient
     private const int MaxGlobalIndexes = 20;
     private const int MaxProjectedAttributes = 100;
     private const int MaxTags = 50;
+    private const int MaxAttributeNameBytes = 255;
 
     public Task<CreateTableResponse> CreateTableAsync(CreateTableRequest request, CancellationToken cancellationToken = default)
     {
@@ -886,6 +887,13 @@ internal sealed partial class InternalDynamoDbClient
         if (update.Create is { } create)
         {
             var indexName = create.IndexName!;
+
+            // The model bounds a key attribute name at 255 characters; the service also bounds its UTF-8 bytes.
+            if ((create.KeySchema ?? []).Any(e => e.AttributeName is { } name && System.Text.Encoding.UTF8.GetByteCount(name) > MaxAttributeNameBytes))
+            {
+                throw DynamoDbErrors.Validation($"Attribute name size has exceeded the maximum size (in utf-8 bytes) of {MaxAttributeNameBytes}");
+            }
+
             if (table.HasIndexNamed(indexName))
             {
                 throw DynamoDbErrors.Validation("Attempting to create an index which already exists");
@@ -992,6 +1000,17 @@ internal sealed partial class InternalDynamoDbClient
             if (index is null || !index.IsGlobal)
             {
                 throw DynamoDbErrors.ResourceNotFound($"Requested resource not found: Index {change.IndexName} for table {table.Name}");
+            }
+
+            // As for the table's own throughput, an update to the value the index already has is refused.
+            if (change.ProvisionedThroughput is { } requested && index.Throughput is { } current && table.BillingMode == "PROVISIONED")
+            {
+                var read = requested.ReadCapacityUnits ?? current.ReadCapacityUnits;
+                var write = requested.WriteCapacityUnits ?? current.WriteCapacityUnits;
+                if (read == current.ReadCapacityUnits && write == current.WriteCapacityUnits)
+                {
+                    throw DynamoDbErrors.Validation($"The provisioned throughput for the index {index.Name} will not change. The requested value equals the current value. Current ReadCapacityUnits provisioned for index {index.Name}: {current.ReadCapacityUnits}. Requested ReadCapacityUnits: {read}. Current WriteCapacityUnits provisioned for index {index.Name}: {current.WriteCapacityUnits}. Requested WriteCapacityUnits: {write}. Refer to the Amazon DynamoDB Developer Guide for current limits and how to request higher limits.");
+                }
             }
 
             return () =>

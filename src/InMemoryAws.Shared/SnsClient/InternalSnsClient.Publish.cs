@@ -24,7 +24,7 @@ internal sealed partial class InternalSnsClient
             throw new InternalInvalidParameterException("Invalid parameter: Message too long");
         }
 
-        var result = topic.Publish(request);
+        var result = topic.Publish(request, SnsTracing.ForDelivery(TraceHeader, topic.TracingConfig));
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.Publish, topic.Arn);
         return Task.FromResult(result);
@@ -71,7 +71,9 @@ internal sealed partial class InternalSnsClient
                 "The length of all the messages put together is more than the limit.");
         }
 
-        var result = topic.PublishBatch(new PublishBatchRequest { TopicArn = request.TopicArn, PublishBatchRequestEntries = accepted });
+        var result = topic.PublishBatch(
+            new PublishBatchRequest { TopicArn = request.TopicArn, PublishBatchRequestEntries = accepted },
+            SnsTracing.ForDelivery(TraceHeader, topic.TracingConfig));
         result.Failed = [.. failed, .. result.Failed ?? []];
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.PublishBatch, request.TopicArn);

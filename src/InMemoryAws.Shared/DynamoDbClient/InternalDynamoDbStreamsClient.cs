@@ -121,9 +121,22 @@ internal sealed class InternalDynamoDbStreamsClient
                 throw DynamoDbErrors.ResourceNotFound($"Requested resource not found: Shard does not exist");
             }
 
+            if (request.ShardIteratorType is "TRIM_HORIZON" or "LATEST" && request.SequenceNumber is not null)
+            {
+                throw DynamoDbErrors.InvalidParameter("SequenceNumber should not be passed for this iterator type");
+            }
+
             int position;
             switch (request.ShardIteratorType)
             {
+                case "AT_TIMESTAMP":
+                {
+                    var timestamp = request.Timestamp
+                        ?? throw DynamoDbErrors.InvalidParameter("Valid timestamp must be provided when the iterator type is AT_TIMESTAMP");
+                    position = stream.PositionAt(new DateTimeOffset(DateTime.SpecifyKind(timestamp, DateTimeKind.Utc)));
+                    break;
+                }
+
                 case "TRIM_HORIZON":
                     position = stream.FirstPosition;
                     break;
@@ -145,6 +158,24 @@ internal sealed class InternalDynamoDbStreamsClient
             _cloud.RecordOperation(AwsServiceName.DynamoDb, "GetShardIterator", stream.Arn);
             return Task.FromResult(new GetShardIteratorResponse { ShardIterator = Iterator(stream, position) });
         }
+    }
+
+    /// <summary>
+    /// The leading <paramref name="records"/> whose sizes total at most 1 MB, as one GetRecords page
+    /// holds; a page always holds its first record.
+    /// </summary>
+    private static List<DynamoStreamRecord> WithinPageSize(List<DynamoStreamRecord> records)
+    {
+        const long PageBytes = 1024 * 1024;
+        var total = 0L;
+        var count = 0;
+        while (count < records.Count && (count == 0 || total + records[count].SizeBytes <= PageBytes))
+        {
+            total += records[count].SizeBytes;
+            count++;
+        }
+
+        return count == records.Count ? records : records.GetRange(0, count);
     }
 
     private string Iterator(DynamoStream stream, int position)
@@ -193,7 +224,7 @@ internal sealed class InternalDynamoDbStreamsClient
             }
 
             var limit = request.Limit ?? 1000;
-            var records = stream.From(position, limit);
+            var records = WithinPageSize(stream.From(position, limit));
             var next = position + records.Count;
             _cloud.RecordOperation(AwsServiceName.DynamoDb, "GetRecords", stream.Arn);
             return Task.FromResult(new GetRecordsResponse

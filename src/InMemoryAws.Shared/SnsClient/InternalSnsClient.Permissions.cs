@@ -163,7 +163,14 @@ internal sealed partial class InternalSnsClient
     /// <summary>The topic a tag request names, or SNS's <c>ResourceNotFound</c>.</summary>
     private SnsTopicResource GetTaggableTopic(string? resourceArn)
     {
-        var name = SnsArn.TopicName(resourceArn, "ResourceArn");
+        var parts = SnsArn.Parse(resourceArn, "ResourceArn");
+        if (parts.Length > 6)
+        {
+            // A subscription ARN (its topic's ARN and an id) names no taggable resource.
+            throw new InternalInvalidParameterException("Invalid parameter: The given ARN is not supported by tagging operations");
+        }
+
+        var name = parts[5];
         return InThisRegion(resourceArn) && _resources.Topics.TryGetValue(name, out var topic)
             ? topic
             : throw new AwsServiceException(ResourceDoesNotExist) { ErrorCode = "ResourceNotFound", StatusCode = System.Net.HttpStatusCode.NotFound };

@@ -65,6 +65,7 @@ internal sealed partial class SnsFanOut
             MessageGroupId = message.MessageGroupId,
             MessageGroupIdForFifoQueuesOnly = _topic.IsFifo,
             DeduplicationId = message.DeduplicationId,
+            TraceHeader = message.TraceHeader,
         };
     }
 }

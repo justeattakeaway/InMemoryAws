@@ -131,6 +131,13 @@ internal sealed partial class InternalS3Client
     private static bool? DefaultBucketKey(S3Bucket bucket) =>
         DefaultEncryption(bucket)?.SSEAlgorithm is "aws:kms" or "aws:kms:dsse" && bucket.Encryption!.Rules![0].BucketKeyEnabled == true ? true : null;
 
+    /// <summary>
+    /// The S3 Bucket Key a write naming SSE-KMS without <c>x-amz-server-side-encryption-bucket-key-enabled</c>
+    /// gets: the bucket's own Bucket Key setting (true, or none to report).
+    /// </summary>
+    private static bool? NamedKmsBucketKey(S3Bucket bucket, string requested) =>
+        requested is "aws:kms" or "aws:kms:dsse" && bucket.Encryption?.Rules?.FirstOrDefault()?.BucketKeyEnabled == true ? true : null;
+
     private static BlockedEncryptionTypes BlockedTypes(bool blocksSseC) =>
         new() { EncryptionType = [blocksSseC ? "SSE-C" : "NONE"] };
 }
