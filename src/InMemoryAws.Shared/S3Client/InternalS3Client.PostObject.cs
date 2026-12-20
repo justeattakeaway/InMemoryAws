@@ -103,7 +103,7 @@ internal sealed partial class InternalS3Client
                 Expires = form.Field("Expires"),
                 WebsiteRedirectLocation = form.Field("x-amz-website-redirect-location"),
                 Metadata = metadata,
-                StorageClass = storageClass,
+                StorageClass = WriteStorageClass(bucket, form.Field("x-amz-storage-class"), storageClass),
                 ServerSideEncryption = form.Field("x-amz-server-side-encryption") ?? "AES256",
                 ChecksumAlgorithm = "CRC64NVME",
                 Checksum = S3Checksums.Compute("CRC64NVME", data),

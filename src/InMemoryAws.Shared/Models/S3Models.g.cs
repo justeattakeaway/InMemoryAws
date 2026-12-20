@@ -515,6 +515,11 @@ internal sealed partial class DefaultRetention
     public global::InMemoryAws.S3.Model.EventHoldDuration? DefaultEventHold { get; set; }
 }
 
+internal sealed partial class DefaultStorageClassConfiguration
+{
+    public string? DefaultStorageClass { get; set; }
+}
+
 internal sealed partial class Delete
 {
     public List<global::InMemoryAws.S3.Model.ObjectIdentifier>? Objects { get; set; }
@@ -836,6 +841,17 @@ internal sealed partial class GetBucketCorsOutput
 }
 
 internal sealed partial class GetBucketCorsRequest
+{
+    public string? Bucket { get; set; }
+    public string? ExpectedBucketOwner { get; set; }
+}
+
+internal sealed partial class GetBucketDefaultStorageClassOutput
+{
+    public global::InMemoryAws.S3.Model.DefaultStorageClassConfiguration? DefaultStorageClassConfiguration { get; set; }
+}
+
+internal sealed partial class GetBucketDefaultStorageClassRequest
 {
     public string? Bucket { get; set; }
     public string? ExpectedBucketOwner { get; set; }
@@ -2192,6 +2208,15 @@ internal sealed partial class PutBucketCorsRequest
     public string? ExpectedBucketOwner { get; set; }
 }
 
+internal sealed partial class PutBucketDefaultStorageClassRequest
+{
+    public string? Bucket { get; set; }
+    public string? ContentMD5 { get; set; }
+    public string? ChecksumAlgorithm { get; set; }
+    public string? ExpectedBucketOwner { get; set; }
+    public global::InMemoryAws.S3.Model.DefaultStorageClassConfiguration? DefaultStorageClassConfiguration { get; set; }
+}
+
 internal sealed partial class PutBucketEncryptionRequest
 {
     public string? Bucket { get; set; }
@@ -3153,6 +3178,8 @@ internal sealed class PutBucketAclOutput { }
 internal sealed class PutBucketAnalyticsConfigurationOutput { }
 
 internal sealed class PutBucketCorsOutput { }
+
+internal sealed class PutBucketDefaultStorageClassOutput { }
 
 internal sealed class PutBucketEncryptionOutput { }
 

@@ -60,7 +60,7 @@ internal sealed partial class InternalS3Client
                 Expires = request.Expires,
                 WebsiteRedirectLocation = request.WebsiteRedirectLocation,
                 Metadata = metadata,
-                StorageClass = storageClass,
+                StorageClass = WriteStorageClass(bucket, request.StorageClass, storageClass),
                 ServerSideEncryption = sse,
                 SseKmsKeyId = SseKmsKeyArn(bucket, sse, request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? headerless.KmsKeyId : null)),
                 BucketKeyEnabled = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? headerless.BucketKeyEnabled : null),
@@ -334,7 +334,7 @@ internal sealed partial class InternalS3Client
                 // A copy carries a website redirect only when the request states one, whatever the metadata directive.
                 WebsiteRedirectLocation = request.WebsiteRedirectLocation,
                 Metadata = metadata,
-                StorageClass = storageClass ?? "STANDARD",
+                StorageClass = storageClass ?? bucket.DefaultStorageClass ?? "STANDARD",
                 ServerSideEncryption = sse,
                 SseKmsKeyId = SseKmsKeyArn(bucket, sse, request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? DefaultEncryption(bucket)?.KMSMasterKeyID : null)),
                 BucketKeyEnabled = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? DefaultBucketKey(bucket) : null),
