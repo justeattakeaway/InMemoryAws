@@ -26,6 +26,7 @@ internal sealed partial class InternalS3Client
             }
 
             bucket.DefaultStorageClass = storageClass == "STANDARD" ? null : storageClass;
+            bucket.DefaultStorageClassSet = true;
             return Task.FromResult(new PutBucketDefaultStorageClassOutput());
         }
     }
@@ -57,4 +58,10 @@ internal sealed partial class S3Bucket
 {
     /// <summary>The class set by PutBucketDefaultStorageClass other than <c>STANDARD</c>; null for <c>STANDARD</c>.</summary>
     public string? DefaultStorageClass { get; set; }
+
+    /// <summary>
+    /// Whether PutBucketDefaultStorageClass ever set a default (<c>STANDARD</c> included): such a bucket
+    /// takes a self-copy with no class header, which applies the default.
+    /// </summary>
+    public bool DefaultStorageClassSet { get; set; }
 }

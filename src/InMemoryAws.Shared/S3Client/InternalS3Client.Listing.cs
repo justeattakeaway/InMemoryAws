@@ -35,7 +35,7 @@ internal sealed partial class InternalS3Client
                 ContinuationToken = request.ContinuationToken,
                 NextContinuationToken = page.Truncated ? EncodeToken(page.Entries[^1].Name) : null,
                 StartAfter = request.StartAfter is null ? null : Encode(request.StartAfter, encode),
-                Contents = Contents(page, encode, request.FetchOwner == true),
+                Contents = Contents(page, encode, request.FetchOwner == true, AsksRestoreStatus(request.OptionalObjectAttributes)),
                 CommonPrefixes = CommonPrefixes(page, encode),
             };
             ListInflightUploads(bucket, request, output);
@@ -70,7 +70,7 @@ internal sealed partial class InternalS3Client
                 // S3 names the next marker only when the request has a delimiter; without one the
                 // last key listed is the marker.
                 NextMarker = page.Truncated && request.Delimiter is not null ? Encode(page.Entries[^1].Name, encode) : null,
-                Contents = Contents(page, encode, owner: true),
+                Contents = Contents(page, encode, owner: true, AsksRestoreStatus(request.OptionalObjectAttributes)),
                 CommonPrefixes = CommonPrefixes(page, encode),
             });
         }
@@ -89,6 +89,7 @@ internal sealed partial class InternalS3Client
             throw S3Errors.InvalidArgument("A version-id marker cannot be specified without a key marker.", "version-id-marker", request.VersionIdMarker);
         }
 
+        var restoreStatus = AsksRestoreStatus(request.OptionalObjectAttributes);
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
@@ -195,6 +196,7 @@ internal sealed partial class InternalS3Client
                             Owner = owner,
                             ChecksumAlgorithm = version.ChecksumAlgorithm is null ? null : [version.ChecksumAlgorithm],
                             ChecksumType = version.ChecksumType,
+                            RestoreStatus = restoreStatus ? RestoreStatusOf(version) : null,
                         });
                     }
 
@@ -276,6 +278,18 @@ internal sealed partial class InternalS3Client
         return page;
     }
 
+    /// <summary>Whether a listing's <c>x-amz-optional-object-attributes</c> asks for each entry's <c>RestoreStatus</c>.</summary>
+    private static bool AsksRestoreStatus(List<string>? attributes) => attributes?.Contains("RestoreStatus") == true;
+
+    /// <summary>
+    /// The <c>RestoreStatus</c> a listing shows for a version: whether its restore is in progress and,
+    /// once done, when the restored copy expires; null for a version never restored or archived again.
+    /// </summary>
+    private RestoreStatus? RestoreStatusOf(S3ObjectVersion version) =>
+        SettleRestore(version, Now) is not { } state
+            ? null
+            : new RestoreStatus { IsRestoreInProgress = state.Ongoing, RestoreExpiryDate = state.ExpiresAt };
+
     /// <summary>The common prefix a key rolls up into: the key up to the first delimiter after the prefix; null when it has none.</summary>
     private static string? CommonPrefixOf(string key, string? prefix, string? delimiter)
     {
@@ -289,7 +303,7 @@ internal sealed partial class InternalS3Client
         return index < 0 ? null : key.Substring(0, index + delimiter!.Length);
     }
 
-    private List<S3Object>? Contents(ListingPage page, bool encode, bool owner)
+    private List<S3Object>? Contents(ListingPage page, bool encode, bool owner, bool restoreStatus)
     {
         List<S3Object>? contents = null;
         foreach (var (name, version) in page.Entries)
@@ -309,6 +323,7 @@ internal sealed partial class InternalS3Client
                 Owner = owner ? Owner(version.OwnerId) : null,
                 ChecksumAlgorithm = version.ChecksumAlgorithm is null ? null : [version.ChecksumAlgorithm],
                 ChecksumType = version.ChecksumType,
+                RestoreStatus = restoreStatus ? RestoreStatusOf(version) : null,
             });
         }
 

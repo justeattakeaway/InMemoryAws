@@ -63,7 +63,7 @@ internal sealed partial class InternalS3Client
                 StorageClass = WriteStorageClass(bucket, request.StorageClass, storageClass),
                 ServerSideEncryption = sse,
                 SseKmsKeyId = SseKmsKeyArn(bucket, sse, request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? headerless.KmsKeyId : null)),
-                BucketKeyEnabled = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? headerless.BucketKeyEnabled : null),
+                BucketKeyEnabled = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? headerless.BucketKeyEnabled : NamedKmsBucketKey(bucket, request.ServerSideEncryption)),
                 SseCustomerKeyMd5 = sseCustomerKeyMd5,
                 ChecksumAlgorithm = algorithm,
                 Checksum = checksum,
@@ -315,8 +315,10 @@ internal sealed partial class InternalS3Client
             CheckArchivedCopySource(source);
             var bucket = GetBucket(request.Bucket);
             var key = CheckKey(request.Key);
+            // A bucket given a default storage class takes a self-copy with no class header: it
+            // (re)applies the default, even one the object already has.
             if (bucket == sourceBucket && key == sourceKey && sourceVersionId is null && !replaceMetadata && storageClass is null
-                && request.WebsiteRedirectLocation is null && request.ServerSideEncryption is null && request.SSEKMSKeyId is null && newAlgorithm is null)
+                && !bucket.DefaultStorageClassSet && request.WebsiteRedirectLocation is null && request.ServerSideEncryption is null && request.SSEKMSKeyId is null && newAlgorithm is null)
             {
                 throw S3Errors.InvalidRequest("This copy request is illegal because it is trying to copy an object to itself without changing the object's metadata, storage class, website redirect location or encryption attributes.");
             }
@@ -345,7 +347,7 @@ internal sealed partial class InternalS3Client
                 StorageClass = storageClass ?? bucket.DefaultStorageClass ?? "STANDARD",
                 ServerSideEncryption = sse,
                 SseKmsKeyId = SseKmsKeyArn(bucket, sse, request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? DefaultEncryption(bucket)?.KMSMasterKeyID : null)),
-                BucketKeyEnabled = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? DefaultBucketKey(bucket) : null),
+                BucketKeyEnabled = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? DefaultBucketKey(bucket) : NamedKmsBucketKey(bucket, request.ServerSideEncryption)),
                 SseCustomerKeyMd5 = sseCustomerKeyMd5,
                 ChecksumAlgorithm = algorithm,
                 Checksum = S3Checksums.Compute(algorithm, source.Data),
