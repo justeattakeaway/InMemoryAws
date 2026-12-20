@@ -93,6 +93,74 @@ public static class SqsFidelity
         }
     }
 
+    /// <summary>
+    /// <c>_drain(sqs, url, want)</c>: receive (ten at a time, two-second long polls) and delete until
+    /// <paramref name="want"/> messages arrived and one more poll comes back empty, for at most 40 s.
+    /// </summary>
+    public static async Task<List<Message>> Drain(
+        AmazonSQSClient sqs, string url, int want, List<string>? attributeNames = null, List<string>? systemAttributeNames = null)
+    {
+        List<Message> got = [];
+        var deadline = FidelityTime.StartNew();
+        while (deadline.Elapsed < TimeSpan.FromSeconds(40))
+        {
+            var batch = (await sqs.ReceiveMessageAsync(new ReceiveMessageRequest
+            {
+                QueueUrl = url, MaxNumberOfMessages = 10, WaitTimeSeconds = 2,
+                MessageAttributeNames = attributeNames, MessageSystemAttributeNames = systemAttributeNames,
+            })).Messages ?? [];
+            if (batch.Count == 0 && got.Count >= want)
+            {
+                return got;
+            }
+
+            foreach (var m in batch)
+            {
+                got.Add(m);
+                await sqs.DeleteMessageAsync(new DeleteMessageRequest { QueueUrl = url, ReceiptHandle = m.ReceiptHandle });
+            }
+        }
+
+        throw Fail($"the queue did not settle in 40 s; received {got.Count} of {want}");
+    }
+
+    /// <summary>
+    /// <c>_collect(sqs, url)</c> / <c>_drain(sqs, url)</c>: every message the queue hands out (with
+    /// all its attributes, each deleted once read) until two long polls in a row come back empty
+    /// after the first message, in at most twelve polls.
+    /// </summary>
+    public static async Task<List<Message>> Collect(AmazonSQSClient sqs, string url)
+    {
+        List<Message> seen = [];
+        var empty = 0;
+        for (var i = 0; i < 12; i++)
+        {
+            var got = (await sqs.ReceiveMessageAsync(new ReceiveMessageRequest
+            {
+                QueueUrl = url, MaxNumberOfMessages = 10, WaitTimeSeconds = 2, MessageAttributeNames = ["All"],
+            })).Messages ?? [];
+            if (got.Count == 0)
+            {
+                empty++;
+                if (empty == 2 && seen.Count > 0)
+                {
+                    return seen;
+                }
+
+                continue;
+            }
+
+            empty = 0;
+            foreach (var msg in got)
+            {
+                seen.Add(msg);
+                await sqs.DeleteMessageAsync(new DeleteMessageRequest { QueueUrl = url, ReceiptHandle = msg.ReceiptHandle });
+            }
+        }
+
+        return seen;
+    }
+
     /// <summary>Python's <c>repr()</c> of a list of strings.</summary>
     public static string Repr(IEnumerable<string?> items) => "[" + string.Join(", ", items.Select(i => i is null ? "None" : $"'{i}'")) + "]";
 }

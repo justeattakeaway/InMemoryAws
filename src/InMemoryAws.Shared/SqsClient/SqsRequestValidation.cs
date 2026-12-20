@@ -538,6 +538,13 @@ internal static class SqsRequestValidation
                     $"Message system attribute '{name}' must contain a non-empty value of type 'String'.");
             }
 
+            if (value.DataType is null or "String" && FindInvalidBodyCharacter(value.StringValue!) is { } invalid)
+            {
+                return InvalidParameterValue(
+                    $"Message system attribute '{name}' value contains invalid binary character '#x{invalid:X}'. " +
+                    $"You must use only the following supported characters: {AllowedBodyCharacters}.");
+            }
+
             if (value.DataType?.StartsWith("Binary", StringComparison.Ordinal) == true && value.BinaryValue is not { Length: > 0 })
             {
                 return InvalidParameterValue(
@@ -554,12 +561,13 @@ internal static class SqsRequestValidation
     /// </summary>
     public static bool IsWellFormedTraceHeader(MessageSystemAttributeValue value)
     {
-        if (value.DataType is not (null or "String") || value.StringValue is null)
-        {
-            return false;
-        }
+        return value.DataType is null or "String" && value.StringValue is not null && IsWellFormedTraceHeader(value.StringValue);
+    }
 
-        foreach (var part in value.StringValue.Split(';'))
+    /// <summary>Whether <paramref name="header"/> parses as an X-Ray trace header: it has a well-formed <c>Root=</c>.</summary>
+    public static bool IsWellFormedTraceHeader(string header)
+    {
+        foreach (var part in header.Split(';'))
         {
             if (part.StartsWith("Root=", StringComparison.Ordinal))
             {
