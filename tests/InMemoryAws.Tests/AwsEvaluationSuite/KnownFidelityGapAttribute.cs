@@ -49,6 +49,13 @@ public enum FidelityGap
     DynamoDbDetail,
 
     /// <summary>
+    /// DynamoDB applies each request whole under one lock, so transactions never overlap and never
+    /// conflict: no transaction is cancelled for <c>TransactionConflict</c>, and no write racing one
+    /// is refused <c>TransactionConflictException</c>.
+    /// </summary>
+    DynamoDbTransactionConflicts,
+
+    /// <summary>
     /// An S3 object's bytes are held in one array, so an object can't pass about 2 GiB: the 5 GiB
     /// limits of CopyObject and UploadPartCopy can't be reached, nor objects that large stored.
     /// </summary>

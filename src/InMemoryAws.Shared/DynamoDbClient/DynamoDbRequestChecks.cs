@@ -285,6 +285,12 @@ internal static class DynamoDbRequestChecks
         {
             violations.Insert(0, AwsValidation.Clause(JavaRendering.Map(requestItems, item => JavaRendering.List(item, i => i.ToString())), "requestItems", TableNameKeys));
         }
+
+        // An item's attribute name past 65535 UTF-8 bytes is refused bare, not as the item map's key constraint.
+        if (requestItems.Values.Any(writes => writes.Any(w => w.PutRequest?.Item?.Keys.Any(name => Encoding.UTF8.GetByteCount(name) > MaxAttributeNameLength) == true)))
+        {
+            throw DynamoDbErrors.Validation(NameTooLarge);
+        }
     }
 
     public static void Check(TransactGetItemsRequest request, List<string> violations)

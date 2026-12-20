@@ -236,7 +236,7 @@ internal sealed partial class InternalDynamoDbClient
                 units[table] = (tableUnits, indexUnits);
                 if (CollectionMetrics(request.ReturnItemCollectionMetrics, table, key) is { } metric)
                 {
-                    (metrics.TryGetValue(table.Name, out var list) ? list : metrics[table.Name] = []).Add(metric);
+                    AddCollectionMetric(metrics, table, metric);
                 }
 
                 Record("BatchWriteItem", table.Arn);
@@ -258,6 +258,20 @@ internal sealed partial class InternalDynamoDbClient
                 ItemCollectionMetrics = request.ReturnItemCollectionMetrics == "SIZE" ? metrics : null,
                 ConsumedCapacity = capacity.Count > 0 ? capacity : null,
             });
+        }
+    }
+
+    /// <summary>
+    /// Adds a write's item collection to the table's metrics: a batch or transaction reports each
+    /// collection it wrote once, however many of its items it wrote.
+    /// </summary>
+    private static void AddCollectionMetric(Dictionary<string, List<ItemCollectionMetrics>> metrics, DynamoTable table, ItemCollectionMetrics metric)
+    {
+        var list = metrics.TryGetValue(table.Name, out var existing) ? existing : metrics[table.Name] = [];
+        var partition = table.KeySchema.Partition.Name;
+        if (!list.Any(m => m.ItemCollectionKey![partition].Equals(metric.ItemCollectionKey![partition])))
+        {
+            list.Add(metric);
         }
     }
 
@@ -509,7 +523,7 @@ internal sealed partial class InternalDynamoDbClient
                     AddVectorWriteBytes(vectorBytes, write.Table, write.Old, write.Delete ? null : write.After);
                     if (CollectionMetrics(request.ReturnItemCollectionMetrics, write.Table, write.Key) is { } metric)
                     {
-                        (metrics.TryGetValue(write.Table.Name, out var list) ? list : metrics[write.Table.Name] = []).Add(metric);
+                        AddCollectionMetric(metrics, write.Table, metric);
                     }
                 }
 
