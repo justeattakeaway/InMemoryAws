@@ -480,14 +480,17 @@ public static class EventsPatternMatrix
     };
 
     /// <summary>json.dumps(x): Python's ", " and ": " separators and ASCII-only escaping, byte for byte.</summary>
-    public static string Dumps(JsonNode? node)
+    public static string Dumps(JsonNode? node) => Dumps(node, ensureAscii: true);
+
+    /// <summary>json.dumps(x, ensure_ascii=...): with <paramref name="ensureAscii"/> off, non-ASCII characters are written as they are.</summary>
+    public static string Dumps(JsonNode? node, bool ensureAscii)
     {
         var sb = new StringBuilder();
-        WriteJson(sb, node);
+        WriteJson(sb, node, ensureAscii);
         return sb.ToString();
     }
 
-    private static void WriteJson(StringBuilder sb, JsonNode? node)
+    private static void WriteJson(StringBuilder sb, JsonNode? node, bool ensureAscii)
     {
         switch (node)
         {
@@ -501,9 +504,9 @@ public static class EventsPatternMatrix
                 {
                     sb.Append(first ? "" : ", ");
                     first = false;
-                    WriteJsonString(sb, k);
+                    WriteJsonString(sb, k, ensureAscii);
                     sb.Append(": ");
-                    WriteJson(sb, v);
+                    WriteJson(sb, v, ensureAscii);
                 }
 
                 sb.Append('}');
@@ -513,7 +516,7 @@ public static class EventsPatternMatrix
                 for (var i = 0; i < a.Count; i++)
                 {
                     sb.Append(i == 0 ? "" : ", ");
-                    WriteJson(sb, a[i]);
+                    WriteJson(sb, a[i], ensureAscii);
                 }
 
                 sb.Append(']');
@@ -522,7 +525,7 @@ public static class EventsPatternMatrix
                 switch (v.GetValueKind())
                 {
                     case JsonValueKind.String:
-                        WriteJsonString(sb, v.GetValue<string>());
+                        WriteJsonString(sb, v.GetValue<string>(), ensureAscii);
                         break;
                     case JsonValueKind.True:
                         sb.Append("true");
@@ -543,7 +546,7 @@ public static class EventsPatternMatrix
         }
     }
 
-    private static void WriteJsonString(StringBuilder sb, string s)
+    private static void WriteJsonString(StringBuilder sb, string s, bool ensureAscii)
     {
         sb.Append('"');
         foreach (var ch in s)
@@ -558,7 +561,7 @@ public static class EventsPatternMatrix
                 case '\b': sb.Append("\\b"); break;
                 case '\f': sb.Append("\\f"); break;
                 default:
-                    if (ch < 0x20 || ch > 0x7e)
+                    if (ch < 0x20 || (ensureAscii && ch > 0x7e))
                     {
                         sb.Append("\\u").Append(((int)ch).ToString("x4", CultureInfo.InvariantCulture));
                     }

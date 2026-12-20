@@ -21,7 +21,7 @@ internal static class EventBridgeTargetValidation
     /// </summary>
     private static readonly HashSet<string> RoleRequiringServices = new(StringComparer.Ordinal)
     {
-        "states", "kinesis", "firehose", "ecs", "batch", "codebuild", "codepipeline", "sagemaker"
+        "states", "kinesis", "firehose", "ecs", "batch", "codebuild", "codepipeline", "sagemaker", "redshift"
     };
 
     /// <summary>
@@ -29,8 +29,8 @@ internal static class EventBridgeTargetValidation
     /// a missing Id or Arn, or an out-of-range <c>RetryPolicy</c> (all reported together, as AWS's
     /// constraint check does); an Id given twice; a malformed Arn; ECS or HTTP parameters on a target
     /// that takes none; a FIFO SNS topic target; a FIFO
-    /// queue target without a message group; a FIFO queue as dead-letter queue; or a role-requiring
-    /// target without a <c>RoleArn</c>.
+    /// queue target without a message group; a FIFO queue as dead-letter queue; a role-requiring
+    /// target without a <c>RoleArn</c>; or Batch or Redshift Data parameters out of their bounds.
     /// </summary>
     public static void Validate(IReadOnlyList<Target> targets)
     {
@@ -90,6 +90,44 @@ internal static class EventBridgeTargetValidation
             {
                 throw new InternalValidationException($"RoleArn is required for target {arn}.");
             }
+
+            ValidateBatchParameters(target.BatchParameters);
+            ValidateRedshiftDataParameters(target);
+        }
+    }
+
+    /// <summary>A Batch job's array size (2 to 10,000) and retry attempts (1 to 10).</summary>
+    private static void ValidateBatchParameters(BatchParameters? batch)
+    {
+        if (batch?.ArrayProperties?.Size is { } size && size is < 2 or > 10000)
+        {
+            throw new InternalValidationException("Parameter ArrayProperties is not valid. Reason: Size must be in between 2 and 10000.");
+        }
+
+        if (batch?.RetryStrategy?.Attempts is { } attempts && attempts is < 1 or > 10)
+        {
+            throw new InternalValidationException("Parameter RetryStrategy is not valid. Reason: Attempts must be in between 1 and 10.");
+        }
+    }
+
+    /// <summary>A Redshift Data target runs either one <c>Sql</c> or <c>Sqls</c>, and authenticates by a database user or a secret, not both.</summary>
+    private static void ValidateRedshiftDataParameters(Target target)
+    {
+        if (target.RedshiftDataParameters is not { } redshift)
+        {
+            return;
+        }
+
+        if ((redshift.Sql is not null) == (redshift.Sqls is { Count: > 0 }))
+        {
+            throw new InternalValidationException(
+                $"Parameter(s) not valid for target {target.Id}. Reason: Either RedshiftDataParameters.sql or RedshiftDataParameters.sqls need to be provided, but not both");
+        }
+
+        if (redshift.DbUser is not null && redshift.SecretManagerArn is not null)
+        {
+            throw new InternalValidationException(
+                $"Parameter(s) not valid for target {target.Id}. Reason: Either RedshiftDataParameters.dBUser or RedshiftDataParameters.secretsManagerArn could be provided, but not both");
         }
     }
 

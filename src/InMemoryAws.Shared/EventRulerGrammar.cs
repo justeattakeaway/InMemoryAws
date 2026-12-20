@@ -372,6 +372,11 @@ internal sealed class EventRulerGrammar
                 ParseAnythingButOperands(kind);
                 break;
 
+            // Event Ruler reads a lone wildcard operand only as a string; anything else falls
+            // through to its unsupported-pattern refusal.
+            case (AnythingButKind.Wildcard, not PolicyToken.String):
+                throw Refuse("Unsupported anything-but pattern: wildcard");
+
             default:
                 ParseAnythingButOperand(kind, token, refuseInList: false);
                 break;
