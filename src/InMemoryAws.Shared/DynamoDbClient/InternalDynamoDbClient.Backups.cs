@@ -351,6 +351,10 @@ internal sealed partial class InternalDynamoDbClient
         }
     }
 
+    /// <summary>A restore's index override naming an index the backed-up table never had.</summary>
+    private static DynamoDbException IndexNotInSource(string? indexName) => DynamoDbErrors.Validation(
+        $"Invalid Request: Index {indexName} does not match a secondary index that existed in the source table and cannot be created during the restore operation");
+
     /// <summary>
     /// Applies a restore's overrides to the restored table. An index override names which of the
     /// source's indexes the restored table keeps (DynamoDB allows leaving some or all out, not
@@ -372,7 +376,7 @@ internal sealed partial class InternalDynamoDbClient
             foreach (var local in localIndexes)
             {
                 kept.Add(table.LocalIndexes.FirstOrDefault(i => string.Equals(i.Name, local.IndexName, StringComparison.Ordinal))
-                    ?? throw DynamoDbErrors.InvalidParameter($"LocalSecondaryIndexOverride names an index the source table does not have: {local.IndexName}"));
+                    ?? throw IndexNotInSource(local.IndexName));
             }
 
             table.LocalIndexes.Clear();
@@ -385,7 +389,7 @@ internal sealed partial class InternalDynamoDbClient
             foreach (var global in globalIndexes)
             {
                 var index = table.GlobalIndexes.FirstOrDefault(i => string.Equals(i.Name, global.IndexName, StringComparison.Ordinal))
-                    ?? throw DynamoDbErrors.InvalidParameter($"GlobalSecondaryIndexOverride names an index the source table does not have: {global.IndexName}");
+                    ?? throw IndexNotInSource(global.IndexName);
                 if (global.ProvisionedThroughput is { } indexThroughput)
                 {
                     index.Throughput = new DynamoThroughput { ReadCapacityUnits = indexThroughput.ReadCapacityUnits ?? 0, WriteCapacityUnits = indexThroughput.WriteCapacityUnits ?? 0 };
