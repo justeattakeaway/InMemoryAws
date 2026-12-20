@@ -16,6 +16,7 @@ internal sealed partial class InternalS3Client
             var version = TaggedVersion(bucket, request.Key, request.VersionId, "PUT");
             version.Tags = [.. tags.Select(t => new Tag { Key = t.Key, Value = t.Value })];
             OnObjectTagged(bucket, version, "ObjectTagging:Put");
+            ReplicateTags(bucket, version);
             return Task.FromResult(new PutObjectTaggingOutput { VersionId = VersionIdHeader(bucket, version) });
         }
     }
@@ -42,6 +43,7 @@ internal sealed partial class InternalS3Client
             var version = TaggedVersion(bucket, request.Key, request.VersionId, "DELETE");
             version.Tags = [];
             OnObjectTagged(bucket, version, "ObjectTagging:Delete");
+            ReplicateTags(bucket, version);
             return Task.FromResult(new DeleteObjectTaggingOutput { VersionId = VersionIdHeader(bucket, version) });
         }
     }

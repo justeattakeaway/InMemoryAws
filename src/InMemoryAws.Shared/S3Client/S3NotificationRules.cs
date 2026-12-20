@@ -133,10 +133,15 @@ internal static class S3NotificationRules
     /// <summary>A filter's rules: <c>prefix</c> and <c>suffix</c> (in any case), each at most once.</summary>
     private static void CheckFilter(NotificationConfigurationFilter? filter)
     {
-        var rules = filter?.Key?.FilterRules;
-        if (rules is null)
+        if (filter?.Key is not { } key)
         {
             return;
+        }
+
+        // An S3Key element must hold at least one FilterRule.
+        if (key.FilterRules is not { Count: > 0 } rules)
+        {
+            throw S3Errors.MalformedXml();
         }
 
         var seen = new HashSet<string>(StringComparer.Ordinal);

@@ -192,6 +192,26 @@ internal sealed partial class InternalS3Client
     }
 
     /// <summary>
+    /// Copies a tag change (PutObjectTagging, DeleteObjectTagging) on a replicated source version to its
+    /// replicas, as S3 replicates tag changes; a change made on a replica stays there.
+    /// </summary>
+    private void ReplicateTags(S3Bucket bucket, S3ObjectVersion version)
+    {
+        if (version.ReplicationStatus != "COMPLETED")
+        {
+            return;
+        }
+
+        foreach (var rule in SelectingRules(bucket, version))
+        {
+            if (DestinationBucket(rule)?.Version(version.Key, version.VersionId) is { ReplicationStatus: "REPLICA" } replica)
+            {
+                replica.Tags = [.. version.Tags.Select(t => new Tag { Key = t.Key, Value = t.Value })];
+            }
+        }
+    }
+
+    /// <summary>
     /// Replicates a delete marker just created in <paramref name="bucket"/>, to the destination of each
     /// rule that selects its key and replicates delete markers. Rules filtered on tags never do.
     /// </summary>

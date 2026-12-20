@@ -551,6 +551,9 @@ internal sealed partial class InternalS3Client
         return documented;
     }
 
+    /// <summary>The canonical user <c>aws-exec-read</c> grants READ to (Amazon EC2).</summary>
+    private const string ExecReadCanonicalUser = "6aa5a366c34c1cbe25dc49211496e913e0351eb0e8c37aa3477e40942ec6b97c";
+
     /// <summary>The grants a canned ACL stands for.</summary>
     private static List<Grant> CannedAcl(string canned, string ownerId)
     {
@@ -571,6 +574,10 @@ internal sealed partial class InternalS3Client
                 break;
             case "authenticated-read":
                 grants.Add(new Grant { Grantee = Group(AuthenticatedUsersGroup), Permission = "READ" });
+                break;
+            case "aws-exec-read":
+                // Amazon EC2's canonical user, which reads AMI bundles.
+                grants.Add(new Grant { Grantee = CanonicalUser(ExecReadCanonicalUser), Permission = "READ" });
                 break;
             case "log-delivery-write":
                 grants.Add(new Grant { Grantee = Group(LogDeliveryGroup), Permission = "WRITE" });

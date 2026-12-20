@@ -460,6 +460,14 @@ internal sealed partial class InternalS3Client
                 throw S3Errors.InvalidRequest(DirectoryUnterminatedPrefix);
             }
 
+            // An upload-id marker beside a key marker must be one an upload in the bucket carries
+            // (alone it is ignored).
+            if (!string.IsNullOrEmpty(request.KeyMarker) && !string.IsNullOrEmpty(request.UploadIdMarker)
+                && !bucket.Uploads.Values.Any(u => u.UploadId == request.UploadIdMarker))
+            {
+                throw S3Errors.InvalidArgument("Invalid uploadId marker", "upload-id-marker", request.UploadIdMarker);
+            }
+
             var output = new ListMultipartUploadsOutput
             {
                 Bucket = bucket.Name,

@@ -50,7 +50,7 @@ public sealed class LifecycleConfigurationPutOnAMissingBucketRejected
         var refused = await CodeAndMessage(() => PutLifecycle(s3, never, "archive-expiry", 30));
         Ensure(refused == Missing, $"a lifecycle put on a never-created bucket gave {S3Fidelity.Repr(refused)}, expected {S3Fidelity.Repr(Missing)}");
         Ensure(await HeadStatus(s3, never) == "404", "the refused lifecycle put left a bucket behind under its name");
-        var readNone = await CodeAndMessage(() => s3.GetLifecycleConfigurationAsync(new GetLifecycleConfigurationRequest { BucketName = never }));
+        var readNone = await S3Fidelity.LifecycleRefusal(ctx, never);
         Ensure(readNone == Missing, $"GetBucketLifecycleConfiguration on the never-created name gave {S3Fidelity.Repr(readNone)}");
 
         await s3.PutBucketAsync(S3Fidelity.CreateBucketRequest(ctx, doomed));
