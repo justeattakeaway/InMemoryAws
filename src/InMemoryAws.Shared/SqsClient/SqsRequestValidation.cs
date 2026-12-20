@@ -193,7 +193,8 @@ internal static class SqsRequestValidation
 
             if (ValidateFifoTokenOrNull("MessageDeduplicationId", deduplicationId) is { } deduplicationError)
             {
-                return deduplicationError;
+                // A batch entry's refusal (which refuses a FIFO queue's whole batch) is the bare reason.
+                return batchIndex is not null ? InvalidParameterValue(FifoTokenReason("MessageDeduplicationId")) : deduplicationError;
             }
         }
         else if (queue.IsFifo && !queue.ContentBasedDeduplication)
@@ -283,7 +284,7 @@ internal static class SqsRequestValidation
             : InvalidParameterValue(parameter, value, FifoTokenReason(parameter) + ".");
     }
 
-    /// <summary>The first character outside the XML 1.0 character set SQS allows in a body, if any.</summary>
+    /// <summary>The first character outside the XML 1.0 character set SQS allows in a body or an attribute's type or string value, if any.</summary>
     private static int? FindInvalidBodyCharacter(string body)
     {
         for (var i = 0; i < body.Length; i++)
@@ -378,6 +379,12 @@ internal static class SqsRequestValidation
             return InvalidParameterValue($"Message (user) attribute type must be shorter than {MaxAttributeTypeBytes} bytes.");
         }
 
+        if (FindInvalidBodyCharacter(dataType) is { } invalidTypeCharacter)
+        {
+            return InvalidParameterValue(
+                $"Message (user) attribute '{name}' type contains invalid binary character '#x{invalidTypeCharacter:X}'. You must use only the following sets of supported characters: {AllowedBodyCharacters}.");
+        }
+
         // A data type is String, Number or Binary, optionally followed by '.' and a non-empty custom label.
         var dot = dataType.IndexOf('.', StringComparison.Ordinal);
         var baseType = dot < 0 ? dataType : dataType[..dot];
@@ -400,6 +407,12 @@ internal static class SqsRequestValidation
         {
             // A custom type is named whole here, though the wrong-field message above names only its base type.
             return InvalidParameterValue($"Message (user) attribute '{name}' must contain a non-empty value of type '{(dot < 0 ? field : dataType)}'.");
+        }
+
+        if (!isBinary && FindInvalidBodyCharacter(value.StringValue!) is { } invalidValueCharacter)
+        {
+            return InvalidParameterValue(
+                $"Message (user) attribute '{name}' value contains invalid binary character '#x{invalidValueCharacter:X}'. You must use only the following supported characters: {AllowedBodyCharacters}.");
         }
 
         if (baseType == "Number")

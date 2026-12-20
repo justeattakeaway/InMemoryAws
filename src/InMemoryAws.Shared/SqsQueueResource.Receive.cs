@@ -249,16 +249,25 @@ internal sealed partial class SqsQueueResource
         {
             message.Attributes ??= [];
             message.Attributes[InternalMessageSystemAttributeName.DeadLetterQueueSourceArn] = Arn;
-            if (deadLetterQueue.IsFifo)
-            {
-                // In a FIFO dead-letter queue the message is deduplicated by its original id (and
-                // its retention period starts over, which AcceptRedriven sees to).
-                message.Attributes[InternalMessageSystemAttributeName.MessageDeduplicationId] = message.MessageId!;
-            }
 
-            Forget(message);
-            deadLetterQueue.AcceptRedriven(message, now);
-            return;
+            // A queue that is its own dead-letter queue keeps the message where it is, and goes on
+            // counting its receives.
+            if (!ReferenceEquals(deadLetterQueue, this))
+            {
+                // The dead-letter queue counts its own receives, so a dead-letter queue with a
+                // redrive policy of its own hands the message out before passing it on.
+                message.Attributes.Remove(InternalMessageSystemAttributeName.ApproximateReceiveCount);
+                if (deadLetterQueue.IsFifo)
+                {
+                    // In a FIFO dead-letter queue the message is deduplicated by its original id (and
+                    // its retention period starts over, which AcceptRedriven sees to).
+                    message.Attributes[InternalMessageSystemAttributeName.MessageDeduplicationId] = message.MessageId!;
+                }
+
+                Forget(message);
+                deadLetterQueue.AcceptRedriven(message, now);
+                return;
+            }
         }
 
         message.Attributes ??= [];
