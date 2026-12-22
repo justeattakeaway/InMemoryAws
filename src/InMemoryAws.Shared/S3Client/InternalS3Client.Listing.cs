@@ -8,7 +8,7 @@ internal sealed partial class InternalS3Client
 {
     private const int DefaultMaxKeys = 1000;
 
-    public override Task<ListObjectsV2Output> ListObjectsV2Async(ListObjectsV2Request request, CancellationToken cancellationToken)
+    public override ListObjectsV2Output ListObjectsV2(ListObjectsV2Request request)
     {
         var maxKeys = CheckMaxKeys(request.MaxKeys);
         var encode = CheckEncodingType(request.EncodingType);
@@ -39,7 +39,7 @@ internal sealed partial class InternalS3Client
                 CommonPrefixes = CommonPrefixes(page, encode),
             };
             ListInflightUploads(bucket, request, output);
-            return Task.FromResult(output);
+            return output;
         }
     }
 
@@ -49,7 +49,7 @@ internal sealed partial class InternalS3Client
     /// <summary>Adds what a directory bucket lists beyond its objects: the prefixes of uploads in progress.</summary>
     partial void ListInflightUploads(S3Bucket bucket, ListObjectsV2Request request, ListObjectsV2Output output);
 
-    public override Task<ListObjectsOutput> ListObjectsAsync(ListObjectsRequest request, CancellationToken cancellationToken)
+    public override ListObjectsOutput ListObjects(ListObjectsRequest request)
     {
         var maxKeys = CheckMaxKeys(request.MaxKeys);
         var encode = CheckEncodingType(request.EncodingType);
@@ -57,7 +57,7 @@ internal sealed partial class InternalS3Client
         {
             var bucket = GetBucket(request.Bucket);
             var page = Walk(bucket, request.Prefix, request.Delimiter, request.Marker, maxKeys);
-            return Task.FromResult(new ListObjectsOutput
+            return new ListObjectsOutput
             {
                 Name = bucket.Name,
                 Prefix = Encode(request.Prefix ?? string.Empty, encode),
@@ -72,7 +72,7 @@ internal sealed partial class InternalS3Client
                 NextMarker = page.Truncated && request.Delimiter is not null ? Encode(page.Entries[^1].Name, encode) : null,
                 Contents = Contents(page, encode, owner: true, AsksRestoreStatus(request.OptionalObjectAttributes)),
                 CommonPrefixes = CommonPrefixes(page, encode),
-            });
+            };
         }
     }
 
@@ -80,7 +80,7 @@ internal sealed partial class InternalS3Client
     /// Every version and delete marker, by key and then newest first, from after the key and version
     /// markers, with keys under a delimiter rolled up into common prefixes.
     /// </summary>
-    public override Task<ListObjectVersionsOutput> ListObjectVersionsAsync(ListObjectVersionsRequest request, CancellationToken cancellationToken)
+    public override ListObjectVersionsOutput ListObjectVersions(ListObjectVersionsRequest request)
     {
         var maxKeys = CheckMaxKeys(request.MaxKeys);
         var encode = CheckEncodingType(request.EncodingType);
@@ -218,7 +218,7 @@ internal sealed partial class InternalS3Client
                 output.NextVersionIdMarker = lastVersion;
             }
 
-            return Task.FromResult(output);
+            return output;
         }
     }
 

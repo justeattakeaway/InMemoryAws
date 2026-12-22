@@ -7,8 +7,7 @@ namespace InMemoryAws;
 /// <summary>Receipt handles, and the operations that take one: DeleteMessage and ChangeMessageVisibility, and their batches.</summary>
 internal sealed partial class InternalSqsClient
 {
-    public Task<DeleteMessageResponse> DeleteMessageAsync(DeleteMessageRequest request,
-        CancellationToken cancellationToken = default)
+    public DeleteMessageResponse DeleteMessage(DeleteMessageRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -26,11 +25,10 @@ internal sealed partial class InternalSqsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.DeleteMessage, queue.Arn);
-        return Task.FromResult(new DeleteMessageResponse().SetCommonProperties());
+        return new DeleteMessageResponse().SetCommonProperties();
     }
 
-    public Task<DeleteMessageBatchResponse> DeleteMessageBatchAsync(DeleteMessageBatchRequest request,
-        CancellationToken cancellationToken = default)
+    public DeleteMessageBatchResponse DeleteMessageBatch(DeleteMessageBatchRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -72,11 +70,10 @@ internal sealed partial class InternalSqsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.DeleteMessageBatch, queue.Arn);
-        return Task.FromResult(response.SetCommonProperties());
+        return response.SetCommonProperties();
     }
 
-    public Task<ChangeMessageVisibilityResponse> ChangeMessageVisibilityAsync(ChangeMessageVisibilityRequest request,
-        CancellationToken cancellationToken = default)
+    public ChangeMessageVisibilityResponse ChangeMessageVisibility(ChangeMessageVisibilityRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -94,12 +91,10 @@ internal sealed partial class InternalSqsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.ChangeMessageVisibility, queue.Arn);
-        return Task.FromResult(new ChangeMessageVisibilityResponse().SetCommonProperties());
+        return new ChangeMessageVisibilityResponse().SetCommonProperties();
     }
 
-    public Task<ChangeMessageVisibilityBatchResponse> ChangeMessageVisibilityBatchAsync(
-        ChangeMessageVisibilityBatchRequest request,
-        CancellationToken cancellationToken = default)
+    public ChangeMessageVisibilityBatchResponse ChangeMessageVisibilityBatch(ChangeMessageVisibilityBatchRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -141,7 +136,7 @@ internal sealed partial class InternalSqsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.ChangeMessageVisibilityBatch, queue.Arn);
-        return Task.FromResult(response.SetCommonProperties());
+        return response.SetCommonProperties();
     }
 
     /// <summary>Deletes a message by receipt handle (see <see cref="SqsQueueResource.DeleteMessage"/>).</summary>

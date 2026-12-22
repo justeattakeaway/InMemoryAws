@@ -5,7 +5,7 @@ namespace InMemoryAws.DynamoDb;
 /// <summary>Time to live and streams: UpdateTimeToLive, DescribeTimeToLive, and starting a table's stream.</summary>
 internal sealed partial class InternalDynamoDbClient
 {
-    public Task<UpdateTimeToLiveResponse> UpdateTimeToLiveAsync(UpdateTimeToLiveRequest request, CancellationToken cancellationToken = default)
+    public UpdateTimeToLiveResponse UpdateTimeToLive(UpdateTimeToLiveRequest request)
     {
         lock (Store.Gate)
         {
@@ -54,10 +54,10 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             Record("UpdateTimeToLive", table.Arn);
-            return Task.FromResult(new UpdateTimeToLiveResponse
+            return new UpdateTimeToLiveResponse
             {
                 TimeToLiveSpecification = new TimeToLiveSpecification { Enabled = enable, AttributeName = specification.AttributeName },
-            });
+            };
         }
     }
 
@@ -82,19 +82,19 @@ internal sealed partial class InternalDynamoDbClient
         }
     }
 
-    public Task<DescribeTimeToLiveResponse> DescribeTimeToLiveAsync(DescribeTimeToLiveRequest request, CancellationToken cancellationToken = default)
+    public DescribeTimeToLiveResponse DescribeTimeToLive(DescribeTimeToLiveRequest request)
     {
         lock (Store.Gate)
         {
             var table = ExistingTable(request.TableName!);
             Authorize(table, "DescribeTimeToLive");
             Record("DescribeTimeToLive", table.Arn);
-            return Task.FromResult(new DescribeTimeToLiveResponse
+            return new DescribeTimeToLiveResponse
             {
                 TimeToLiveDescription = table.TimeToLiveEnabled
                     ? new TimeToLiveDescription { TimeToLiveStatus = "ENABLED", AttributeName = table.TimeToLiveAttribute }
                     : new TimeToLiveDescription { TimeToLiveStatus = "DISABLED" },
-            });
+            };
         }
     }
 

@@ -36,7 +36,7 @@ internal static partial class DynamoDbOperationDispatcher
     /// Deserializes the request from <paramref name="reader"/>, validates it against the model's
     /// constraints, runs it on <paramref name="client"/> and writes the response to <paramref name="writer"/>.
     /// </summary>
-    public static void Dispatch(string operationName, ref Utf8JsonReader reader, InMemoryAws.DynamoDb.InternalDynamoDbClient client, Utf8JsonWriter writer, CancellationToken cancellationToken)
+    public static void Dispatch(string operationName, ref Utf8JsonReader reader, InMemoryAws.DynamoDb.InternalDynamoDbClient client, Utf8JsonWriter writer)
     {
         switch (operationName)
         {
@@ -47,7 +47,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_BatchExecuteStatementInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.BatchExecuteStatementAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.BatchExecuteStatement(request);
                 DynamoDbJsonSerializers.Write_BatchExecuteStatementOutput(writer, response);
                 return;
             }
@@ -58,7 +58,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_BatchGetItemInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.BatchGetItemAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.BatchGetItem(request);
                 DynamoDbJsonSerializers.Write_BatchGetItemOutput(writer, response);
                 return;
             }
@@ -69,7 +69,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_BatchWriteItemInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.BatchWriteItemAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.BatchWriteItem(request);
                 DynamoDbJsonSerializers.Write_BatchWriteItemOutput(writer, response);
                 return;
             }
@@ -80,7 +80,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_CancelBulkOperationInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.CancelBulkOperationAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.CancelBulkOperation(request);
                 DynamoDbJsonSerializers.Write_CancelBulkOperationOutput(writer, response);
                 return;
             }
@@ -91,7 +91,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_CreateBackupInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.CreateBackupAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.CreateBackup(request);
                 DynamoDbJsonSerializers.Write_CreateBackupOutput(writer, response);
                 return;
             }
@@ -102,7 +102,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_CreateGlobalTableInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.CreateGlobalTableAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.CreateGlobalTable(request);
                 DynamoDbJsonSerializers.Write_CreateGlobalTableOutput(writer, response);
                 return;
             }
@@ -113,7 +113,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_CreateTableInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.CreateTableAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.CreateTable(request);
                 DynamoDbJsonSerializers.Write_CreateTableOutput(writer, response);
                 return;
             }
@@ -124,7 +124,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_DeleteBackupInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DeleteBackupAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DeleteBackup(request);
                 DynamoDbJsonSerializers.Write_DeleteBackupOutput(writer, response);
                 return;
             }
@@ -135,7 +135,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_DeleteItemInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DeleteItemAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DeleteItem(request);
                 DynamoDbJsonSerializers.Write_DeleteItemOutput(writer, response);
                 return;
             }
@@ -146,7 +146,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_DeleteResourcePolicyInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DeleteResourcePolicyAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DeleteResourcePolicy(request);
                 DynamoDbJsonSerializers.Write_DeleteResourcePolicyOutput(writer, response);
                 return;
             }
@@ -157,7 +157,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_DeleteTableInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DeleteTableAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DeleteTable(request);
                 DynamoDbJsonSerializers.Write_DeleteTableOutput(writer, response);
                 return;
             }
@@ -168,7 +168,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_DescribeBackupInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DescribeBackupAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DescribeBackup(request);
                 DynamoDbJsonSerializers.Write_DescribeBackupOutput(writer, response);
                 return;
             }
@@ -179,7 +179,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_DescribeBulkOperationInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DescribeBulkOperationAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DescribeBulkOperation(request);
                 DynamoDbJsonSerializers.Write_DescribeBulkOperationOutput(writer, response);
                 return;
             }
@@ -190,7 +190,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_DescribeContinuousBackupsInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DescribeContinuousBackupsAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DescribeContinuousBackups(request);
                 DynamoDbJsonSerializers.Write_DescribeContinuousBackupsOutput(writer, response);
                 return;
             }
@@ -201,7 +201,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_DescribeContributorInsightsInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DescribeContributorInsightsAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DescribeContributorInsights(request);
                 DynamoDbJsonSerializers.Write_DescribeContributorInsightsOutput(writer, response);
                 return;
             }
@@ -212,7 +212,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_DescribeEndpointsRequest(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DescribeEndpointsAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DescribeEndpoints(request);
                 DynamoDbJsonSerializers.Write_DescribeEndpointsResponse(writer, response);
                 return;
             }
@@ -223,7 +223,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_DescribeExportInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DescribeExportAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DescribeExport(request);
                 DynamoDbJsonSerializers.Write_DescribeExportOutput(writer, response);
                 return;
             }
@@ -234,7 +234,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_DescribeGlobalTableInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DescribeGlobalTableAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DescribeGlobalTable(request);
                 DynamoDbJsonSerializers.Write_DescribeGlobalTableOutput(writer, response);
                 return;
             }
@@ -245,7 +245,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_DescribeGlobalTableSettingsInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DescribeGlobalTableSettingsAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DescribeGlobalTableSettings(request);
                 DynamoDbJsonSerializers.Write_DescribeGlobalTableSettingsOutput(writer, response);
                 return;
             }
@@ -256,7 +256,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_DescribeImportInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DescribeImportAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DescribeImport(request);
                 DynamoDbJsonSerializers.Write_DescribeImportOutput(writer, response);
                 return;
             }
@@ -267,7 +267,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_DescribeKinesisStreamingDestinationInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DescribeKinesisStreamingDestinationAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DescribeKinesisStreamingDestination(request);
                 DynamoDbJsonSerializers.Write_DescribeKinesisStreamingDestinationOutput(writer, response);
                 return;
             }
@@ -278,7 +278,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_DescribeLimitsInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DescribeLimitsAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DescribeLimits(request);
                 DynamoDbJsonSerializers.Write_DescribeLimitsOutput(writer, response);
                 return;
             }
@@ -289,7 +289,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_DescribeTableInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DescribeTableAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DescribeTable(request);
                 DynamoDbJsonSerializers.Write_DescribeTableOutput(writer, response);
                 return;
             }
@@ -300,7 +300,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_DescribeTableReplicaAutoScalingInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DescribeTableReplicaAutoScalingAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DescribeTableReplicaAutoScaling(request);
                 DynamoDbJsonSerializers.Write_DescribeTableReplicaAutoScalingOutput(writer, response);
                 return;
             }
@@ -311,7 +311,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_DescribeTimeToLiveInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DescribeTimeToLiveAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DescribeTimeToLive(request);
                 DynamoDbJsonSerializers.Write_DescribeTimeToLiveOutput(writer, response);
                 return;
             }
@@ -322,7 +322,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_KinesisStreamingDestinationInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.DisableKinesisStreamingDestinationAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.DisableKinesisStreamingDestination(request);
                 DynamoDbJsonSerializers.Write_KinesisStreamingDestinationOutput(writer, response);
                 return;
             }
@@ -333,7 +333,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_KinesisStreamingDestinationInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.EnableKinesisStreamingDestinationAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.EnableKinesisStreamingDestination(request);
                 DynamoDbJsonSerializers.Write_KinesisStreamingDestinationOutput(writer, response);
                 return;
             }
@@ -344,7 +344,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_ExecuteStatementInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.ExecuteStatementAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.ExecuteStatement(request);
                 DynamoDbJsonSerializers.Write_ExecuteStatementOutput(writer, response);
                 return;
             }
@@ -355,7 +355,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_ExecuteTransactionInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.ExecuteTransactionAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.ExecuteTransaction(request);
                 DynamoDbJsonSerializers.Write_ExecuteTransactionOutput(writer, response);
                 return;
             }
@@ -366,7 +366,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_ExportTableToPointInTimeInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.ExportTableToPointInTimeAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.ExportTableToPointInTime(request);
                 DynamoDbJsonSerializers.Write_ExportTableToPointInTimeOutput(writer, response);
                 return;
             }
@@ -377,7 +377,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_GetItemInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.GetItemAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.GetItem(request);
                 DynamoDbJsonSerializers.Write_GetItemOutput(writer, response);
                 return;
             }
@@ -388,7 +388,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_GetResourcePolicyInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.GetResourcePolicyAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.GetResourcePolicy(request);
                 DynamoDbJsonSerializers.Write_GetResourcePolicyOutput(writer, response);
                 return;
             }
@@ -399,7 +399,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_ImportTableInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.ImportTableAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.ImportTable(request);
                 DynamoDbJsonSerializers.Write_ImportTableOutput(writer, response);
                 return;
             }
@@ -410,7 +410,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_ListBackupsInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.ListBackupsAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.ListBackups(request);
                 DynamoDbJsonSerializers.Write_ListBackupsOutput(writer, response);
                 return;
             }
@@ -421,7 +421,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_ListBulkOperationsInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.ListBulkOperationsAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.ListBulkOperations(request);
                 DynamoDbJsonSerializers.Write_ListBulkOperationsOutput(writer, response);
                 return;
             }
@@ -432,7 +432,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_ListContributorInsightsInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.ListContributorInsightsAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.ListContributorInsights(request);
                 DynamoDbJsonSerializers.Write_ListContributorInsightsOutput(writer, response);
                 return;
             }
@@ -443,7 +443,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_ListExportsInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.ListExportsAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.ListExports(request);
                 DynamoDbJsonSerializers.Write_ListExportsOutput(writer, response);
                 return;
             }
@@ -454,7 +454,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_ListGlobalTablesInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.ListGlobalTablesAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.ListGlobalTables(request);
                 DynamoDbJsonSerializers.Write_ListGlobalTablesOutput(writer, response);
                 return;
             }
@@ -465,7 +465,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_ListImportsInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.ListImportsAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.ListImports(request);
                 DynamoDbJsonSerializers.Write_ListImportsOutput(writer, response);
                 return;
             }
@@ -476,7 +476,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_ListTablesInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.ListTablesAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.ListTables(request);
                 DynamoDbJsonSerializers.Write_ListTablesOutput(writer, response);
                 return;
             }
@@ -487,7 +487,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_ListTagsOfResourceInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.ListTagsOfResourceAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.ListTagsOfResource(request);
                 DynamoDbJsonSerializers.Write_ListTagsOfResourceOutput(writer, response);
                 return;
             }
@@ -498,7 +498,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_PutItemInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.PutItemAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.PutItem(request);
                 DynamoDbJsonSerializers.Write_PutItemOutput(writer, response);
                 return;
             }
@@ -509,7 +509,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_PutResourcePolicyInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.PutResourcePolicyAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.PutResourcePolicy(request);
                 DynamoDbJsonSerializers.Write_PutResourcePolicyOutput(writer, response);
                 return;
             }
@@ -520,7 +520,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_QueryInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.QueryAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.Query(request);
                 DynamoDbJsonSerializers.Write_QueryOutput(writer, response);
                 return;
             }
@@ -531,7 +531,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_RestoreTableFromBackupInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.RestoreTableFromBackupAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.RestoreTableFromBackup(request);
                 DynamoDbJsonSerializers.Write_RestoreTableFromBackupOutput(writer, response);
                 return;
             }
@@ -542,7 +542,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_RestoreTableToPointInTimeInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.RestoreTableToPointInTimeAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.RestoreTableToPointInTime(request);
                 DynamoDbJsonSerializers.Write_RestoreTableToPointInTimeOutput(writer, response);
                 return;
             }
@@ -553,7 +553,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_ScanInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.ScanAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.Scan(request);
                 DynamoDbJsonSerializers.Write_ScanOutput(writer, response);
                 return;
             }
@@ -564,7 +564,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_SearchVectorsInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.SearchVectorsAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.SearchVectors(request);
                 DynamoDbJsonSerializers.Write_SearchVectorsOutput(writer, response);
                 return;
             }
@@ -575,7 +575,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_StartBulkPutItemsInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.StartBulkPutItemsAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.StartBulkPutItems(request);
                 DynamoDbJsonSerializers.Write_StartBulkPutItemsOutput(writer, response);
                 return;
             }
@@ -586,7 +586,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_TagResourceInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.TagResourceAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.TagResource(request);
                 _ = response;
                 return;
             }
@@ -597,7 +597,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_TransactGetItemsInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.TransactGetItemsAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.TransactGetItems(request);
                 DynamoDbJsonSerializers.Write_TransactGetItemsOutput(writer, response);
                 return;
             }
@@ -608,7 +608,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_TransactWriteItemsInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.TransactWriteItemsAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.TransactWriteItems(request);
                 DynamoDbJsonSerializers.Write_TransactWriteItemsOutput(writer, response);
                 return;
             }
@@ -619,7 +619,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_UntagResourceInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.UntagResourceAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.UntagResource(request);
                 _ = response;
                 return;
             }
@@ -630,7 +630,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_UpdateContinuousBackupsInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.UpdateContinuousBackupsAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.UpdateContinuousBackups(request);
                 DynamoDbJsonSerializers.Write_UpdateContinuousBackupsOutput(writer, response);
                 return;
             }
@@ -641,7 +641,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_UpdateContributorInsightsInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.UpdateContributorInsightsAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.UpdateContributorInsights(request);
                 DynamoDbJsonSerializers.Write_UpdateContributorInsightsOutput(writer, response);
                 return;
             }
@@ -652,7 +652,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_UpdateGlobalTableInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.UpdateGlobalTableAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.UpdateGlobalTable(request);
                 DynamoDbJsonSerializers.Write_UpdateGlobalTableOutput(writer, response);
                 return;
             }
@@ -663,7 +663,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_UpdateGlobalTableSettingsInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.UpdateGlobalTableSettingsAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.UpdateGlobalTableSettings(request);
                 DynamoDbJsonSerializers.Write_UpdateGlobalTableSettingsOutput(writer, response);
                 return;
             }
@@ -674,7 +674,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_UpdateItemInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.UpdateItemAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.UpdateItem(request);
                 DynamoDbJsonSerializers.Write_UpdateItemOutput(writer, response);
                 return;
             }
@@ -685,7 +685,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_UpdateKinesisStreamingDestinationInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.UpdateKinesisStreamingDestinationAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.UpdateKinesisStreamingDestination(request);
                 DynamoDbJsonSerializers.Write_UpdateKinesisStreamingDestinationOutput(writer, response);
                 return;
             }
@@ -696,7 +696,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_UpdateTableInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.UpdateTableAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.UpdateTable(request);
                 DynamoDbJsonSerializers.Write_UpdateTableOutput(writer, response);
                 return;
             }
@@ -707,7 +707,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_UpdateTableReplicaAutoScalingInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.UpdateTableReplicaAutoScalingAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.UpdateTableReplicaAutoScaling(request);
                 DynamoDbJsonSerializers.Write_UpdateTableReplicaAutoScalingOutput(writer, response);
                 return;
             }
@@ -718,7 +718,7 @@ internal static partial class DynamoDbOperationDispatcher
                 DynamoDbJsonSerializers.Validate_UpdateTimeToLiveInput(request, string.Empty, ref violations);
                 global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = client.UpdateTimeToLiveAsync(request, cancellationToken).GetAwaiter().GetResult();
+                var response = client.UpdateTimeToLive(request);
                 DynamoDbJsonSerializers.Write_UpdateTimeToLiveOutput(writer, response);
                 return;
             }

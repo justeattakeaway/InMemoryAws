@@ -7,7 +7,7 @@ namespace InMemoryAws;
 // Rules: PutRule, DescribeRule, DeleteRule, EnableRule, DisableRule and ListRules.
 internal sealed partial class InternalEventBridgeClient
 {
-    public Task<PutRuleResponse> PutRuleAsync(PutRuleRequest request, CancellationToken cancellationToken = default)
+    public PutRuleResponse PutRule(PutRuleRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -63,10 +63,10 @@ internal sealed partial class InternalEventBridgeClient
         ApplySchedule(rule);
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "PutRule", arn);
-        return Task.FromResult(new PutRuleResponse { RuleArn = arn }.SetCommonProperties());
+        return new PutRuleResponse { RuleArn = arn }.SetCommonProperties();
     }
 
-    public Task<DeleteRuleResponse> DeleteRuleAsync(DeleteRuleRequest request, CancellationToken cancellationToken = default)
+    public DeleteRuleResponse DeleteRule(DeleteRuleRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -80,17 +80,17 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "DeleteRule");
-        return Task.FromResult(new DeleteRuleResponse().SetCommonProperties());
+        return new DeleteRuleResponse().SetCommonProperties();
     }
 
-    public Task<DescribeRuleResponse> DescribeRuleAsync(DescribeRuleRequest request, CancellationToken cancellationToken = default)
+    public DescribeRuleResponse DescribeRule(DescribeRuleRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         var rule = GetRule(request.EventBusName, request.Name);
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "DescribeRule", rule.Arn);
-        return Task.FromResult(new DescribeRuleResponse
+        return new DescribeRuleResponse
         {
             Name = rule.Name,
             Arn = rule.Arn,
@@ -101,30 +101,30 @@ internal sealed partial class InternalEventBridgeClient
             RoleArn = rule.RoleArn,
             ManagedBy = rule.ManagedBy,
             EventBusName = rule.EventBusName
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<EnableRuleResponse> EnableRuleAsync(EnableRuleRequest request, CancellationToken cancellationToken = default)
+    public EnableRuleResponse EnableRule(EnableRuleRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var rule = GetRule(request.EventBusName, request.Name);
         ThrowIfManagedRule(rule);
         rule.State = "ENABLED";
         _cloud.RecordOperation(AwsServiceName.EventBridge, "EnableRule");
-        return Task.FromResult(new EnableRuleResponse().SetCommonProperties());
+        return new EnableRuleResponse().SetCommonProperties();
     }
 
-    public Task<DisableRuleResponse> DisableRuleAsync(DisableRuleRequest request, CancellationToken cancellationToken = default)
+    public DisableRuleResponse DisableRule(DisableRuleRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var rule = GetRule(request.EventBusName, request.Name);
         ThrowIfManagedRule(rule);
         rule.State = "DISABLED";
         _cloud.RecordOperation(AwsServiceName.EventBridge, "DisableRule");
-        return Task.FromResult(new DisableRuleResponse().SetCommonProperties());
+        return new DisableRuleResponse().SetCommonProperties();
     }
 
-    public Task<ListRulesResponse> ListRulesAsync(ListRulesRequest request, CancellationToken cancellationToken = default)
+    public ListRulesResponse ListRules(ListRulesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -149,6 +149,6 @@ internal sealed partial class InternalEventBridgeClient
             .ToList();
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "ListRules");
-        return Task.FromResult(new ListRulesResponse { Rules = rules, NextToken = nextToken }.SetCommonProperties());
+        return new ListRulesResponse { Rules = rules, NextToken = nextToken }.SetCommonProperties();
     }
 }

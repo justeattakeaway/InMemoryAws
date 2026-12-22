@@ -6,7 +6,7 @@ namespace InMemoryAws.S3;
 
 internal sealed partial class InternalS3Client
 {
-    public override Task<PutObjectTaggingOutput> PutObjectTaggingAsync(PutObjectTaggingRequest request, CancellationToken cancellationToken)
+    public override PutObjectTaggingOutput PutObjectTagging(PutObjectTaggingRequest request)
     {
         var tags = request.Tagging?.TagSet ?? throw S3Errors.MalformedXml();
         CheckObjectTags(tags);
@@ -17,25 +17,25 @@ internal sealed partial class InternalS3Client
             version.Tags = [.. tags.Select(t => new Tag { Key = t.Key, Value = t.Value })];
             OnObjectTagged(bucket, version, "ObjectTagging:Put");
             ReplicateTags(bucket, version);
-            return Task.FromResult(new PutObjectTaggingOutput { VersionId = VersionIdHeader(bucket, version) });
+            return new PutObjectTaggingOutput { VersionId = VersionIdHeader(bucket, version) };
         }
     }
 
-    public override Task<GetObjectTaggingOutput> GetObjectTaggingAsync(GetObjectTaggingRequest request, CancellationToken cancellationToken)
+    public override GetObjectTaggingOutput GetObjectTagging(GetObjectTaggingRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             var version = TaggedVersion(bucket, request.Key, request.VersionId, "GET");
-            return Task.FromResult(new GetObjectTaggingOutput
+            return new GetObjectTaggingOutput
             {
                 VersionId = VersionIdHeader(bucket, version),
                 TagSet = [.. version.Tags.Select(t => new Tag { Key = t.Key, Value = t.Value })],
-            });
+            };
         }
     }
 
-    public override Task<DeleteObjectTaggingOutput> DeleteObjectTaggingAsync(DeleteObjectTaggingRequest request, CancellationToken cancellationToken)
+    public override DeleteObjectTaggingOutput DeleteObjectTagging(DeleteObjectTaggingRequest request)
     {
         lock (Store.Gate)
         {
@@ -44,14 +44,14 @@ internal sealed partial class InternalS3Client
             version.Tags = [];
             OnObjectTagged(bucket, version, "ObjectTagging:Delete");
             ReplicateTags(bucket, version);
-            return Task.FromResult(new DeleteObjectTaggingOutput { VersionId = VersionIdHeader(bucket, version) });
+            return new DeleteObjectTaggingOutput { VersionId = VersionIdHeader(bucket, version) };
         }
     }
 
     /// <summary>Called under the store's lock after an object's tags change (notifications hook in here).</summary>
     partial void OnObjectTagged(S3Bucket bucket, S3ObjectVersion version, string eventName);
 
-    public override Task<PutBucketTaggingOutput> PutBucketTaggingAsync(PutBucketTaggingRequest request, CancellationToken cancellationToken)
+    public override PutBucketTaggingOutput PutBucketTagging(PutBucketTaggingRequest request)
     {
         var tags = request.Tagging?.TagSet ?? throw S3Errors.MalformedXml();
         CheckBucketTags(tags, BucketTaggingAwsPrefixRefusal);
@@ -67,11 +67,11 @@ internal sealed partial class InternalS3Client
             }
 
             bucket.Tags = [.. tags.Select(t => new Tag { Key = t.Key, Value = t.Value })];
-            return Task.FromResult(new PutBucketTaggingOutput());
+            return new PutBucketTaggingOutput();
         }
     }
 
-    public override Task<GetBucketTaggingOutput> GetBucketTaggingAsync(GetBucketTaggingRequest request, CancellationToken cancellationToken)
+    public override GetBucketTaggingOutput GetBucketTagging(GetBucketTaggingRequest request)
     {
         lock (Store.Gate)
         {
@@ -81,17 +81,17 @@ internal sealed partial class InternalS3Client
                 throw new S3Exception("NoSuchTagSet", "The TagSet does not exist", HttpStatusCode.NotFound, ("BucketName", bucket.Name));
             }
 
-            return Task.FromResult(new GetBucketTaggingOutput { TagSet = [.. tags.Select(t => new Tag { Key = t.Key, Value = t.Value })] });
+            return new GetBucketTaggingOutput { TagSet = [.. tags.Select(t => new Tag { Key = t.Key, Value = t.Value })] };
         }
     }
 
-    public override Task<DeleteBucketTaggingOutput> DeleteBucketTaggingAsync(DeleteBucketTaggingRequest request, CancellationToken cancellationToken)
+    public override DeleteBucketTaggingOutput DeleteBucketTagging(DeleteBucketTaggingRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             bucket.Tags = null;
-            return Task.FromResult(new DeleteBucketTaggingOutput());
+            return new DeleteBucketTaggingOutput();
         }
     }
 

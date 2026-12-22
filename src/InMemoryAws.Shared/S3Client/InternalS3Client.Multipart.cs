@@ -15,7 +15,7 @@ internal sealed partial class InternalS3Client
     /// Starts a multipart upload, keeping what the object will get (content headers, metadata, tags,
     /// storage class, encryption) and its checksum algorithm and type.
     /// </summary>
-    public override Task<CreateMultipartUploadOutput> CreateMultipartUploadAsync(CreateMultipartUploadRequest request, CancellationToken cancellationToken)
+    public override CreateMultipartUploadOutput CreateMultipartUpload(CreateMultipartUploadRequest request)
     {
         var algorithm = request.ChecksumAlgorithm is null ? null : S3Checksums.Normalize(request.ChecksumAlgorithm)
             ?? throw S3Errors.InvalidRequest("Checksum algorithm provided is unsupported. Please try again with any of the valid types: [CRC32, CRC32C, CRC64NVME, MD5, SHA1, SHA256, SHA512, XXHASH128, XXHASH3, XXHASH64]");
@@ -100,7 +100,7 @@ internal sealed partial class InternalS3Client
             OnUploadCreated(bucket, upload, request);
             ApplyAbortRule(bucket, upload);
             bucket.Uploads.Add(upload.UploadId, upload);
-            return Task.FromResult(new CreateMultipartUploadOutput
+            return new CreateMultipartUploadOutput
             {
                 Bucket = bucket.Name,
                 Key = key,
@@ -115,7 +115,7 @@ internal sealed partial class InternalS3Client
                 ChecksumType = upload.ChecksumType,
                 AbortDate = upload.AbortDate,
                 AbortRuleId = upload.AbortRuleId,
-            });
+            };
         }
     }
 
@@ -123,7 +123,7 @@ internal sealed partial class InternalS3Client
     partial void OnUploadCreated(S3Bucket bucket, S3MultipartUpload upload, CreateMultipartUploadRequest request);
 
     /// <summary>Uploads (or replaces) one part, checking its digests as PutObject does.</summary>
-    public override Task<UploadPartOutput> UploadPartAsync(UploadPartRequest request, CancellationToken cancellationToken)
+    public override UploadPartOutput UploadPart(UploadPartRequest request)
     {
         var partNumber = CheckPartNumber(request.PartNumber);
         var data = request.Body?.ToArray() ?? [];
@@ -158,12 +158,12 @@ internal sealed partial class InternalS3Client
                 SetChecksum(output, algorithm, checksum);
             }
 
-            return Task.FromResult(output);
+            return output;
         }
     }
 
     /// <summary>Uploads one part from (a range of) an existing object.</summary>
-    public override Task<UploadPartCopyOutput> UploadPartCopyAsync(UploadPartCopyRequest request, CancellationToken cancellationToken)
+    public override UploadPartCopyOutput UploadPartCopy(UploadPartCopyRequest request)
     {
         var partNumber = CheckPartNumber(request.PartNumber);
         var (sourceBucketName, sourceKey, sourceVersionId) = ParseCopySource(request.CopySource);
@@ -190,12 +190,12 @@ internal sealed partial class InternalS3Client
                 SetChecksum(result, algorithm, part.Checksums[algorithm]);
             }
 
-            return Task.FromResult(new UploadPartCopyOutput
+            return new UploadPartCopyOutput
             {
                 CopyPartResult = result,
                 CopySourceVersionId = sourceBucket.Versioning is null ? null : source.VersionId,
                 ServerSideEncryption = upload.ServerSideEncryption,
-            });
+            };
         }
     }
 
@@ -205,7 +205,7 @@ internal sealed partial class InternalS3Client
     /// of the parts' MD5s and the part count; its checksum is the upload's algorithm over the whole
     /// object (<c>FULL_OBJECT</c>) or over the parts' checksums (<c>COMPOSITE</c>).
     /// </summary>
-    public override Task<CompleteMultipartUploadOutput> CompleteMultipartUploadAsync(CompleteMultipartUploadRequest request, CancellationToken cancellationToken)
+    public override CompleteMultipartUploadOutput CompleteMultipartUpload(CompleteMultipartUploadRequest request)
     {
         lock (Store.Gate)
         {
@@ -375,7 +375,7 @@ internal sealed partial class InternalS3Client
                 ChecksumType = upload.ChecksumAlgorithm is null && request.ChecksumType is null ? checksumType : checksumType,
             };
             SetChecksum(output, checksumAlgorithm, checksum);
-            return Task.FromResult(output);
+            return output;
         }
     }
 
@@ -421,14 +421,14 @@ internal sealed partial class InternalS3Client
     /// Aborts an upload and drops its parts. An upload completed or aborted before is answered as
     /// aborted again; any other unknown upload is <c>NoSuchUpload</c>.
     /// </summary>
-    public override Task<AbortMultipartUploadOutput> AbortMultipartUploadAsync(AbortMultipartUploadRequest request, CancellationToken cancellationToken)
+    public override AbortMultipartUploadOutput AbortMultipartUpload(AbortMultipartUploadRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             if (request.UploadId is { } uploadId && (bucket.CompletedUploads.Contains(uploadId) || bucket.AbortedUploads.Contains(uploadId)))
             {
-                return Task.FromResult(new AbortMultipartUploadOutput());
+                return new AbortMultipartUploadOutput();
             }
 
             var upload = GetUpload(bucket, request.Key, request.UploadId);
@@ -439,12 +439,12 @@ internal sealed partial class InternalS3Client
 
             bucket.Uploads.Remove(upload.UploadId);
             bucket.AbortedUploads.Add(upload.UploadId);
-            return Task.FromResult(new AbortMultipartUploadOutput());
+            return new AbortMultipartUploadOutput();
         }
     }
 
     /// <summary>The uploads in progress, by key and then by when each was started, paged by key and upload-id markers.</summary>
-    public override Task<ListMultipartUploadsOutput> ListMultipartUploadsAsync(ListMultipartUploadsRequest request, CancellationToken cancellationToken)
+    public override ListMultipartUploadsOutput ListMultipartUploads(ListMultipartUploadsRequest request)
     {
         var maxUploads = request.MaxUploads ?? 1000;
         if (maxUploads < 0)
@@ -553,12 +553,12 @@ internal sealed partial class InternalS3Client
                 output.NextUploadIdMarker = last.UploadId;
             }
 
-            return Task.FromResult(output);
+            return output;
         }
     }
 
     /// <summary>An upload's parts, in part-number order, paged by part-number marker.</summary>
-    public override Task<ListPartsOutput> ListPartsAsync(ListPartsRequest request, CancellationToken cancellationToken)
+    public override ListPartsOutput ListParts(ListPartsRequest request)
     {
         var maxParts = request.MaxParts ?? 1000;
         if (maxParts < 0)
@@ -602,7 +602,7 @@ internal sealed partial class InternalS3Client
                 (output.Parts ??= []).Add(listed);
             }
 
-            return Task.FromResult(output);
+            return output;
         }
     }
 

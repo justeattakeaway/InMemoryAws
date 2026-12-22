@@ -181,7 +181,7 @@ internal static class DashboardApi
         return Results.NotFound("Message not found");
     }
 
-    public static async Task<IResult> StartRedrive(CloudRegistry registry, string? account, string? region, string queueName)
+    public static IResult StartRedrive(CloudRegistry registry, string? account, string? region, string queueName)
     {
         var cloud = ResolveCloud(registry, account);
 
@@ -193,10 +193,10 @@ internal static class DashboardApi
         var sqsClient = new InternalSqsClient(cloud, region);
         try
         {
-            var response = await sqsClient.StartMessageMoveTaskAsync(new StartMessageMoveTaskRequest
+            var response = sqsClient.StartMessageMoveTask(new StartMessageMoveTaskRequest
             {
                 SourceArn = queue.Arn
-            }).ConfigureAwait(false);
+            });
 
             return Results.Json(
                 new RedriveResponse { TaskHandle = response.TaskHandle! },
@@ -212,17 +212,17 @@ internal static class DashboardApi
         }
     }
 
-    public static async Task<IResult> CancelRedrive(CloudRegistry registry, string? account, string? region, string taskHandle)
+    public static IResult CancelRedrive(CloudRegistry registry, string? account, string? region, string taskHandle)
     {
         var cloud = ResolveCloud(registry, account);
 
         var sqsClient = new InternalSqsClient(cloud, region);
         try
         {
-            await sqsClient.CancelMessageMoveTaskAsync(new CancelMessageMoveTaskRequest
+            sqsClient.CancelMessageMoveTask(new CancelMessageMoveTaskRequest
             {
                 TaskHandle = taskHandle
-            }).ConfigureAwait(false);
+            });
 
             return Results.NoContent();
         }
@@ -254,7 +254,7 @@ internal static class DashboardApi
         PublishResponse response;
         try
         {
-            response = await snsClient.PublishAsync(new PublishRequest
+            response = snsClient.Publish(new PublishRequest
             {
                 TopicArn = topic.Arn,
                 Message = body.Message,
@@ -263,7 +263,7 @@ internal static class DashboardApi
                 // content: each publish from the dashboard is a distinct message in one group.
                 MessageGroupId = topic.IsFifo ? DashboardMessageGroupId : null,
                 MessageDeduplicationId = topic.IsFifo ? Guid.NewGuid().ToString("N") : null,
-            }).ConfigureAwait(false);
+            });
         }
         catch (AwsServiceException ex)
         {

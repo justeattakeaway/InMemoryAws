@@ -11,7 +11,7 @@ internal sealed partial class InternalS3Client
     /// applies <c>If-None-Match: *</c> and <c>If-Match</c>, and stores a new version (replacing the
     /// <c>null</c> version unless versioning is enabled). With no checksum sent, S3 computes CRC64NVME.
     /// </summary>
-    public override Task<PutObjectOutput> PutObjectAsync(PutObjectRequest request, CancellationToken cancellationToken)
+    public override PutObjectOutput PutObject(PutObjectRequest request)
     {
         if (request.WriteOffsetBytes is not null)
         {
@@ -92,7 +92,7 @@ internal sealed partial class InternalS3Client
                 Expiration = LifecycleExpiration(bucket, version),
             };
             SetChecksum(output, version.ChecksumAlgorithm, version.Checksum);
-            return Task.FromResult(output);
+            return output;
         }
     }
 
@@ -101,7 +101,7 @@ internal sealed partial class InternalS3Client
     /// delete marker is <c>NoSuchKey</c> (with <c>x-amz-delete-marker</c>); a delete marker asked for
     /// by version id is <c>MethodNotAllowed</c>.
     /// </summary>
-    public override Task<GetObjectOutput> GetObjectAsync(GetObjectRequest request, CancellationToken cancellationToken)
+    public override GetObjectOutput GetObject(GetObjectRequest request)
     {
         CheckChecksumMode(request.ChecksumMode);
         lock (Store.Gate)
@@ -112,11 +112,11 @@ internal sealed partial class InternalS3Client
             var output = new GetObjectOutput();
             var (offset, length) = Describe(bucket, version, request, output);
             output.Body = new ReadOnlyMemory<byte>(version.Data, (int)offset, (int)length);
-            return Task.FromResult(output);
+            return output;
         }
     }
 
-    public override Task<HeadObjectOutput> HeadObjectAsync(HeadObjectRequest request, CancellationToken cancellationToken)
+    public override HeadObjectOutput HeadObject(HeadObjectRequest request)
     {
         CheckChecksumMode(request.ChecksumMode);
         lock (Store.Gate)
@@ -125,7 +125,7 @@ internal sealed partial class InternalS3Client
             var version = ReadableVersion(bucket, request);
             var output = new HeadObjectOutput();
             Describe(bucket, version, request, output);
-            return Task.FromResult(output);
+            return output;
         }
     }
 
@@ -144,7 +144,7 @@ internal sealed partial class InternalS3Client
     /// a delete marker replaces its <c>null</c> version. With a version id, that version goes for good.
     /// Deleting what isn't there succeeds.
     /// </summary>
-    public override Task<DeleteObjectOutput> DeleteObjectAsync(DeleteObjectRequest request, CancellationToken cancellationToken)
+    public override DeleteObjectOutput DeleteObject(DeleteObjectRequest request)
     {
         lock (Store.Gate)
         {
@@ -152,11 +152,11 @@ internal sealed partial class InternalS3Client
             var key = CheckKey(request.Key);
             CheckDeleteIfMatch(bucket, key, request);
             var result = DeleteOne(bucket, key, request.VersionId, request.BypassGovernanceRetention == true);
-            return Task.FromResult(new DeleteObjectOutput
+            return new DeleteObjectOutput
             {
                 DeleteMarker = result.DeleteMarker ? true : null,
                 VersionId = result.VersionId,
-            });
+            };
         }
     }
 
@@ -217,7 +217,7 @@ internal sealed partial class InternalS3Client
     /// Deletes up to 1000 keys or versions, answering each in <c>Deleted</c> (unless <c>Quiet</c>) or
     /// <c>Errors</c>.
     /// </summary>
-    public override Task<DeleteObjectsOutput> DeleteObjectsAsync(DeleteObjectsRequest request, CancellationToken cancellationToken)
+    public override DeleteObjectsOutput DeleteObjects(DeleteObjectsRequest request)
     {
         var objects = request.Delete?.Objects;
         if (objects is null || objects.Count == 0 || objects.Count > 1000)
@@ -271,7 +271,7 @@ internal sealed partial class InternalS3Client
                 }
             }
 
-            return Task.FromResult(output);
+            return output;
         }
     }
 
@@ -279,7 +279,7 @@ internal sealed partial class InternalS3Client
     /// Copies an object (or one version of it) to a key. Metadata and tags are copied unless the
     /// directives say <c>REPLACE</c>; copying an object onto itself must change something.
     /// </summary>
-    public override Task<CopyObjectOutput> CopyObjectAsync(CopyObjectRequest request, CancellationToken cancellationToken)
+    public override CopyObjectOutput CopyObject(CopyObjectRequest request)
     {
         var (sourceBucketName, sourceKey, sourceVersionId) = ParseCopySource(request.CopySource);
         if (request.MetadataDirective is not (null or "COPY" or "REPLACE"))
@@ -363,7 +363,7 @@ internal sealed partial class InternalS3Client
             ReplicateWrite(bucket, version);
             var result = new CopyObjectResult { ETag = version.ETag, LastModified = version.LastModified, ChecksumType = version.ChecksumType };
             SetChecksum(result, version.ChecksumAlgorithm, version.Checksum);
-            return Task.FromResult(new CopyObjectOutput
+            return new CopyObjectOutput
             {
                 CopyObjectResult = result,
                 VersionId = VersionIdHeader(bucket, version),
@@ -374,7 +374,7 @@ internal sealed partial class InternalS3Client
                 SSEKMSKeyId = version.SseKmsKeyId,
                 BucketKeyEnabled = version.BucketKeyEnabled,
                 Expiration = LifecycleExpiration(bucket, version),
-            });
+            };
         }
     }
 

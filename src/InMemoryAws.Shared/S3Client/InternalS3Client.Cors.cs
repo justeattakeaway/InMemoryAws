@@ -30,7 +30,7 @@ internal sealed partial class InternalS3Client
     /// method S3 can't allow is <c>InvalidRequest</c>, an origin or header with more than one
     /// <c>*</c> is <c>InvalidRequest</c>, as is more than 100 rules.
     /// </summary>
-    public override Task<PutBucketCorsOutput> PutBucketCorsAsync(PutBucketCorsRequest request, CancellationToken cancellationToken)
+    public override PutBucketCorsOutput PutBucketCors(PutBucketCorsRequest request)
     {
         var rules = request.CORSConfiguration?.CORSRules;
         if (rules is null || rules.Count == 0)
@@ -78,27 +78,27 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             GetBucket(request.Bucket).CorsRules = rules;
-            return Task.FromResult(new PutBucketCorsOutput());
+            return new PutBucketCorsOutput();
         }
     }
 
     /// <summary>The bucket's CORS rules, as set; <c>NoSuchCORSConfiguration</c> when it has none.</summary>
-    public override Task<GetBucketCorsOutput> GetBucketCorsAsync(GetBucketCorsRequest request, CancellationToken cancellationToken)
+    public override GetBucketCorsOutput GetBucketCors(GetBucketCorsRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            return Task.FromResult(new GetBucketCorsOutput { CORSRules = bucket.CorsRules ?? throw NoSuchCorsConfiguration(bucket.Name) });
+            return new GetBucketCorsOutput { CORSRules = bucket.CorsRules ?? throw NoSuchCorsConfiguration(bucket.Name) };
         }
     }
 
     /// <summary>Removes the bucket's CORS rules; removing none succeeds too.</summary>
-    public override Task<DeleteBucketCorsOutput> DeleteBucketCorsAsync(DeleteBucketCorsRequest request, CancellationToken cancellationToken)
+    public override DeleteBucketCorsOutput DeleteBucketCors(DeleteBucketCorsRequest request)
     {
         lock (Store.Gate)
         {
             GetBucket(request.Bucket).CorsRules = null;
-            return Task.FromResult(new DeleteBucketCorsOutput());
+            return new DeleteBucketCorsOutput();
         }
     }
 

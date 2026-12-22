@@ -5,9 +5,9 @@ namespace InMemoryAws;
 /// <summary>Operations for the features this cloud doesn't model (data protection policies).</summary>
 internal sealed partial class InternalSnsClient
 {
-    public Task<GetDataProtectionPolicyResponse> GetDataProtectionPolicyAsync(GetDataProtectionPolicyRequest request, CancellationToken cancellationToken = default)
+    public GetDataProtectionPolicyResponse GetDataProtectionPolicy(GetDataProtectionPolicyRequest request)
         => throw new NotSupportedException("GetDataProtectionPolicy is not supported.");
 
-    public Task<PutDataProtectionPolicyResponse> PutDataProtectionPolicyAsync(PutDataProtectionPolicyRequest request, CancellationToken cancellationToken = default)
+    public PutDataProtectionPolicyResponse PutDataProtectionPolicy(PutDataProtectionPolicyRequest request)
         => throw new NotSupportedException("PutDataProtectionPolicy is not supported.");
 }

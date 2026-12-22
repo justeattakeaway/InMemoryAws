@@ -31,7 +31,7 @@ internal sealed partial class InternalS3Client
     /// <summary>The longest prefix a lifecycle rule may filter on, in UTF-8 bytes.</summary>
     private const int MaxLifecyclePrefixBytes = 1024;
 
-    public override Task<PutBucketLifecycleConfigurationOutput> PutBucketLifecycleConfigurationAsync(PutBucketLifecycleConfigurationRequest request, CancellationToken cancellationToken)
+    public override PutBucketLifecycleConfigurationOutput PutBucketLifecycleConfiguration(PutBucketLifecycleConfigurationRequest request)
     {
         // S3 matches the value regardless of case and stores its canonical spelling.
         var sentSize = request.TransitionDefaultMinimumObjectSize ?? DefaultTransitionMinimumObjectSize;
@@ -69,32 +69,32 @@ internal sealed partial class InternalS3Client
 
             // A directory bucket has no storage classes to transition to, so no transition minimum.
             bucket.TransitionDefaultMinimumObjectSize = bucket.IsDirectory ? null : minimumSize;
-            return Task.FromResult(new PutBucketLifecycleConfigurationOutput { TransitionDefaultMinimumObjectSize = bucket.TransitionDefaultMinimumObjectSize });
+            return new PutBucketLifecycleConfigurationOutput { TransitionDefaultMinimumObjectSize = bucket.TransitionDefaultMinimumObjectSize };
         }
     }
 
-    public override Task<GetBucketLifecycleConfigurationOutput> GetBucketLifecycleConfigurationAsync(GetBucketLifecycleConfigurationRequest request, CancellationToken cancellationToken)
+    public override GetBucketLifecycleConfigurationOutput GetBucketLifecycleConfiguration(GetBucketLifecycleConfigurationRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             var rules = bucket.LifecycleRules ?? throw NoSuchLifecycleConfiguration(bucket);
-            return Task.FromResult(new GetBucketLifecycleConfigurationOutput
+            return new GetBucketLifecycleConfigurationOutput
             {
                 Rules = rules,
                 TransitionDefaultMinimumObjectSize = bucket.IsDirectory ? null : bucket.TransitionDefaultMinimumObjectSize ?? DefaultTransitionMinimumObjectSize,
-            });
+            };
         }
     }
 
-    public override Task<DeleteBucketLifecycleOutput> DeleteBucketLifecycleAsync(DeleteBucketLifecycleRequest request, CancellationToken cancellationToken)
+    public override DeleteBucketLifecycleOutput DeleteBucketLifecycle(DeleteBucketLifecycleRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             bucket.LifecycleRules = null;
             bucket.TransitionDefaultMinimumObjectSize = null;
-            return Task.FromResult(new DeleteBucketLifecycleOutput());
+            return new DeleteBucketLifecycleOutput();
         }
     }
 

@@ -9,31 +9,31 @@ namespace InMemoryAws.DynamoDb;
 /// </summary>
 internal sealed partial class InternalDynamoDbClient
 {
-    public Task<CancelBulkOperationResponse> CancelBulkOperationAsync(CancelBulkOperationRequest request, CancellationToken cancellationToken = default)
+    public CancelBulkOperationResponse CancelBulkOperation(CancelBulkOperationRequest request)
         => throw new NotSupportedException("CancelBulkOperation is not supported by the in-memory DynamoDB.");
 
-    public Task<DescribeBulkOperationResponse> DescribeBulkOperationAsync(DescribeBulkOperationRequest request, CancellationToken cancellationToken = default)
+    public DescribeBulkOperationResponse DescribeBulkOperation(DescribeBulkOperationRequest request)
         => throw new NotSupportedException("DescribeBulkOperation is not supported by the in-memory DynamoDB.");
 
-    public Task<KinesisStreamingDestinationOutput> DisableKinesisStreamingDestinationAsync(KinesisStreamingDestinationInput request, CancellationToken cancellationToken = default)
+    public KinesisStreamingDestinationOutput DisableKinesisStreamingDestination(KinesisStreamingDestinationInput request)
         => throw new NotSupportedException("DisableKinesisStreamingDestination is not supported by the in-memory DynamoDB.");
 
-    public Task<KinesisStreamingDestinationOutput> EnableKinesisStreamingDestinationAsync(KinesisStreamingDestinationInput request, CancellationToken cancellationToken = default)
+    public KinesisStreamingDestinationOutput EnableKinesisStreamingDestination(KinesisStreamingDestinationInput request)
         => throw new NotSupportedException("EnableKinesisStreamingDestination is not supported by the in-memory DynamoDB.");
 
-    public Task<ExportTableToPointInTimeResponse> ExportTableToPointInTimeAsync(ExportTableToPointInTimeRequest request, CancellationToken cancellationToken = default)
+    public ExportTableToPointInTimeResponse ExportTableToPointInTime(ExportTableToPointInTimeRequest request)
         => throw new NotSupportedException("ExportTableToPointInTime is not supported by the in-memory DynamoDB.");
 
-    public Task<ImportTableResponse> ImportTableAsync(ImportTableRequest request, CancellationToken cancellationToken = default)
+    public ImportTableResponse ImportTable(ImportTableRequest request)
         => throw new NotSupportedException("ImportTable is not supported by the in-memory DynamoDB.");
 
-    public Task<ListBulkOperationsResponse> ListBulkOperationsAsync(ListBulkOperationsRequest request, CancellationToken cancellationToken = default)
+    public ListBulkOperationsResponse ListBulkOperations(ListBulkOperationsRequest request)
         => throw new NotSupportedException("ListBulkOperations is not supported by the in-memory DynamoDB.");
 
-    public Task<StartBulkPutItemsResponse> StartBulkPutItemsAsync(StartBulkPutItemsRequest request, CancellationToken cancellationToken = default)
+    public StartBulkPutItemsResponse StartBulkPutItems(StartBulkPutItemsRequest request)
         => throw new NotSupportedException("StartBulkPutItems is not supported by the in-memory DynamoDB.");
 
-    public Task<UpdateKinesisStreamingDestinationResponse> UpdateKinesisStreamingDestinationAsync(UpdateKinesisStreamingDestinationRequest request, CancellationToken cancellationToken = default)
+    public UpdateKinesisStreamingDestinationResponse UpdateKinesisStreamingDestination(UpdateKinesisStreamingDestinationRequest request)
         => throw new NotSupportedException("UpdateKinesisStreamingDestination is not supported by the in-memory DynamoDB.");
 
 }

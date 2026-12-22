@@ -530,7 +530,7 @@ internal sealed class RestXmlCodeGenerator
         {
             var input = InputShape(operation)!;
             var output = OutputShape(operation) is { } o ? ClassName(o) : $"{name}Output";
-            code.AppendLine($"    public virtual Task<{output}> {name}Async({ClassName(input)} request, CancellationToken cancellationToken) =>");
+            code.AppendLine($"    public virtual {output} {name}({ClassName(input)} request) =>");
             code.AppendLine($"        throw S3Errors.NotImplemented({Literal(name)});");
             code.AppendLine();
         }
@@ -716,7 +716,7 @@ internal sealed class RestXmlCodeGenerator
         code.AppendLine("    /// Binds the request's members from its path, query, headers and body, runs the operation on");
         code.AppendLine("    /// <paramref name=\"client\"/>, and writes the output's members to the response's headers and body.");
         code.AppendLine("    /// </summary>");
-        code.AppendLine("    private static async ValueTask DispatchAsync(string operation, S3WireRequest request, S3ClientBase client, S3WireResponse response, CancellationToken cancellationToken)");
+        code.AppendLine("    private static void Dispatch(string operation, S3WireRequest request, S3ClientBase client, S3WireResponse response)");
         code.AppendLine("    {");
         code.AppendLine("        switch (operation)");
         code.AppendLine("        {");
@@ -734,7 +734,7 @@ internal sealed class RestXmlCodeGenerator
             }
 
             GenerateBinding(code, input);
-            code.AppendLine($"                var output = await client.{name}Async(input, cancellationToken).ConfigureAwait(false);");
+            code.AppendLine($"                var output = client.{name}(input);");
             var status = ResponseCodeOverrides.TryGetValue(name, out var overridden) ? overridden
                 : operation.GetProperty("http").TryGetProperty("responseCode", out var responseCode) ? responseCode.GetInt32() : 200;
             code.AppendLine($"                response.Status = {status.ToString(CultureInfo.InvariantCulture)};");

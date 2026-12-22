@@ -34,7 +34,7 @@ internal sealed class InternalDynamoDbStreamsClient
             ? stream
             : throw DynamoDbErrors.ResourceNotFound($"Requested resource not found: Stream: {arn} not found");
 
-    public Task<ListStreamsResponse> ListStreamsAsync(ListStreamsRequest request, CancellationToken cancellationToken = default)
+    public ListStreamsResponse ListStreams(ListStreamsRequest request)
     {
         if (request.Limit is > 100)
         {
@@ -55,15 +55,15 @@ internal sealed class InternalDynamoDbStreamsClient
             var limit = request.Limit ?? 100;
             var page = streams.Take(limit).ToList();
             _cloud.RecordOperation(AwsServiceName.DynamoDb, "ListStreams");
-            return Task.FromResult(new ListStreamsResponse
+            return new ListStreamsResponse
             {
                 Streams = page.Select(s => new Stream { StreamArn = s.Arn, TableName = s.TableName, StreamLabel = s.Label }).ToList(),
                 LastEvaluatedStreamArn = streams.Count > limit ? page[^1].Arn : null,
-            });
+            };
         }
     }
 
-    public Task<DescribeStreamResponse> DescribeStreamAsync(DescribeStreamRequest request, CancellationToken cancellationToken = default)
+    public DescribeStreamResponse DescribeStream(DescribeStreamRequest request)
     {
         lock (Store.Gate)
         {
@@ -91,7 +91,7 @@ internal sealed class InternalDynamoDbStreamsClient
             }
 
             _cloud.RecordOperation(AwsServiceName.DynamoDb, "DescribeStream", stream.Arn);
-            return Task.FromResult(new DescribeStreamResponse
+            return new DescribeStreamResponse
             {
                 StreamDescription = new StreamDescription
                 {
@@ -104,11 +104,11 @@ internal sealed class InternalDynamoDbStreamsClient
                     KeySchema = keySchema,
                     Shards = shards,
                 },
-            });
+            };
         }
     }
 
-    public Task<GetShardIteratorResponse> GetShardIteratorAsync(GetShardIteratorRequest request, CancellationToken cancellationToken = default)
+    public GetShardIteratorResponse GetShardIterator(GetShardIteratorRequest request)
     {
         lock (Store.Gate)
         {
@@ -156,7 +156,7 @@ internal sealed class InternalDynamoDbStreamsClient
             }
 
             _cloud.RecordOperation(AwsServiceName.DynamoDb, "GetShardIterator", stream.Arn);
-            return Task.FromResult(new GetShardIteratorResponse { ShardIterator = Iterator(stream, position) });
+            return new GetShardIteratorResponse { ShardIterator = Iterator(stream, position) };
         }
     }
 
@@ -185,7 +185,7 @@ internal sealed class InternalDynamoDbStreamsClient
         return Convert.ToBase64String(Encoding.UTF8.GetBytes(text));
     }
 
-    public Task<GetRecordsResponse> GetRecordsAsync(GetRecordsRequest request, CancellationToken cancellationToken = default)
+    public GetRecordsResponse GetRecords(GetRecordsRequest request)
     {
         string[] parts;
         try
@@ -227,11 +227,11 @@ internal sealed class InternalDynamoDbStreamsClient
             var records = WithinPageSize(stream.From(position, limit));
             var next = position + records.Count;
             _cloud.RecordOperation(AwsServiceName.DynamoDb, "GetRecords", stream.Arn);
-            return Task.FromResult(new GetRecordsResponse
+            return new GetRecordsResponse
             {
                 Records = records.Select(r => ToRecord(stream, r)).ToList(),
                 NextShardIterator = !stream.Enabled && next >= stream.EndPosition ? null : Iterator(stream, next),
-            });
+            };
         }
     }
 

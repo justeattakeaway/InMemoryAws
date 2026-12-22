@@ -1462,7 +1462,7 @@ internal static partial class S3WireProtocol
     /// Binds the request's members from its path, query, headers and body, runs the operation on
     /// <paramref name="client"/>, and writes the output's members to the response's headers and body.
     /// </summary>
-    private static async ValueTask DispatchAsync(string operation, S3WireRequest request, S3ClientBase client, S3WireResponse response, CancellationToken cancellationToken)
+    private static void Dispatch(string operation, S3WireRequest request, S3ClientBase client, S3WireResponse response)
     {
         switch (operation)
         {
@@ -1475,7 +1475,7 @@ internal static partial class S3WireProtocol
                 input.RequestPayer = request.Header("x-amz-request-payer");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.IfMatchInitiatedTime = S3Wire.ParseTimestamp(request.Header("x-amz-if-match-initiated-time"), "rfc822");
-                var output = await client.AbortMultipartUploadAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.AbortMultipartUpload(input);
                 response.Status = 204;
                 if (output.RequestCharged is not null)
                 {
@@ -1518,7 +1518,7 @@ internal static partial class S3WireProtocol
                 input.SSECustomerAlgorithm = request.Header("x-amz-server-side-encryption-customer-algorithm");
                 input.SSECustomerKey = request.Header("x-amz-server-side-encryption-customer-key");
                 input.SSECustomerKeyMD5 = request.Header("x-amz-server-side-encryption-customer-key-MD5");
-                var output = await client.CompleteMultipartUploadAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.CompleteMultipartUpload(input);
                 response.Status = 200;
                 if (output.Expiration is not null)
                 {
@@ -1682,7 +1682,7 @@ internal static partial class S3WireProtocol
                 input.ObjectLockEventHoldDurationYears = S3Wire.ParseInt(request.Header("x-amz-object-lock-event-hold-duration-years"), "x-amz-object-lock-event-hold-duration-years");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.ExpectedSourceBucketOwner = request.Header("x-amz-source-expected-bucket-owner");
-                var output = await client.CopyObjectAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.CopyObject(input);
                 response.Status = 200;
                 if (output.CopyObjectResult is not null)
                 {
@@ -1757,7 +1757,7 @@ internal static partial class S3WireProtocol
                 input.ObjectLockEnabledForBucket = S3Wire.ParseBool(request.Header("x-amz-bucket-object-lock-enabled"), "x-amz-bucket-object-lock-enabled");
                 input.ObjectOwnership = request.Header("x-amz-object-ownership");
                 input.BucketNamespace = request.Header("x-amz-bucket-namespace");
-                var output = await client.CreateBucketAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.CreateBucket(input);
                 response.Status = 200;
                 if (output.Location is not null)
                 {
@@ -1782,7 +1782,7 @@ internal static partial class S3WireProtocol
                     input.MetadataConfiguration = S3XmlSerializers.Read_MetadataConfiguration(root);
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.CreateBucketMetadataConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.CreateBucketMetadataConfiguration(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -1798,7 +1798,7 @@ internal static partial class S3WireProtocol
                     input.MetadataTableConfiguration = S3XmlSerializers.Read_MetadataTableConfiguration(root);
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.CreateBucketMetadataTableConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.CreateBucketMetadataTableConfiguration(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -1840,7 +1840,7 @@ internal static partial class S3WireProtocol
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.ChecksumAlgorithm = request.Header("x-amz-checksum-algorithm");
                 input.ChecksumType = request.Header("x-amz-checksum-type");
-                var output = await client.CreateMultipartUploadAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.CreateMultipartUpload(input);
                 response.Status = 200;
                 if (output.AbortDate is not null)
                 {
@@ -1933,7 +1933,7 @@ internal static partial class S3WireProtocol
                 input.SSEKMSKeyId = request.Header("x-amz-server-side-encryption-aws-kms-key-id");
                 input.SSEKMSEncryptionContext = request.Header("x-amz-server-side-encryption-context");
                 input.BucketKeyEnabled = S3Wire.ParseBool(request.Header("x-amz-server-side-encryption-bucket-key-enabled"), "x-amz-server-side-encryption-bucket-key-enabled");
-                var output = await client.CreateSessionAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.CreateSession(input);
                 response.Status = 200;
                 if (output.ServerSideEncryption is not null)
                 {
@@ -1972,7 +1972,7 @@ internal static partial class S3WireProtocol
                 var input = new DeleteBucketRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.DeleteBucketAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteBucket(input);
                 response.Status = 204;
                 _ = output;
                 return;
@@ -1983,7 +1983,7 @@ internal static partial class S3WireProtocol
                 input.Bucket = request.Bucket;
                 input.Id = request.Query("id");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.DeleteBucketAnalyticsConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteBucketAnalyticsConfiguration(input);
                 response.Status = 204;
                 _ = output;
                 return;
@@ -1993,7 +1993,7 @@ internal static partial class S3WireProtocol
                 var input = new DeleteBucketCorsRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.DeleteBucketCorsAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteBucketCors(input);
                 response.Status = 204;
                 _ = output;
                 return;
@@ -2003,7 +2003,7 @@ internal static partial class S3WireProtocol
                 var input = new DeleteBucketEncryptionRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.DeleteBucketEncryptionAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteBucketEncryption(input);
                 response.Status = 204;
                 _ = output;
                 return;
@@ -2014,7 +2014,7 @@ internal static partial class S3WireProtocol
                 input.Bucket = request.Bucket;
                 input.Id = request.Query("id");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.DeleteBucketIntelligentTieringConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteBucketIntelligentTieringConfiguration(input);
                 response.Status = 204;
                 _ = output;
                 return;
@@ -2025,7 +2025,7 @@ internal static partial class S3WireProtocol
                 input.Bucket = request.Bucket;
                 input.Id = request.Query("id");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.DeleteBucketInventoryConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteBucketInventoryConfiguration(input);
                 response.Status = 204;
                 _ = output;
                 return;
@@ -2035,7 +2035,7 @@ internal static partial class S3WireProtocol
                 var input = new DeleteBucketLifecycleRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.DeleteBucketLifecycleAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteBucketLifecycle(input);
                 response.Status = 204;
                 _ = output;
                 return;
@@ -2045,7 +2045,7 @@ internal static partial class S3WireProtocol
                 var input = new DeleteBucketMetadataConfigurationRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.DeleteBucketMetadataConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteBucketMetadataConfiguration(input);
                 response.Status = 204;
                 _ = output;
                 return;
@@ -2055,7 +2055,7 @@ internal static partial class S3WireProtocol
                 var input = new DeleteBucketMetadataTableConfigurationRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.DeleteBucketMetadataTableConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteBucketMetadataTableConfiguration(input);
                 response.Status = 204;
                 _ = output;
                 return;
@@ -2066,7 +2066,7 @@ internal static partial class S3WireProtocol
                 input.Bucket = request.Bucket;
                 input.Id = request.Query("id");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.DeleteBucketMetricsConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteBucketMetricsConfiguration(input);
                 response.Status = 204;
                 _ = output;
                 return;
@@ -2076,7 +2076,7 @@ internal static partial class S3WireProtocol
                 var input = new DeleteBucketOwnershipControlsRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.DeleteBucketOwnershipControlsAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteBucketOwnershipControls(input);
                 response.Status = 204;
                 _ = output;
                 return;
@@ -2086,7 +2086,7 @@ internal static partial class S3WireProtocol
                 var input = new DeleteBucketPolicyRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.DeleteBucketPolicyAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteBucketPolicy(input);
                 response.Status = 204;
                 _ = output;
                 return;
@@ -2096,7 +2096,7 @@ internal static partial class S3WireProtocol
                 var input = new DeleteBucketReplicationRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.DeleteBucketReplicationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteBucketReplication(input);
                 response.Status = 204;
                 _ = output;
                 return;
@@ -2106,7 +2106,7 @@ internal static partial class S3WireProtocol
                 var input = new DeleteBucketTaggingRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.DeleteBucketTaggingAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteBucketTagging(input);
                 response.Status = 204;
                 _ = output;
                 return;
@@ -2116,7 +2116,7 @@ internal static partial class S3WireProtocol
                 var input = new DeleteBucketWebsiteRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.DeleteBucketWebsiteAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteBucketWebsite(input);
                 response.Status = 204;
                 _ = output;
                 return;
@@ -2134,7 +2134,7 @@ internal static partial class S3WireProtocol
                 input.IfMatch = request.Header("If-Match");
                 input.IfMatchLastModifiedTime = S3Wire.ParseTimestamp(request.Header("x-amz-if-match-last-modified-time"), "rfc822");
                 input.IfMatchSize = S3Wire.ParseLong(request.Header("x-amz-if-match-size"), "x-amz-if-match-size");
-                var output = await client.DeleteObjectAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteObject(input);
                 response.Status = 204;
                 if (output.DeleteMarker is not null)
                 {
@@ -2163,7 +2163,7 @@ internal static partial class S3WireProtocol
                 input.RequestPayer = request.Header("x-amz-request-payer");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.ObjectIfMatch = request.Header("x-amz-object-if-match");
-                var output = await client.DeleteObjectAnnotationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteObjectAnnotation(input);
                 response.Status = 204;
                 if (output.ObjectVersionId is not null)
                 {
@@ -2184,7 +2184,7 @@ internal static partial class S3WireProtocol
                 input.Key = request.Key;
                 input.VersionId = request.Query("versionId");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.DeleteObjectTaggingAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteObjectTagging(input);
                 response.Status = 204;
                 if (output.VersionId is not null)
                 {
@@ -2206,7 +2206,7 @@ internal static partial class S3WireProtocol
                 input.BypassGovernanceRetention = S3Wire.ParseBool(request.Header("x-amz-bypass-governance-retention"), "x-amz-bypass-governance-retention");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.ChecksumAlgorithm = request.Header("x-amz-sdk-checksum-algorithm");
-                var output = await client.DeleteObjectsAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeleteObjects(input);
                 response.Status = 200;
                 if (output.RequestCharged is not null)
                 {
@@ -2241,7 +2241,7 @@ internal static partial class S3WireProtocol
                 var input = new DeletePublicAccessBlockRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.DeletePublicAccessBlockAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.DeletePublicAccessBlock(input);
                 response.Status = 204;
                 _ = output;
                 return;
@@ -2251,7 +2251,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketAbacRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketAbacAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketAbac(input);
                 response.Status = 200;
                 if (output.AbacStatus is not null)
                 {
@@ -2265,7 +2265,7 @@ internal static partial class S3WireProtocol
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.RequestPayer = request.Header("x-amz-request-payer");
-                var output = await client.GetBucketAccelerateConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketAccelerateConfiguration(input);
                 response.Status = 200;
                 if (output.RequestCharged is not null)
                 {
@@ -2289,7 +2289,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketAclRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketAclAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketAcl(input);
                 response.Status = 200;
                 {
                     var writer = response.StartXml();
@@ -2320,7 +2320,7 @@ internal static partial class S3WireProtocol
                 input.Bucket = request.Bucket;
                 input.Id = request.Query("id");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketAnalyticsConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketAnalyticsConfiguration(input);
                 response.Status = 200;
                 if (output.AnalyticsConfiguration is not null)
                 {
@@ -2333,7 +2333,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketCorsRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketCorsAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketCors(input);
                 response.Status = 200;
                 {
                     var writer = response.StartXml();
@@ -2355,7 +2355,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketDefaultStorageClassRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketDefaultStorageClassAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketDefaultStorageClass(input);
                 response.Status = 200;
                 if (output.DefaultStorageClassConfiguration is not null)
                 {
@@ -2368,7 +2368,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketEncryptionRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketEncryptionAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketEncryption(input);
                 response.Status = 200;
                 if (output.ServerSideEncryptionConfiguration is not null)
                 {
@@ -2382,7 +2382,7 @@ internal static partial class S3WireProtocol
                 input.Bucket = request.Bucket;
                 input.Id = request.Query("id");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketIntelligentTieringConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketIntelligentTieringConfiguration(input);
                 response.Status = 200;
                 if (output.IntelligentTieringConfiguration is not null)
                 {
@@ -2396,7 +2396,7 @@ internal static partial class S3WireProtocol
                 input.Bucket = request.Bucket;
                 input.Id = request.Query("id");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketInventoryConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketInventoryConfiguration(input);
                 response.Status = 200;
                 if (output.InventoryConfiguration is not null)
                 {
@@ -2409,7 +2409,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketLifecycleRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketLifecycleAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketLifecycle(input);
                 response.Status = 200;
                 {
                     var writer = response.StartXml();
@@ -2431,7 +2431,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketLifecycleConfigurationRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketLifecycleConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketLifecycleConfiguration(input);
                 response.Status = 200;
                 if (output.TransitionDefaultMinimumObjectSize is not null)
                 {
@@ -2458,7 +2458,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketLocationRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketLocationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketLocation(input);
                 response.Status = 200;
                 response.StartXml().Element("LocationConstraint", output.LocationConstraint ?? string.Empty);
                 return;
@@ -2468,7 +2468,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketLoggingRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketLoggingAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketLogging(input);
                 response.Status = 200;
                 {
                     var writer = response.StartXml();
@@ -2487,7 +2487,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketMetadataConfigurationRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketMetadataConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketMetadataConfiguration(input);
                 response.Status = 200;
                 if (output.GetBucketMetadataConfigurationResult is not null)
                 {
@@ -2500,7 +2500,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketMetadataTableConfigurationRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketMetadataTableConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketMetadataTableConfiguration(input);
                 response.Status = 200;
                 if (output.GetBucketMetadataTableConfigurationResult is not null)
                 {
@@ -2514,7 +2514,7 @@ internal static partial class S3WireProtocol
                 input.Bucket = request.Bucket;
                 input.Id = request.Query("id");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketMetricsConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketMetricsConfiguration(input);
                 response.Status = 200;
                 if (output.MetricsConfiguration is not null)
                 {
@@ -2527,7 +2527,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketNotificationConfigurationRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketNotificationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketNotification(input);
                 response.Status = 200;
                 {
                     var writer = response.StartXml();
@@ -2556,7 +2556,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketNotificationConfigurationRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketNotificationConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketNotificationConfiguration(input);
                 response.Status = 200;
                 {
                     var writer = response.StartXml();
@@ -2599,7 +2599,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketOwnershipControlsRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketOwnershipControlsAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketOwnershipControls(input);
                 response.Status = 200;
                 if (output.OwnershipControls is not null)
                 {
@@ -2612,7 +2612,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketPolicyRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketPolicyAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketPolicy(input);
                 response.Status = 200;
                 response.SetText(output.Policy);
                 return;
@@ -2622,7 +2622,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketPolicyStatusRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketPolicyStatusAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketPolicyStatus(input);
                 response.Status = 200;
                 if (output.PolicyStatus is not null)
                 {
@@ -2635,7 +2635,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketReplicationRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketReplicationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketReplication(input);
                 response.Status = 200;
                 if (output.ReplicationConfiguration is not null)
                 {
@@ -2648,7 +2648,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketRequestPaymentRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketRequestPaymentAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketRequestPayment(input);
                 response.Status = 200;
                 {
                     var writer = response.StartXml();
@@ -2667,7 +2667,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketTaggingRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketTaggingAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketTagging(input);
                 response.Status = 200;
                 {
                     var writer = response.StartXml();
@@ -2692,7 +2692,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketVersioningRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketVersioningAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketVersioning(input);
                 response.Status = 200;
                 {
                     var writer = response.StartXml();
@@ -2716,7 +2716,7 @@ internal static partial class S3WireProtocol
                 var input = new GetBucketWebsiteRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetBucketWebsiteAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetBucketWebsite(input);
                 response.Status = 200;
                 {
                     var writer = response.StartXml();
@@ -2775,7 +2775,7 @@ internal static partial class S3WireProtocol
                 input.PartNumber = S3Wire.ParseInt(request.Query("partNumber"), "partNumber");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.ChecksumMode = request.Header("x-amz-checksum-mode");
-                var output = await client.GetObjectAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetObject(input);
                 response.Status = 200;
                 response.Payload = output.Body;
                 if (output.DeleteMarker is not null)
@@ -3009,7 +3009,7 @@ internal static partial class S3WireProtocol
                 input.VersionId = request.Query("versionId");
                 input.RequestPayer = request.Header("x-amz-request-payer");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetObjectAclAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetObjectAcl(input);
                 response.Status = 200;
                 if (output.RequestCharged is not null)
                 {
@@ -3049,7 +3049,7 @@ internal static partial class S3WireProtocol
                 input.RequestPayer = request.Header("x-amz-request-payer");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.ChecksumMode = request.Header("x-amz-checksum-mode");
-                var output = await client.GetObjectAnnotationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetObjectAnnotation(input);
                 response.Status = 200;
                 response.Payload = output.AnnotationPayload;
                 if (output.ObjectVersionId is not null)
@@ -3158,7 +3158,7 @@ internal static partial class S3WireProtocol
                 input.RequestPayer = request.Header("x-amz-request-payer");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.ObjectAttributes = S3Wire.ParseList(request.Header("x-amz-object-attributes"));
-                var output = await client.GetObjectAttributesAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetObjectAttributes(input);
                 response.Status = 200;
                 if (output.DeleteMarker is not null)
                 {
@@ -3220,7 +3220,7 @@ internal static partial class S3WireProtocol
                 input.VersionId = request.Query("versionId");
                 input.RequestPayer = request.Header("x-amz-request-payer");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetObjectLegalHoldAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetObjectLegalHold(input);
                 response.Status = 200;
                 if (output.LegalHold is not null)
                 {
@@ -3233,7 +3233,7 @@ internal static partial class S3WireProtocol
                 var input = new GetObjectLockConfigurationRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetObjectLockConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetObjectLockConfiguration(input);
                 response.Status = 200;
                 if (output.ObjectLockConfiguration is not null)
                 {
@@ -3249,7 +3249,7 @@ internal static partial class S3WireProtocol
                 input.VersionId = request.Query("versionId");
                 input.RequestPayer = request.Header("x-amz-request-payer");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetObjectRetentionAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetObjectRetention(input);
                 response.Status = 200;
                 if (output.Retention is not null)
                 {
@@ -3265,7 +3265,7 @@ internal static partial class S3WireProtocol
                 input.VersionId = request.Query("versionId");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.RequestPayer = request.Header("x-amz-request-payer");
-                var output = await client.GetObjectTaggingAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetObjectTagging(input);
                 response.Status = 200;
                 if (output.VersionId is not null)
                 {
@@ -3297,7 +3297,7 @@ internal static partial class S3WireProtocol
                 input.Key = request.Key;
                 input.RequestPayer = request.Header("x-amz-request-payer");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetObjectTorrentAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetObjectTorrent(input);
                 response.Status = 200;
                 response.Payload = output.Body;
                 if (output.RequestCharged is not null)
@@ -3318,7 +3318,7 @@ internal static partial class S3WireProtocol
                 input.PartNumber = S3Wire.ParseInt(request.Query("partNumber"), "partNumber");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.ChecksumMode = request.Header("x-amz-checksum-mode");
-                var output = await client.GetPartAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetPart(input);
                 response.Status = 200;
                 response.Payload = output.Body;
                 if (output.AcceptRanges is not null)
@@ -3433,7 +3433,7 @@ internal static partial class S3WireProtocol
                 var input = new GetPublicAccessBlockRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.GetPublicAccessBlockAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.GetPublicAccessBlock(input);
                 response.Status = 200;
                 if (output.PublicAccessBlockConfiguration is not null)
                 {
@@ -3446,7 +3446,7 @@ internal static partial class S3WireProtocol
                 var input = new HeadBucketRequest();
                 input.Bucket = request.Bucket;
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.HeadBucketAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.HeadBucket(input);
                 response.Status = 200;
                 if (output.BucketArn is not null)
                 {
@@ -3499,7 +3499,7 @@ internal static partial class S3WireProtocol
                 input.PartNumber = S3Wire.ParseInt(request.Query("partNumber"), "partNumber");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.ChecksumMode = request.Header("x-amz-checksum-mode");
-                var output = await client.HeadObjectAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.HeadObject(input);
                 response.Status = 200;
                 if (output.DeleteMarker is not null)
                 {
@@ -3735,7 +3735,7 @@ internal static partial class S3WireProtocol
                 input.Bucket = request.Bucket;
                 input.ContinuationToken = request.Query("continuation-token");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.ListBucketAnalyticsConfigurationsAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.ListBucketAnalyticsConfigurations(input);
                 response.Status = 200;
                 {
                     var writer = response.StartXml();
@@ -3773,7 +3773,7 @@ internal static partial class S3WireProtocol
                 input.Bucket = request.Bucket;
                 input.ContinuationToken = request.Query("continuation-token");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.ListBucketIntelligentTieringConfigurationsAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.ListBucketIntelligentTieringConfigurations(input);
                 response.Status = 200;
                 {
                     var writer = response.StartXml();
@@ -3811,7 +3811,7 @@ internal static partial class S3WireProtocol
                 input.Bucket = request.Bucket;
                 input.ContinuationToken = request.Query("continuation-token");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.ListBucketInventoryConfigurationsAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.ListBucketInventoryConfigurations(input);
                 response.Status = 200;
                 {
                     var writer = response.StartXml();
@@ -3849,7 +3849,7 @@ internal static partial class S3WireProtocol
                 input.Bucket = request.Bucket;
                 input.ContinuationToken = request.Query("continuation-token");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.ListBucketMetricsConfigurationsAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.ListBucketMetricsConfigurations(input);
                 response.Status = 200;
                 {
                     var writer = response.StartXml();
@@ -3888,7 +3888,7 @@ internal static partial class S3WireProtocol
                 input.ContinuationToken = request.Query("continuation-token");
                 input.Prefix = request.Query("prefix");
                 input.BucketRegion = request.Query("bucket-region");
-                var output = await client.ListBucketsAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.ListBuckets(input);
                 response.Status = 200;
                 {
                     var writer = response.StartXml();
@@ -3928,7 +3928,7 @@ internal static partial class S3WireProtocol
                 var input = new ListDirectoryBucketsRequest();
                 input.ContinuationToken = request.Query("continuation-token");
                 input.MaxDirectoryBuckets = S3Wire.ParseInt(request.Query("max-directory-buckets"), "max-directory-buckets");
-                var output = await client.ListDirectoryBucketsAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.ListDirectoryBuckets(input);
                 response.Status = 200;
                 {
                     var writer = response.StartXml();
@@ -3965,7 +3965,7 @@ internal static partial class S3WireProtocol
                 input.UploadIdMarker = request.Query("upload-id-marker");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.RequestPayer = request.Header("x-amz-request-payer");
-                var output = await client.ListMultipartUploadsAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.ListMultipartUploads(input);
                 response.Status = 200;
                 if (output.RequestCharged is not null)
                 {
@@ -4056,7 +4056,7 @@ internal static partial class S3WireProtocol
                 input.ContinuationToken = request.Query("continuation-token");
                 input.RequestPayer = request.Header("x-amz-request-payer");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.ListObjectAnnotationsAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.ListObjectAnnotations(input);
                 response.Status = 200;
                 if (output.ObjectVersionId is not null)
                 {
@@ -4134,7 +4134,7 @@ internal static partial class S3WireProtocol
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.RequestPayer = request.Header("x-amz-request-payer");
                 input.OptionalObjectAttributes = S3Wire.ParseList(request.Header("x-amz-optional-object-attributes"));
-                var output = await client.ListObjectVersionsAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.ListObjectVersions(input);
                 response.Status = 200;
                 if (output.RequestCharged is not null)
                 {
@@ -4234,7 +4234,7 @@ internal static partial class S3WireProtocol
                 input.RequestPayer = request.Header("x-amz-request-payer");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.OptionalObjectAttributes = S3Wire.ParseList(request.Header("x-amz-optional-object-attributes"));
-                var output = await client.ListObjectsAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.ListObjects(input);
                 response.Status = 200;
                 if (output.RequestCharged is not null)
                 {
@@ -4318,7 +4318,7 @@ internal static partial class S3WireProtocol
                 input.RequestPayer = request.Header("x-amz-request-payer");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.OptionalObjectAttributes = S3Wire.ParseList(request.Header("x-amz-optional-object-attributes"));
-                var output = await client.ListObjectsV2Async(input, cancellationToken).ConfigureAwait(false);
+                var output = client.ListObjectsV2(input);
                 response.Status = 200;
                 if (output.RequestCharged is not null)
                 {
@@ -4411,7 +4411,7 @@ internal static partial class S3WireProtocol
                 input.SSECustomerAlgorithm = request.Header("x-amz-server-side-encryption-customer-algorithm");
                 input.SSECustomerKey = request.Header("x-amz-server-side-encryption-customer-key");
                 input.SSECustomerKeyMD5 = request.Header("x-amz-server-side-encryption-customer-key-MD5");
-                var output = await client.ListPartsAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.ListParts(input);
                 response.Status = 200;
                 if (output.AbortDate is not null)
                 {
@@ -4519,7 +4519,7 @@ internal static partial class S3WireProtocol
                 {
                     input.AbacStatus = S3XmlSerializers.Read_AbacStatus(root);
                 }
-                var output = await client.PutBucketAbacAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketAbac(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4534,7 +4534,7 @@ internal static partial class S3WireProtocol
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.ChecksumAlgorithm = request.Header("x-amz-sdk-checksum-algorithm");
-                var output = await client.PutBucketAccelerateConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketAccelerateConfiguration(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4556,7 +4556,7 @@ internal static partial class S3WireProtocol
                 input.GrantWrite = request.Header("x-amz-grant-write");
                 input.GrantWriteACP = request.Header("x-amz-grant-write-acp");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutBucketAclAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketAcl(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4571,7 +4571,7 @@ internal static partial class S3WireProtocol
                     input.AnalyticsConfiguration = S3XmlSerializers.Read_AnalyticsConfiguration(root);
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutBucketAnalyticsConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketAnalyticsConfiguration(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4587,7 +4587,7 @@ internal static partial class S3WireProtocol
                 input.ContentMD5 = request.Header("Content-MD5");
                 input.ChecksumAlgorithm = request.Header("x-amz-sdk-checksum-algorithm");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutBucketCorsAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketCors(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4603,7 +4603,7 @@ internal static partial class S3WireProtocol
                 {
                     input.DefaultStorageClassConfiguration = S3XmlSerializers.Read_DefaultStorageClassConfiguration(root);
                 }
-                var output = await client.PutBucketDefaultStorageClassAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketDefaultStorageClass(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4619,7 +4619,7 @@ internal static partial class S3WireProtocol
                     input.ServerSideEncryptionConfiguration = S3XmlSerializers.Read_ServerSideEncryptionConfiguration(root);
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutBucketEncryptionAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketEncryption(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4634,7 +4634,7 @@ internal static partial class S3WireProtocol
                 {
                     input.IntelligentTieringConfiguration = S3XmlSerializers.Read_IntelligentTieringConfiguration(root);
                 }
-                var output = await client.PutBucketIntelligentTieringConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketIntelligentTieringConfiguration(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4649,7 +4649,7 @@ internal static partial class S3WireProtocol
                     input.InventoryConfiguration = S3XmlSerializers.Read_InventoryConfiguration(root);
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutBucketInventoryConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketInventoryConfiguration(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4665,7 +4665,7 @@ internal static partial class S3WireProtocol
                     input.LifecycleConfiguration = S3XmlSerializers.Read_LifecycleConfiguration(root);
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutBucketLifecycleAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketLifecycle(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4681,7 +4681,7 @@ internal static partial class S3WireProtocol
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.TransitionDefaultMinimumObjectSize = request.Header("x-amz-transition-default-minimum-object-size");
-                var output = await client.PutBucketLifecycleConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketLifecycleConfiguration(input);
                 response.Status = 200;
                 if (output.TransitionDefaultMinimumObjectSize is not null)
                 {
@@ -4701,7 +4701,7 @@ internal static partial class S3WireProtocol
                 input.ContentMD5 = request.Header("Content-MD5");
                 input.ChecksumAlgorithm = request.Header("x-amz-sdk-checksum-algorithm");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutBucketLoggingAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketLogging(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4716,7 +4716,7 @@ internal static partial class S3WireProtocol
                     input.MetricsConfiguration = S3XmlSerializers.Read_MetricsConfiguration(root);
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutBucketMetricsConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketMetricsConfiguration(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4732,7 +4732,7 @@ internal static partial class S3WireProtocol
                     input.NotificationConfiguration = S3XmlSerializers.Read_NotificationConfigurationDeprecated(root);
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutBucketNotificationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketNotification(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4747,7 +4747,7 @@ internal static partial class S3WireProtocol
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.SkipDestinationValidation = S3Wire.ParseBool(request.Header("x-amz-skip-destination-validation"), "x-amz-skip-destination-validation");
-                var output = await client.PutBucketNotificationConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketNotificationConfiguration(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4763,7 +4763,7 @@ internal static partial class S3WireProtocol
                     input.OwnershipControls = S3XmlSerializers.Read_OwnershipControls(root);
                 }
                 input.ChecksumAlgorithm = request.Header("x-amz-sdk-checksum-algorithm");
-                var output = await client.PutBucketOwnershipControlsAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketOwnershipControls(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4777,7 +4777,7 @@ internal static partial class S3WireProtocol
                 input.ConfirmRemoveSelfBucketAccess = S3Wire.ParseBool(request.Header("x-amz-confirm-remove-self-bucket-access"), "x-amz-confirm-remove-self-bucket-access");
                 input.Policy = request.BodyText();
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutBucketPolicyAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketPolicy(input);
                 response.Status = 204;
                 _ = output;
                 return;
@@ -4794,7 +4794,7 @@ internal static partial class S3WireProtocol
                 }
                 input.Token = request.Header("x-amz-bucket-object-lock-token");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutBucketReplicationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketReplication(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4810,7 +4810,7 @@ internal static partial class S3WireProtocol
                     input.RequestPaymentConfiguration = S3XmlSerializers.Read_RequestPaymentConfiguration(root);
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutBucketRequestPaymentAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketRequestPayment(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4826,7 +4826,7 @@ internal static partial class S3WireProtocol
                     input.Tagging = S3XmlSerializers.Read_Tagging(root);
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutBucketTaggingAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketTagging(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4843,7 +4843,7 @@ internal static partial class S3WireProtocol
                     input.VersioningConfiguration = S3XmlSerializers.Read_VersioningConfiguration(root);
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutBucketVersioningAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketVersioning(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4859,7 +4859,7 @@ internal static partial class S3WireProtocol
                     input.WebsiteConfiguration = S3XmlSerializers.Read_WebsiteConfiguration(root);
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutBucketWebsiteAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutBucketWebsite(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -4916,7 +4916,7 @@ internal static partial class S3WireProtocol
                 input.ObjectLockEventHoldDurationDays = S3Wire.ParseInt(request.Header("x-amz-object-lock-event-hold-duration-days"), "x-amz-object-lock-event-hold-duration-days");
                 input.ObjectLockEventHoldDurationYears = S3Wire.ParseInt(request.Header("x-amz-object-lock-event-hold-duration-years"), "x-amz-object-lock-event-hold-duration-years");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutObjectAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutObject(input);
                 response.Status = 200;
                 if (output.Expiration is not null)
                 {
@@ -5050,7 +5050,7 @@ internal static partial class S3WireProtocol
                 input.RequestPayer = request.Header("x-amz-request-payer");
                 input.VersionId = request.Query("versionId");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutObjectAclAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutObjectAcl(input);
                 response.Status = 200;
                 if (output.RequestCharged is not null)
                 {
@@ -5082,7 +5082,7 @@ internal static partial class S3WireProtocol
                 input.ContentMD5 = request.Header("Content-MD5");
                 input.RequestPayer = request.Header("x-amz-request-payer");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutObjectAnnotationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutObjectAnnotation(input);
                 response.Status = 200;
                 if (output.ObjectVersionId is not null)
                 {
@@ -5190,7 +5190,7 @@ internal static partial class S3WireProtocol
                 input.ContentMD5 = request.Header("Content-MD5");
                 input.ChecksumAlgorithm = request.Header("x-amz-sdk-checksum-algorithm");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutObjectLegalHoldAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutObjectLegalHold(input);
                 response.Status = 200;
                 if (output.RequestCharged is not null)
                 {
@@ -5212,7 +5212,7 @@ internal static partial class S3WireProtocol
                 input.ContentMD5 = request.Header("Content-MD5");
                 input.ChecksumAlgorithm = request.Header("x-amz-sdk-checksum-algorithm");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutObjectLockConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutObjectLockConfiguration(input);
                 response.Status = 200;
                 if (output.RequestCharged is not null)
                 {
@@ -5236,7 +5236,7 @@ internal static partial class S3WireProtocol
                 input.ContentMD5 = request.Header("Content-MD5");
                 input.ChecksumAlgorithm = request.Header("x-amz-sdk-checksum-algorithm");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutObjectRetentionAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutObjectRetention(input);
                 response.Status = 200;
                 if (output.RequestCharged is not null)
                 {
@@ -5259,7 +5259,7 @@ internal static partial class S3WireProtocol
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.RequestPayer = request.Header("x-amz-request-payer");
-                var output = await client.PutObjectTaggingAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutObjectTagging(input);
                 response.Status = 200;
                 if (output.VersionId is not null)
                 {
@@ -5279,7 +5279,7 @@ internal static partial class S3WireProtocol
                     input.PublicAccessBlockConfiguration = S3XmlSerializers.Read_PublicAccessBlockConfiguration(root);
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.PutPublicAccessBlockAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.PutPublicAccessBlock(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -5299,7 +5299,7 @@ internal static partial class S3WireProtocol
                 input.SourceIfModifiedSince = S3Wire.ParseTimestamp(request.Header("x-amz-rename-source-if-modified-since"), "rfc822");
                 input.SourceIfUnmodifiedSince = S3Wire.ParseTimestamp(request.Header("x-amz-rename-source-if-unmodified-since"), "rfc822");
                 input.ClientToken = request.Header("x-amz-client-token");
-                var output = await client.RenameObjectAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.RenameObject(input);
                 response.Status = 200;
                 return;
             }
@@ -5316,7 +5316,7 @@ internal static partial class S3WireProtocol
                 input.RequestPayer = request.Header("x-amz-request-payer");
                 input.ChecksumAlgorithm = request.Header("x-amz-sdk-checksum-algorithm");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.RestoreObjectAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.RestoreObject(input);
                 response.Status = 200;
                 if (output.RequestCharged is not null)
                 {
@@ -5345,7 +5345,7 @@ internal static partial class S3WireProtocol
                     input.AnnotationTableConfiguration = S3XmlSerializers.Read_AnnotationTableConfigurationUpdates(root);
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.UpdateBucketMetadataAnnotationTableConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.UpdateBucketMetadataAnnotationTableConfiguration(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -5361,7 +5361,7 @@ internal static partial class S3WireProtocol
                     input.InventoryTableConfiguration = S3XmlSerializers.Read_InventoryTableConfigurationUpdates(root);
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.UpdateBucketMetadataInventoryTableConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.UpdateBucketMetadataInventoryTableConfiguration(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -5377,7 +5377,7 @@ internal static partial class S3WireProtocol
                     input.JournalTableConfiguration = S3XmlSerializers.Read_JournalTableConfigurationUpdates(root);
                 }
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.UpdateBucketMetadataJournalTableConfigurationAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.UpdateBucketMetadataJournalTableConfiguration(input);
                 response.Status = 200;
                 _ = output;
                 return;
@@ -5396,7 +5396,7 @@ internal static partial class S3WireProtocol
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.ContentMD5 = request.Header("Content-MD5");
                 input.ChecksumAlgorithm = request.Header("x-amz-sdk-checksum-algorithm");
-                var output = await client.UpdateObjectEncryptionAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.UpdateObjectEncryption(input);
                 response.Status = 200;
                 if (output.RequestCharged is not null)
                 {
@@ -5431,7 +5431,7 @@ internal static partial class S3WireProtocol
                 input.SSECustomerKeyMD5 = request.Header("x-amz-server-side-encryption-customer-key-MD5");
                 input.RequestPayer = request.Header("x-amz-request-payer");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
-                var output = await client.UploadPartAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.UploadPart(input);
                 response.Status = 200;
                 if (output.ServerSideEncryption is not null)
                 {
@@ -5547,7 +5547,7 @@ internal static partial class S3WireProtocol
                 input.RequestPayer = request.Header("x-amz-request-payer");
                 input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
                 input.ExpectedSourceBucketOwner = request.Header("x-amz-source-expected-bucket-owner");
-                var output = await client.UploadPartCopyAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.UploadPartCopy(input);
                 response.Status = 200;
                 if (output.CopySourceVersionId is not null)
                 {
@@ -5644,7 +5644,7 @@ internal static partial class S3WireProtocol
                 input.TagCount = S3Wire.ParseInt(request.Header("x-amz-fwd-header-x-amz-tagging-count"), "x-amz-fwd-header-x-amz-tagging-count");
                 input.VersionId = request.Header("x-amz-fwd-header-x-amz-version-id");
                 input.BucketKeyEnabled = S3Wire.ParseBool(request.Header("x-amz-fwd-header-x-amz-server-side-encryption-bucket-key-enabled"), "x-amz-fwd-header-x-amz-server-side-encryption-bucket-key-enabled");
-                var output = await client.WriteGetObjectResponseAsync(input, cancellationToken).ConfigureAwait(false);
+                var output = client.WriteGetObjectResponse(input);
                 response.Status = 200;
                 _ = output;
                 return;

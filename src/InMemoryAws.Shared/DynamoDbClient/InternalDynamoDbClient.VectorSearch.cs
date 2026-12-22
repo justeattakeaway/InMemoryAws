@@ -374,7 +374,7 @@ internal sealed partial class InternalDynamoDbClient
 
     // SearchVectors
 
-    public Task<SearchVectorsResponse> SearchVectorsAsync(SearchVectorsRequest request, CancellationToken cancellationToken = default)
+    public SearchVectorsResponse SearchVectors(SearchVectorsRequest request)
     {
         var name = TableName(request.TableName!);
         if (request.TopK is > MaxTopK)
@@ -446,13 +446,13 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             Record("SearchVectors", table.Arn);
-            return Task.FromResult(new SearchVectorsResponse
+            return new SearchVectorsResponse
             {
                 SearchResults = results,
                 ConsumedCapacity = request.ReturnConsumedCapacity is "TOTAL" or "INDEXES"
                     ? new VectorCapacity { VectorSearchRequestBytes = Math.Max(MinVectorRequestBytes, bytes) }
                     : null,
-            });
+            };
         }
     }
 

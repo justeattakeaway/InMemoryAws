@@ -12,7 +12,7 @@ internal sealed partial class InternalS3Client
     /// and one this account holds is <c>BucketAlreadyOwnedByYou</c>, except in <c>us-east-1</c>,
     /// which answers success.
     /// </summary>
-    public override Task<CreateBucketOutput> CreateBucketAsync(CreateBucketRequest request, CancellationToken cancellationToken)
+    public override CreateBucketOutput CreateBucket(CreateBucketRequest request)
     {
         var name = request.Bucket ?? string.Empty;
         CheckCreateBucketSchema(request);
@@ -70,7 +70,7 @@ internal sealed partial class InternalS3Client
                     throw S3Errors.BucketAlreadyOwnedByYou(name);
                 }
 
-                return Task.FromResult(new CreateBucketOutput { Location = "/" + name, BucketArn = existing.Arn });
+                return new CreateBucketOutput { Location = "/" + name, BucketArn = existing.Arn };
             }
 
             var bucket = new S3Bucket(name, bucketRegion, OwnerId, NowToTheSecond) { LegacyEuConstraint = constraint == "EU" };
@@ -87,11 +87,11 @@ internal sealed partial class InternalS3Client
 
             OnBucketCreated(bucket, request);
             Store.Buckets.Add(name, bucket);
-            return Task.FromResult(new CreateBucketOutput
+            return new CreateBucketOutput
             {
                 Location = bucketRegion == "us-east-1" ? "/" + name : $"http://{name}.s3.amazonaws.com/",
                 BucketArn = bucket.Arn,
-            });
+            };
         }
     }
 
@@ -127,7 +127,7 @@ internal sealed partial class InternalS3Client
     /// Deletes an empty bucket: one with no objects, versions or delete markers, and, for a directory
     /// bucket, no multipart upload in progress.
     /// </summary>
-    public override Task<DeleteBucketOutput> DeleteBucketAsync(DeleteBucketRequest request, CancellationToken cancellationToken)
+    public override DeleteBucketOutput DeleteBucket(DeleteBucketRequest request)
     {
         lock (Store.Gate)
         {
@@ -138,23 +138,23 @@ internal sealed partial class InternalS3Client
             }
 
             Store.Buckets.Remove(bucket.Name);
-            return Task.FromResult(new DeleteBucketOutput());
+            return new DeleteBucketOutput();
         }
     }
 
-    public override Task<HeadBucketOutput> HeadBucketAsync(HeadBucketRequest request, CancellationToken cancellationToken)
+    public override HeadBucketOutput HeadBucket(HeadBucketRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            return Task.FromResult(new HeadBucketOutput
+            return new HeadBucketOutput
             {
                 BucketRegion = bucket.Region,
                 AccessPointAlias = false,
                 BucketArn = bucket.IsDirectory ? bucket.DirectoryArn(_cloud.CurrentAccountId) : bucket.Arn,
                 BucketLocationType = bucket.IsDirectory ? "AvailabilityZone" : null,
                 BucketLocationName = bucket.DirectoryZoneId,
-            });
+            };
         }
     }
 
@@ -165,7 +165,7 @@ internal sealed partial class InternalS3Client
     /// endpoint reports a bucket's last configuration write as its CreationDate; <c>us-east-1</c>
     /// reports when it was created.
     /// </summary>
-    public override Task<ListBucketsOutput> ListBucketsAsync(ListBucketsRequest request, CancellationToken cancellationToken)
+    public override ListBucketsOutput ListBuckets(ListBucketsRequest request)
     {
         if (request.MaxBuckets is < 1 or > 10000)
         {
@@ -198,7 +198,7 @@ internal sealed partial class InternalS3Client
                 .Where(b => after is null || string.CompareOrdinal(b.Name, after) > 0)
                 .ToList();
             var page = request.MaxBuckets is { } max ? buckets.Take(max).ToList() : buckets;
-            return Task.FromResult(new ListBucketsOutput
+            return new ListBucketsOutput
             {
                 Buckets =
                 [
@@ -213,12 +213,12 @@ internal sealed partial class InternalS3Client
                 Owner = Owner(),
                 Prefix = request.Prefix,
                 ContinuationToken = page.Count < buckets.Count ? EncodeToken(page[^1].Name) : null,
-            });
+            };
         }
     }
 
     /// <summary>The bucket's region: empty for <c>us-east-1</c>, as S3 answers it.</summary>
-    public override Task<GetBucketLocationOutput> GetBucketLocationAsync(GetBucketLocationRequest request, CancellationToken cancellationToken)
+    public override GetBucketLocationOutput GetBucketLocation(GetBucketLocationRequest request)
     {
         lock (Store.Gate)
         {
@@ -229,15 +229,15 @@ internal sealed partial class InternalS3Client
 
             // GetBucketLocation is answered from any region, and echoes a legacy EU constraint (the
             // bucket's region, which ListBuckets and HeadBucket name, is still eu-west-1).
-            return Task.FromResult(new GetBucketLocationOutput
+            return new GetBucketLocationOutput
             {
                 LocationConstraint = bucket.LegacyEuConstraint ? "EU" : bucket.Region == "us-east-1" ? null : bucket.Region,
-            });
+            };
         }
     }
 
     /// <summary>Turns versioning on or suspends it; it can never be turned off again.</summary>
-    public override Task<PutBucketVersioningOutput> PutBucketVersioningAsync(PutBucketVersioningRequest request, CancellationToken cancellationToken)
+    public override PutBucketVersioningOutput PutBucketVersioning(PutBucketVersioningRequest request)
     {
         var configuration = request.VersioningConfiguration ?? throw S3Errors.MalformedXml();
         if (configuration.Status is not (null or "Enabled" or "Suspended") || configuration.MFADelete is not (null or "Enabled" or "Disabled"))
@@ -263,16 +263,16 @@ internal sealed partial class InternalS3Client
                 bucket.MfaDelete = configuration.MFADelete;
             }
 
-            return Task.FromResult(new PutBucketVersioningOutput());
+            return new PutBucketVersioningOutput();
         }
     }
 
-    public override Task<GetBucketVersioningOutput> GetBucketVersioningAsync(GetBucketVersioningRequest request, CancellationToken cancellationToken)
+    public override GetBucketVersioningOutput GetBucketVersioning(GetBucketVersioningRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            return Task.FromResult(new GetBucketVersioningOutput { Status = bucket.Versioning, MFADelete = bucket.MfaDelete });
+            return new GetBucketVersioningOutput { Status = bucket.Versioning, MFADelete = bucket.MfaDelete };
         }
     }
 

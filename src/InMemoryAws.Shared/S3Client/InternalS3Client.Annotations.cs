@@ -22,7 +22,7 @@ internal sealed partial class InternalS3Client
     /// at most 1,000 (<c>AnnotationLimitExceeded</c>). The payload is UTF-8 text of 1 byte to 1 MiB, and
     /// keeps the one checksum the request sent (checked against it) or the one its algorithm names.
     /// </summary>
-    public override Task<PutObjectAnnotationOutput> PutObjectAnnotationAsync(PutObjectAnnotationRequest request, CancellationToken cancellationToken)
+    public override PutObjectAnnotationOutput PutObjectAnnotation(PutObjectAnnotationRequest request)
     {
         var name = CheckAnnotationName(request.AnnotationName);
         var payload = request.AnnotationPayload?.ToArray() ?? [];
@@ -59,7 +59,7 @@ internal sealed partial class InternalS3Client
                 ServerSideEncryption = version.ServerSideEncryption,
             };
             SetAnnotationChecksum(output, annotation);
-            return Task.FromResult(output);
+            return output;
         }
     }
 
@@ -67,7 +67,7 @@ internal sealed partial class InternalS3Client
     /// An annotation's payload; <c>NoSuchAnnotation</c> when the version has none of that name. Its
     /// checksum comes back only with <c>x-amz-checksum-mode: ENABLED</c>, the one mode S3 takes.
     /// </summary>
-    public override Task<GetObjectAnnotationOutput> GetObjectAnnotationAsync(GetObjectAnnotationRequest request, CancellationToken cancellationToken)
+    public override GetObjectAnnotationOutput GetObjectAnnotation(GetObjectAnnotationRequest request)
     {
         var name = CheckAnnotationName(request.AnnotationName);
         if (request.ChecksumMode is not (null or "ENABLED"))
@@ -98,12 +98,12 @@ internal sealed partial class InternalS3Client
                 SetAnnotationChecksum(output, annotation);
             }
 
-            return Task.FromResult(output);
+            return output;
         }
     }
 
     /// <summary>Removes an annotation; removing one the version doesn't have succeeds.</summary>
-    public override Task<DeleteObjectAnnotationOutput> DeleteObjectAnnotationAsync(DeleteObjectAnnotationRequest request, CancellationToken cancellationToken)
+    public override DeleteObjectAnnotationOutput DeleteObjectAnnotation(DeleteObjectAnnotationRequest request)
     {
         var name = CheckAnnotationName(request.AnnotationName);
         lock (Store.Gate)
@@ -113,7 +113,7 @@ internal sealed partial class InternalS3Client
             CheckAnnotationRetention(version);
             CheckObjectIfMatch(version, request.ObjectIfMatch);
             version.Annotations?.Remove(name);
-            return Task.FromResult(new DeleteObjectAnnotationOutput());
+            return new DeleteObjectAnnotationOutput();
         }
     }
 
@@ -121,7 +121,7 @@ internal sealed partial class InternalS3Client
     /// A version's annotations in name order, under an optional prefix, paged by
     /// <c>MaxAnnotationResults</c> (1,000 by default); <c>AnnotationCount</c> counts the page.
     /// </summary>
-    public override Task<ListObjectAnnotationsOutput> ListObjectAnnotationsAsync(ListObjectAnnotationsRequest request, CancellationToken cancellationToken)
+    public override ListObjectAnnotationsOutput ListObjectAnnotations(ListObjectAnnotationsRequest request)
     {
         if (request.AnnotationPrefix is { } annotationPrefix && !IsAnnotationName(annotationPrefix))
         {
@@ -145,7 +145,7 @@ internal sealed partial class InternalS3Client
                 .Where(a => after is null || S3KeyComparer.Instance.Compare(a.Key, after) > 0)
                 .ToList();
             var page = matching.Take(max).ToList();
-            return Task.FromResult(new ListObjectAnnotationsOutput
+            return new ListObjectAnnotationsOutput
             {
                 Bucket = bucket.Name,
                 Key = version.Key,
@@ -162,7 +162,7 @@ internal sealed partial class InternalS3Client
                     ETag = a.Value.ETag,
                     Size = a.Value.Payload.LongLength,
                 })],
-            });
+            };
         }
     }
 

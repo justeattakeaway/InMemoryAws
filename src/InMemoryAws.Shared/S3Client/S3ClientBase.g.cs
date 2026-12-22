@@ -12,361 +12,361 @@ namespace InMemoryAws.S3;
 /// </summary>
 internal abstract class S3ClientBase
 {
-    public virtual Task<AbortMultipartUploadOutput> AbortMultipartUploadAsync(AbortMultipartUploadRequest request, CancellationToken cancellationToken) =>
+    public virtual AbortMultipartUploadOutput AbortMultipartUpload(AbortMultipartUploadRequest request) =>
         throw S3Errors.NotImplemented("AbortMultipartUpload");
 
-    public virtual Task<CompleteMultipartUploadOutput> CompleteMultipartUploadAsync(CompleteMultipartUploadRequest request, CancellationToken cancellationToken) =>
+    public virtual CompleteMultipartUploadOutput CompleteMultipartUpload(CompleteMultipartUploadRequest request) =>
         throw S3Errors.NotImplemented("CompleteMultipartUpload");
 
-    public virtual Task<CopyObjectOutput> CopyObjectAsync(CopyObjectRequest request, CancellationToken cancellationToken) =>
+    public virtual CopyObjectOutput CopyObject(CopyObjectRequest request) =>
         throw S3Errors.NotImplemented("CopyObject");
 
-    public virtual Task<CreateBucketOutput> CreateBucketAsync(CreateBucketRequest request, CancellationToken cancellationToken) =>
+    public virtual CreateBucketOutput CreateBucket(CreateBucketRequest request) =>
         throw S3Errors.NotImplemented("CreateBucket");
 
-    public virtual Task<CreateBucketMetadataConfigurationOutput> CreateBucketMetadataConfigurationAsync(CreateBucketMetadataConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual CreateBucketMetadataConfigurationOutput CreateBucketMetadataConfiguration(CreateBucketMetadataConfigurationRequest request) =>
         throw S3Errors.NotImplemented("CreateBucketMetadataConfiguration");
 
-    public virtual Task<CreateBucketMetadataTableConfigurationOutput> CreateBucketMetadataTableConfigurationAsync(CreateBucketMetadataTableConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual CreateBucketMetadataTableConfigurationOutput CreateBucketMetadataTableConfiguration(CreateBucketMetadataTableConfigurationRequest request) =>
         throw S3Errors.NotImplemented("CreateBucketMetadataTableConfiguration");
 
-    public virtual Task<CreateMultipartUploadOutput> CreateMultipartUploadAsync(CreateMultipartUploadRequest request, CancellationToken cancellationToken) =>
+    public virtual CreateMultipartUploadOutput CreateMultipartUpload(CreateMultipartUploadRequest request) =>
         throw S3Errors.NotImplemented("CreateMultipartUpload");
 
-    public virtual Task<CreateSessionOutput> CreateSessionAsync(CreateSessionRequest request, CancellationToken cancellationToken) =>
+    public virtual CreateSessionOutput CreateSession(CreateSessionRequest request) =>
         throw S3Errors.NotImplemented("CreateSession");
 
-    public virtual Task<DeleteBucketOutput> DeleteBucketAsync(DeleteBucketRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteBucketOutput DeleteBucket(DeleteBucketRequest request) =>
         throw S3Errors.NotImplemented("DeleteBucket");
 
-    public virtual Task<DeleteBucketAnalyticsConfigurationOutput> DeleteBucketAnalyticsConfigurationAsync(DeleteBucketAnalyticsConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteBucketAnalyticsConfigurationOutput DeleteBucketAnalyticsConfiguration(DeleteBucketAnalyticsConfigurationRequest request) =>
         throw S3Errors.NotImplemented("DeleteBucketAnalyticsConfiguration");
 
-    public virtual Task<DeleteBucketCorsOutput> DeleteBucketCorsAsync(DeleteBucketCorsRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteBucketCorsOutput DeleteBucketCors(DeleteBucketCorsRequest request) =>
         throw S3Errors.NotImplemented("DeleteBucketCors");
 
-    public virtual Task<DeleteBucketEncryptionOutput> DeleteBucketEncryptionAsync(DeleteBucketEncryptionRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteBucketEncryptionOutput DeleteBucketEncryption(DeleteBucketEncryptionRequest request) =>
         throw S3Errors.NotImplemented("DeleteBucketEncryption");
 
-    public virtual Task<DeleteBucketIntelligentTieringConfigurationOutput> DeleteBucketIntelligentTieringConfigurationAsync(DeleteBucketIntelligentTieringConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteBucketIntelligentTieringConfigurationOutput DeleteBucketIntelligentTieringConfiguration(DeleteBucketIntelligentTieringConfigurationRequest request) =>
         throw S3Errors.NotImplemented("DeleteBucketIntelligentTieringConfiguration");
 
-    public virtual Task<DeleteBucketInventoryConfigurationOutput> DeleteBucketInventoryConfigurationAsync(DeleteBucketInventoryConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteBucketInventoryConfigurationOutput DeleteBucketInventoryConfiguration(DeleteBucketInventoryConfigurationRequest request) =>
         throw S3Errors.NotImplemented("DeleteBucketInventoryConfiguration");
 
-    public virtual Task<DeleteBucketLifecycleOutput> DeleteBucketLifecycleAsync(DeleteBucketLifecycleRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteBucketLifecycleOutput DeleteBucketLifecycle(DeleteBucketLifecycleRequest request) =>
         throw S3Errors.NotImplemented("DeleteBucketLifecycle");
 
-    public virtual Task<DeleteBucketMetadataConfigurationOutput> DeleteBucketMetadataConfigurationAsync(DeleteBucketMetadataConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteBucketMetadataConfigurationOutput DeleteBucketMetadataConfiguration(DeleteBucketMetadataConfigurationRequest request) =>
         throw S3Errors.NotImplemented("DeleteBucketMetadataConfiguration");
 
-    public virtual Task<DeleteBucketMetadataTableConfigurationOutput> DeleteBucketMetadataTableConfigurationAsync(DeleteBucketMetadataTableConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteBucketMetadataTableConfigurationOutput DeleteBucketMetadataTableConfiguration(DeleteBucketMetadataTableConfigurationRequest request) =>
         throw S3Errors.NotImplemented("DeleteBucketMetadataTableConfiguration");
 
-    public virtual Task<DeleteBucketMetricsConfigurationOutput> DeleteBucketMetricsConfigurationAsync(DeleteBucketMetricsConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteBucketMetricsConfigurationOutput DeleteBucketMetricsConfiguration(DeleteBucketMetricsConfigurationRequest request) =>
         throw S3Errors.NotImplemented("DeleteBucketMetricsConfiguration");
 
-    public virtual Task<DeleteBucketOwnershipControlsOutput> DeleteBucketOwnershipControlsAsync(DeleteBucketOwnershipControlsRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteBucketOwnershipControlsOutput DeleteBucketOwnershipControls(DeleteBucketOwnershipControlsRequest request) =>
         throw S3Errors.NotImplemented("DeleteBucketOwnershipControls");
 
-    public virtual Task<DeleteBucketPolicyOutput> DeleteBucketPolicyAsync(DeleteBucketPolicyRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteBucketPolicyOutput DeleteBucketPolicy(DeleteBucketPolicyRequest request) =>
         throw S3Errors.NotImplemented("DeleteBucketPolicy");
 
-    public virtual Task<DeleteBucketReplicationOutput> DeleteBucketReplicationAsync(DeleteBucketReplicationRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteBucketReplicationOutput DeleteBucketReplication(DeleteBucketReplicationRequest request) =>
         throw S3Errors.NotImplemented("DeleteBucketReplication");
 
-    public virtual Task<DeleteBucketTaggingOutput> DeleteBucketTaggingAsync(DeleteBucketTaggingRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteBucketTaggingOutput DeleteBucketTagging(DeleteBucketTaggingRequest request) =>
         throw S3Errors.NotImplemented("DeleteBucketTagging");
 
-    public virtual Task<DeleteBucketWebsiteOutput> DeleteBucketWebsiteAsync(DeleteBucketWebsiteRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteBucketWebsiteOutput DeleteBucketWebsite(DeleteBucketWebsiteRequest request) =>
         throw S3Errors.NotImplemented("DeleteBucketWebsite");
 
-    public virtual Task<DeleteObjectOutput> DeleteObjectAsync(DeleteObjectRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteObjectOutput DeleteObject(DeleteObjectRequest request) =>
         throw S3Errors.NotImplemented("DeleteObject");
 
-    public virtual Task<DeleteObjectAnnotationOutput> DeleteObjectAnnotationAsync(DeleteObjectAnnotationRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteObjectAnnotationOutput DeleteObjectAnnotation(DeleteObjectAnnotationRequest request) =>
         throw S3Errors.NotImplemented("DeleteObjectAnnotation");
 
-    public virtual Task<DeleteObjectTaggingOutput> DeleteObjectTaggingAsync(DeleteObjectTaggingRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteObjectTaggingOutput DeleteObjectTagging(DeleteObjectTaggingRequest request) =>
         throw S3Errors.NotImplemented("DeleteObjectTagging");
 
-    public virtual Task<DeleteObjectsOutput> DeleteObjectsAsync(DeleteObjectsRequest request, CancellationToken cancellationToken) =>
+    public virtual DeleteObjectsOutput DeleteObjects(DeleteObjectsRequest request) =>
         throw S3Errors.NotImplemented("DeleteObjects");
 
-    public virtual Task<DeletePublicAccessBlockOutput> DeletePublicAccessBlockAsync(DeletePublicAccessBlockRequest request, CancellationToken cancellationToken) =>
+    public virtual DeletePublicAccessBlockOutput DeletePublicAccessBlock(DeletePublicAccessBlockRequest request) =>
         throw S3Errors.NotImplemented("DeletePublicAccessBlock");
 
-    public virtual Task<GetBucketAbacOutput> GetBucketAbacAsync(GetBucketAbacRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketAbacOutput GetBucketAbac(GetBucketAbacRequest request) =>
         throw S3Errors.NotImplemented("GetBucketAbac");
 
-    public virtual Task<GetBucketAccelerateConfigurationOutput> GetBucketAccelerateConfigurationAsync(GetBucketAccelerateConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketAccelerateConfigurationOutput GetBucketAccelerateConfiguration(GetBucketAccelerateConfigurationRequest request) =>
         throw S3Errors.NotImplemented("GetBucketAccelerateConfiguration");
 
-    public virtual Task<GetBucketAclOutput> GetBucketAclAsync(GetBucketAclRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketAclOutput GetBucketAcl(GetBucketAclRequest request) =>
         throw S3Errors.NotImplemented("GetBucketAcl");
 
-    public virtual Task<GetBucketAnalyticsConfigurationOutput> GetBucketAnalyticsConfigurationAsync(GetBucketAnalyticsConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketAnalyticsConfigurationOutput GetBucketAnalyticsConfiguration(GetBucketAnalyticsConfigurationRequest request) =>
         throw S3Errors.NotImplemented("GetBucketAnalyticsConfiguration");
 
-    public virtual Task<GetBucketCorsOutput> GetBucketCorsAsync(GetBucketCorsRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketCorsOutput GetBucketCors(GetBucketCorsRequest request) =>
         throw S3Errors.NotImplemented("GetBucketCors");
 
-    public virtual Task<GetBucketDefaultStorageClassOutput> GetBucketDefaultStorageClassAsync(GetBucketDefaultStorageClassRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketDefaultStorageClassOutput GetBucketDefaultStorageClass(GetBucketDefaultStorageClassRequest request) =>
         throw S3Errors.NotImplemented("GetBucketDefaultStorageClass");
 
-    public virtual Task<GetBucketEncryptionOutput> GetBucketEncryptionAsync(GetBucketEncryptionRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketEncryptionOutput GetBucketEncryption(GetBucketEncryptionRequest request) =>
         throw S3Errors.NotImplemented("GetBucketEncryption");
 
-    public virtual Task<GetBucketIntelligentTieringConfigurationOutput> GetBucketIntelligentTieringConfigurationAsync(GetBucketIntelligentTieringConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketIntelligentTieringConfigurationOutput GetBucketIntelligentTieringConfiguration(GetBucketIntelligentTieringConfigurationRequest request) =>
         throw S3Errors.NotImplemented("GetBucketIntelligentTieringConfiguration");
 
-    public virtual Task<GetBucketInventoryConfigurationOutput> GetBucketInventoryConfigurationAsync(GetBucketInventoryConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketInventoryConfigurationOutput GetBucketInventoryConfiguration(GetBucketInventoryConfigurationRequest request) =>
         throw S3Errors.NotImplemented("GetBucketInventoryConfiguration");
 
-    public virtual Task<GetBucketLifecycleOutput> GetBucketLifecycleAsync(GetBucketLifecycleRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketLifecycleOutput GetBucketLifecycle(GetBucketLifecycleRequest request) =>
         throw S3Errors.NotImplemented("GetBucketLifecycle");
 
-    public virtual Task<GetBucketLifecycleConfigurationOutput> GetBucketLifecycleConfigurationAsync(GetBucketLifecycleConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketLifecycleConfigurationOutput GetBucketLifecycleConfiguration(GetBucketLifecycleConfigurationRequest request) =>
         throw S3Errors.NotImplemented("GetBucketLifecycleConfiguration");
 
-    public virtual Task<GetBucketLocationOutput> GetBucketLocationAsync(GetBucketLocationRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketLocationOutput GetBucketLocation(GetBucketLocationRequest request) =>
         throw S3Errors.NotImplemented("GetBucketLocation");
 
-    public virtual Task<GetBucketLoggingOutput> GetBucketLoggingAsync(GetBucketLoggingRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketLoggingOutput GetBucketLogging(GetBucketLoggingRequest request) =>
         throw S3Errors.NotImplemented("GetBucketLogging");
 
-    public virtual Task<GetBucketMetadataConfigurationOutput> GetBucketMetadataConfigurationAsync(GetBucketMetadataConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketMetadataConfigurationOutput GetBucketMetadataConfiguration(GetBucketMetadataConfigurationRequest request) =>
         throw S3Errors.NotImplemented("GetBucketMetadataConfiguration");
 
-    public virtual Task<GetBucketMetadataTableConfigurationOutput> GetBucketMetadataTableConfigurationAsync(GetBucketMetadataTableConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketMetadataTableConfigurationOutput GetBucketMetadataTableConfiguration(GetBucketMetadataTableConfigurationRequest request) =>
         throw S3Errors.NotImplemented("GetBucketMetadataTableConfiguration");
 
-    public virtual Task<GetBucketMetricsConfigurationOutput> GetBucketMetricsConfigurationAsync(GetBucketMetricsConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketMetricsConfigurationOutput GetBucketMetricsConfiguration(GetBucketMetricsConfigurationRequest request) =>
         throw S3Errors.NotImplemented("GetBucketMetricsConfiguration");
 
-    public virtual Task<NotificationConfigurationDeprecated> GetBucketNotificationAsync(GetBucketNotificationConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual NotificationConfigurationDeprecated GetBucketNotification(GetBucketNotificationConfigurationRequest request) =>
         throw S3Errors.NotImplemented("GetBucketNotification");
 
-    public virtual Task<NotificationConfiguration> GetBucketNotificationConfigurationAsync(GetBucketNotificationConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual NotificationConfiguration GetBucketNotificationConfiguration(GetBucketNotificationConfigurationRequest request) =>
         throw S3Errors.NotImplemented("GetBucketNotificationConfiguration");
 
-    public virtual Task<GetBucketOwnershipControlsOutput> GetBucketOwnershipControlsAsync(GetBucketOwnershipControlsRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketOwnershipControlsOutput GetBucketOwnershipControls(GetBucketOwnershipControlsRequest request) =>
         throw S3Errors.NotImplemented("GetBucketOwnershipControls");
 
-    public virtual Task<GetBucketPolicyOutput> GetBucketPolicyAsync(GetBucketPolicyRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketPolicyOutput GetBucketPolicy(GetBucketPolicyRequest request) =>
         throw S3Errors.NotImplemented("GetBucketPolicy");
 
-    public virtual Task<GetBucketPolicyStatusOutput> GetBucketPolicyStatusAsync(GetBucketPolicyStatusRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketPolicyStatusOutput GetBucketPolicyStatus(GetBucketPolicyStatusRequest request) =>
         throw S3Errors.NotImplemented("GetBucketPolicyStatus");
 
-    public virtual Task<GetBucketReplicationOutput> GetBucketReplicationAsync(GetBucketReplicationRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketReplicationOutput GetBucketReplication(GetBucketReplicationRequest request) =>
         throw S3Errors.NotImplemented("GetBucketReplication");
 
-    public virtual Task<GetBucketRequestPaymentOutput> GetBucketRequestPaymentAsync(GetBucketRequestPaymentRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketRequestPaymentOutput GetBucketRequestPayment(GetBucketRequestPaymentRequest request) =>
         throw S3Errors.NotImplemented("GetBucketRequestPayment");
 
-    public virtual Task<GetBucketTaggingOutput> GetBucketTaggingAsync(GetBucketTaggingRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketTaggingOutput GetBucketTagging(GetBucketTaggingRequest request) =>
         throw S3Errors.NotImplemented("GetBucketTagging");
 
-    public virtual Task<GetBucketVersioningOutput> GetBucketVersioningAsync(GetBucketVersioningRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketVersioningOutput GetBucketVersioning(GetBucketVersioningRequest request) =>
         throw S3Errors.NotImplemented("GetBucketVersioning");
 
-    public virtual Task<GetBucketWebsiteOutput> GetBucketWebsiteAsync(GetBucketWebsiteRequest request, CancellationToken cancellationToken) =>
+    public virtual GetBucketWebsiteOutput GetBucketWebsite(GetBucketWebsiteRequest request) =>
         throw S3Errors.NotImplemented("GetBucketWebsite");
 
-    public virtual Task<GetObjectOutput> GetObjectAsync(GetObjectRequest request, CancellationToken cancellationToken) =>
+    public virtual GetObjectOutput GetObject(GetObjectRequest request) =>
         throw S3Errors.NotImplemented("GetObject");
 
-    public virtual Task<GetObjectAclOutput> GetObjectAclAsync(GetObjectAclRequest request, CancellationToken cancellationToken) =>
+    public virtual GetObjectAclOutput GetObjectAcl(GetObjectAclRequest request) =>
         throw S3Errors.NotImplemented("GetObjectAcl");
 
-    public virtual Task<GetObjectAnnotationOutput> GetObjectAnnotationAsync(GetObjectAnnotationRequest request, CancellationToken cancellationToken) =>
+    public virtual GetObjectAnnotationOutput GetObjectAnnotation(GetObjectAnnotationRequest request) =>
         throw S3Errors.NotImplemented("GetObjectAnnotation");
 
-    public virtual Task<GetObjectAttributesOutput> GetObjectAttributesAsync(GetObjectAttributesRequest request, CancellationToken cancellationToken) =>
+    public virtual GetObjectAttributesOutput GetObjectAttributes(GetObjectAttributesRequest request) =>
         throw S3Errors.NotImplemented("GetObjectAttributes");
 
-    public virtual Task<GetObjectLegalHoldOutput> GetObjectLegalHoldAsync(GetObjectLegalHoldRequest request, CancellationToken cancellationToken) =>
+    public virtual GetObjectLegalHoldOutput GetObjectLegalHold(GetObjectLegalHoldRequest request) =>
         throw S3Errors.NotImplemented("GetObjectLegalHold");
 
-    public virtual Task<GetObjectLockConfigurationOutput> GetObjectLockConfigurationAsync(GetObjectLockConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual GetObjectLockConfigurationOutput GetObjectLockConfiguration(GetObjectLockConfigurationRequest request) =>
         throw S3Errors.NotImplemented("GetObjectLockConfiguration");
 
-    public virtual Task<GetObjectRetentionOutput> GetObjectRetentionAsync(GetObjectRetentionRequest request, CancellationToken cancellationToken) =>
+    public virtual GetObjectRetentionOutput GetObjectRetention(GetObjectRetentionRequest request) =>
         throw S3Errors.NotImplemented("GetObjectRetention");
 
-    public virtual Task<GetObjectTaggingOutput> GetObjectTaggingAsync(GetObjectTaggingRequest request, CancellationToken cancellationToken) =>
+    public virtual GetObjectTaggingOutput GetObjectTagging(GetObjectTaggingRequest request) =>
         throw S3Errors.NotImplemented("GetObjectTagging");
 
-    public virtual Task<GetObjectTorrentOutput> GetObjectTorrentAsync(GetObjectTorrentRequest request, CancellationToken cancellationToken) =>
+    public virtual GetObjectTorrentOutput GetObjectTorrent(GetObjectTorrentRequest request) =>
         throw S3Errors.NotImplemented("GetObjectTorrent");
 
-    public virtual Task<GetPartOutput> GetPartAsync(GetPartRequest request, CancellationToken cancellationToken) =>
+    public virtual GetPartOutput GetPart(GetPartRequest request) =>
         throw S3Errors.NotImplemented("GetPart");
 
-    public virtual Task<GetPublicAccessBlockOutput> GetPublicAccessBlockAsync(GetPublicAccessBlockRequest request, CancellationToken cancellationToken) =>
+    public virtual GetPublicAccessBlockOutput GetPublicAccessBlock(GetPublicAccessBlockRequest request) =>
         throw S3Errors.NotImplemented("GetPublicAccessBlock");
 
-    public virtual Task<HeadBucketOutput> HeadBucketAsync(HeadBucketRequest request, CancellationToken cancellationToken) =>
+    public virtual HeadBucketOutput HeadBucket(HeadBucketRequest request) =>
         throw S3Errors.NotImplemented("HeadBucket");
 
-    public virtual Task<HeadObjectOutput> HeadObjectAsync(HeadObjectRequest request, CancellationToken cancellationToken) =>
+    public virtual HeadObjectOutput HeadObject(HeadObjectRequest request) =>
         throw S3Errors.NotImplemented("HeadObject");
 
-    public virtual Task<ListBucketAnalyticsConfigurationsOutput> ListBucketAnalyticsConfigurationsAsync(ListBucketAnalyticsConfigurationsRequest request, CancellationToken cancellationToken) =>
+    public virtual ListBucketAnalyticsConfigurationsOutput ListBucketAnalyticsConfigurations(ListBucketAnalyticsConfigurationsRequest request) =>
         throw S3Errors.NotImplemented("ListBucketAnalyticsConfigurations");
 
-    public virtual Task<ListBucketIntelligentTieringConfigurationsOutput> ListBucketIntelligentTieringConfigurationsAsync(ListBucketIntelligentTieringConfigurationsRequest request, CancellationToken cancellationToken) =>
+    public virtual ListBucketIntelligentTieringConfigurationsOutput ListBucketIntelligentTieringConfigurations(ListBucketIntelligentTieringConfigurationsRequest request) =>
         throw S3Errors.NotImplemented("ListBucketIntelligentTieringConfigurations");
 
-    public virtual Task<ListBucketInventoryConfigurationsOutput> ListBucketInventoryConfigurationsAsync(ListBucketInventoryConfigurationsRequest request, CancellationToken cancellationToken) =>
+    public virtual ListBucketInventoryConfigurationsOutput ListBucketInventoryConfigurations(ListBucketInventoryConfigurationsRequest request) =>
         throw S3Errors.NotImplemented("ListBucketInventoryConfigurations");
 
-    public virtual Task<ListBucketMetricsConfigurationsOutput> ListBucketMetricsConfigurationsAsync(ListBucketMetricsConfigurationsRequest request, CancellationToken cancellationToken) =>
+    public virtual ListBucketMetricsConfigurationsOutput ListBucketMetricsConfigurations(ListBucketMetricsConfigurationsRequest request) =>
         throw S3Errors.NotImplemented("ListBucketMetricsConfigurations");
 
-    public virtual Task<ListBucketsOutput> ListBucketsAsync(ListBucketsRequest request, CancellationToken cancellationToken) =>
+    public virtual ListBucketsOutput ListBuckets(ListBucketsRequest request) =>
         throw S3Errors.NotImplemented("ListBuckets");
 
-    public virtual Task<ListDirectoryBucketsOutput> ListDirectoryBucketsAsync(ListDirectoryBucketsRequest request, CancellationToken cancellationToken) =>
+    public virtual ListDirectoryBucketsOutput ListDirectoryBuckets(ListDirectoryBucketsRequest request) =>
         throw S3Errors.NotImplemented("ListDirectoryBuckets");
 
-    public virtual Task<ListMultipartUploadsOutput> ListMultipartUploadsAsync(ListMultipartUploadsRequest request, CancellationToken cancellationToken) =>
+    public virtual ListMultipartUploadsOutput ListMultipartUploads(ListMultipartUploadsRequest request) =>
         throw S3Errors.NotImplemented("ListMultipartUploads");
 
-    public virtual Task<ListObjectAnnotationsOutput> ListObjectAnnotationsAsync(ListObjectAnnotationsRequest request, CancellationToken cancellationToken) =>
+    public virtual ListObjectAnnotationsOutput ListObjectAnnotations(ListObjectAnnotationsRequest request) =>
         throw S3Errors.NotImplemented("ListObjectAnnotations");
 
-    public virtual Task<ListObjectVersionsOutput> ListObjectVersionsAsync(ListObjectVersionsRequest request, CancellationToken cancellationToken) =>
+    public virtual ListObjectVersionsOutput ListObjectVersions(ListObjectVersionsRequest request) =>
         throw S3Errors.NotImplemented("ListObjectVersions");
 
-    public virtual Task<ListObjectsOutput> ListObjectsAsync(ListObjectsRequest request, CancellationToken cancellationToken) =>
+    public virtual ListObjectsOutput ListObjects(ListObjectsRequest request) =>
         throw S3Errors.NotImplemented("ListObjects");
 
-    public virtual Task<ListObjectsV2Output> ListObjectsV2Async(ListObjectsV2Request request, CancellationToken cancellationToken) =>
+    public virtual ListObjectsV2Output ListObjectsV2(ListObjectsV2Request request) =>
         throw S3Errors.NotImplemented("ListObjectsV2");
 
-    public virtual Task<ListPartsOutput> ListPartsAsync(ListPartsRequest request, CancellationToken cancellationToken) =>
+    public virtual ListPartsOutput ListParts(ListPartsRequest request) =>
         throw S3Errors.NotImplemented("ListParts");
 
-    public virtual Task<PutBucketAbacOutput> PutBucketAbacAsync(PutBucketAbacRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketAbacOutput PutBucketAbac(PutBucketAbacRequest request) =>
         throw S3Errors.NotImplemented("PutBucketAbac");
 
-    public virtual Task<PutBucketAccelerateConfigurationOutput> PutBucketAccelerateConfigurationAsync(PutBucketAccelerateConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketAccelerateConfigurationOutput PutBucketAccelerateConfiguration(PutBucketAccelerateConfigurationRequest request) =>
         throw S3Errors.NotImplemented("PutBucketAccelerateConfiguration");
 
-    public virtual Task<PutBucketAclOutput> PutBucketAclAsync(PutBucketAclRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketAclOutput PutBucketAcl(PutBucketAclRequest request) =>
         throw S3Errors.NotImplemented("PutBucketAcl");
 
-    public virtual Task<PutBucketAnalyticsConfigurationOutput> PutBucketAnalyticsConfigurationAsync(PutBucketAnalyticsConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketAnalyticsConfigurationOutput PutBucketAnalyticsConfiguration(PutBucketAnalyticsConfigurationRequest request) =>
         throw S3Errors.NotImplemented("PutBucketAnalyticsConfiguration");
 
-    public virtual Task<PutBucketCorsOutput> PutBucketCorsAsync(PutBucketCorsRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketCorsOutput PutBucketCors(PutBucketCorsRequest request) =>
         throw S3Errors.NotImplemented("PutBucketCors");
 
-    public virtual Task<PutBucketDefaultStorageClassOutput> PutBucketDefaultStorageClassAsync(PutBucketDefaultStorageClassRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketDefaultStorageClassOutput PutBucketDefaultStorageClass(PutBucketDefaultStorageClassRequest request) =>
         throw S3Errors.NotImplemented("PutBucketDefaultStorageClass");
 
-    public virtual Task<PutBucketEncryptionOutput> PutBucketEncryptionAsync(PutBucketEncryptionRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketEncryptionOutput PutBucketEncryption(PutBucketEncryptionRequest request) =>
         throw S3Errors.NotImplemented("PutBucketEncryption");
 
-    public virtual Task<PutBucketIntelligentTieringConfigurationOutput> PutBucketIntelligentTieringConfigurationAsync(PutBucketIntelligentTieringConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketIntelligentTieringConfigurationOutput PutBucketIntelligentTieringConfiguration(PutBucketIntelligentTieringConfigurationRequest request) =>
         throw S3Errors.NotImplemented("PutBucketIntelligentTieringConfiguration");
 
-    public virtual Task<PutBucketInventoryConfigurationOutput> PutBucketInventoryConfigurationAsync(PutBucketInventoryConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketInventoryConfigurationOutput PutBucketInventoryConfiguration(PutBucketInventoryConfigurationRequest request) =>
         throw S3Errors.NotImplemented("PutBucketInventoryConfiguration");
 
-    public virtual Task<PutBucketLifecycleOutput> PutBucketLifecycleAsync(PutBucketLifecycleRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketLifecycleOutput PutBucketLifecycle(PutBucketLifecycleRequest request) =>
         throw S3Errors.NotImplemented("PutBucketLifecycle");
 
-    public virtual Task<PutBucketLifecycleConfigurationOutput> PutBucketLifecycleConfigurationAsync(PutBucketLifecycleConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketLifecycleConfigurationOutput PutBucketLifecycleConfiguration(PutBucketLifecycleConfigurationRequest request) =>
         throw S3Errors.NotImplemented("PutBucketLifecycleConfiguration");
 
-    public virtual Task<PutBucketLoggingOutput> PutBucketLoggingAsync(PutBucketLoggingRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketLoggingOutput PutBucketLogging(PutBucketLoggingRequest request) =>
         throw S3Errors.NotImplemented("PutBucketLogging");
 
-    public virtual Task<PutBucketMetricsConfigurationOutput> PutBucketMetricsConfigurationAsync(PutBucketMetricsConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketMetricsConfigurationOutput PutBucketMetricsConfiguration(PutBucketMetricsConfigurationRequest request) =>
         throw S3Errors.NotImplemented("PutBucketMetricsConfiguration");
 
-    public virtual Task<PutBucketNotificationOutput> PutBucketNotificationAsync(PutBucketNotificationRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketNotificationOutput PutBucketNotification(PutBucketNotificationRequest request) =>
         throw S3Errors.NotImplemented("PutBucketNotification");
 
-    public virtual Task<PutBucketNotificationConfigurationOutput> PutBucketNotificationConfigurationAsync(PutBucketNotificationConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketNotificationConfigurationOutput PutBucketNotificationConfiguration(PutBucketNotificationConfigurationRequest request) =>
         throw S3Errors.NotImplemented("PutBucketNotificationConfiguration");
 
-    public virtual Task<PutBucketOwnershipControlsOutput> PutBucketOwnershipControlsAsync(PutBucketOwnershipControlsRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketOwnershipControlsOutput PutBucketOwnershipControls(PutBucketOwnershipControlsRequest request) =>
         throw S3Errors.NotImplemented("PutBucketOwnershipControls");
 
-    public virtual Task<PutBucketPolicyOutput> PutBucketPolicyAsync(PutBucketPolicyRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketPolicyOutput PutBucketPolicy(PutBucketPolicyRequest request) =>
         throw S3Errors.NotImplemented("PutBucketPolicy");
 
-    public virtual Task<PutBucketReplicationOutput> PutBucketReplicationAsync(PutBucketReplicationRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketReplicationOutput PutBucketReplication(PutBucketReplicationRequest request) =>
         throw S3Errors.NotImplemented("PutBucketReplication");
 
-    public virtual Task<PutBucketRequestPaymentOutput> PutBucketRequestPaymentAsync(PutBucketRequestPaymentRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketRequestPaymentOutput PutBucketRequestPayment(PutBucketRequestPaymentRequest request) =>
         throw S3Errors.NotImplemented("PutBucketRequestPayment");
 
-    public virtual Task<PutBucketTaggingOutput> PutBucketTaggingAsync(PutBucketTaggingRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketTaggingOutput PutBucketTagging(PutBucketTaggingRequest request) =>
         throw S3Errors.NotImplemented("PutBucketTagging");
 
-    public virtual Task<PutBucketVersioningOutput> PutBucketVersioningAsync(PutBucketVersioningRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketVersioningOutput PutBucketVersioning(PutBucketVersioningRequest request) =>
         throw S3Errors.NotImplemented("PutBucketVersioning");
 
-    public virtual Task<PutBucketWebsiteOutput> PutBucketWebsiteAsync(PutBucketWebsiteRequest request, CancellationToken cancellationToken) =>
+    public virtual PutBucketWebsiteOutput PutBucketWebsite(PutBucketWebsiteRequest request) =>
         throw S3Errors.NotImplemented("PutBucketWebsite");
 
-    public virtual Task<PutObjectOutput> PutObjectAsync(PutObjectRequest request, CancellationToken cancellationToken) =>
+    public virtual PutObjectOutput PutObject(PutObjectRequest request) =>
         throw S3Errors.NotImplemented("PutObject");
 
-    public virtual Task<PutObjectAclOutput> PutObjectAclAsync(PutObjectAclRequest request, CancellationToken cancellationToken) =>
+    public virtual PutObjectAclOutput PutObjectAcl(PutObjectAclRequest request) =>
         throw S3Errors.NotImplemented("PutObjectAcl");
 
-    public virtual Task<PutObjectAnnotationOutput> PutObjectAnnotationAsync(PutObjectAnnotationRequest request, CancellationToken cancellationToken) =>
+    public virtual PutObjectAnnotationOutput PutObjectAnnotation(PutObjectAnnotationRequest request) =>
         throw S3Errors.NotImplemented("PutObjectAnnotation");
 
-    public virtual Task<PutObjectLegalHoldOutput> PutObjectLegalHoldAsync(PutObjectLegalHoldRequest request, CancellationToken cancellationToken) =>
+    public virtual PutObjectLegalHoldOutput PutObjectLegalHold(PutObjectLegalHoldRequest request) =>
         throw S3Errors.NotImplemented("PutObjectLegalHold");
 
-    public virtual Task<PutObjectLockConfigurationOutput> PutObjectLockConfigurationAsync(PutObjectLockConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual PutObjectLockConfigurationOutput PutObjectLockConfiguration(PutObjectLockConfigurationRequest request) =>
         throw S3Errors.NotImplemented("PutObjectLockConfiguration");
 
-    public virtual Task<PutObjectRetentionOutput> PutObjectRetentionAsync(PutObjectRetentionRequest request, CancellationToken cancellationToken) =>
+    public virtual PutObjectRetentionOutput PutObjectRetention(PutObjectRetentionRequest request) =>
         throw S3Errors.NotImplemented("PutObjectRetention");
 
-    public virtual Task<PutObjectTaggingOutput> PutObjectTaggingAsync(PutObjectTaggingRequest request, CancellationToken cancellationToken) =>
+    public virtual PutObjectTaggingOutput PutObjectTagging(PutObjectTaggingRequest request) =>
         throw S3Errors.NotImplemented("PutObjectTagging");
 
-    public virtual Task<PutPublicAccessBlockOutput> PutPublicAccessBlockAsync(PutPublicAccessBlockRequest request, CancellationToken cancellationToken) =>
+    public virtual PutPublicAccessBlockOutput PutPublicAccessBlock(PutPublicAccessBlockRequest request) =>
         throw S3Errors.NotImplemented("PutPublicAccessBlock");
 
-    public virtual Task<RenameObjectOutput> RenameObjectAsync(RenameObjectRequest request, CancellationToken cancellationToken) =>
+    public virtual RenameObjectOutput RenameObject(RenameObjectRequest request) =>
         throw S3Errors.NotImplemented("RenameObject");
 
-    public virtual Task<RestoreObjectOutput> RestoreObjectAsync(RestoreObjectRequest request, CancellationToken cancellationToken) =>
+    public virtual RestoreObjectOutput RestoreObject(RestoreObjectRequest request) =>
         throw S3Errors.NotImplemented("RestoreObject");
 
-    public virtual Task<SelectObjectContentOutput> SelectObjectContentAsync(SelectObjectContentRequest request, CancellationToken cancellationToken) =>
+    public virtual SelectObjectContentOutput SelectObjectContent(SelectObjectContentRequest request) =>
         throw S3Errors.NotImplemented("SelectObjectContent");
 
-    public virtual Task<UpdateBucketMetadataAnnotationTableConfigurationOutput> UpdateBucketMetadataAnnotationTableConfigurationAsync(UpdateBucketMetadataAnnotationTableConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual UpdateBucketMetadataAnnotationTableConfigurationOutput UpdateBucketMetadataAnnotationTableConfiguration(UpdateBucketMetadataAnnotationTableConfigurationRequest request) =>
         throw S3Errors.NotImplemented("UpdateBucketMetadataAnnotationTableConfiguration");
 
-    public virtual Task<UpdateBucketMetadataInventoryTableConfigurationOutput> UpdateBucketMetadataInventoryTableConfigurationAsync(UpdateBucketMetadataInventoryTableConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual UpdateBucketMetadataInventoryTableConfigurationOutput UpdateBucketMetadataInventoryTableConfiguration(UpdateBucketMetadataInventoryTableConfigurationRequest request) =>
         throw S3Errors.NotImplemented("UpdateBucketMetadataInventoryTableConfiguration");
 
-    public virtual Task<UpdateBucketMetadataJournalTableConfigurationOutput> UpdateBucketMetadataJournalTableConfigurationAsync(UpdateBucketMetadataJournalTableConfigurationRequest request, CancellationToken cancellationToken) =>
+    public virtual UpdateBucketMetadataJournalTableConfigurationOutput UpdateBucketMetadataJournalTableConfiguration(UpdateBucketMetadataJournalTableConfigurationRequest request) =>
         throw S3Errors.NotImplemented("UpdateBucketMetadataJournalTableConfiguration");
 
-    public virtual Task<UpdateObjectEncryptionResponse> UpdateObjectEncryptionAsync(UpdateObjectEncryptionRequest request, CancellationToken cancellationToken) =>
+    public virtual UpdateObjectEncryptionResponse UpdateObjectEncryption(UpdateObjectEncryptionRequest request) =>
         throw S3Errors.NotImplemented("UpdateObjectEncryption");
 
-    public virtual Task<UploadPartOutput> UploadPartAsync(UploadPartRequest request, CancellationToken cancellationToken) =>
+    public virtual UploadPartOutput UploadPart(UploadPartRequest request) =>
         throw S3Errors.NotImplemented("UploadPart");
 
-    public virtual Task<UploadPartCopyOutput> UploadPartCopyAsync(UploadPartCopyRequest request, CancellationToken cancellationToken) =>
+    public virtual UploadPartCopyOutput UploadPartCopy(UploadPartCopyRequest request) =>
         throw S3Errors.NotImplemented("UploadPartCopy");
 
-    public virtual Task<WriteGetObjectResponseOutput> WriteGetObjectResponseAsync(WriteGetObjectResponseRequest request, CancellationToken cancellationToken) =>
+    public virtual WriteGetObjectResponseOutput WriteGetObjectResponse(WriteGetObjectResponseRequest request) =>
         throw S3Errors.NotImplemented("WriteGetObjectResponse");
 
 }

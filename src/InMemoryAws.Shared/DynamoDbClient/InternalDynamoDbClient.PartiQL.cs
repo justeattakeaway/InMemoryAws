@@ -11,7 +11,7 @@ internal sealed partial class InternalDynamoDbClient
     private const int MaxBatchStatements = 25;
     private const int MaxTransactionStatements = 100;
 
-    public Task<ExecuteStatementResponse> ExecuteStatementAsync(ExecuteStatementRequest request, CancellationToken cancellationToken = default)
+    public ExecuteStatementResponse ExecuteStatement(ExecuteStatementRequest request)
     {
         CheckReturnValuesOnConditionCheckFailure(request.ReturnValuesOnConditionCheckFailure);
         var statement = PartiQLParser.ParseDeferringSourceChecks(request.Statement!, request.Parameters);
@@ -33,7 +33,7 @@ internal sealed partial class InternalDynamoDbClient
             Record("PartiQL" + StatementVerb(statement), table.Arn);
             if (statement is PartiQLSelect select)
             {
-                return Task.FromResult(Select(table, select, request));
+                return Select(table, select, request);
             }
 
             var write = PlanWrite(table, statement, request.ReturnValuesOnConditionCheckFailure == "ALL_OLD");
@@ -43,11 +43,11 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             ApplyWrite(write);
-            return Task.FromResult(new ExecuteStatementResponse
+            return new ExecuteStatementResponse
             {
                 Items = write.Returned is null ? [] : [write.Returned],
                 ConsumedCapacity = Consumed(request.ReturnConsumedCapacity, table, WriteUnits(table, write.Before, write.After), write: true, IndexWriteUnits(table, write.Before, write.After), vectorBytes: VectorWriteBytes(table, write.Before, write.After)),
-            });
+            };
         }
     }
 
@@ -600,7 +600,7 @@ internal sealed partial class InternalDynamoDbClient
         return pinned;
     }
 
-    public Task<BatchExecuteStatementResponse> BatchExecuteStatementAsync(BatchExecuteStatementRequest request, CancellationToken cancellationToken = default)
+    public BatchExecuteStatementResponse BatchExecuteStatement(BatchExecuteStatementRequest request)
     {
         var statements = request.Statements!;
         if (statements.Count > MaxBatchStatements)
@@ -733,15 +733,15 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             var capacity = units.Select(u => Consumed(request.ReturnConsumedCapacity, u.Key, u.Value, write: kinds == 1 && !parsed.First(p => p.Statement is not null).Statement!.IsRead, indexUnits.TryGetValue(u.Key, out var indexes) ? indexes : null, vectorBytes: vectorBytes.TryGetValue(u.Key, out var vectors) ? vectors : null)).Where(c => c is not null).Select(c => c!).ToList();
-            return Task.FromResult(new BatchExecuteStatementResponse
+            return new BatchExecuteStatementResponse
             {
                 Responses = responses,
                 ConsumedCapacity = capacity.Count > 0 ? capacity : null,
-            });
+            };
         }
     }
 
-    public Task<ExecuteTransactionResponse> ExecuteTransactionAsync(ExecuteTransactionRequest request, CancellationToken cancellationToken = default)
+    public ExecuteTransactionResponse ExecuteTransaction(ExecuteTransactionRequest request)
     {
         var transactStatements = request.TransactStatements!;
         if (transactStatements.Count > MaxTransactionStatements)
@@ -807,7 +807,7 @@ internal sealed partial class InternalDynamoDbClient
                         .Where(c => c is not null)
                         .Select(c => c!)
                         .ToList();
-                    return Task.FromResult(new ExecuteTransactionResponse { Responses = [], ConsumedCapacity = replayed.Count > 0 ? replayed : null });
+                    return new ExecuteTransactionResponse { Responses = [], ConsumedCapacity = replayed.Count > 0 ? replayed : null };
                 }
             }
 
@@ -870,7 +870,7 @@ internal sealed partial class InternalDynamoDbClient
                 }
 
                 var readCapacity = readUnits.Select(u => Consumed(request.ReturnConsumedCapacity, u.Key, u.Value, write: false, transactional: true)).Where(c => c is not null).Select(c => c!).ToList();
-                return Task.FromResult(new ExecuteTransactionResponse { Responses = responses, ConsumedCapacity = readCapacity.Count > 0 ? readCapacity : null });
+                return new ExecuteTransactionResponse { Responses = responses, ConsumedCapacity = readCapacity.Count > 0 ? readCapacity : null };
             }
 
             var writes = new List<PlannedWrite>();
@@ -917,12 +917,12 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             var capacity = units.Select(u => Consumed(request.ReturnConsumedCapacity, u.Key, u.Value, write: true, indexUnits.TryGetValue(u.Key, out var indexes) ? indexes : null, transactional: true, vectorBytes.TryGetValue(u.Key, out var vectors) ? vectors : null)).Where(c => c is not null).Select(c => c!).ToList();
-            return Task.FromResult(new ExecuteTransactionResponse
+            return new ExecuteTransactionResponse
             {
                 // A write transaction answers only the items its RETURNING clauses asked for.
                 Responses = writes.Where(w => w.Returned is not null).Select(w => new ItemResponse { Item = w.Returned }).ToList(),
                 ConsumedCapacity = capacity.Count > 0 ? capacity : null,
-            });
+            };
         }
     }
 

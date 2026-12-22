@@ -21,8 +21,10 @@ internal static partial class S3WireProtocol
     /// Serves one request, against <paramref name="cloud"/>. Only cancellation escapes: every failure
     /// is answered with S3's error document (or, for a HEAD request, the error's status alone).
     /// </summary>
-    public static async ValueTask<S3WireResponse> HandleAsync(S3WireRequest request, InMemoryAwsCloud cloud, CancellationToken cancellationToken)
+    public static S3WireResponse Handle(S3WireRequest request, InMemoryAwsCloud cloud, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (InternalS3Client.ServeWebsite(request, cloud) is { } website)
         {
             return website;
@@ -100,7 +102,7 @@ internal static partial class S3WireProtocol
                 }
                 else
                 {
-                    await DispatchAsync(operation, request, client, response, cancellationToken).ConfigureAwait(false);
+                    Dispatch(operation, request, client, response);
                     client.NoteConfigurationWrite(operation);
                 }
 

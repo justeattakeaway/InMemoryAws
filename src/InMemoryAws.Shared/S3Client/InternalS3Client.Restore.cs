@@ -34,7 +34,7 @@ internal sealed partial class InternalS3Client
     /// is <c>RestoreAlreadyInProgress</c>;
     /// an object that is not archived is <c>InvalidObjectState</c>.
     /// </summary>
-    public override Task<RestoreObjectOutput> RestoreObjectAsync(RestoreObjectRequest request, CancellationToken cancellationToken)
+    public override RestoreObjectOutput RestoreObject(RestoreObjectRequest request)
     {
         var restore = request.RestoreRequest ?? throw S3Errors.MalformedXml();
         if (restore.Type is not null)
@@ -103,7 +103,7 @@ internal sealed partial class InternalS3Client
                 ResponseStatus = 200;
             }
 
-            return Task.FromResult(new RestoreObjectOutput());
+            return new RestoreObjectOutput();
         }
     }
 

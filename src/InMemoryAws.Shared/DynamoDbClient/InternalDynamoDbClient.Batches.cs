@@ -21,7 +21,7 @@ internal sealed partial class InternalDynamoDbClient
     /// <summary>A BatchGetItem response carries at most 16 MB of items; the keys past that come back unprocessed.</summary>
     private const long MaxBatchGetResponseBytes = 16 * 1024 * 1024;
 
-    public Task<BatchGetItemResponse> BatchGetItemAsync(BatchGetItemRequest request, CancellationToken cancellationToken = default)
+    public BatchGetItemResponse BatchGetItem(BatchGetItemRequest request)
     {
         var requestItems = request.RequestItems!;
         var totalKeys = 0;
@@ -177,12 +177,12 @@ internal sealed partial class InternalDynamoDbClient
                 Record("BatchGetItem", table.Arn);
             }
 
-            return Task.FromResult(new BatchGetItemResponse
+            return new BatchGetItemResponse
             {
                 Responses = responses,
                 UnprocessedKeys = unprocessed,
                 ConsumedCapacity = capacity is { Count: > 0 } ? capacity : null,
-            });
+            };
         }
     }
 
@@ -254,7 +254,7 @@ internal sealed partial class InternalDynamoDbClient
         }
     }
 
-    public Task<BatchWriteItemResponse> BatchWriteItemAsync(BatchWriteItemRequest request, CancellationToken cancellationToken = default)
+    public BatchWriteItemResponse BatchWriteItem(BatchWriteItemRequest request)
     {
         var requestItems = request.RequestItems!;
         var totalRequests = 0;
@@ -449,12 +449,12 @@ internal sealed partial class InternalDynamoDbClient
                 }
             }
 
-            return Task.FromResult(new BatchWriteItemResponse
+            return new BatchWriteItemResponse
             {
                 UnprocessedItems = new Dictionary<string, List<WriteRequest>>(StringComparer.Ordinal),
                 ItemCollectionMetrics = wantsMetrics ? metrics : null,
                 ConsumedCapacity = capacity is { Count: > 0 } ? capacity : null,
-            });
+            };
         }
     }
 
@@ -546,7 +546,7 @@ internal sealed partial class InternalDynamoDbClient
         }
     }
 
-    public Task<TransactGetItemsResponse> TransactGetItemsAsync(TransactGetItemsRequest request, CancellationToken cancellationToken = default)
+    public TransactGetItemsResponse TransactGetItems(TransactGetItemsRequest request)
     {
         var items = request.TransactItems!;
         if (items.Count > MaxTransactItems)
@@ -641,11 +641,11 @@ internal sealed partial class InternalDynamoDbClient
                 }
             }
 
-            return Task.FromResult(new TransactGetItemsResponse
+            return new TransactGetItemsResponse
             {
                 Responses = responses,
                 ConsumedCapacity = capacity is { Count: > 0 } ? capacity : null,
-            });
+            };
         }
     }
 
@@ -692,7 +692,7 @@ internal sealed partial class InternalDynamoDbClient
         public bool Check => After is null && !Delete && !CreatesNothing;
     }
 
-    public Task<TransactWriteItemsResponse> TransactWriteItemsAsync(TransactWriteItemsRequest request, CancellationToken cancellationToken = default)
+    public TransactWriteItemsResponse TransactWriteItems(TransactWriteItemsRequest request)
     {
         var items = request.TransactItems!;
         if (items.Count > MaxTransactItems)
@@ -760,7 +760,7 @@ internal sealed partial class InternalDynamoDbClient
 
                     // The same request again: it already happened, so it writes nothing, and is billed
                     // as the transactional read of the items it addresses.
-                    return Task.FromResult(new TransactWriteItemsResponse { ConsumedCapacity = ReplayCapacity(request.ReturnConsumedCapacity, actions) });
+                    return new TransactWriteItemsResponse { ConsumedCapacity = ReplayCapacity(request.ReturnConsumedCapacity, actions) };
                 }
             }
 
@@ -881,11 +881,11 @@ internal sealed partial class InternalDynamoDbClient
                 }
             }
 
-            return Task.FromResult(new TransactWriteItemsResponse
+            return new TransactWriteItemsResponse
             {
                 ConsumedCapacity = capacity is { Count: > 0 } ? capacity : null,
                 ItemCollectionMetrics = metrics is { Count: > 0 } ? metrics : null,
-            });
+            };
         }
     }
 

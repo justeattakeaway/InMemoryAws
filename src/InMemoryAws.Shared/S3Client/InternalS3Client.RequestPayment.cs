@@ -5,7 +5,7 @@ namespace InMemoryAws.S3;
 /// <summary>Requester Pays: who pays for a bucket's requests (see <see cref="Authorize"/> for its enforcement).</summary>
 internal sealed partial class InternalS3Client
 {
-    public override Task<PutBucketRequestPaymentOutput> PutBucketRequestPaymentAsync(PutBucketRequestPaymentRequest request, CancellationToken cancellationToken)
+    public override PutBucketRequestPaymentOutput PutBucketRequestPayment(PutBucketRequestPaymentRequest request)
     {
         var payer = request.RequestPaymentConfiguration?.Payer;
         if (payer is not ("Requester" or "BucketOwner"))
@@ -16,15 +16,15 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             GetBucket(request.Bucket).Payer = payer;
-            return Task.FromResult(new PutBucketRequestPaymentOutput());
+            return new PutBucketRequestPaymentOutput();
         }
     }
 
-    public override Task<GetBucketRequestPaymentOutput> GetBucketRequestPaymentAsync(GetBucketRequestPaymentRequest request, CancellationToken cancellationToken)
+    public override GetBucketRequestPaymentOutput GetBucketRequestPayment(GetBucketRequestPaymentRequest request)
     {
         lock (Store.Gate)
         {
-            return Task.FromResult(new GetBucketRequestPaymentOutput { Payer = GetBucket(request.Bucket).Payer });
+            return new GetBucketRequestPaymentOutput { Payer = GetBucket(request.Bucket).Payer };
         }
     }
 }

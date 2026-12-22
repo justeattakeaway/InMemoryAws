@@ -29,7 +29,7 @@ internal sealed partial class InternalS3Client
     /// document (with an optional error document and routing rules). The bucket must exist before the
     /// configuration is checked.
     /// </summary>
-    public override Task<PutBucketWebsiteOutput> PutBucketWebsiteAsync(PutBucketWebsiteRequest request, CancellationToken cancellationToken)
+    public override PutBucketWebsiteOutput PutBucketWebsite(PutBucketWebsiteRequest request)
     {
         lock (Store.Gate)
         {
@@ -37,32 +37,32 @@ internal sealed partial class InternalS3Client
             var configuration = request.WebsiteConfiguration ?? throw S3Errors.MalformedXml();
             CheckWebsiteConfiguration(configuration);
             bucket.Website = configuration;
-            return Task.FromResult(new PutBucketWebsiteOutput());
+            return new PutBucketWebsiteOutput();
         }
     }
 
-    public override Task<GetBucketWebsiteOutput> GetBucketWebsiteAsync(GetBucketWebsiteRequest request, CancellationToken cancellationToken)
+    public override GetBucketWebsiteOutput GetBucketWebsite(GetBucketWebsiteRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             var website = bucket.Website ?? throw NoSuchWebsiteConfiguration(bucket.Name);
-            return Task.FromResult(new GetBucketWebsiteOutput
+            return new GetBucketWebsiteOutput
             {
                 RedirectAllRequestsTo = website.RedirectAllRequestsTo,
                 IndexDocument = website.IndexDocument,
                 ErrorDocument = website.ErrorDocument,
                 RoutingRules = website.RoutingRules,
-            });
+            };
         }
     }
 
-    public override Task<DeleteBucketWebsiteOutput> DeleteBucketWebsiteAsync(DeleteBucketWebsiteRequest request, CancellationToken cancellationToken)
+    public override DeleteBucketWebsiteOutput DeleteBucketWebsite(DeleteBucketWebsiteRequest request)
     {
         lock (Store.Gate)
         {
             GetBucket(request.Bucket).Website = null;
-            return Task.FromResult(new DeleteBucketWebsiteOutput());
+            return new DeleteBucketWebsiteOutput();
         }
     }
 

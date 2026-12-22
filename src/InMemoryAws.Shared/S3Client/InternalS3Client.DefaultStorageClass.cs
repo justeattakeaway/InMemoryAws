@@ -14,7 +14,7 @@ internal sealed partial class InternalS3Client
     /// a document without one, or with any other value, is <c>MalformedXML</c>. A directory bucket
     /// has no default (<c>NotImplemented</c>, in <see cref="CheckDirectoryOperation"/>).
     /// </summary>
-    public override Task<PutBucketDefaultStorageClassOutput> PutBucketDefaultStorageClassAsync(PutBucketDefaultStorageClassRequest request, CancellationToken cancellationToken)
+    public override PutBucketDefaultStorageClassOutput PutBucketDefaultStorageClass(PutBucketDefaultStorageClassRequest request)
     {
         lock (Store.Gate)
         {
@@ -27,20 +27,20 @@ internal sealed partial class InternalS3Client
 
             bucket.DefaultStorageClass = storageClass == "STANDARD" ? null : storageClass;
             bucket.DefaultStorageClassSet = true;
-            return Task.FromResult(new PutBucketDefaultStorageClassOutput());
+            return new PutBucketDefaultStorageClassOutput();
         }
     }
 
     /// <summary>The bucket's default storage class: <c>STANDARD</c> until another is set.</summary>
-    public override Task<GetBucketDefaultStorageClassOutput> GetBucketDefaultStorageClassAsync(GetBucketDefaultStorageClassRequest request, CancellationToken cancellationToken)
+    public override GetBucketDefaultStorageClassOutput GetBucketDefaultStorageClass(GetBucketDefaultStorageClassRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            return Task.FromResult(new GetBucketDefaultStorageClassOutput
+            return new GetBucketDefaultStorageClassOutput
             {
                 DefaultStorageClassConfiguration = new DefaultStorageClassConfiguration { DefaultStorageClass = bucket.DefaultStorageClass ?? "STANDARD" },
-            });
+            };
         }
     }
 

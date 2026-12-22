@@ -7,7 +7,7 @@ namespace InMemoryAws;
 /// <summary>Publish and PublishBatch.</summary>
 internal sealed partial class InternalSnsClient
 {
-    public Task<PublishResponse> PublishAsync(PublishRequest request, CancellationToken cancellationToken = default)
+    public PublishResponse Publish(PublishRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -27,11 +27,10 @@ internal sealed partial class InternalSnsClient
         var result = topic.Publish(request, SnsTracing.ForDelivery(TraceHeader, topic.TracingConfig));
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.Publish, topic.Arn);
-        return Task.FromResult(result);
+        return result;
     }
 
-    public Task<PublishBatchResponse> PublishBatchAsync(PublishBatchRequest request,
-        CancellationToken cancellationToken = default)
+    public PublishBatchResponse PublishBatch(PublishBatchRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -77,6 +76,6 @@ internal sealed partial class InternalSnsClient
         result.Failed = [.. failed, .. result.Failed ?? []];
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.PublishBatch, request.TopicArn);
-        return Task.FromResult(result);
+        return result;
     }
 }

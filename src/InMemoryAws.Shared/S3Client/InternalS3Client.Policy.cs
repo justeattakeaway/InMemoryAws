@@ -13,7 +13,7 @@ internal sealed partial class InternalS3Client
     /// <c>MalformedPolicy</c>, and a public one (see <see cref="ResourcePolicy.IsPublic"/>) is refused
     /// while the bucket's Block Public Access blocks public policies.
     /// </summary>
-    public override Task<PutBucketPolicyOutput> PutBucketPolicyAsync(PutBucketPolicyRequest request, CancellationToken cancellationToken)
+    public override PutBucketPolicyOutput PutBucketPolicy(PutBucketPolicyRequest request)
     {
         lock (Store.Gate)
         {
@@ -29,26 +29,26 @@ internal sealed partial class InternalS3Client
             }
 
             bucket.Policy = text;
-            return Task.FromResult(new PutBucketPolicyOutput());
+            return new PutBucketPolicyOutput();
         }
     }
 
-    public override Task<GetBucketPolicyOutput> GetBucketPolicyAsync(GetBucketPolicyRequest request, CancellationToken cancellationToken)
+    public override GetBucketPolicyOutput GetBucketPolicy(GetBucketPolicyRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            return Task.FromResult(new GetBucketPolicyOutput { Policy = bucket.Policy ?? throw NoSuchBucketPolicy(bucket) });
+            return new GetBucketPolicyOutput { Policy = bucket.Policy ?? throw NoSuchBucketPolicy(bucket) };
         }
     }
 
-    public override Task<DeleteBucketPolicyOutput> DeleteBucketPolicyAsync(DeleteBucketPolicyRequest request, CancellationToken cancellationToken)
+    public override DeleteBucketPolicyOutput DeleteBucketPolicy(DeleteBucketPolicyRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             bucket.Policy = null;
-            return Task.FromResult(new DeleteBucketPolicyOutput());
+            return new DeleteBucketPolicyOutput();
         }
     }
 
@@ -56,16 +56,16 @@ internal sealed partial class InternalS3Client
     /// Whether the bucket's policy is public. It describes the document, whatever Block Public Access
     /// currently enforces; a bucket with no policy is <c>NoSuchBucketPolicy</c>.
     /// </summary>
-    public override Task<GetBucketPolicyStatusOutput> GetBucketPolicyStatusAsync(GetBucketPolicyStatusRequest request, CancellationToken cancellationToken)
+    public override GetBucketPolicyStatusOutput GetBucketPolicyStatus(GetBucketPolicyStatusRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             var policy = bucket.Policy ?? throw NoSuchBucketPolicy(bucket);
-            return Task.FromResult(new GetBucketPolicyStatusOutput
+            return new GetBucketPolicyStatusOutput
             {
                 PolicyStatus = new PolicyStatus { IsPublic = ResourcePolicy.Parse(ResourcePolicyKind.Bucket, policy)?.IsPublic() == true },
-            });
+            };
         }
     }
 
@@ -73,7 +73,7 @@ internal sealed partial class InternalS3Client
     /// Sets the bucket's Block Public Access; a setting left out is <c>false</c>, and a document that
     /// names none is refused.
     /// </summary>
-    public override Task<PutPublicAccessBlockOutput> PutPublicAccessBlockAsync(PutPublicAccessBlockRequest request, CancellationToken cancellationToken)
+    public override PutPublicAccessBlockOutput PutPublicAccessBlock(PutPublicAccessBlockRequest request)
     {
         var configuration = request.PublicAccessBlockConfiguration ?? throw S3Errors.MalformedXml();
         lock (Store.Gate)
@@ -91,11 +91,11 @@ internal sealed partial class InternalS3Client
                 BlockPublicPolicy = configuration.BlockPublicPolicy == true,
                 RestrictPublicBuckets = configuration.RestrictPublicBuckets == true,
             };
-            return Task.FromResult(new PutPublicAccessBlockOutput());
+            return new PutPublicAccessBlockOutput();
         }
     }
 
-    public override Task<GetPublicAccessBlockOutput> GetPublicAccessBlockAsync(GetPublicAccessBlockRequest request, CancellationToken cancellationToken)
+    public override GetPublicAccessBlockOutput GetPublicAccessBlock(GetPublicAccessBlockRequest request)
     {
         lock (Store.Gate)
         {
@@ -106,7 +106,7 @@ internal sealed partial class InternalS3Client
                     "The public access block configuration was not found",
                     HttpStatusCode.NotFound,
                     ("BucketName", bucket.Name));
-            return Task.FromResult(new GetPublicAccessBlockOutput
+            return new GetPublicAccessBlockOutput
             {
                 PublicAccessBlockConfiguration = new PublicAccessBlockConfiguration
                 {
@@ -115,18 +115,18 @@ internal sealed partial class InternalS3Client
                     BlockPublicPolicy = configuration.BlockPublicPolicy,
                     RestrictPublicBuckets = configuration.RestrictPublicBuckets,
                 },
-            });
+            };
         }
     }
 
     /// <summary>Removes the bucket's Block Public Access, which then blocks nothing.</summary>
-    public override Task<DeletePublicAccessBlockOutput> DeletePublicAccessBlockAsync(DeletePublicAccessBlockRequest request, CancellationToken cancellationToken)
+    public override DeletePublicAccessBlockOutput DeletePublicAccessBlock(DeletePublicAccessBlockRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             bucket.PublicAccessBlock = null;
-            return Task.FromResult(new DeletePublicAccessBlockOutput());
+            return new DeletePublicAccessBlockOutput();
         }
     }
 

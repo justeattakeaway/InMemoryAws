@@ -21,7 +21,7 @@ internal sealed partial class InternalEventBridgeClient
     /// <summary>Marks a ListEventBuses <c>NextToken</c> as one this library issued.</summary>
     private const string ListEventBusesTokenPrefix = "event-bus:";
 
-    public Task<CreateEventBusResponse> CreateEventBusAsync(CreateEventBusRequest request, CancellationToken cancellationToken = default)
+    public CreateEventBusResponse CreateEventBus(CreateEventBusRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -69,17 +69,17 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "CreateEventBus", arn);
-        return Task.FromResult(new CreateEventBusResponse
+        return new CreateEventBusResponse
         {
             EventBusArn = arn,
             Description = created.Description,
             KmsKeyIdentifier = created.KmsKeyIdentifier,
             DeadLetterConfig = created.DeadLetterConfig,
             LogConfig = created.LogConfig
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<DeleteEventBusResponse> DeleteEventBusAsync(DeleteEventBusRequest request, CancellationToken cancellationToken = default)
+    public DeleteEventBusResponse DeleteEventBus(DeleteEventBusRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -101,10 +101,10 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "DeleteEventBus");
-        return Task.FromResult(new DeleteEventBusResponse().SetCommonProperties());
+        return new DeleteEventBusResponse().SetCommonProperties();
     }
 
-    public Task<DescribeEventBusResponse> DescribeEventBusAsync(DescribeEventBusRequest request, CancellationToken cancellationToken = default)
+    public DescribeEventBusResponse DescribeEventBus(DescribeEventBusRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -129,10 +129,10 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "DescribeEventBus", eventBus.Arn);
-        return Task.FromResult(response.SetCommonProperties());
+        return response.SetCommonProperties();
     }
 
-    public Task<ListEventBusesResponse> ListEventBusesAsync(ListEventBusesRequest request, CancellationToken cancellationToken = default)
+    public ListEventBusesResponse ListEventBuses(ListEventBusesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -172,14 +172,14 @@ internal sealed partial class InternalEventBridgeClient
         }).ToList();
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "ListEventBuses");
-        return Task.FromResult(new ListEventBusesResponse
+        return new ListEventBusesResponse
         {
             EventBuses = buses,
             NextToken = matching.Count > limit ? EncodeListEventBusesToken(matching[limit].Name) : null
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<UpdateEventBusResponse> UpdateEventBusAsync(UpdateEventBusRequest request, CancellationToken cancellationToken = default)
+    public UpdateEventBusResponse UpdateEventBus(UpdateEventBusRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -228,7 +228,7 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "UpdateEventBus", eventBus.Arn);
-        return Task.FromResult(response.SetCommonProperties());
+        return response.SetCommonProperties();
     }
 
     /// <summary>Refuses a name in the <c>aws.</c> namespace, where no custom bus can exist.</summary>

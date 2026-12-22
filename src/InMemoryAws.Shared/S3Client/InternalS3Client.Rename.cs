@@ -14,7 +14,7 @@ internal sealed partial class InternalS3Client
     /// and the source key goes. A <c>ClientToken</c> seen before with the same parameters answers
     /// success without renaming again; with other parameters it is <c>IdempotentParameterMismatch</c>.
     /// </summary>
-    public override Task<RenameObjectOutput> RenameObjectAsync(RenameObjectRequest request, CancellationToken cancellationToken)
+    public override RenameObjectOutput RenameObject(RenameObjectRequest request)
     {
         lock (Store.Gate)
         {
@@ -35,7 +35,7 @@ internal sealed partial class InternalS3Client
             if (request.ClientToken is { } token && bucket.RenameTokens.TryGetValue(token, out var seen))
             {
                 return seen == fingerprint
-                    ? Task.FromResult(new RenameObjectOutput())
+                    ? new RenameObjectOutput()
                     : throw new S3Exception(
                         "IdempotentParameterMismatch",
                         "Parameters on this idempotent request are inconsistent with parameters used in previous request(s).",
@@ -69,7 +69,7 @@ internal sealed partial class InternalS3Client
                 bucket.RenameTokens[newToken] = fingerprint;
             }
 
-            return Task.FromResult(new RenameObjectOutput());
+            return new RenameObjectOutput();
         }
     }
 

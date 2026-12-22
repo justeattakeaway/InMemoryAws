@@ -15,7 +15,7 @@ internal sealed partial class InternalEventBridgeClient
     /// Adds a statement to the bus's policy, replacing the statement with the same id, or (with
     /// <c>Policy</c>) replaces the whole policy.
     /// </summary>
-    public Task<PutPermissionResponse> PutPermissionAsync(PutPermissionRequest request, CancellationToken cancellationToken = default)
+    public PutPermissionResponse PutPermission(PutPermissionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -54,11 +54,11 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "PutPermission", eventBus.Arn);
-        return Task.FromResult(new PutPermissionResponse().SetCommonProperties());
+        return new PutPermissionResponse().SetCommonProperties();
     }
 
     /// <summary>Removes one statement from the bus's policy, or (with <c>RemoveAllPermissions</c>) the whole policy.</summary>
-    public Task<RemovePermissionResponse> RemovePermissionAsync(RemovePermissionRequest request, CancellationToken cancellationToken = default)
+    public RemovePermissionResponse RemovePermission(RemovePermissionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -79,7 +79,7 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "RemovePermission", eventBus.Arn);
-        return Task.FromResult(new RemovePermissionResponse().SetCommonProperties());
+        return new RemovePermissionResponse().SetCommonProperties();
     }
 
     /// <summary>

@@ -34,7 +34,7 @@ internal sealed partial class InternalDynamoDbClient
         public DynamoKeySchema OrderSchema => Index?.KeySchema ?? Table.KeySchema;
     }
 
-    public Task<QueryResponse> QueryAsync(QueryRequest request, CancellationToken cancellationToken = default)
+    public QueryResponse Query(QueryRequest request)
     {
         var name = TableName(request.TableName!);
         if ((request.AttributesToGet is not null
@@ -118,18 +118,18 @@ internal sealed partial class InternalDynamoDbClient
             var forward = request.ScanIndexForward ?? true;
             var result = ReadQuery(plan, keyCondition, forward, start);
             Record("Query", plan.Table.Arn);
-            return Task.FromResult(new QueryResponse
+            return new QueryResponse
             {
                 Items = result.Items,
                 Count = result.Count,
                 ScannedCount = result.ScannedCount,
                 LastEvaluatedKey = result.LastEvaluatedKey,
                 ConsumedCapacity = result.ConsumedCapacity,
-            });
+            };
         }
     }
 
-    public Task<ScanResponse> ScanAsync(ScanRequest request, CancellationToken cancellationToken = default)
+    public ScanResponse Scan(ScanRequest request)
     {
         var name = TableName(request.TableName!);
         if (request.Segment is not null && request.TotalSegments is null)
@@ -194,14 +194,14 @@ internal sealed partial class InternalDynamoDbClient
 
             var result = ReadScan(plan, start, request.Segment, request.TotalSegments);
             Record("Scan", plan.Table.Arn);
-            return Task.FromResult(new ScanResponse
+            return new ScanResponse
             {
                 Items = result.Items,
                 Count = result.Count,
                 ScannedCount = result.ScannedCount,
                 LastEvaluatedKey = result.LastEvaluatedKey,
                 ConsumedCapacity = result.ConsumedCapacity,
-            });
+            };
         }
     }
 

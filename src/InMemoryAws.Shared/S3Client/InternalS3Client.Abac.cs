@@ -10,7 +10,7 @@ namespace InMemoryAws.S3;
 internal sealed partial class InternalS3Client
 {
     /// <summary>Sets the status: <c>Enabled</c> or <c>Disabled</c>; anything else doesn't fit the schema (<c>MalformedXML</c>).</summary>
-    public override Task<PutBucketAbacOutput> PutBucketAbacAsync(PutBucketAbacRequest request, CancellationToken cancellationToken)
+    public override PutBucketAbacOutput PutBucketAbac(PutBucketAbacRequest request)
     {
         var status = request.AbacStatus?.Status;
         if (status is not ("Enabled" or "Disabled"))
@@ -21,17 +21,17 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             GetBucket(request.Bucket).AbacStatus = status;
-            return Task.FromResult(new PutBucketAbacOutput());
+            return new PutBucketAbacOutput();
         }
     }
 
     /// <summary>The status: <c>Disabled</c> until it is set.</summary>
-    public override Task<GetBucketAbacOutput> GetBucketAbacAsync(GetBucketAbacRequest request, CancellationToken cancellationToken)
+    public override GetBucketAbacOutput GetBucketAbac(GetBucketAbacRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            return Task.FromResult(new GetBucketAbacOutput { AbacStatus = new AbacStatus { Status = bucket.AbacStatus } });
+            return new GetBucketAbacOutput { AbacStatus = new AbacStatus { Status = bucket.AbacStatus } };
         }
     }
 }

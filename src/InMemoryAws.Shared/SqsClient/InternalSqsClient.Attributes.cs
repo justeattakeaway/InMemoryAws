@@ -9,8 +9,7 @@ namespace InMemoryAws;
 /// <summary>GetQueueAttributes and SetQueueAttributes, the computed attributes and the redrive policy.</summary>
 internal sealed partial class InternalSqsClient
 {
-    public Task<GetQueueAttributesResponse> GetQueueAttributesAsync(GetQueueAttributesRequest request,
-        CancellationToken cancellationToken = default)
+    public GetQueueAttributesResponse GetQueueAttributes(GetQueueAttributesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -47,10 +46,10 @@ internal sealed partial class InternalSqsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.GetQueueAttributes, queue.Arn);
-        return Task.FromResult(new GetQueueAttributesResponse
+        return new GetQueueAttributesResponse
         {
             Attributes = attributes
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
     private static void UpdateQueueProperties(SqsQueueResource queue)
@@ -124,8 +123,7 @@ internal sealed partial class InternalSqsClient
         }
     }
 
-    public Task<SetQueueAttributesResponse> SetQueueAttributesAsync(SetQueueAttributesRequest request,
-        CancellationToken cancellationToken = default)
+    public SetQueueAttributesResponse SetQueueAttributes(SetQueueAttributesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -169,10 +167,10 @@ internal sealed partial class InternalSqsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.SetQueueAttributes, queue.Arn);
-        return Task.FromResult(new SetQueueAttributesResponse
+        return new SetQueueAttributesResponse
         {
             HttpStatusCode = HttpStatusCode.OK
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
     /// <summary>

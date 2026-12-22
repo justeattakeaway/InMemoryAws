@@ -14,19 +14,18 @@ internal static partial class SnsWireProtocol
     /// Runs the Sns operation named <paramref name="action"/> and writes its XML response.
     /// Returns the request id, or null (writing nothing) when Sns has no such operation.
     /// </summary>
-    private static async ValueTask<string?> TryDispatchAsync(
+    private static string? TryDispatch(
         string action,
         Dictionary<string, string> parameters,
         InternalSnsClient client,
-        IBufferWriter<byte> output,
-        CancellationToken cancellationToken)
+        IBufferWriter<byte> output)
     {
         switch (action)
         {
             case "AddPermission":
             {
                 var request = SnsQuerySerializers.DeserializeAddPermissionRequest(parameters);
-                var response = await client.AddPermissionAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.AddPermission(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeAddPermissionResponse(response, output, requestId);
                 return requestId;
@@ -34,7 +33,7 @@ internal static partial class SnsWireProtocol
             case "CheckIfPhoneNumberIsOptedOut":
             {
                 var request = SnsQuerySerializers.DeserializeCheckIfPhoneNumberIsOptedOutRequest(parameters);
-                var response = await client.CheckIfPhoneNumberIsOptedOutAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.CheckIfPhoneNumberIsOptedOut(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeCheckIfPhoneNumberIsOptedOutResponse(response, output, requestId);
                 return requestId;
@@ -42,7 +41,7 @@ internal static partial class SnsWireProtocol
             case "ConfirmSubscription":
             {
                 var request = SnsQuerySerializers.DeserializeConfirmSubscriptionRequest(parameters);
-                var response = await client.ConfirmSubscriptionAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ConfirmSubscription(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeConfirmSubscriptionResponse(response, output, requestId);
                 return requestId;
@@ -50,7 +49,7 @@ internal static partial class SnsWireProtocol
             case "CreatePlatformApplication":
             {
                 var request = SnsQuerySerializers.DeserializeCreatePlatformApplicationRequest(parameters);
-                var response = await client.CreatePlatformApplicationAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.CreatePlatformApplication(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeCreatePlatformApplicationResponse(response, output, requestId);
                 return requestId;
@@ -58,7 +57,7 @@ internal static partial class SnsWireProtocol
             case "CreatePlatformEndpoint":
             {
                 var request = SnsQuerySerializers.DeserializeCreatePlatformEndpointRequest(parameters);
-                var response = await client.CreatePlatformEndpointAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.CreatePlatformEndpoint(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeCreatePlatformEndpointResponse(response, output, requestId);
                 return requestId;
@@ -66,7 +65,7 @@ internal static partial class SnsWireProtocol
             case "CreateSMSSandboxPhoneNumber":
             {
                 var request = SnsQuerySerializers.DeserializeCreateSMSSandboxPhoneNumberRequest(parameters);
-                var response = await client.CreateSMSSandboxPhoneNumberAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.CreateSMSSandboxPhoneNumber(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeCreateSMSSandboxPhoneNumberResponse(response, output, requestId);
                 return requestId;
@@ -74,7 +73,7 @@ internal static partial class SnsWireProtocol
             case "CreateTopic":
             {
                 var request = SnsQuerySerializers.DeserializeCreateTopicRequest(parameters);
-                var response = await client.CreateTopicAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.CreateTopic(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeCreateTopicResponse(response, output, requestId);
                 return requestId;
@@ -82,7 +81,7 @@ internal static partial class SnsWireProtocol
             case "DeleteEndpoint":
             {
                 var request = SnsQuerySerializers.DeserializeDeleteEndpointRequest(parameters);
-                var response = await client.DeleteEndpointAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DeleteEndpoint(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeDeleteEndpointResponse(response, output, requestId);
                 return requestId;
@@ -90,7 +89,7 @@ internal static partial class SnsWireProtocol
             case "DeletePlatformApplication":
             {
                 var request = SnsQuerySerializers.DeserializeDeletePlatformApplicationRequest(parameters);
-                var response = await client.DeletePlatformApplicationAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DeletePlatformApplication(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeDeletePlatformApplicationResponse(response, output, requestId);
                 return requestId;
@@ -98,7 +97,7 @@ internal static partial class SnsWireProtocol
             case "DeleteSMSSandboxPhoneNumber":
             {
                 var request = SnsQuerySerializers.DeserializeDeleteSMSSandboxPhoneNumberRequest(parameters);
-                var response = await client.DeleteSMSSandboxPhoneNumberAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DeleteSMSSandboxPhoneNumber(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeDeleteSMSSandboxPhoneNumberResponse(response, output, requestId);
                 return requestId;
@@ -106,7 +105,7 @@ internal static partial class SnsWireProtocol
             case "DeleteTopic":
             {
                 var request = SnsQuerySerializers.DeserializeDeleteTopicRequest(parameters);
-                var response = await client.DeleteTopicAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DeleteTopic(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeDeleteTopicResponse(response, output, requestId);
                 return requestId;
@@ -114,7 +113,7 @@ internal static partial class SnsWireProtocol
             case "GetDataProtectionPolicy":
             {
                 var request = SnsQuerySerializers.DeserializeGetDataProtectionPolicyRequest(parameters);
-                var response = await client.GetDataProtectionPolicyAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.GetDataProtectionPolicy(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeGetDataProtectionPolicyResponse(response, output, requestId);
                 return requestId;
@@ -122,7 +121,7 @@ internal static partial class SnsWireProtocol
             case "GetEndpointAttributes":
             {
                 var request = SnsQuerySerializers.DeserializeGetEndpointAttributesRequest(parameters);
-                var response = await client.GetEndpointAttributesAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.GetEndpointAttributes(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeGetEndpointAttributesResponse(response, output, requestId);
                 return requestId;
@@ -130,7 +129,7 @@ internal static partial class SnsWireProtocol
             case "GetPlatformApplicationAttributes":
             {
                 var request = SnsQuerySerializers.DeserializeGetPlatformApplicationAttributesRequest(parameters);
-                var response = await client.GetPlatformApplicationAttributesAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.GetPlatformApplicationAttributes(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeGetPlatformApplicationAttributesResponse(response, output, requestId);
                 return requestId;
@@ -138,7 +137,7 @@ internal static partial class SnsWireProtocol
             case "GetSMSAttributes":
             {
                 var request = SnsQuerySerializers.DeserializeGetSMSAttributesRequest(parameters);
-                var response = await client.GetSMSAttributesAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.GetSMSAttributes(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeGetSMSAttributesResponse(response, output, requestId);
                 return requestId;
@@ -146,7 +145,7 @@ internal static partial class SnsWireProtocol
             case "GetSMSSandboxAccountStatus":
             {
                 var request = SnsQuerySerializers.DeserializeGetSMSSandboxAccountStatusRequest(parameters);
-                var response = await client.GetSMSSandboxAccountStatusAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.GetSMSSandboxAccountStatus(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeGetSMSSandboxAccountStatusResponse(response, output, requestId);
                 return requestId;
@@ -154,7 +153,7 @@ internal static partial class SnsWireProtocol
             case "GetSubscriptionAttributes":
             {
                 var request = SnsQuerySerializers.DeserializeGetSubscriptionAttributesRequest(parameters);
-                var response = await client.GetSubscriptionAttributesAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.GetSubscriptionAttributes(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeGetSubscriptionAttributesResponse(response, output, requestId);
                 return requestId;
@@ -162,7 +161,7 @@ internal static partial class SnsWireProtocol
             case "GetTopicAttributes":
             {
                 var request = SnsQuerySerializers.DeserializeGetTopicAttributesRequest(parameters);
-                var response = await client.GetTopicAttributesAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.GetTopicAttributes(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeGetTopicAttributesResponse(response, output, requestId);
                 return requestId;
@@ -170,7 +169,7 @@ internal static partial class SnsWireProtocol
             case "ListEndpointsByPlatformApplication":
             {
                 var request = SnsQuerySerializers.DeserializeListEndpointsByPlatformApplicationRequest(parameters);
-                var response = await client.ListEndpointsByPlatformApplicationAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ListEndpointsByPlatformApplication(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeListEndpointsByPlatformApplicationResponse(response, output, requestId);
                 return requestId;
@@ -178,7 +177,7 @@ internal static partial class SnsWireProtocol
             case "ListOriginationNumbers":
             {
                 var request = SnsQuerySerializers.DeserializeListOriginationNumbersRequest(parameters);
-                var response = await client.ListOriginationNumbersAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ListOriginationNumbers(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeListOriginationNumbersResponse(response, output, requestId);
                 return requestId;
@@ -186,7 +185,7 @@ internal static partial class SnsWireProtocol
             case "ListPhoneNumbersOptedOut":
             {
                 var request = SnsQuerySerializers.DeserializeListPhoneNumbersOptedOutRequest(parameters);
-                var response = await client.ListPhoneNumbersOptedOutAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ListPhoneNumbersOptedOut(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeListPhoneNumbersOptedOutResponse(response, output, requestId);
                 return requestId;
@@ -194,7 +193,7 @@ internal static partial class SnsWireProtocol
             case "ListPlatformApplications":
             {
                 var request = SnsQuerySerializers.DeserializeListPlatformApplicationsRequest(parameters);
-                var response = await client.ListPlatformApplicationsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ListPlatformApplications(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeListPlatformApplicationsResponse(response, output, requestId);
                 return requestId;
@@ -202,7 +201,7 @@ internal static partial class SnsWireProtocol
             case "ListSMSSandboxPhoneNumbers":
             {
                 var request = SnsQuerySerializers.DeserializeListSMSSandboxPhoneNumbersRequest(parameters);
-                var response = await client.ListSMSSandboxPhoneNumbersAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ListSMSSandboxPhoneNumbers(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeListSMSSandboxPhoneNumbersResponse(response, output, requestId);
                 return requestId;
@@ -210,7 +209,7 @@ internal static partial class SnsWireProtocol
             case "ListSubscriptions":
             {
                 var request = SnsQuerySerializers.DeserializeListSubscriptionsRequest(parameters);
-                var response = await client.ListSubscriptionsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ListSubscriptions(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeListSubscriptionsResponse(response, output, requestId);
                 return requestId;
@@ -218,7 +217,7 @@ internal static partial class SnsWireProtocol
             case "ListSubscriptionsByTopic":
             {
                 var request = SnsQuerySerializers.DeserializeListSubscriptionsByTopicRequest(parameters);
-                var response = await client.ListSubscriptionsByTopicAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ListSubscriptionsByTopic(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeListSubscriptionsByTopicResponse(response, output, requestId);
                 return requestId;
@@ -226,7 +225,7 @@ internal static partial class SnsWireProtocol
             case "ListTagsForResource":
             {
                 var request = SnsQuerySerializers.DeserializeListTagsForResourceRequest(parameters);
-                var response = await client.ListTagsForResourceAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ListTagsForResource(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeListTagsForResourceResponse(response, output, requestId);
                 return requestId;
@@ -234,7 +233,7 @@ internal static partial class SnsWireProtocol
             case "ListTopics":
             {
                 var request = SnsQuerySerializers.DeserializeListTopicsRequest(parameters);
-                var response = await client.ListTopicsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ListTopics(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeListTopicsResponse(response, output, requestId);
                 return requestId;
@@ -242,7 +241,7 @@ internal static partial class SnsWireProtocol
             case "OptInPhoneNumber":
             {
                 var request = SnsQuerySerializers.DeserializeOptInPhoneNumberRequest(parameters);
-                var response = await client.OptInPhoneNumberAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.OptInPhoneNumber(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeOptInPhoneNumberResponse(response, output, requestId);
                 return requestId;
@@ -250,7 +249,7 @@ internal static partial class SnsWireProtocol
             case "Publish":
             {
                 var request = SnsQuerySerializers.DeserializePublishRequest(parameters);
-                var response = await client.PublishAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.Publish(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializePublishResponse(response, output, requestId);
                 return requestId;
@@ -258,7 +257,7 @@ internal static partial class SnsWireProtocol
             case "PublishBatch":
             {
                 var request = SnsQuerySerializers.DeserializePublishBatchRequest(parameters);
-                var response = await client.PublishBatchAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.PublishBatch(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializePublishBatchResponse(response, output, requestId);
                 return requestId;
@@ -266,7 +265,7 @@ internal static partial class SnsWireProtocol
             case "PutDataProtectionPolicy":
             {
                 var request = SnsQuerySerializers.DeserializePutDataProtectionPolicyRequest(parameters);
-                var response = await client.PutDataProtectionPolicyAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.PutDataProtectionPolicy(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializePutDataProtectionPolicyResponse(response, output, requestId);
                 return requestId;
@@ -274,7 +273,7 @@ internal static partial class SnsWireProtocol
             case "RemovePermission":
             {
                 var request = SnsQuerySerializers.DeserializeRemovePermissionRequest(parameters);
-                var response = await client.RemovePermissionAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.RemovePermission(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeRemovePermissionResponse(response, output, requestId);
                 return requestId;
@@ -282,7 +281,7 @@ internal static partial class SnsWireProtocol
             case "SetEndpointAttributes":
             {
                 var request = SnsQuerySerializers.DeserializeSetEndpointAttributesRequest(parameters);
-                var response = await client.SetEndpointAttributesAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.SetEndpointAttributes(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeSetEndpointAttributesResponse(response, output, requestId);
                 return requestId;
@@ -290,7 +289,7 @@ internal static partial class SnsWireProtocol
             case "SetPlatformApplicationAttributes":
             {
                 var request = SnsQuerySerializers.DeserializeSetPlatformApplicationAttributesRequest(parameters);
-                var response = await client.SetPlatformApplicationAttributesAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.SetPlatformApplicationAttributes(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeSetPlatformApplicationAttributesResponse(response, output, requestId);
                 return requestId;
@@ -298,7 +297,7 @@ internal static partial class SnsWireProtocol
             case "SetSMSAttributes":
             {
                 var request = SnsQuerySerializers.DeserializeSetSMSAttributesRequest(parameters);
-                var response = await client.SetSMSAttributesAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.SetSMSAttributes(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeSetSMSAttributesResponse(response, output, requestId);
                 return requestId;
@@ -306,7 +305,7 @@ internal static partial class SnsWireProtocol
             case "SetSubscriptionAttributes":
             {
                 var request = SnsQuerySerializers.DeserializeSetSubscriptionAttributesRequest(parameters);
-                var response = await client.SetSubscriptionAttributesAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.SetSubscriptionAttributes(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeSetSubscriptionAttributesResponse(response, output, requestId);
                 return requestId;
@@ -314,7 +313,7 @@ internal static partial class SnsWireProtocol
             case "SetTopicAttributes":
             {
                 var request = SnsQuerySerializers.DeserializeSetTopicAttributesRequest(parameters);
-                var response = await client.SetTopicAttributesAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.SetTopicAttributes(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeSetTopicAttributesResponse(response, output, requestId);
                 return requestId;
@@ -322,7 +321,7 @@ internal static partial class SnsWireProtocol
             case "Subscribe":
             {
                 var request = SnsQuerySerializers.DeserializeSubscribeRequest(parameters);
-                var response = await client.SubscribeAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.Subscribe(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeSubscribeResponse(response, output, requestId);
                 return requestId;
@@ -330,7 +329,7 @@ internal static partial class SnsWireProtocol
             case "TagResource":
             {
                 var request = SnsQuerySerializers.DeserializeTagResourceRequest(parameters);
-                var response = await client.TagResourceAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.TagResource(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeTagResourceResponse(response, output, requestId);
                 return requestId;
@@ -338,7 +337,7 @@ internal static partial class SnsWireProtocol
             case "Unsubscribe":
             {
                 var request = SnsQuerySerializers.DeserializeUnsubscribeRequest(parameters);
-                var response = await client.UnsubscribeAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.Unsubscribe(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeUnsubscribeResponse(response, output, requestId);
                 return requestId;
@@ -346,7 +345,7 @@ internal static partial class SnsWireProtocol
             case "UntagResource":
             {
                 var request = SnsQuerySerializers.DeserializeUntagResourceRequest(parameters);
-                var response = await client.UntagResourceAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.UntagResource(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeUntagResourceResponse(response, output, requestId);
                 return requestId;
@@ -354,7 +353,7 @@ internal static partial class SnsWireProtocol
             case "VerifySMSSandboxPhoneNumber":
             {
                 var request = SnsQuerySerializers.DeserializeVerifySMSSandboxPhoneNumberRequest(parameters);
-                var response = await client.VerifySMSSandboxPhoneNumberAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.VerifySMSSandboxPhoneNumber(request);
                 var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();
                 SnsQuerySerializers.SerializeVerifySMSSandboxPhoneNumberResponse(response, output, requestId);
                 return requestId;

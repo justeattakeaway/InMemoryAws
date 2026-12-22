@@ -31,8 +31,7 @@ internal sealed partial class InternalSnsClient
         SnsSubscriptionAttributes.ReplayPolicy,
     };
 
-    public Task<SubscribeResponse> SubscribeAsync(SubscribeRequest request,
-        CancellationToken cancellationToken = default)
+    public SubscribeResponse Subscribe(SubscribeRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -154,17 +153,16 @@ internal sealed partial class InternalSnsClient
         });
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.Subscribe, request.TopicArn);
-        return Task.FromResult(new SubscribeResponse
+        return new SubscribeResponse
         {
             // AWS only hands back the ARN of an unconfirmed subscription when asked to.
             SubscriptionArn = subscription.PendingConfirmation && request.ReturnSubscriptionArn != true
                 ? "pending confirmation"
                 : subscription.SubscriptionArn
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<UnsubscribeResponse> UnsubscribeAsync(UnsubscribeRequest request,
-        CancellationToken cancellationToken = default)
+    public UnsubscribeResponse Unsubscribe(UnsubscribeRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -184,12 +182,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.Unsubscribe, request.SubscriptionArn);
-        return Task.FromResult(new UnsubscribeResponse().SetCommonProperties());
+        return new UnsubscribeResponse().SetCommonProperties();
     }
 
-    public Task<GetSubscriptionAttributesResponse> GetSubscriptionAttributesAsync(
-        GetSubscriptionAttributesRequest request,
-        CancellationToken cancellationToken = default)
+    public GetSubscriptionAttributesResponse GetSubscriptionAttributes(GetSubscriptionAttributesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -234,15 +230,13 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.GetSubscriptionAttributes, subscription.SubscriptionArn);
-        return Task.FromResult(new GetSubscriptionAttributesResponse
+        return new GetSubscriptionAttributesResponse
         {
             Attributes = attributes
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<SetSubscriptionAttributesResponse> SetSubscriptionAttributesAsync(
-        SetSubscriptionAttributesRequest request,
-        CancellationToken cancellationToken = default)
+    public SetSubscriptionAttributesResponse SetSubscriptionAttributes(SetSubscriptionAttributesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -257,26 +251,24 @@ internal sealed partial class InternalSnsClient
             ApplySubscriptionAttribute(s.Topic, s, request.AttributeName, request.AttributeValue, atSubscribe: false));
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.SetSubscriptionAttributes, subscription.SubscriptionArn);
-        return Task.FromResult(new SetSubscriptionAttributesResponse().SetCommonProperties());
+        return new SetSubscriptionAttributesResponse().SetCommonProperties();
     }
 
-    public Task<ListSubscriptionsResponse> ListSubscriptionsAsync(ListSubscriptionsRequest request,
-        CancellationToken cancellationToken = default)
+    public ListSubscriptionsResponse ListSubscriptions(ListSubscriptionsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         var (items, nextToken) = ListSubscriptionPage(_resources.Subscriptions.Values, request.NextToken);
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.ListSubscriptions);
-        return Task.FromResult(new ListSubscriptionsResponse
+        return new ListSubscriptionsResponse
         {
             Subscriptions = items,
             NextToken = nextToken
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<ListSubscriptionsByTopicResponse> ListSubscriptionsByTopicAsync(ListSubscriptionsByTopicRequest request,
-        CancellationToken cancellationToken = default)
+    public ListSubscriptionsByTopicResponse ListSubscriptionsByTopic(ListSubscriptionsByTopicRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -287,14 +279,14 @@ internal sealed partial class InternalSnsClient
             request.NextToken);
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.ListSubscriptionsByTopic, request.TopicArn);
-        return Task.FromResult(new ListSubscriptionsByTopicResponse
+        return new ListSubscriptionsByTopicResponse
         {
             Subscriptions = items,
             NextToken = nextToken
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<ConfirmSubscriptionResponse> ConfirmSubscriptionAsync(ConfirmSubscriptionRequest request, CancellationToken cancellationToken = default)
+    public ConfirmSubscriptionResponse ConfirmSubscription(ConfirmSubscriptionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -310,10 +302,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.ConfirmSubscription, subscription.SubscriptionArn);
-        return Task.FromResult(new ConfirmSubscriptionResponse
+        return new ConfirmSubscriptionResponse
         {
             SubscriptionArn = subscription.SubscriptionArn
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
     /// <summary>One page of <paramref name="subscriptions"/> as SNS lists them, in a stable order.</summary>

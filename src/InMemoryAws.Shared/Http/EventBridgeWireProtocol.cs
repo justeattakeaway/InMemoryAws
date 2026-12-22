@@ -28,13 +28,15 @@ internal static partial class EventBridgeWireProtocol
     /// writes the JSON response, or the error document, to <paramref name="output"/>. Only
     /// cancellation escapes: every failure is answered in the protocol.
     /// </summary>
-    public static async ValueTask<WireResponse> HandleAsync(
+    public static WireResponse Handle(
         string? operation,
         ReadOnlyMemory<byte> body,
         InternalEventBridgeClient client,
         ArrayBufferWriter<byte> output,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (operation is null)
         {
             return AwsJsonErrors.UnknownOperation(output, ErrorNamespace, ContentType, queryCompatible: false);
@@ -47,7 +49,7 @@ internal static partial class EventBridgeWireProtocol
         Exception? failure = null;
         try
         {
-            var requestId = await TryDispatchAsync(operation, body, client, output, cancellationToken).ConfigureAwait(false);
+            var requestId = TryDispatch(operation, body, client, output);
             response = requestId is not null
                 ? new WireResponse(HttpStatusCode.OK, ContentType, requestId)
                 : AwsJsonErrors.UnknownOperation(output, ErrorNamespace, ContentType, queryCompatible: false);

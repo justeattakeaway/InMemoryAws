@@ -18,7 +18,7 @@ internal sealed partial class InternalS3Client
     /// them; each part's size and checksum only for a composite checksum, which keeps them), its
     /// storage class and its size. An unknown attribute name is <c>InvalidArgument</c>.
     /// </summary>
-    public override Task<GetObjectAttributesOutput> GetObjectAttributesAsync(GetObjectAttributesRequest request, CancellationToken cancellationToken)
+    public override GetObjectAttributesOutput GetObjectAttributes(GetObjectAttributesRequest request)
     {
         var attributes = request.ObjectAttributes;
         if (attributes is null || attributes.Count == 0)
@@ -83,7 +83,7 @@ internal sealed partial class InternalS3Client
                 output.ObjectSize = version.Size;
             }
 
-            return Task.FromResult(output);
+            return output;
         }
     }
 
