@@ -22,17 +22,17 @@ public class DashboardPublishTests
         var registry = new CloudRegistry(AccountId, "us-east-1", new Uri("http://localhost:4566"));
         var sns = new InternalSnsClient(registry.DefaultCloud);
         var sqs = new InternalSqsClient(registry.DefaultCloud);
-        var topicArn = (await sns.CreateTopicAsync(new CreateTopicRequest
+        var topicArn = sns.CreateTopic(new CreateTopicRequest
         {
             Name = "dashboard-topic.fifo",
             Attributes = new() { ["FifoTopic"] = "true" },
-        })).TopicArn!;
-        var queueUrl = (await sqs.CreateQueueAsync(new CreateQueueRequest
+        }).TopicArn!;
+        var queueUrl = sqs.CreateQueue(new CreateQueueRequest
         {
             QueueName = "dashboard-queue.fifo",
             Attributes = new() { ["FifoQueue"] = "true" },
-        })).QueueUrl!;
-        await sns.SubscribeAsync(new SubscribeRequest
+        }).QueueUrl!;
+        sns.Subscribe(new SubscribeRequest
         {
             TopicArn = topicArn,
             Protocol = "sqs",

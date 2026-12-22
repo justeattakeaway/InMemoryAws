@@ -29,7 +29,7 @@ internal sealed partial class InternalS3Client
     /// (<see cref="ValidateReplicationRule"/>), unique priorities and IDs, rule-level prefixes that
     /// don't overlap, and each destination (exists, versioned, owned by the account it names).
     /// </summary>
-    public override Task<PutBucketReplicationOutput> PutBucketReplicationAsync(PutBucketReplicationRequest request, CancellationToken cancellationToken)
+    public override PutBucketReplicationOutput PutBucketReplication(PutBucketReplicationRequest request)
     {
         var configuration = request.ReplicationConfiguration;
         if (configuration?.Rules is not { Count: > 0 } rules || string.IsNullOrEmpty(configuration.Role))
@@ -96,16 +96,16 @@ internal sealed partial class InternalS3Client
             }
 
             bucket.Replication = configuration;
-            return Task.FromResult(new PutBucketReplicationOutput());
+            return new PutBucketReplicationOutput();
         }
     }
 
-    public override Task<GetBucketReplicationOutput> GetBucketReplicationAsync(GetBucketReplicationRequest request, CancellationToken cancellationToken)
+    public override GetBucketReplicationOutput GetBucketReplication(GetBucketReplicationRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            return Task.FromResult(new GetBucketReplicationOutput
+            return new GetBucketReplicationOutput
             {
                 ReplicationConfiguration = bucket.Replication
                     ?? throw new S3Exception(
@@ -113,16 +113,16 @@ internal sealed partial class InternalS3Client
                         "The replication configuration was not found",
                         HttpStatusCode.NotFound,
                         ("BucketName", bucket.Name)),
-            });
+            };
         }
     }
 
-    public override Task<DeleteBucketReplicationOutput> DeleteBucketReplicationAsync(DeleteBucketReplicationRequest request, CancellationToken cancellationToken)
+    public override DeleteBucketReplicationOutput DeleteBucketReplication(DeleteBucketReplicationRequest request)
     {
         lock (Store.Gate)
         {
             GetBucket(request.Bucket).Replication = null;
-            return Task.FromResult(new DeleteBucketReplicationOutput());
+            return new DeleteBucketReplicationOutput();
         }
     }
 

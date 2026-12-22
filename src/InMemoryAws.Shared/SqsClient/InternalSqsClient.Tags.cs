@@ -7,7 +7,7 @@ namespace InMemoryAws;
 /// <summary>TagQueue, UntagQueue and ListQueueTags.</summary>
 internal sealed partial class InternalSqsClient
 {
-    public Task<TagQueueResponse> TagQueueAsync(TagQueueRequest request, CancellationToken cancellationToken = default)
+    public TagQueueResponse TagQueue(TagQueueRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -36,11 +36,10 @@ internal sealed partial class InternalSqsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.TagQueue, queue.Arn);
-        return Task.FromResult(new TagQueueResponse().SetCommonProperties());
+        return new TagQueueResponse().SetCommonProperties();
     }
 
-    public Task<UntagQueueResponse> UntagQueueAsync(UntagQueueRequest request,
-        CancellationToken cancellationToken = default)
+    public UntagQueueResponse UntagQueue(UntagQueueRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -70,11 +69,10 @@ internal sealed partial class InternalSqsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.UntagQueue, queue.Arn);
-        return Task.FromResult(new UntagQueueResponse().SetCommonProperties());
+        return new UntagQueueResponse().SetCommonProperties();
     }
 
-    public Task<ListQueueTagsResponse> ListQueueTagsAsync(ListQueueTagsRequest request,
-        CancellationToken cancellationToken = default)
+    public ListQueueTagsResponse ListQueueTags(ListQueueTagsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -92,9 +90,9 @@ internal sealed partial class InternalSqsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.ListQueueTags, queue.Arn);
-        return Task.FromResult(new ListQueueTagsResponse
+        return new ListQueueTagsResponse
         {
             Tags = tags
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 }

@@ -43,8 +43,8 @@ public sealed class EventBridgeArchiveReplayScheduleTests
     {
         var (_, time, eb, sqs, queueUrl, queueArn) = await CreateAsync();
         using var _ = sqs;
-        var ruleArn = (await eb.PutRuleAsync(new Eb.PutRuleRequest { Name = "tick", ScheduleExpression = "rate(1 minute)" })).RuleArn;
-        await eb.PutTargetsAsync(new Eb.PutTargetsRequest { Rule = "tick", Targets = [new Eb.Target { Id = "q", Arn = queueArn }] });
+        var ruleArn = eb.PutRule(new Eb.PutRuleRequest { Name = "tick", ScheduleExpression = "rate(1 minute)" }).RuleArn;
+        eb.PutTargets(new Eb.PutTargetsRequest { Rule = "tick", Targets = [new Eb.Target { Id = "q", Arn = queueArn }] });
 
         time.Advance(TimeSpan.FromMinutes(3));
         var fired = await DrainAsync(sqs, queueUrl);
@@ -54,17 +54,17 @@ public sealed class EventBridgeArchiveReplayScheduleTests
         fired[0]["resources"]!.AsArray().Single()!.GetValue<string>().ShouldBe(ruleArn);
         fired[0]["detail"]!.AsObject().Count.ShouldBe(0);
 
-        await eb.DisableRuleAsync(new Eb.DisableRuleRequest { Name = "tick" });
+        eb.DisableRule(new Eb.DisableRuleRequest { Name = "tick" });
         time.Advance(TimeSpan.FromMinutes(2));
         (await DrainAsync(sqs, queueUrl)).ShouldBeEmpty();
 
-        await eb.EnableRuleAsync(new Eb.EnableRuleRequest { Name = "tick" });
+        eb.EnableRule(new Eb.EnableRuleRequest { Name = "tick" });
         time.Advance(TimeSpan.FromMinutes(1));
         (await DrainAsync(sqs, queueUrl)).Count.ShouldBe(1);
 
         // EventBridge deletes only a rule without targets.
-        await eb.RemoveTargetsAsync(new Eb.RemoveTargetsRequest { Rule = "tick", Ids = ["q"] });
-        await eb.DeleteRuleAsync(new Eb.DeleteRuleRequest { Name = "tick" });
+        eb.RemoveTargets(new Eb.RemoveTargetsRequest { Rule = "tick", Ids = ["q"] });
+        eb.DeleteRule(new Eb.DeleteRuleRequest { Name = "tick" });
         time.Advance(TimeSpan.FromMinutes(5));
         (await DrainAsync(sqs, queueUrl)).ShouldBeEmpty();
     }
@@ -74,20 +74,20 @@ public sealed class EventBridgeArchiveReplayScheduleTests
     {
         var (_, time, eb, sqs, queueUrl, queueArn) = await CreateAsync();
         using var _ = sqs;
-        var busArn = (await eb.CreateEventBusAsync(new Eb.CreateEventBusRequest { Name = "orders" })).EventBusArn;
-        await eb.PutRuleAsync(new Eb.PutRuleRequest { Name = "r", EventBusName = "orders", EventPattern = """{"source":["shop"]}""" });
-        await eb.PutTargetsAsync(new Eb.PutTargetsRequest { Rule = "r", EventBusName = "orders", Targets = [new Eb.Target { Id = "q", Arn = queueArn }] });
-        var archiveArn = (await eb.CreateArchiveAsync(new Eb.CreateArchiveRequest { ArchiveName = "a", EventSourceArn = busArn })).ArchiveArn;
+        var busArn = eb.CreateEventBus(new Eb.CreateEventBusRequest { Name = "orders" }).EventBusArn;
+        eb.PutRule(new Eb.PutRuleRequest { Name = "r", EventBusName = "orders", EventPattern = """{"source":["shop"]}""" });
+        eb.PutTargets(new Eb.PutTargetsRequest { Rule = "r", EventBusName = "orders", Targets = [new Eb.Target { Id = "q", Arn = queueArn }] });
+        var archiveArn = eb.CreateArchive(new Eb.CreateArchiveRequest { ArchiveName = "a", EventSourceArn = busArn }).ArchiveArn;
 
         Eb.PutEventsRequestEntry Event(string id, DateTimeOffset at) => new()
         {
             EventBusName = "orders", Source = "shop", DetailType = "Order", Detail = $$"""{"id":"{{id}}"}""", Time = at.UtcDateTime
         };
-        await eb.PutEventsAsync(new Eb.PutEventsRequest { Entries = [Event("inside", Start.AddMinutes(-30)), Event("outside", Start.AddHours(-2))] });
+        eb.PutEvents(new Eb.PutEventsRequest { Entries = [Event("inside", Start.AddMinutes(-30)), Event("outside", Start.AddHours(-2))] });
         (await DrainAsync(sqs, queueUrl)).Count.ShouldBe(2);
-        (await eb.DescribeArchiveAsync(new Eb.DescribeArchiveRequest { ArchiveName = "a" })).EventCount.ShouldBe(2);
+        eb.DescribeArchive(new Eb.DescribeArchiveRequest { ArchiveName = "a" }).EventCount.ShouldBe(2);
 
-        var started = await eb.StartReplayAsync(new Eb.StartReplayRequest
+        var started = eb.StartReplay(new Eb.StartReplayRequest
         {
             ReplayName = "rp",
             EventSourceArn = archiveArn,
@@ -98,20 +98,20 @@ public sealed class EventBridgeArchiveReplayScheduleTests
         started.State.ShouldBe("STARTING");
 
         time.Advance(ReplayResource.StepInterval);
-        (await eb.DescribeReplayAsync(new Eb.DescribeReplayRequest { ReplayName = "rp" })).State.ShouldBe("RUNNING");
+        eb.DescribeReplay(new Eb.DescribeReplayRequest { ReplayName = "rp" }).State.ShouldBe("RUNNING");
         var replayed = (await DrainAsync(sqs, queueUrl)).ShouldHaveSingleItem();
         replayed["detail"]!["id"]!.GetValue<string>().ShouldBe("inside");
         replayed["replay-name"]!.GetValue<string>().ShouldBe("rp");
 
         time.Advance(ReplayResource.StepInterval);
-        var completed = await eb.DescribeReplayAsync(new Eb.DescribeReplayRequest { ReplayName = "rp" });
+        var completed = eb.DescribeReplay(new Eb.DescribeReplayRequest { ReplayName = "rp" });
         completed.State.ShouldBe("COMPLETED");
         completed.ReplayEndTime.ShouldBe(Start.AddSeconds(2).UtcDateTime);
         completed.EventLastReplayedTime.ShouldBe(Start.AddMinutes(-30).UtcDateTime);
 
         // The managed rule's replay-name exclusion keeps replayed events out of the archive.
-        (await eb.DescribeArchiveAsync(new Eb.DescribeArchiveRequest { ArchiveName = "a" })).EventCount.ShouldBe(2);
-        var refusal = await Should.ThrowAsync<AwsServiceException>(async () => await eb.CancelReplayAsync(new Eb.CancelReplayRequest { ReplayName = "rp" }));
+        eb.DescribeArchive(new Eb.DescribeArchiveRequest { ArchiveName = "a" }).EventCount.ShouldBe(2);
+        var refusal = Should.Throw<AwsServiceException>(() => eb.CancelReplay(new Eb.CancelReplayRequest { ReplayName = "rp" }));
         refusal.ErrorCode.ShouldBe("IllegalStatusException");
     }
 
@@ -120,14 +120,14 @@ public sealed class EventBridgeArchiveReplayScheduleTests
     {
         var (_, time, eb, sqs, queueUrl, queueArn) = await CreateAsync();
         using var _ = sqs;
-        var busArn = (await eb.CreateEventBusAsync(new Eb.CreateEventBusRequest { Name = "orders" })).EventBusArn;
-        await eb.PutRuleAsync(new Eb.PutRuleRequest { Name = "r", EventBusName = "orders", EventPattern = """{"source":["shop"]}""" });
-        await eb.PutTargetsAsync(new Eb.PutTargetsRequest { Rule = "r", EventBusName = "orders", Targets = [new Eb.Target { Id = "q", Arn = queueArn }] });
-        var archiveArn = (await eb.CreateArchiveAsync(new Eb.CreateArchiveRequest { ArchiveName = "a", EventSourceArn = busArn })).ArchiveArn;
-        await eb.PutEventsAsync(new Eb.PutEventsRequest { Entries = [new Eb.PutEventsRequestEntry { EventBusName = "orders", Source = "shop", DetailType = "Order", Detail = "{}" }] });
+        var busArn = eb.CreateEventBus(new Eb.CreateEventBusRequest { Name = "orders" }).EventBusArn;
+        eb.PutRule(new Eb.PutRuleRequest { Name = "r", EventBusName = "orders", EventPattern = """{"source":["shop"]}""" });
+        eb.PutTargets(new Eb.PutTargetsRequest { Rule = "r", EventBusName = "orders", Targets = [new Eb.Target { Id = "q", Arn = queueArn }] });
+        var archiveArn = eb.CreateArchive(new Eb.CreateArchiveRequest { ArchiveName = "a", EventSourceArn = busArn }).ArchiveArn;
+        eb.PutEvents(new Eb.PutEventsRequest { Entries = [new Eb.PutEventsRequestEntry { EventBusName = "orders", Source = "shop", DetailType = "Order", Detail = "{}" }] });
         await DrainAsync(sqs, queueUrl);
 
-        await eb.StartReplayAsync(new Eb.StartReplayRequest
+        eb.StartReplay(new Eb.StartReplayRequest
         {
             ReplayName = "rp",
             EventSourceArn = archiveArn,
@@ -135,10 +135,10 @@ public sealed class EventBridgeArchiveReplayScheduleTests
             EventEndTime = Start.AddHours(1).UtcDateTime,
             Destination = new Eb.ReplayDestination { Arn = busArn }
         });
-        (await eb.CancelReplayAsync(new Eb.CancelReplayRequest { ReplayName = "rp" })).State.ShouldBe("CANCELLING");
+        eb.CancelReplay(new Eb.CancelReplayRequest { ReplayName = "rp" }).State.ShouldBe("CANCELLING");
 
         time.Advance(ReplayResource.StepInterval);
-        (await eb.DescribeReplayAsync(new Eb.DescribeReplayRequest { ReplayName = "rp" })).State.ShouldBe("CANCELLED");
+        eb.DescribeReplay(new Eb.DescribeReplayRequest { ReplayName = "rp" }).State.ShouldBe("CANCELLED");
         time.Advance(TimeSpan.FromMinutes(1));
         (await DrainAsync(sqs, queueUrl)).ShouldBeEmpty();
     }
@@ -184,16 +184,16 @@ public sealed class EventBridgeArchiveReplayScheduleTests
     {
         var (_, time, eb, sqs, queueUrl, queueArn) = await CreateAsync();
         using var _ = sqs;
-        var busArn = (await eb.CreateEventBusAsync(new Eb.CreateEventBusRequest { Name = "orders" })).EventBusArn;
-        await eb.PutRuleAsync(new Eb.PutRuleRequest { Name = "r", EventBusName = "orders", EventPattern = """{"source":["shop"]}""" });
-        await eb.PutTargetsAsync(new Eb.PutTargetsRequest { Rule = "r", EventBusName = "orders", Targets = [new Eb.Target { Id = "q", Arn = queueArn }] });
-        var archiveArn = (await eb.CreateArchiveAsync(new Eb.CreateArchiveRequest { ArchiveName = "a", EventSourceArn = busArn })).ArchiveArn;
+        var busArn = eb.CreateEventBus(new Eb.CreateEventBusRequest { Name = "orders" }).EventBusArn;
+        eb.PutRule(new Eb.PutRuleRequest { Name = "r", EventBusName = "orders", EventPattern = """{"source":["shop"]}""" });
+        eb.PutTargets(new Eb.PutTargetsRequest { Rule = "r", EventBusName = "orders", Targets = [new Eb.Target { Id = "q", Arn = queueArn }] });
+        var archiveArn = eb.CreateArchive(new Eb.CreateArchiveRequest { ArchiveName = "a", EventSourceArn = busArn }).ArchiveArn;
 
         // PutEvents accepts a Detail up to 1000 levels deep; System.Text.Json reads 64 by default.
         var detail = string.Concat(Enumerable.Repeat("{\"a\":", 200)) + "1" + new string('}', 200);
-        await eb.PutEventsAsync(new Eb.PutEventsRequest { Entries = [new Eb.PutEventsRequestEntry { EventBusName = "orders", Source = "shop", DetailType = "Deep", Detail = detail }] });
+        eb.PutEvents(new Eb.PutEventsRequest { Entries = [new Eb.PutEventsRequestEntry { EventBusName = "orders", Source = "shop", DetailType = "Deep", Detail = detail }] });
         await sqs.PurgeQueueAsync(queueUrl);
-        await eb.StartReplayAsync(new Eb.StartReplayRequest
+        eb.StartReplay(new Eb.StartReplayRequest
         {
             ReplayName = "rp",
             EventSourceArn = archiveArn,
@@ -213,15 +213,15 @@ public sealed class EventBridgeArchiveReplayScheduleTests
     {
         var (_, time, eb, sqs, queueUrl, queueArn) = await CreateAsync();
         using var _ = sqs;
-        var busArn = (await eb.CreateEventBusAsync(new Eb.CreateEventBusRequest { Name = "orders" })).EventBusArn;
-        await eb.PutRuleAsync(new Eb.PutRuleRequest { Name = "r", EventBusName = "orders", EventPattern = """{"source":["shop"]}""" });
-        await eb.PutTargetsAsync(new Eb.PutTargetsRequest { Rule = "r", EventBusName = "orders", Targets = [new Eb.Target { Id = "q", Arn = queueArn }] });
-        var archiveArn = (await eb.CreateArchiveAsync(new Eb.CreateArchiveRequest { ArchiveName = "a", EventSourceArn = busArn, RetentionDays = 1 })).ArchiveArn;
-        await eb.PutEventsAsync(new Eb.PutEventsRequest { Entries = [new Eb.PutEventsRequestEntry { EventBusName = "orders", Source = "shop", DetailType = "Old", Detail = "{}" }] });
+        var busArn = eb.CreateEventBus(new Eb.CreateEventBusRequest { Name = "orders" }).EventBusArn;
+        eb.PutRule(new Eb.PutRuleRequest { Name = "r", EventBusName = "orders", EventPattern = """{"source":["shop"]}""" });
+        eb.PutTargets(new Eb.PutTargetsRequest { Rule = "r", EventBusName = "orders", Targets = [new Eb.Target { Id = "q", Arn = queueArn }] });
+        var archiveArn = eb.CreateArchive(new Eb.CreateArchiveRequest { ArchiveName = "a", EventSourceArn = busArn, RetentionDays = 1 }).ArchiveArn;
+        eb.PutEvents(new Eb.PutEventsRequest { Entries = [new Eb.PutEventsRequestEntry { EventBusName = "orders", Source = "shop", DetailType = "Old", Detail = "{}" }] });
         await DrainAsync(sqs, queueUrl);
 
         time.Advance(TimeSpan.FromDays(2));
-        await eb.StartReplayAsync(new Eb.StartReplayRequest
+        eb.StartReplay(new Eb.StartReplayRequest
         {
             ReplayName = "rp",
             EventSourceArn = archiveArn,
@@ -240,8 +240,8 @@ public sealed class EventBridgeArchiveReplayScheduleTests
         var (_, time, eb, sqs, queueUrl, queueArn) = await CreateAsync();
         using var _ = sqs;
         await Task.WhenAll(Enumerable.Range(0, 32).Select(_ => Task.Run(() =>
-            eb.PutRuleAsync(new Eb.PutRuleRequest { Name = "tick", ScheduleExpression = "rate(1 minute)" }))));
-        await eb.PutTargetsAsync(new Eb.PutTargetsRequest { Rule = "tick", Targets = [new Eb.Target { Id = "q", Arn = queueArn }] });
+            eb.PutRule(new Eb.PutRuleRequest { Name = "tick", ScheduleExpression = "rate(1 minute)" }))));
+        eb.PutTargets(new Eb.PutTargetsRequest { Rule = "tick", Targets = [new Eb.Target { Id = "q", Arn = queueArn }] });
 
         time.Advance(TimeSpan.FromMinutes(1));
 
@@ -256,13 +256,13 @@ public sealed class EventBridgeArchiveReplayScheduleTests
     {
         var (_, time, eb, sqs, queueUrl, queueArn) = await CreateAsync();
         using var _ = sqs;
-        await eb.PutRuleAsync(new Eb.PutRuleRequest { Name = "never", ScheduleExpression = expression });
-        await eb.PutTargetsAsync(new Eb.PutTargetsRequest { Rule = "never", Targets = [new Eb.Target { Id = "q", Arn = queueArn }] });
+        eb.PutRule(new Eb.PutRuleRequest { Name = "never", ScheduleExpression = expression });
+        eb.PutTargets(new Eb.PutTargetsRequest { Rule = "never", Targets = [new Eb.Target { Id = "q", Arn = queueArn }] });
 
         time.Advance(TimeSpan.FromDays(400));
 
         (await DrainAsync(sqs, queueUrl)).ShouldBeEmpty();
-        (await eb.DescribeRuleAsync(new Eb.DescribeRuleRequest { Name = "never" })).ScheduleExpression.ShouldBe(expression);
+        eb.DescribeRule(new Eb.DescribeRuleRequest { Name = "never" }).ScheduleExpression.ShouldBe(expression);
     }
 
     [Test]
@@ -289,8 +289,8 @@ public sealed class EventBridgeArchiveReplayScheduleTests
     {
         var (_, time, eb, sqs, queueUrl, queueArn) = await CreateAsync();
         using var _ = sqs;
-        await eb.PutRuleAsync(new Eb.PutRuleRequest { Name = "slow", ScheduleExpression = "rate(60 days)" });
-        await eb.PutTargetsAsync(new Eb.PutTargetsRequest { Rule = "slow", Targets = [new Eb.Target { Id = "q", Arn = queueArn }] });
+        eb.PutRule(new Eb.PutRuleRequest { Name = "slow", ScheduleExpression = "rate(60 days)" });
+        eb.PutTargets(new Eb.PutTargetsRequest { Rule = "slow", Targets = [new Eb.Target { Id = "q", Arn = queueArn }] });
 
         // A timer waits at most about 49.7 days, so the rule wakes early once and waits the rest.
         time.Advance(TimeSpan.FromDays(50));
@@ -306,8 +306,8 @@ public sealed class EventBridgeArchiveReplayScheduleTests
     {
         var (_, time, eb, sqs, queueUrl, queueArn) = await CreateAsync();
         using var _ = sqs;
-        await eb.PutRuleAsync(new Eb.PutRuleRequest { Name = "quarterly", ScheduleExpression = "cron(0 0 1 1/3 ? *)" });
-        await eb.PutTargetsAsync(new Eb.PutTargetsRequest { Rule = "quarterly", Targets = [new Eb.Target { Id = "q", Arn = queueArn }] });
+        eb.PutRule(new Eb.PutRuleRequest { Name = "quarterly", ScheduleExpression = "cron(0 0 1 1/3 ? *)" });
+        eb.PutTargets(new Eb.PutTargetsRequest { Rule = "quarterly", Targets = [new Eb.Target { Id = "q", Arn = queueArn }] });
 
         // Drained as it goes: a delivery months old has outlived the queue's retention period.
         var fired = new List<string>();
@@ -325,14 +325,14 @@ public sealed class EventBridgeArchiveReplayScheduleTests
     {
         var (_, time, eb, sqs, queueUrl, _) = await CreateAsync();
         using var _ = sqs;
-        var busArn = (await eb.CreateEventBusAsync(new Eb.CreateEventBusRequest { Name = "orders" })).EventBusArn;
-        await eb.CreateArchiveAsync(new Eb.CreateArchiveRequest { ArchiveName = "a", EventSourceArn = busArn, RetentionDays = int.MaxValue });
+        var busArn = eb.CreateEventBus(new Eb.CreateEventBusRequest { Name = "orders" }).EventBusArn;
+        eb.CreateArchive(new Eb.CreateArchiveRequest { ArchiveName = "a", EventSourceArn = busArn, RetentionDays = int.MaxValue });
 
-        var put = await eb.PutEventsAsync(new Eb.PutEventsRequest { Entries = [new Eb.PutEventsRequestEntry { EventBusName = "orders", Source = "shop", DetailType = "Order", Detail = "{}" }] });
+        var put = eb.PutEvents(new Eb.PutEventsRequest { Entries = [new Eb.PutEventsRequestEntry { EventBusName = "orders", Source = "shop", DetailType = "Order", Detail = "{}" }] });
         time.Advance(TimeSpan.FromDays(365));
-        await eb.PutEventsAsync(new Eb.PutEventsRequest { Entries = [new Eb.PutEventsRequestEntry { EventBusName = "orders", Source = "shop", DetailType = "Order", Detail = "{}" }] });
+        eb.PutEvents(new Eb.PutEventsRequest { Entries = [new Eb.PutEventsRequestEntry { EventBusName = "orders", Source = "shop", DetailType = "Order", Detail = "{}" }] });
 
         put.FailedEntryCount.ShouldBe(0);
-        (await eb.DescribeArchiveAsync(new Eb.DescribeArchiveRequest { ArchiveName = "a" })).EventCount.ShouldBe(2);
+        eb.DescribeArchive(new Eb.DescribeArchiveRequest { ArchiveName = "a" }).EventCount.ShouldBe(2);
     }
 }

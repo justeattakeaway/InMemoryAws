@@ -38,8 +38,7 @@ internal sealed partial class InternalSnsClient
         _resources = cloud.Region(region);
     }
 
-    public Task<CreateTopicResponse> CreateTopicAsync(CreateTopicRequest request,
-        CancellationToken cancellationToken = default)
+    public CreateTopicResponse CreateTopic(CreateTopicRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -115,10 +114,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.CreateTopic, topicArn);
-        return Task.FromResult(new CreateTopicResponse
+        return new CreateTopicResponse
         {
             TopicArn = topicArn
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
     /// <summary>
@@ -156,8 +155,7 @@ internal sealed partial class InternalSnsClient
         }
     }
 
-    public Task<DeleteTopicResponse> DeleteTopicAsync(DeleteTopicRequest request,
-        CancellationToken cancellationToken = default)
+    public DeleteTopicResponse DeleteTopic(DeleteTopicRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -185,11 +183,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.DeleteTopic, request.TopicArn);
-        return Task.FromResult(new DeleteTopicResponse().SetCommonProperties());
+        return new DeleteTopicResponse().SetCommonProperties();
     }
 
-    public Task<GetTopicAttributesResponse> GetTopicAttributesAsync(GetTopicAttributesRequest request,
-        CancellationToken cancellationToken = default)
+    public GetTopicAttributesResponse GetTopicAttributes(GetTopicAttributesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -213,14 +210,13 @@ internal sealed partial class InternalSnsClient
             attributes.TryGetValue(SnsTopicAttributes.DeliveryPolicy, out var deliveryPolicy) ? deliveryPolicy : null);
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.GetTopicAttributes, topic.Arn);
-        return Task.FromResult(new GetTopicAttributesResponse
+        return new GetTopicAttributesResponse
         {
             Attributes = attributes
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<ListTopicsResponse> ListTopicsAsync(ListTopicsRequest request,
-        CancellationToken cancellationToken = default)
+    public ListTopicsResponse ListTopics(ListTopicsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -229,15 +225,14 @@ internal sealed partial class InternalSnsClient
             request.NextToken);
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.ListTopics);
-        return Task.FromResult(new ListTopicsResponse
+        return new ListTopicsResponse
         {
             Topics = items.Select(arn => new Topic { TopicArn = arn }).ToList(),
             NextToken = nextToken
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<SetTopicAttributesResponse> SetTopicAttributesAsync(SetTopicAttributesRequest request,
-        CancellationToken cancellationToken = default)
+    public SetTopicAttributesResponse SetTopicAttributes(SetTopicAttributesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -277,7 +272,7 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.SetTopicAttributes, topic.Arn);
-        return Task.FromResult(new SetTopicAttributesResponse().SetCommonProperties());
+        return new SetTopicAttributesResponse().SetCommonProperties();
     }
 
     // Helper methods

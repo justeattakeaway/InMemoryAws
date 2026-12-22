@@ -23,7 +23,7 @@ internal sealed partial class InternalS3Client
         "You can't perform this operation on a journal table that doesn't have an ACTIVE status. Wait for your journal table status to transition to ACTIVE, and then try again. If creation of the journal table fails, you must re-create the metadata configuration for your general purpose bucket.";
 
     /// <summary>Creates a bucket's metadata configuration; a bucket holds one (<c>MetadataConfigurationAlreadyExists</c>).</summary>
-    public override Task<CreateBucketMetadataConfigurationOutput> CreateBucketMetadataConfigurationAsync(CreateBucketMetadataConfigurationRequest request, CancellationToken cancellationToken)
+    public override CreateBucketMetadataConfigurationOutput CreateBucketMetadataConfiguration(CreateBucketMetadataConfigurationRequest request)
     {
         var configuration = request.MetadataConfiguration;
         var journal = configuration?.JournalTableConfiguration ?? throw S3Errors.MalformedXml();
@@ -64,12 +64,12 @@ internal sealed partial class InternalS3Client
                 AnnotationTableArn = $"{tableBucket}/table/{Guid.NewGuid()}",
             };
             bucket.MetadataJournalTableLeftOver = true;
-            return Task.FromResult(new CreateBucketMetadataConfigurationOutput());
+            return new CreateBucketMetadataConfigurationOutput();
         }
     }
 
     /// <summary>The configuration and its tables' status; <c>MetadataConfigurationNotFound</c> when there is none.</summary>
-    public override Task<GetBucketMetadataConfigurationOutput> GetBucketMetadataConfigurationAsync(GetBucketMetadataConfigurationRequest request, CancellationToken cancellationToken)
+    public override GetBucketMetadataConfigurationOutput GetBucketMetadataConfiguration(GetBucketMetadataConfigurationRequest request)
     {
         lock (Store.Gate)
         {
@@ -126,27 +126,27 @@ internal sealed partial class InternalS3Client
                     : new AnnotationTableConfigurationResult { ConfigurationState = annotationState };
             }
 
-            return Task.FromResult(new GetBucketMetadataConfigurationOutput
+            return new GetBucketMetadataConfigurationOutput
             {
                 GetBucketMetadataConfigurationResult = new GetBucketMetadataConfigurationResult { MetadataConfigurationResult = result },
-            });
+            };
         }
     }
 
     /// <summary>Deletes the configuration. Its tables stay in the AWS managed table bucket.</summary>
-    public override Task<DeleteBucketMetadataConfigurationOutput> DeleteBucketMetadataConfigurationAsync(DeleteBucketMetadataConfigurationRequest request, CancellationToken cancellationToken)
+    public override DeleteBucketMetadataConfigurationOutput DeleteBucketMetadataConfiguration(DeleteBucketMetadataConfigurationRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             MetadataConfiguration(bucket);
             bucket.MetadataConfiguration = null;
-            return Task.FromResult(new DeleteBucketMetadataConfigurationOutput());
+            return new DeleteBucketMetadataConfigurationOutput();
         }
     }
 
     /// <summary>Changes the journal table's record expiration; the journal table must be <c>ACTIVE</c>.</summary>
-    public override Task<UpdateBucketMetadataJournalTableConfigurationOutput> UpdateBucketMetadataJournalTableConfigurationAsync(UpdateBucketMetadataJournalTableConfigurationRequest request, CancellationToken cancellationToken)
+    public override UpdateBucketMetadataJournalTableConfigurationOutput UpdateBucketMetadataJournalTableConfiguration(UpdateBucketMetadataJournalTableConfigurationRequest request)
     {
         var updates = request.JournalTableConfiguration ?? throw S3Errors.MalformedXml();
         var expiration = CheckRecordExpiration(updates.RecordExpiration);
@@ -159,12 +159,12 @@ internal sealed partial class InternalS3Client
             }
 
             configuration.JournalExpiration = expiration;
-            return Task.FromResult(new UpdateBucketMetadataJournalTableConfigurationOutput());
+            return new UpdateBucketMetadataJournalTableConfigurationOutput();
         }
     }
 
     /// <summary>Enables or disables the live inventory table; the journal table must be <c>ACTIVE</c>.</summary>
-    public override Task<UpdateBucketMetadataInventoryTableConfigurationOutput> UpdateBucketMetadataInventoryTableConfigurationAsync(UpdateBucketMetadataInventoryTableConfigurationRequest request, CancellationToken cancellationToken)
+    public override UpdateBucketMetadataInventoryTableConfigurationOutput UpdateBucketMetadataInventoryTableConfiguration(UpdateBucketMetadataInventoryTableConfigurationRequest request)
     {
         // S3 refuses a state other than ENABLED or DISABLED here as a bad request, not as a schema error.
         var state = (request.InventoryTableConfiguration ?? throw S3Errors.MalformedXml()).ConfigurationState switch
@@ -184,7 +184,7 @@ internal sealed partial class InternalS3Client
             }
 
             configuration.InventoryState = state;
-            return Task.FromResult(new UpdateBucketMetadataInventoryTableConfigurationOutput());
+            return new UpdateBucketMetadataInventoryTableConfigurationOutput();
         }
     }
 
@@ -192,7 +192,7 @@ internal sealed partial class InternalS3Client
     /// Enables (with the role S3 assumes to manage it) or disables the annotation table; the journal
     /// table must be <c>ACTIVE</c>.
     /// </summary>
-    public override Task<UpdateBucketMetadataAnnotationTableConfigurationOutput> UpdateBucketMetadataAnnotationTableConfigurationAsync(UpdateBucketMetadataAnnotationTableConfigurationRequest request, CancellationToken cancellationToken)
+    public override UpdateBucketMetadataAnnotationTableConfigurationOutput UpdateBucketMetadataAnnotationTableConfiguration(UpdateBucketMetadataAnnotationTableConfigurationRequest request)
     {
         var updates = request.AnnotationTableConfiguration ?? throw S3Errors.MalformedXml();
 
@@ -218,7 +218,7 @@ internal sealed partial class InternalS3Client
 
             configuration.AnnotationState = state;
             configuration.AnnotationRole = state == "ENABLED" ? updates.Role : null;
-            return Task.FromResult(new UpdateBucketMetadataAnnotationTableConfigurationOutput());
+            return new UpdateBucketMetadataAnnotationTableConfigurationOutput();
         }
     }
 

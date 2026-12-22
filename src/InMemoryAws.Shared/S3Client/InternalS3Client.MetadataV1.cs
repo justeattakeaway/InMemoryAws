@@ -11,18 +11,15 @@ namespace InMemoryAws.S3;
 internal sealed partial class InternalS3Client
 {
     /// <summary>Refused: <c>V1APIsNotAllowed</c>, pointing at CreateBucketMetadataConfiguration.</summary>
-    public override Task<CreateBucketMetadataTableConfigurationOutput> CreateBucketMetadataTableConfigurationAsync(
-        CreateBucketMetadataTableConfigurationRequest request, CancellationToken cancellationToken) =>
+    public override CreateBucketMetadataTableConfigurationOutput CreateBucketMetadataTableConfiguration(CreateBucketMetadataTableConfigurationRequest request) =>
         throw RefuseV1Metadata(request.Bucket, "CreateBucketMetadataTableConfiguration", "CreateBucketMetadataConfiguration");
 
     /// <summary>Refused: <c>V1APIsNotAllowed</c>, pointing at GetBucketMetadataConfiguration.</summary>
-    public override Task<GetBucketMetadataTableConfigurationOutput> GetBucketMetadataTableConfigurationAsync(
-        GetBucketMetadataTableConfigurationRequest request, CancellationToken cancellationToken) =>
+    public override GetBucketMetadataTableConfigurationOutput GetBucketMetadataTableConfiguration(GetBucketMetadataTableConfigurationRequest request) =>
         throw RefuseV1Metadata(request.Bucket, "GetBucketMetadataTableConfiguration", "GetBucketMetadataConfiguration");
 
     /// <summary>Refused: <c>V1APIsNotAllowed</c>, pointing at DeleteBucketMetadataConfiguration.</summary>
-    public override Task<DeleteBucketMetadataTableConfigurationOutput> DeleteBucketMetadataTableConfigurationAsync(
-        DeleteBucketMetadataTableConfigurationRequest request, CancellationToken cancellationToken) =>
+    public override DeleteBucketMetadataTableConfigurationOutput DeleteBucketMetadataTableConfiguration(DeleteBucketMetadataTableConfigurationRequest request) =>
         throw RefuseV1Metadata(request.Bucket, "DeleteBucketMetadataTableConfiguration", "DeleteBucketMetadataConfiguration");
 
     /// <summary>The bucket must exist (and admit the caller); then the V1 operation is refused.</summary>

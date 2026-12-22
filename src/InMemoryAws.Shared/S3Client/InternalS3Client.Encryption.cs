@@ -39,7 +39,7 @@ internal sealed partial class InternalS3Client
     /// Sets the bucket's default encryption. A rule that names no <c>BlockedEncryptionTypes</c> keeps
     /// the bucket's current block on SSE-C uploads.
     /// </summary>
-    public override Task<PutBucketEncryptionOutput> PutBucketEncryptionAsync(PutBucketEncryptionRequest request, CancellationToken cancellationToken)
+    public override PutBucketEncryptionOutput PutBucketEncryption(PutBucketEncryptionRequest request)
     {
         // Exactly one rule: none, or two, is MalformedXML.
         var rules = request.ServerSideEncryptionConfiguration?.Rules;
@@ -81,17 +81,17 @@ internal sealed partial class InternalS3Client
                     BlockedEncryptionTypes = rule.BlockedEncryptionTypes ?? BlockedTypes(blocksSseC),
                 })],
             };
-            return Task.FromResult(new PutBucketEncryptionOutput());
+            return new PutBucketEncryptionOutput();
         }
     }
 
     /// <summary>The bucket's default encryption: S3's default (SSE-S3, SSE-C blocked) until one is set.</summary>
-    public override Task<GetBucketEncryptionOutput> GetBucketEncryptionAsync(GetBucketEncryptionRequest request, CancellationToken cancellationToken)
+    public override GetBucketEncryptionOutput GetBucketEncryption(GetBucketEncryptionRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            return Task.FromResult(new GetBucketEncryptionOutput
+            return new GetBucketEncryptionOutput
             {
                 ServerSideEncryptionConfiguration = bucket.Encryption ?? new ServerSideEncryptionConfiguration
                 {
@@ -105,18 +105,18 @@ internal sealed partial class InternalS3Client
                         },
                     ],
                 },
-            });
+            };
         }
     }
 
     /// <summary>Returns the bucket to S3's default encryption.</summary>
-    public override Task<DeleteBucketEncryptionOutput> DeleteBucketEncryptionAsync(DeleteBucketEncryptionRequest request, CancellationToken cancellationToken)
+    public override DeleteBucketEncryptionOutput DeleteBucketEncryption(DeleteBucketEncryptionRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             bucket.Encryption = null;
-            return Task.FromResult(new DeleteBucketEncryptionOutput());
+            return new DeleteBucketEncryptionOutput();
         }
     }
 

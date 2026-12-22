@@ -38,7 +38,7 @@ internal sealed partial class InternalSnsClient
         "ApplePlatformTeamID", "ApplePlatformBundleID", "AuthenticationMethod", "Enabled",
     };
 
-    public Task<CreatePlatformApplicationResponse> CreatePlatformApplicationAsync(CreatePlatformApplicationRequest request, CancellationToken cancellationToken = default)
+    public CreatePlatformApplicationResponse CreatePlatformApplication(CreatePlatformApplicationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -72,10 +72,10 @@ internal sealed partial class InternalSnsClient
         _resources.PlatformApplications.GetOrAdd(arn, _ => new SnsPlatformApplication(arn, request.Name!, request.Platform!, attributes));
 
         _cloud.RecordOperation(AwsServiceName.Sns, "CreatePlatformApplication", arn);
-        return Task.FromResult(new CreatePlatformApplicationResponse { PlatformApplicationArn = arn }.SetCommonProperties());
+        return new CreatePlatformApplicationResponse { PlatformApplicationArn = arn }.SetCommonProperties();
     }
 
-    public Task<GetPlatformApplicationAttributesResponse> GetPlatformApplicationAttributesAsync(GetPlatformApplicationAttributesRequest request, CancellationToken cancellationToken = default)
+    public GetPlatformApplicationAttributesResponse GetPlatformApplicationAttributes(GetPlatformApplicationAttributesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -89,10 +89,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, "GetPlatformApplicationAttributes", application.Arn);
-        return Task.FromResult(new GetPlatformApplicationAttributesResponse { Attributes = attributes }.SetCommonProperties());
+        return new GetPlatformApplicationAttributesResponse { Attributes = attributes }.SetCommonProperties();
     }
 
-    public Task<SetPlatformApplicationAttributesResponse> SetPlatformApplicationAttributesAsync(SetPlatformApplicationAttributesRequest request, CancellationToken cancellationToken = default)
+    public SetPlatformApplicationAttributesResponse SetPlatformApplicationAttributes(SetPlatformApplicationAttributesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -126,10 +126,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, "SetPlatformApplicationAttributes", application.Arn);
-        return Task.FromResult(new SetPlatformApplicationAttributesResponse().SetCommonProperties());
+        return new SetPlatformApplicationAttributesResponse().SetCommonProperties();
     }
 
-    public Task<DeletePlatformApplicationResponse> DeletePlatformApplicationAsync(DeletePlatformApplicationRequest request, CancellationToken cancellationToken = default)
+    public DeletePlatformApplicationResponse DeletePlatformApplication(DeletePlatformApplicationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -138,10 +138,10 @@ internal sealed partial class InternalSnsClient
         _resources.PlatformApplications.TryRemove(request.PlatformApplicationArn!, out _);
 
         _cloud.RecordOperation(AwsServiceName.Sns, "DeletePlatformApplication", request.PlatformApplicationArn);
-        return Task.FromResult(new DeletePlatformApplicationResponse().SetCommonProperties());
+        return new DeletePlatformApplicationResponse().SetCommonProperties();
     }
 
-    public Task<ListPlatformApplicationsResponse> ListPlatformApplicationsAsync(ListPlatformApplicationsRequest request, CancellationToken cancellationToken = default)
+    public ListPlatformApplicationsResponse ListPlatformApplications(ListPlatformApplicationsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -166,10 +166,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, "ListPlatformApplications");
-        return Task.FromResult(new ListPlatformApplicationsResponse { PlatformApplications = applications, NextToken = nextToken }.SetCommonProperties());
+        return new ListPlatformApplicationsResponse { PlatformApplications = applications, NextToken = nextToken }.SetCommonProperties();
     }
 
-    public Task<CreatePlatformEndpointResponse> CreatePlatformEndpointAsync(CreatePlatformEndpointRequest request, CancellationToken cancellationToken = default)
+    public CreatePlatformEndpointResponse CreatePlatformEndpoint(CreatePlatformEndpointRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -226,10 +226,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, "CreatePlatformEndpoint", endpoint.Arn);
-        return Task.FromResult(new CreatePlatformEndpointResponse { EndpointArn = endpoint.Arn }.SetCommonProperties());
+        return new CreatePlatformEndpointResponse { EndpointArn = endpoint.Arn }.SetCommonProperties();
     }
 
-    public Task<GetEndpointAttributesResponse> GetEndpointAttributesAsync(GetEndpointAttributesRequest request, CancellationToken cancellationToken = default)
+    public GetEndpointAttributesResponse GetEndpointAttributes(GetEndpointAttributesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -241,10 +241,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, "GetEndpointAttributes", endpoint.Arn);
-        return Task.FromResult(new GetEndpointAttributesResponse { Attributes = attributes }.SetCommonProperties());
+        return new GetEndpointAttributesResponse { Attributes = attributes }.SetCommonProperties();
     }
 
-    public Task<SetEndpointAttributesResponse> SetEndpointAttributesAsync(SetEndpointAttributesRequest request, CancellationToken cancellationToken = default)
+    public SetEndpointAttributesResponse SetEndpointAttributes(SetEndpointAttributesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -259,10 +259,10 @@ internal sealed partial class InternalSnsClient
 
         NotifyApplicationEvent(endpoint.Application, "EventEndpointUpdated", endpoint);
         _cloud.RecordOperation(AwsServiceName.Sns, "SetEndpointAttributes", endpoint.Arn);
-        return Task.FromResult(new SetEndpointAttributesResponse().SetCommonProperties());
+        return new SetEndpointAttributesResponse().SetCommonProperties();
     }
 
-    public Task<DeleteEndpointResponse> DeleteEndpointAsync(DeleteEndpointRequest request, CancellationToken cancellationToken = default)
+    public DeleteEndpointResponse DeleteEndpoint(DeleteEndpointRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -283,10 +283,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, "DeleteEndpoint", request.EndpointArn);
-        return Task.FromResult(new DeleteEndpointResponse().SetCommonProperties());
+        return new DeleteEndpointResponse().SetCommonProperties();
     }
 
-    public Task<ListEndpointsByPlatformApplicationResponse> ListEndpointsByPlatformApplicationAsync(ListEndpointsByPlatformApplicationRequest request, CancellationToken cancellationToken = default)
+    public ListEndpointsByPlatformApplicationResponse ListEndpointsByPlatformApplication(ListEndpointsByPlatformApplicationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -305,7 +305,7 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, "ListEndpointsByPlatformApplication", application.Arn);
-        return Task.FromResult(new ListEndpointsByPlatformApplicationResponse { Endpoints = endpoints, NextToken = nextToken }.SetCommonProperties());
+        return new ListEndpointsByPlatformApplicationResponse { Endpoints = endpoints, NextToken = nextToken }.SetCommonProperties();
     }
 
     /// <summary>Refuses an attribute SNS doesn't know for a platform application, or an event topic that isn't one.</summary>

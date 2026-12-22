@@ -9,7 +9,7 @@ internal sealed partial class InternalS3Client
     /// Sets the bucket's Transfer Acceleration status, <c>Enabled</c> or <c>Suspended</c>. A bucket
     /// whose name has a period can't be accelerated.
     /// </summary>
-    public override Task<PutBucketAccelerateConfigurationOutput> PutBucketAccelerateConfigurationAsync(PutBucketAccelerateConfigurationRequest request, CancellationToken cancellationToken)
+    public override PutBucketAccelerateConfigurationOutput PutBucketAccelerateConfiguration(PutBucketAccelerateConfigurationRequest request)
     {
         var status = request.AccelerateConfiguration?.Status;
         if (status is not ("Enabled" or "Suspended"))
@@ -26,16 +26,16 @@ internal sealed partial class InternalS3Client
             }
 
             bucket.AccelerateStatus = status;
-            return Task.FromResult(new PutBucketAccelerateConfigurationOutput());
+            return new PutBucketAccelerateConfigurationOutput();
         }
     }
 
     /// <summary>The bucket's Transfer Acceleration status; none for a bucket where it was never set.</summary>
-    public override Task<GetBucketAccelerateConfigurationOutput> GetBucketAccelerateConfigurationAsync(GetBucketAccelerateConfigurationRequest request, CancellationToken cancellationToken)
+    public override GetBucketAccelerateConfigurationOutput GetBucketAccelerateConfiguration(GetBucketAccelerateConfigurationRequest request)
     {
         lock (Store.Gate)
         {
-            return Task.FromResult(new GetBucketAccelerateConfigurationOutput { Status = GetBucket(request.Bucket).AccelerateStatus });
+            return new GetBucketAccelerateConfigurationOutput { Status = GetBucket(request.Bucket).AccelerateStatus };
         }
     }
 }

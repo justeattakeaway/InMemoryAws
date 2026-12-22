@@ -12,7 +12,7 @@ namespace InMemoryAws.S3;
 /// </summary>
 internal sealed partial class InternalS3Client
 {
-    public override Task<GetPartOutput> GetPartAsync(GetPartRequest request, CancellationToken cancellationToken)
+    public override GetPartOutput GetPart(GetPartRequest request)
     {
         lock (Store.Gate)
         {
@@ -106,7 +106,7 @@ internal sealed partial class InternalS3Client
 
             output.ContentLength = length;
             output.Body = new ReadOnlyMemory<byte>(data, (int)(partOffset + offset), (int)length);
-            return Task.FromResult(output);
+            return output;
         }
     }
 

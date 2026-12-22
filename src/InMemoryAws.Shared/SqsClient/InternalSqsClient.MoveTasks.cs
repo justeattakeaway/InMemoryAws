@@ -7,8 +7,7 @@ namespace InMemoryAws;
 /// <summary>StartMessageMoveTask, CancelMessageMoveTask and ListMessageMoveTasks.</summary>
 internal sealed partial class InternalSqsClient
 {
-    public Task<StartMessageMoveTaskResponse> StartMessageMoveTaskAsync(StartMessageMoveTaskRequest request,
-        CancellationToken cancellationToken = default)
+    public StartMessageMoveTaskResponse StartMessageMoveTask(StartMessageMoveTaskRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -73,14 +72,13 @@ internal sealed partial class InternalSqsClient
         moveTask.Start(_cloud);
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.StartMessageMoveTask, sourceQueue.Arn);
-        return Task.FromResult(new StartMessageMoveTaskResponse
+        return new StartMessageMoveTaskResponse
         {
             TaskHandle = moveTask.TaskHandle
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<CancelMessageMoveTaskResponse> CancelMessageMoveTaskAsync(CancelMessageMoveTaskRequest request,
-        CancellationToken cancellationToken = default)
+    public CancelMessageMoveTaskResponse CancelMessageMoveTask(CancelMessageMoveTaskRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -96,14 +94,13 @@ internal sealed partial class InternalSqsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.CancelMessageMoveTask, task.SourceArn);
-        return Task.FromResult(new CancelMessageMoveTaskResponse
+        return new CancelMessageMoveTaskResponse
         {
             ApproximateNumberOfMessagesMoved = task.ApproximateNumberOfMessagesMoved
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<ListMessageMoveTasksResponse> ListMessageMoveTasksAsync(ListMessageMoveTasksRequest request,
-        CancellationToken cancellationToken = default)
+    public ListMessageMoveTasksResponse ListMessageMoveTasks(ListMessageMoveTasksRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -133,9 +130,9 @@ internal sealed partial class InternalSqsClient
             });
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.ListMessageMoveTasks, request.SourceArn);
-        return Task.FromResult(new ListMessageMoveTasksResponse
+        return new ListMessageMoveTasksResponse
         {
             Results = tasks.ToList()
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 }

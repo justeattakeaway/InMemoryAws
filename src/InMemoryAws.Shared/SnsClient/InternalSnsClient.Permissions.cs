@@ -18,7 +18,7 @@ internal sealed partial class InternalSnsClient
         "Receive", "RemovePermission", "SetTopicAttributes", "Subscribe",
     };
 
-    public Task<AddPermissionResponse> AddPermissionAsync(AddPermissionRequest request, CancellationToken cancellationToken = default)
+    public AddPermissionResponse AddPermission(AddPermissionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -58,7 +58,7 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.AddPermission, topic.Arn);
-        return Task.FromResult(new AddPermissionResponse().SetCommonProperties());
+        return new AddPermissionResponse().SetCommonProperties();
     }
 
     /// <summary>
@@ -78,8 +78,7 @@ internal sealed partial class InternalSnsClient
         }
     }
 
-    public Task<RemovePermissionResponse> RemovePermissionAsync(RemovePermissionRequest request,
-        CancellationToken cancellationToken = default)
+    public RemovePermissionResponse RemovePermission(RemovePermissionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -98,11 +97,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.RemovePermission, topic.Arn);
-        return Task.FromResult(new RemovePermissionResponse().SetCommonProperties());
+        return new RemovePermissionResponse().SetCommonProperties();
     }
 
-    public Task<ListTagsForResourceResponse> ListTagsForResourceAsync(ListTagsForResourceRequest request,
-        CancellationToken cancellationToken = default)
+    public ListTagsForResourceResponse ListTagsForResource(ListTagsForResourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -114,14 +112,13 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.ListTagsForResource, request.ResourceArn);
-        return Task.FromResult(new ListTagsForResourceResponse
+        return new ListTagsForResourceResponse
         {
             Tags = tags
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<TagResourceResponse> TagResourceAsync(TagResourceRequest request,
-        CancellationToken cancellationToken = default)
+    public TagResourceResponse TagResource(TagResourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -139,11 +136,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.TagResource, request.ResourceArn);
-        return Task.FromResult(new TagResourceResponse().SetCommonProperties());
+        return new TagResourceResponse().SetCommonProperties();
     }
 
-    public Task<UntagResourceResponse> UntagResourceAsync(UntagResourceRequest request,
-        CancellationToken cancellationToken = default)
+    public UntagResourceResponse UntagResource(UntagResourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -157,7 +153,7 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.UntagResource, request.ResourceArn);
-        return Task.FromResult(new UntagResourceResponse().SetCommonProperties());
+        return new UntagResourceResponse().SetCommonProperties();
     }
 
     /// <summary>The topic a tag request names, or SNS's <c>ResourceNotFound</c>.</summary>

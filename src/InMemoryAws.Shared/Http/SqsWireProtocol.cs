@@ -126,6 +126,7 @@ internal static partial class SqsWireProtocol
         Exception? failure = null;
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var requestId = await TryDispatchJsonAsync(operation, body, client, output, cancellationToken).ConfigureAwait(false);
             response = requestId is not null
                 ? new WireResponse(HttpStatusCode.OK, JsonContentType, requestId)

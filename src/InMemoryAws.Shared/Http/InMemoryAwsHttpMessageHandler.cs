@@ -84,8 +84,8 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
         using var body = await PooledRequestBody.ReadAsync(request.Content, cancellationToken).ConfigureAwait(false);
         using var output = PooledArrayBufferWriter.Rent();
         var client = new InternalEventBridgeClient(_cloud, AwsRequestRegion.FromRequest(request));
-        var wire = await EventBridgeWireProtocol.HandleAsync(
-            EventBridgeWireProtocol.OperationFromTarget(TargetOf(request)), body.Memory, client, output.Writer, cancellationToken).ConfigureAwait(false);
+        var wire = EventBridgeWireProtocol.Handle(
+            EventBridgeWireProtocol.OperationFromTarget(TargetOf(request)), body.Memory, client, output.Writer, cancellationToken);
         return ToHttpResponse(wire, output.Writer);
     }
 
@@ -131,7 +131,7 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
         {
             TraceHeader = request.Headers.TryGetValues(SnsTracing.HeaderName, out var trace) ? trace.FirstOrDefault() : null,
         };
-        var wire = await SnsWireProtocol.HandleAsync(parameters, client, output.Writer, cancellationToken).ConfigureAwait(false);
+        var wire = SnsWireProtocol.Handle(parameters, client, output.Writer, cancellationToken);
         return ToHttpResponse(wire, output.Writer);
     }
 
@@ -329,7 +329,7 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
             Region = AwsRequestRegion.FromRequest(request),
             SecureTransport = !string.Equals(request.RequestUri?.Scheme, "http", StringComparison.OrdinalIgnoreCase),
         };
-        var wire = await S3WireProtocol.HandleAsync(wireRequest, _cloud, cancellationToken).ConfigureAwait(false);
+        var wire = S3WireProtocol.Handle(wireRequest, _cloud, cancellationToken);
         var payload = wire.Body;
         var content = System.Runtime.InteropServices.MemoryMarshal.TryGetArray(payload, out var segment) && segment.Array is not null
             ? new ByteArrayContent(segment.Array, segment.Offset, segment.Count)

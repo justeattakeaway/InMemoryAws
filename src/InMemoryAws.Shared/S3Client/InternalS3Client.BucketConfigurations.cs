@@ -22,7 +22,7 @@ internal sealed partial class InternalS3Client
     /// access point ARN or an <c>And</c> of at least two predicates; anything else, like ids that
     /// disagree, fails S3's schema check as <c>MalformedXML</c>.
     /// </summary>
-    public override Task<PutBucketMetricsConfigurationOutput> PutBucketMetricsConfigurationAsync(PutBucketMetricsConfigurationRequest request, CancellationToken cancellationToken)
+    public override PutBucketMetricsConfigurationOutput PutBucketMetricsConfiguration(PutBucketMetricsConfigurationRequest request)
     {
         var configuration = request.MetricsConfiguration ?? throw S3Errors.MalformedXml();
         CheckConfigurationIds(request.Id, configuration.Id);
@@ -34,28 +34,28 @@ internal sealed partial class InternalS3Client
         }
 
         PutConfiguration(request.Bucket, b => b.MetricsConfigurations, request.Id!, configuration);
-        return Task.FromResult(new PutBucketMetricsConfigurationOutput());
+        return new PutBucketMetricsConfigurationOutput();
     }
 
-    public override Task<GetBucketMetricsConfigurationOutput> GetBucketMetricsConfigurationAsync(GetBucketMetricsConfigurationRequest request, CancellationToken cancellationToken) =>
-        Task.FromResult(new GetBucketMetricsConfigurationOutput { MetricsConfiguration = GetConfiguration(request.Bucket, b => b.MetricsConfigurations, request.Id) });
+    public override GetBucketMetricsConfigurationOutput GetBucketMetricsConfiguration(GetBucketMetricsConfigurationRequest request) =>
+        new GetBucketMetricsConfigurationOutput { MetricsConfiguration = GetConfiguration(request.Bucket, b => b.MetricsConfigurations, request.Id) };
 
-    public override Task<DeleteBucketMetricsConfigurationOutput> DeleteBucketMetricsConfigurationAsync(DeleteBucketMetricsConfigurationRequest request, CancellationToken cancellationToken)
+    public override DeleteBucketMetricsConfigurationOutput DeleteBucketMetricsConfiguration(DeleteBucketMetricsConfigurationRequest request)
     {
         DeleteConfiguration(request.Bucket, b => b.MetricsConfigurations, request.Id);
-        return Task.FromResult(new DeleteBucketMetricsConfigurationOutput());
+        return new DeleteBucketMetricsConfigurationOutput();
     }
 
-    public override Task<ListBucketMetricsConfigurationsOutput> ListBucketMetricsConfigurationsAsync(ListBucketMetricsConfigurationsRequest request, CancellationToken cancellationToken)
+    public override ListBucketMetricsConfigurationsOutput ListBucketMetricsConfigurations(ListBucketMetricsConfigurationsRequest request)
     {
         var (page, truncated, next) = ListConfigurations(request.Bucket, b => b.MetricsConfigurations, request.ContinuationToken);
-        return Task.FromResult(new ListBucketMetricsConfigurationsOutput
+        return new ListBucketMetricsConfigurationsOutput
         {
             IsTruncated = truncated,
             ContinuationToken = request.ContinuationToken,
             NextContinuationToken = next,
             MetricsConfigurationList = page,
-        });
+        };
     }
 
     /// <summary>
@@ -65,7 +65,7 @@ internal sealed partial class InternalS3Client
     /// query's, then the export destination's ARN (never resolved: a destination in another account
     /// can be declared). <c>BucketAccountId</c> is kept as an opaque string.
     /// </summary>
-    public override Task<PutBucketAnalyticsConfigurationOutput> PutBucketAnalyticsConfigurationAsync(PutBucketAnalyticsConfigurationRequest request, CancellationToken cancellationToken)
+    public override PutBucketAnalyticsConfigurationOutput PutBucketAnalyticsConfiguration(PutBucketAnalyticsConfigurationRequest request)
     {
         var configuration = request.AnalyticsConfiguration ?? throw S3Errors.MalformedXml();
         var export = configuration.StorageClassAnalysis?.DataExport;
@@ -92,28 +92,28 @@ internal sealed partial class InternalS3Client
         }
 
         PutConfiguration(request.Bucket, b => b.AnalyticsConfigurations, request.Id!, configuration);
-        return Task.FromResult(new PutBucketAnalyticsConfigurationOutput());
+        return new PutBucketAnalyticsConfigurationOutput();
     }
 
-    public override Task<GetBucketAnalyticsConfigurationOutput> GetBucketAnalyticsConfigurationAsync(GetBucketAnalyticsConfigurationRequest request, CancellationToken cancellationToken) =>
-        Task.FromResult(new GetBucketAnalyticsConfigurationOutput { AnalyticsConfiguration = GetConfiguration(request.Bucket, b => b.AnalyticsConfigurations, request.Id) });
+    public override GetBucketAnalyticsConfigurationOutput GetBucketAnalyticsConfiguration(GetBucketAnalyticsConfigurationRequest request) =>
+        new GetBucketAnalyticsConfigurationOutput { AnalyticsConfiguration = GetConfiguration(request.Bucket, b => b.AnalyticsConfigurations, request.Id) };
 
-    public override Task<DeleteBucketAnalyticsConfigurationOutput> DeleteBucketAnalyticsConfigurationAsync(DeleteBucketAnalyticsConfigurationRequest request, CancellationToken cancellationToken)
+    public override DeleteBucketAnalyticsConfigurationOutput DeleteBucketAnalyticsConfiguration(DeleteBucketAnalyticsConfigurationRequest request)
     {
         DeleteConfiguration(request.Bucket, b => b.AnalyticsConfigurations, request.Id);
-        return Task.FromResult(new DeleteBucketAnalyticsConfigurationOutput());
+        return new DeleteBucketAnalyticsConfigurationOutput();
     }
 
-    public override Task<ListBucketAnalyticsConfigurationsOutput> ListBucketAnalyticsConfigurationsAsync(ListBucketAnalyticsConfigurationsRequest request, CancellationToken cancellationToken)
+    public override ListBucketAnalyticsConfigurationsOutput ListBucketAnalyticsConfigurations(ListBucketAnalyticsConfigurationsRequest request)
     {
         var (page, truncated, next) = ListConfigurations(request.Bucket, b => b.AnalyticsConfigurations, request.ContinuationToken);
-        return Task.FromResult(new ListBucketAnalyticsConfigurationsOutput
+        return new ListBucketAnalyticsConfigurationsOutput
         {
             IsTruncated = truncated,
             ContinuationToken = request.ContinuationToken,
             NextContinuationToken = next,
             AnalyticsConfigurationList = page,
-        });
+        };
     }
 
     /// <summary>
@@ -123,7 +123,7 @@ internal sealed partial class InternalS3Client
     /// tierings, each to a distinct archive tier after its days (90 to 730 for <c>ARCHIVE_ACCESS</c>,
     /// 180 to 730 for <c>DEEP_ARCHIVE_ACCESS</c>, which must come later than <c>ARCHIVE_ACCESS</c>).
     /// </summary>
-    public override Task<PutBucketIntelligentTieringConfigurationOutput> PutBucketIntelligentTieringConfigurationAsync(PutBucketIntelligentTieringConfigurationRequest request, CancellationToken cancellationToken)
+    public override PutBucketIntelligentTieringConfigurationOutput PutBucketIntelligentTieringConfiguration(PutBucketIntelligentTieringConfigurationRequest request)
     {
         var configuration = request.IntelligentTieringConfiguration ?? throw S3Errors.MalformedXml();
         CheckConfigurationIdFormat(request.Id, "Config Id should be more than 1 character and less than 64 characters in length.");
@@ -177,31 +177,31 @@ internal sealed partial class InternalS3Client
         }
 
         PutConfiguration(request.Bucket, b => b.IntelligentTieringConfigurations, request.Id!, configuration);
-        return Task.FromResult(new PutBucketIntelligentTieringConfigurationOutput());
+        return new PutBucketIntelligentTieringConfigurationOutput();
     }
 
-    public override Task<GetBucketIntelligentTieringConfigurationOutput> GetBucketIntelligentTieringConfigurationAsync(GetBucketIntelligentTieringConfigurationRequest request, CancellationToken cancellationToken) =>
-        Task.FromResult(new GetBucketIntelligentTieringConfigurationOutput
+    public override GetBucketIntelligentTieringConfigurationOutput GetBucketIntelligentTieringConfiguration(GetBucketIntelligentTieringConfigurationRequest request) =>
+        new GetBucketIntelligentTieringConfigurationOutput
         {
             IntelligentTieringConfiguration = GetConfiguration(request.Bucket, b => b.IntelligentTieringConfigurations, request.Id),
-        });
+        };
 
-    public override Task<DeleteBucketIntelligentTieringConfigurationOutput> DeleteBucketIntelligentTieringConfigurationAsync(DeleteBucketIntelligentTieringConfigurationRequest request, CancellationToken cancellationToken)
+    public override DeleteBucketIntelligentTieringConfigurationOutput DeleteBucketIntelligentTieringConfiguration(DeleteBucketIntelligentTieringConfigurationRequest request)
     {
         DeleteConfiguration(request.Bucket, b => b.IntelligentTieringConfigurations, request.Id);
-        return Task.FromResult(new DeleteBucketIntelligentTieringConfigurationOutput());
+        return new DeleteBucketIntelligentTieringConfigurationOutput();
     }
 
-    public override Task<ListBucketIntelligentTieringConfigurationsOutput> ListBucketIntelligentTieringConfigurationsAsync(ListBucketIntelligentTieringConfigurationsRequest request, CancellationToken cancellationToken)
+    public override ListBucketIntelligentTieringConfigurationsOutput ListBucketIntelligentTieringConfigurations(ListBucketIntelligentTieringConfigurationsRequest request)
     {
         var (page, truncated, next) = ListConfigurations(request.Bucket, b => b.IntelligentTieringConfigurations, request.ContinuationToken);
-        return Task.FromResult(new ListBucketIntelligentTieringConfigurationsOutput
+        return new ListBucketIntelligentTieringConfigurationsOutput
         {
             IsTruncated = truncated,
             ContinuationToken = request.ContinuationToken,
             NextContinuationToken = next,
             IntelligentTieringConfigurationList = page,
-        });
+        };
     }
 
     /// <summary>

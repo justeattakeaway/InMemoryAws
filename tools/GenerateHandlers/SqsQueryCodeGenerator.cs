@@ -187,7 +187,7 @@ internal sealed class SqsQueryCodeGenerator
         code.AppendLine("    /// Runs the SQS operation named <paramref name=\"action\"/> and writes its XML response.");
         code.AppendLine("    /// Returns the request id, or null (writing nothing) when SQS has no such operation.");
         code.AppendLine("    /// </summary>");
-        code.AppendLine("    private static async ValueTask<string?> TryDispatchQueryAsync(");
+        code.AppendLine("    private static ValueTask<string?> TryDispatchQueryAsync(");
         code.AppendLine("        string action,");
         code.AppendLine("        Dictionary<string, string> parameters,");
         code.AppendLine("        InternalSqsClient client,");
@@ -204,19 +204,39 @@ internal sealed class SqsQueryCodeGenerator
                 continue;
             }
 
+            if (opName == "ReceiveMessage")
+            {
+                code.AppendLine("            case \"ReceiveMessage\":");
+                code.AppendLine("                return DispatchReceiveMessageQueryAsync(parameters, client, output, cancellationToken);");
+                continue;
+            }
+
             code.AppendLine($"            case \"{opName}\":");
             code.AppendLine("            {");
             code.AppendLine($"                var request = SqsQuerySerializers.Deserialize{opName}Request(parameters);");
-            code.AppendLine($"                var response = await client.{opName}Async(request, cancellationToken).ConfigureAwait(false);");
+            code.AppendLine($"                var response = client.{opName}(request);");
             code.AppendLine("                var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();");
             code.AppendLine($"                SqsQuerySerializers.Serialize{opName}Response(response, output, requestId);");
-            code.AppendLine("                return requestId;");
+            code.AppendLine("                return new ValueTask<string?>(requestId);");
             code.AppendLine("            }");
         }
 
         code.AppendLine("            default:");
-        code.AppendLine("                return null;");
+        code.AppendLine("                return new ValueTask<string?>((string?)null);");
         code.AppendLine("        }");
+        code.AppendLine("    }");
+        code.AppendLine();
+        code.AppendLine("    private static async ValueTask<string?> DispatchReceiveMessageQueryAsync(");
+        code.AppendLine("        Dictionary<string, string> parameters,");
+        code.AppendLine("        InternalSqsClient client,");
+        code.AppendLine("        IBufferWriter<byte> output,");
+        code.AppendLine("        CancellationToken cancellationToken)");
+        code.AppendLine("    {");
+        code.AppendLine("        var request = SqsQuerySerializers.DeserializeReceiveMessageRequest(parameters);");
+        code.AppendLine("        var response = await client.ReceiveMessageAsync(request, cancellationToken).ConfigureAwait(false);");
+        code.AppendLine("        var requestId = response.ResponseMetadata?.RequestId ?? WireResponse.NewRequestId();");
+        code.AppendLine("        SqsQuerySerializers.SerializeReceiveMessageResponse(response, output, requestId);");
+        code.AppendLine("        return requestId;");
         code.AppendLine("    }");
         code.AppendLine();
         code.AppendLine("    /// <summary>True if SQS has an operation named <paramref name=\"name\"/>, over either protocol.</summary>");

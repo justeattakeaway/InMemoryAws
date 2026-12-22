@@ -100,10 +100,10 @@ public sealed class SqsQueueLifecycleTests
         batch.Select(m => m.Body).ShouldBe(["a", "b", "c", "d"]);
     }
 
-    private static async Task<SqsQueueResource> CreateFifoQueueAsync(TimeProvider time, int retentionSeconds)
+    private static Task<SqsQueueResource> CreateFifoQueueAsync(TimeProvider time, int retentionSeconds)
     {
         var cloud = new InMemoryAwsCloud { TimeProvider = time };
-        await new InternalSqsClient(cloud).CreateQueueAsync(new CreateQueueRequest
+        new InternalSqsClient(cloud).CreateQueue(new CreateQueueRequest
         {
             QueueName = "lifecycle.fifo",
             Attributes = new()
@@ -112,7 +112,7 @@ public sealed class SqsQueueLifecycleTests
                 ["MessageRetentionPeriod"] = retentionSeconds.ToString(CultureInfo.InvariantCulture),
             }
         });
-        return cloud.Queues["lifecycle.fifo"];
+        return Task.FromResult(cloud.Queues["lifecycle.fifo"]);
     }
 
     private static void Send(SqsQueueResource queue, TimeProvider time, string body) =>

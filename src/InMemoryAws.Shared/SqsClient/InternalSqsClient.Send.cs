@@ -7,8 +7,7 @@ namespace InMemoryAws;
 /// <summary>SendMessage and SendMessageBatch.</summary>
 internal sealed partial class InternalSqsClient
 {
-    public Task<SendMessageResponse> SendMessageAsync(SendMessageRequest request,
-        CancellationToken cancellationToken = default)
+    public SendMessageResponse SendMessage(SendMessageRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -37,29 +36,28 @@ internal sealed partial class InternalSqsClient
         if (!queue.AcceptSent(message, request.MessageGroupId, request.MessageDeduplicationId, request.DelaySeconds,
                 _cloud.TimeProvider, out var original))
         {
-            return Task.FromResult(new SendMessageResponse
+            return new SendMessageResponse
             {
                 MessageId = original.MessageId,
                 SequenceNumber = original.SequenceNumber,
                 MD5OfMessageBody = message.MD5OfBody,
                 MD5OfMessageAttributes = md5OfAttributes,
                 MD5OfMessageSystemAttributes = md5OfSystemAttributes
-            }.SetCommonProperties());
+            }.SetCommonProperties();
         }
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.SendMessage, queue.Arn);
-        return Task.FromResult(new SendMessageResponse
+        return new SendMessageResponse
         {
             MessageId = message.MessageId,
             MD5OfMessageBody = message.MD5OfBody,
             MD5OfMessageAttributes = md5OfAttributes,
             MD5OfMessageSystemAttributes = md5OfSystemAttributes,
             SequenceNumber = message.Attributes?.GetValueOrDefault("SequenceNumber")
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<SendMessageBatchResponse> SendMessageBatchAsync(SendMessageBatchRequest request,
-        CancellationToken cancellationToken = default)
+    public SendMessageBatchResponse SendMessageBatch(SendMessageBatchRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -149,7 +147,7 @@ internal sealed partial class InternalSqsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.SendMessageBatch, queue.Arn);
-        return Task.FromResult(response.SetCommonProperties());
+        return response.SetCommonProperties();
     }
 
     private Message CreateMessage(string messageBody, Dictionary<string, MessageAttributeValue>? messageAttributes, Dictionary<string, MessageSystemAttributeValue>? messageSystemAttributes)

@@ -36,7 +36,7 @@ internal sealed partial class InternalS3Client
     /// duration, <c>DefaultEventHold</c>) new versions get. A
     /// bucket created without Object Lock takes one once versioning is enabled.
     /// </summary>
-    public override Task<PutObjectLockConfigurationOutput> PutObjectLockConfigurationAsync(PutObjectLockConfigurationRequest request, CancellationToken cancellationToken)
+    public override PutObjectLockConfigurationOutput PutObjectLockConfiguration(PutObjectLockConfigurationRequest request)
     {
         RequireContentDigest();
         var configuration = request.ObjectLockConfiguration ?? throw S3Errors.MalformedXml();
@@ -72,7 +72,7 @@ internal sealed partial class InternalS3Client
 
             bucket.ObjectLockEnabled = true;
             bucket.DefaultRetention = configuration.Rule?.DefaultRetention is { } defaults ? CopyOf(defaults) : null;
-            return Task.FromResult(new PutObjectLockConfigurationOutput());
+            return new PutObjectLockConfigurationOutput();
         }
     }
 
@@ -86,7 +86,7 @@ internal sealed partial class InternalS3Client
     };
 
     /// <summary>The bucket's Object Lock configuration; a bucket without Object Lock has none.</summary>
-    public override Task<GetObjectLockConfigurationOutput> GetObjectLockConfigurationAsync(GetObjectLockConfigurationRequest request, CancellationToken cancellationToken)
+    public override GetObjectLockConfigurationOutput GetObjectLockConfiguration(GetObjectLockConfigurationRequest request)
     {
         lock (Store.Gate)
         {
@@ -96,14 +96,14 @@ internal sealed partial class InternalS3Client
                 throw new S3Exception("ObjectLockConfigurationNotFoundError", "Object Lock configuration does not exist for this bucket", HttpStatusCode.NotFound, ("BucketName", bucket.Name));
             }
 
-            return Task.FromResult(new GetObjectLockConfigurationOutput
+            return new GetObjectLockConfigurationOutput
             {
                 ObjectLockConfiguration = new ObjectLockConfiguration
                 {
                     ObjectLockEnabled = "Enabled",
                     Rule = bucket.DefaultRetention is { } defaults ? new ObjectLockRule { DefaultRetention = CopyOf(defaults) } : null,
                 },
-            });
+            };
         }
     }
 
@@ -113,7 +113,7 @@ internal sealed partial class InternalS3Client
     /// weakening a <c>GOVERNANCE</c> retention takes <c>x-amz-bypass-governance-retention</c>, and a
     /// <c>COMPLIANCE</c> one can't be weakened at all.
     /// </summary>
-    public override Task<PutObjectRetentionOutput> PutObjectRetentionAsync(PutObjectRetentionRequest request, CancellationToken cancellationToken)
+    public override PutObjectRetentionOutput PutObjectRetention(PutObjectRetentionRequest request)
     {
         RequireContentDigest();
         var retention = request.Retention ?? new ObjectLockRetention();
@@ -171,7 +171,7 @@ internal sealed partial class InternalS3Client
 
             // EventBridge's "Object Retention Updated"; no notification configuration subscribes to it.
             NotifyObjectEvent(bucket, version, "ObjectRetention:Put");
-            return Task.FromResult(new PutObjectRetentionOutput());
+            return new PutObjectRetentionOutput();
         }
     }
 
@@ -190,7 +190,7 @@ internal sealed partial class InternalS3Client
     }
 
     /// <summary>A version's retention: <c>NoSuchObjectLockConfiguration</c> when it has none.</summary>
-    public override Task<GetObjectRetentionOutput> GetObjectRetentionAsync(GetObjectRetentionRequest request, CancellationToken cancellationToken)
+    public override GetObjectRetentionOutput GetObjectRetention(GetObjectRetentionRequest request)
     {
         lock (Store.Gate)
         {
@@ -202,7 +202,7 @@ internal sealed partial class InternalS3Client
                 throw NoSuchObjectLockConfiguration();
             }
 
-            return Task.FromResult(new GetObjectRetentionOutput
+            return new GetObjectRetentionOutput
             {
                 Retention = new ObjectLockRetention
                 {
@@ -213,12 +213,12 @@ internal sealed partial class InternalS3Client
                         ? null
                         : new EventHoldDuration { Days = version.EventHoldDays, Years = version.EventHoldYears },
                 },
-            });
+            };
         }
     }
 
     /// <summary>Turns a version's legal hold on or off.</summary>
-    public override Task<PutObjectLegalHoldOutput> PutObjectLegalHoldAsync(PutObjectLegalHoldRequest request, CancellationToken cancellationToken)
+    public override PutObjectLegalHoldOutput PutObjectLegalHold(PutObjectLegalHoldRequest request)
     {
         RequireContentDigest();
         var status = request.LegalHold?.Status;
@@ -233,12 +233,12 @@ internal sealed partial class InternalS3Client
             RequireObjectLock(bucket);
             var version = LockTarget(bucket, request.Key, request.VersionId);
             version.LegalHold = status;
-            return Task.FromResult(new PutObjectLegalHoldOutput());
+            return new PutObjectLegalHoldOutput();
         }
     }
 
     /// <summary>A version's legal hold: <c>NoSuchObjectLockConfiguration</c> when one was never set.</summary>
-    public override Task<GetObjectLegalHoldOutput> GetObjectLegalHoldAsync(GetObjectLegalHoldRequest request, CancellationToken cancellationToken)
+    public override GetObjectLegalHoldOutput GetObjectLegalHold(GetObjectLegalHoldRequest request)
     {
         lock (Store.Gate)
         {
@@ -250,7 +250,7 @@ internal sealed partial class InternalS3Client
                 throw NoSuchObjectLockConfiguration();
             }
 
-            return Task.FromResult(new GetObjectLegalHoldOutput { LegalHold = new ObjectLockLegalHold { Status = version.LegalHold } });
+            return new GetObjectLegalHoldOutput { LegalHold = new ObjectLockLegalHold { Status = version.LegalHold } };
         }
     }
 

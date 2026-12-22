@@ -25,7 +25,7 @@ internal sealed partial class InternalSnsClient
 
     private const int MaxSandboxPage = 100;
 
-    public Task<GetSMSAttributesResponse> GetSMSAttributesAsync(GetSMSAttributesRequest request, CancellationToken cancellationToken = default)
+    public GetSMSAttributesResponse GetSMSAttributes(GetSMSAttributesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -45,10 +45,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, "GetSMSAttributes");
-        return Task.FromResult(new GetSMSAttributesResponse { Attributes = attributes }.SetCommonProperties());
+        return new GetSMSAttributesResponse { Attributes = attributes }.SetCommonProperties();
     }
 
-    public Task<SetSMSAttributesResponse> SetSMSAttributesAsync(SetSMSAttributesRequest request, CancellationToken cancellationToken = default)
+    public SetSMSAttributesResponse SetSMSAttributes(SetSMSAttributesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -84,10 +84,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, "SetSMSAttributes");
-        return Task.FromResult(new SetSMSAttributesResponse().SetCommonProperties());
+        return new SetSMSAttributesResponse().SetCommonProperties();
     }
 
-    public Task<CheckIfPhoneNumberIsOptedOutResponse> CheckIfPhoneNumberIsOptedOutAsync(CheckIfPhoneNumberIsOptedOutRequest request, CancellationToken cancellationToken = default)
+    public CheckIfPhoneNumberIsOptedOutResponse CheckIfPhoneNumberIsOptedOut(CheckIfPhoneNumberIsOptedOutRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -100,10 +100,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, "CheckIfPhoneNumberIsOptedOut");
-        return Task.FromResult(new CheckIfPhoneNumberIsOptedOutResponse { IsOptedOut = optedOut }.SetCommonProperties());
+        return new CheckIfPhoneNumberIsOptedOutResponse { IsOptedOut = optedOut }.SetCommonProperties();
     }
 
-    public Task<OptInPhoneNumberResponse> OptInPhoneNumberAsync(OptInPhoneNumberRequest request, CancellationToken cancellationToken = default)
+    public OptInPhoneNumberResponse OptInPhoneNumber(OptInPhoneNumberRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -115,10 +115,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, "OptInPhoneNumber");
-        return Task.FromResult(new OptInPhoneNumberResponse().SetCommonProperties());
+        return new OptInPhoneNumberResponse().SetCommonProperties();
     }
 
-    public Task<ListPhoneNumbersOptedOutResponse> ListPhoneNumbersOptedOutAsync(ListPhoneNumbersOptedOutRequest request, CancellationToken cancellationToken = default)
+    public ListPhoneNumbersOptedOutResponse ListPhoneNumbersOptedOut(ListPhoneNumbersOptedOutRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -131,16 +131,16 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, "ListPhoneNumbersOptedOut");
-        return Task.FromResult(new ListPhoneNumbersOptedOutResponse { PhoneNumbers = numbers, NextToken = nextToken }.SetCommonProperties());
+        return new ListPhoneNumbersOptedOutResponse { PhoneNumbers = numbers, NextToken = nextToken }.SetCommonProperties();
     }
 
-    public Task<GetSMSSandboxAccountStatusResponse> GetSMSSandboxAccountStatusAsync(GetSMSSandboxAccountStatusRequest request, CancellationToken cancellationToken = default)
+    public GetSMSSandboxAccountStatusResponse GetSMSSandboxAccountStatus(GetSMSSandboxAccountStatusRequest request)
     {
         _cloud.RecordOperation(AwsServiceName.Sns, "GetSMSSandboxAccountStatus");
-        return Task.FromResult(new GetSMSSandboxAccountStatusResponse { IsInSandbox = true }.SetCommonProperties());
+        return new GetSMSSandboxAccountStatusResponse { IsInSandbox = true }.SetCommonProperties();
     }
 
-    public Task<ListOriginationNumbersResponse> ListOriginationNumbersAsync(ListOriginationNumbersRequest request, CancellationToken cancellationToken = default)
+    public ListOriginationNumbersResponse ListOriginationNumbers(ListOriginationNumbersRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -154,10 +154,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, "ListOriginationNumbers");
-        return Task.FromResult(new ListOriginationNumbersResponse { PhoneNumbers = [] }.SetCommonProperties());
+        return new ListOriginationNumbersResponse { PhoneNumbers = [] }.SetCommonProperties();
     }
 
-    public Task<CreateSMSSandboxPhoneNumberResponse> CreateSMSSandboxPhoneNumberAsync(CreateSMSSandboxPhoneNumberRequest request, CancellationToken cancellationToken = default)
+    public CreateSMSSandboxPhoneNumberResponse CreateSMSSandboxPhoneNumber(CreateSMSSandboxPhoneNumberRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -189,10 +189,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, "CreateSMSSandboxPhoneNumber");
-        return Task.FromResult(new CreateSMSSandboxPhoneNumberResponse().SetCommonProperties());
+        return new CreateSMSSandboxPhoneNumberResponse().SetCommonProperties();
     }
 
-    public Task<VerifySMSSandboxPhoneNumberResponse> VerifySMSSandboxPhoneNumberAsync(VerifySMSSandboxPhoneNumberRequest request, CancellationToken cancellationToken = default)
+    public VerifySMSSandboxPhoneNumberResponse VerifySMSSandboxPhoneNumber(VerifySMSSandboxPhoneNumberRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -219,10 +219,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, "VerifySMSSandboxPhoneNumber");
-        return Task.FromResult(new VerifySMSSandboxPhoneNumberResponse().SetCommonProperties());
+        return new VerifySMSSandboxPhoneNumberResponse().SetCommonProperties();
     }
 
-    public Task<DeleteSMSSandboxPhoneNumberResponse> DeleteSMSSandboxPhoneNumberAsync(DeleteSMSSandboxPhoneNumberRequest request, CancellationToken cancellationToken = default)
+    public DeleteSMSSandboxPhoneNumberResponse DeleteSMSSandboxPhoneNumber(DeleteSMSSandboxPhoneNumberRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -236,10 +236,10 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, "DeleteSMSSandboxPhoneNumber");
-        return Task.FromResult(new DeleteSMSSandboxPhoneNumberResponse().SetCommonProperties());
+        return new DeleteSMSSandboxPhoneNumberResponse().SetCommonProperties();
     }
 
-    public Task<ListSMSSandboxPhoneNumbersResponse> ListSMSSandboxPhoneNumbersAsync(ListSMSSandboxPhoneNumbersRequest request, CancellationToken cancellationToken = default)
+    public ListSMSSandboxPhoneNumbersResponse ListSMSSandboxPhoneNumbers(ListSMSSandboxPhoneNumbersRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -262,7 +262,7 @@ internal sealed partial class InternalSnsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, "ListSMSSandboxPhoneNumbers");
-        return Task.FromResult(new ListSMSSandboxPhoneNumbersResponse { PhoneNumbers = numbers, NextToken = nextToken }.SetCommonProperties());
+        return new ListSMSSandboxPhoneNumbersResponse { PhoneNumbers = numbers, NextToken = nextToken }.SetCommonProperties();
     }
 
     /// <summary><paramref name="phoneNumber"/>, or SNS's refusal of a value that isn't a phone number.</summary>

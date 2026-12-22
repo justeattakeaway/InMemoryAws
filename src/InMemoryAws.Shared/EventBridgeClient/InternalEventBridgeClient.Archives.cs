@@ -14,7 +14,7 @@ internal sealed partial class InternalEventBridgeClient
 
     private const int MaxArchiveListLimit = 100;
 
-    public Task<CreateArchiveResponse> CreateArchiveAsync(CreateArchiveRequest request, CancellationToken cancellationToken = default)
+    public CreateArchiveResponse CreateArchive(CreateArchiveRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -52,22 +52,22 @@ internal sealed partial class InternalEventBridgeClient
         eventBus.Rules[managedRule.Name] = managedRule;
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "CreateArchive", archive.Arn);
-        return Task.FromResult(new CreateArchiveResponse
+        return new CreateArchiveResponse
         {
             ArchiveArn = archive.Arn,
             State = ArchiveResource.Enabled,
             CreationTime = archive.CreationTime.UtcDateTime
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<DescribeArchiveResponse> DescribeArchiveAsync(DescribeArchiveRequest request, CancellationToken cancellationToken = default)
+    public DescribeArchiveResponse DescribeArchive(DescribeArchiveRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         var archive = GetArchive(request.ArchiveName);
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "DescribeArchive", archive.Arn);
-        return Task.FromResult(new DescribeArchiveResponse
+        return new DescribeArchiveResponse
         {
             ArchiveArn = archive.Arn,
             ArchiveName = archive.Name,
@@ -80,10 +80,10 @@ internal sealed partial class InternalEventBridgeClient
             SizeBytes = archive.SizeBytes,
             EventCount = archive.EventCount,
             CreationTime = archive.CreationTime.UtcDateTime
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<UpdateArchiveResponse> UpdateArchiveAsync(UpdateArchiveRequest request, CancellationToken cancellationToken = default)
+    public UpdateArchiveResponse UpdateArchive(UpdateArchiveRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -114,15 +114,15 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "UpdateArchive", archive.Arn);
-        return Task.FromResult(new UpdateArchiveResponse
+        return new UpdateArchiveResponse
         {
             ArchiveArn = archive.Arn,
             State = ArchiveResource.Enabled,
             CreationTime = archive.CreationTime.UtcDateTime
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<DeleteArchiveResponse> DeleteArchiveAsync(DeleteArchiveRequest request, CancellationToken cancellationToken = default)
+    public DeleteArchiveResponse DeleteArchive(DeleteArchiveRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -136,10 +136,10 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "DeleteArchive", archive.Arn);
-        return Task.FromResult(new DeleteArchiveResponse().SetCommonProperties());
+        return new DeleteArchiveResponse().SetCommonProperties();
     }
 
-    public Task<ListArchivesResponse> ListArchivesAsync(ListArchivesRequest request, CancellationToken cancellationToken = default)
+    public ListArchivesResponse ListArchives(ListArchivesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -154,7 +154,7 @@ internal sealed partial class InternalEventBridgeClient
             .GetPage(a => a.Name, ArchiveListLimit(request.Limit), request.NextToken);
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "ListArchives");
-        return Task.FromResult(new ListArchivesResponse
+        return new ListArchivesResponse
         {
             Archives = [.. page.Select(a => new Archive
             {
@@ -167,10 +167,10 @@ internal sealed partial class InternalEventBridgeClient
                 CreationTime = a.CreationTime.UtcDateTime
             })],
             NextToken = nextToken
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<StartReplayResponse> StartReplayAsync(StartReplayRequest request, CancellationToken cancellationToken = default)
+    public StartReplayResponse StartReplay(StartReplayRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -221,22 +221,22 @@ internal sealed partial class InternalEventBridgeClient
         replay.Start();
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "StartReplay", replay.Arn);
-        return Task.FromResult(new StartReplayResponse
+        return new StartReplayResponse
         {
             ReplayArn = replay.Arn,
             State = replay.State,
             ReplayStartTime = replay.ReplayStartTime.UtcDateTime
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<DescribeReplayResponse> DescribeReplayAsync(DescribeReplayRequest request, CancellationToken cancellationToken = default)
+    public DescribeReplayResponse DescribeReplay(DescribeReplayRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         var replay = GetReplay(request.ReplayName);
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "DescribeReplay", replay.Arn);
-        return Task.FromResult(new DescribeReplayResponse
+        return new DescribeReplayResponse
         {
             ReplayName = replay.Name,
             ReplayArn = replay.Arn,
@@ -253,10 +253,10 @@ internal sealed partial class InternalEventBridgeClient
             EventLastReplayedTime = replay.EventLastReplayedTime?.UtcDateTime,
             ReplayStartTime = replay.ReplayStartTime.UtcDateTime,
             ReplayEndTime = replay.ReplayEndTime?.UtcDateTime
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<CancelReplayResponse> CancelReplayAsync(CancelReplayRequest request, CancellationToken cancellationToken = default)
+    public CancelReplayResponse CancelReplay(CancelReplayRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -270,14 +270,14 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "CancelReplay", replay.Arn);
-        return Task.FromResult(new CancelReplayResponse
+        return new CancelReplayResponse
         {
             ReplayArn = replay.Arn,
             State = ReplayResource.Cancelling
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<ListReplaysResponse> ListReplaysAsync(ListReplaysRequest request, CancellationToken cancellationToken = default)
+    public ListReplaysResponse ListReplays(ListReplaysRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -291,7 +291,7 @@ internal sealed partial class InternalEventBridgeClient
             .GetPage(r => r.Name, ArchiveListLimit(request.Limit), request.NextToken);
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "ListReplays");
-        return Task.FromResult(new ListReplaysResponse
+        return new ListReplaysResponse
         {
             Replays = [.. page.Select(r => new Replay
             {
@@ -305,7 +305,7 @@ internal sealed partial class InternalEventBridgeClient
                 ReplayEndTime = r.ReplayEndTime?.UtcDateTime
             })],
             NextToken = nextToken
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
     /// <summary>Refuses a customer write to a rule EventBridge manages.</summary>

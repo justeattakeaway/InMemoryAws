@@ -129,7 +129,7 @@ internal sealed partial class InternalS3Client
         bucket.Acl = acl;
     }
 
-    public override Task<PutBucketOwnershipControlsOutput> PutBucketOwnershipControlsAsync(PutBucketOwnershipControlsRequest request, CancellationToken cancellationToken)
+    public override PutBucketOwnershipControlsOutput PutBucketOwnershipControls(PutBucketOwnershipControlsRequest request)
     {
         lock (Store.Gate)
         {
@@ -154,11 +154,11 @@ internal sealed partial class InternalS3Client
             }
 
             bucket.ObjectOwnership = ownership;
-            return Task.FromResult(new PutBucketOwnershipControlsOutput());
+            return new PutBucketOwnershipControlsOutput();
         }
     }
 
-    public override Task<GetBucketOwnershipControlsOutput> GetBucketOwnershipControlsAsync(GetBucketOwnershipControlsRequest request, CancellationToken cancellationToken)
+    public override GetBucketOwnershipControlsOutput GetBucketOwnershipControls(GetBucketOwnershipControlsRequest request)
     {
         lock (Store.Gate)
         {
@@ -169,34 +169,34 @@ internal sealed partial class InternalS3Client
                     "The bucket ownership controls were not found",
                     HttpStatusCode.NotFound,
                     ("BucketName", bucket.Name));
-            return Task.FromResult(new GetBucketOwnershipControlsOutput
+            return new GetBucketOwnershipControlsOutput
             {
                 OwnershipControls = new OwnershipControls { Rules = [new OwnershipControlsRule { ObjectOwnership = ownership }] },
-            });
+            };
         }
     }
 
     /// <summary>Removes the bucket's Object Ownership setting: ACLs are enabled, as for <c>ObjectWriter</c>.</summary>
-    public override Task<DeleteBucketOwnershipControlsOutput> DeleteBucketOwnershipControlsAsync(DeleteBucketOwnershipControlsRequest request, CancellationToken cancellationToken)
+    public override DeleteBucketOwnershipControlsOutput DeleteBucketOwnershipControls(DeleteBucketOwnershipControlsRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             bucket.ObjectOwnership = null;
-            return Task.FromResult(new DeleteBucketOwnershipControlsOutput());
+            return new DeleteBucketOwnershipControlsOutput();
         }
     }
 
-    public override Task<GetBucketAclOutput> GetBucketAclAsync(GetBucketAclRequest request, CancellationToken cancellationToken)
+    public override GetBucketAclOutput GetBucketAcl(GetBucketAclRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            return Task.FromResult(new GetBucketAclOutput
+            return new GetBucketAclOutput
             {
                 Owner = Owner(bucket.OwnerId),
                 Grants = DescribeAcl(VisibleAcl(bucket, bucket.Acl), bucket.OwnerId),
-            });
+            };
         }
     }
 
@@ -204,7 +204,7 @@ internal sealed partial class InternalS3Client
     /// Replaces the bucket's ACL. Block Public Access refuses a public ACL first; then a bucket whose
     /// ACLs are disabled refuses any ACL at all.
     /// </summary>
-    public override Task<PutBucketAclOutput> PutBucketAclAsync(PutBucketAclRequest request, CancellationToken cancellationToken)
+    public override PutBucketAclOutput PutBucketAcl(PutBucketAclRequest request)
     {
         lock (Store.Gate)
         {
@@ -213,11 +213,11 @@ internal sealed partial class InternalS3Client
                 ?? throw MissingSecurityHeader();
             CheckAclWrite(bucket, acl, "PutBucketAcl", bucket.Arn, refuseAll: true);
             bucket.Acl = acl;
-            return Task.FromResult(new PutBucketAclOutput());
+            return new PutBucketAclOutput();
         }
     }
 
-    public override Task<GetObjectAclOutput> GetObjectAclAsync(GetObjectAclRequest request, CancellationToken cancellationToken)
+    public override GetObjectAclOutput GetObjectAcl(GetObjectAclRequest request)
     {
         lock (Store.Gate)
         {
@@ -227,11 +227,11 @@ internal sealed partial class InternalS3Client
             // With ACLs disabled the bucket owner owns every object and holds full control alone; each
             // version keeps its ACL, which reads again once ACLs are enabled.
             var owner = bucket.AclsDisabled || version.OwnerId.Length == 0 ? bucket.OwnerId : version.OwnerId;
-            return Task.FromResult(new GetObjectAclOutput
+            return new GetObjectAclOutput
             {
                 Owner = Owner(owner),
                 Grants = DescribeAcl(bucket.AclsDisabled ? null : VisibleAcl(bucket, version.Acl), owner),
-            });
+            };
         }
     }
 
@@ -239,7 +239,7 @@ internal sealed partial class InternalS3Client
     /// Replaces an object version's ACL, refused as PutBucketAcl is: a public ACL under
     /// <c>BlockPublicAcls</c>, then any ACL on a bucket whose ACLs are disabled.
     /// </summary>
-    public override Task<PutObjectAclOutput> PutObjectAclAsync(PutObjectAclRequest request, CancellationToken cancellationToken)
+    public override PutObjectAclOutput PutObjectAcl(PutObjectAclRequest request)
     {
         lock (Store.Gate)
         {
@@ -252,7 +252,7 @@ internal sealed partial class InternalS3Client
             version.Acl = acl;
             ReplicateAcl(bucket, version);
             OnObjectAclPut(bucket, version);
-            return Task.FromResult(new PutObjectAclOutput());
+            return new PutObjectAclOutput();
         }
     }
 
@@ -263,7 +263,7 @@ internal sealed partial class InternalS3Client
     /// Sets or clears the bucket's server access logging. The target bucket must exist, in the same
     /// region, and take target grants only while its ACLs are enabled; logs are never written.
     /// </summary>
-    public override Task<PutBucketLoggingOutput> PutBucketLoggingAsync(PutBucketLoggingRequest request, CancellationToken cancellationToken)
+    public override PutBucketLoggingOutput PutBucketLogging(PutBucketLoggingRequest request)
     {
         var status = request.BucketLoggingStatus ?? throw S3Errors.MalformedXml();
         lock (Store.Gate)
@@ -272,7 +272,7 @@ internal sealed partial class InternalS3Client
             if (status.LoggingEnabled is not { } enabled)
             {
                 bucket.Logging = null;
-                return Task.FromResult(new PutBucketLoggingOutput());
+                return new PutBucketLoggingOutput();
             }
 
             if (enabled.TargetBucket is not { Length: > 0 } targetName || enabled.TargetPrefix is null)
@@ -325,7 +325,7 @@ internal sealed partial class InternalS3Client
                 TargetGrants = enabled.TargetGrants,
                 TargetObjectKeyFormat = enabled.TargetObjectKeyFormat,
             };
-            return Task.FromResult(new PutBucketLoggingOutput());
+            return new PutBucketLoggingOutput();
         }
     }
 
@@ -348,12 +348,12 @@ internal sealed partial class InternalS3Client
         }
     }
 
-    public override Task<GetBucketLoggingOutput> GetBucketLoggingAsync(GetBucketLoggingRequest request, CancellationToken cancellationToken)
+    public override GetBucketLoggingOutput GetBucketLogging(GetBucketLoggingRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            return Task.FromResult(new GetBucketLoggingOutput { LoggingEnabled = bucket.Logging });
+            return new GetBucketLoggingOutput { LoggingEnabled = bucket.Logging };
         }
     }
 

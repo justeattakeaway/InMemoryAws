@@ -151,7 +151,7 @@ internal sealed class AwsBridgeMiddleware
     {
         using var output = PooledArrayBufferWriter.Rent();
         var client = new InternalEventBridgeClient(cloud, AwsRequestRegion.FromHttpContext(context));
-        var wire = await EventBridgeWireProtocol.HandleAsync(operation, body, client, output.Writer, cancellationToken).ConfigureAwait(false);
+        var wire = EventBridgeWireProtocol.Handle(operation, body, client, output.Writer, cancellationToken);
         await WriteAsync(context, wire, output.Writer, cancellationToken).ConfigureAwait(false);
     }
 
@@ -163,7 +163,7 @@ internal sealed class AwsBridgeMiddleware
         {
             TraceHeader = context.Request.Headers.TryGetValue(SnsTracing.HeaderName, out var trace) ? trace.ToString() : null,
         };
-        var wire = await SnsWireProtocol.HandleAsync(parameters, client, output.Writer, cancellationToken).ConfigureAwait(false);
+        var wire = SnsWireProtocol.Handle(parameters, client, output.Writer, cancellationToken);
         await WriteAsync(context, wire, output.Writer, cancellationToken).ConfigureAwait(false);
     }
 
@@ -286,7 +286,7 @@ internal sealed class AwsBridgeMiddleware
             Region = AwsRequestRegion.FromHttpContext(context),
             SecureTransport = request.IsHttps,
         };
-        var wire = await S3WireProtocol.HandleAsync(wireRequest, cloud, cancellationToken).ConfigureAwait(false);
+        var wire = S3WireProtocol.Handle(wireRequest, cloud, cancellationToken);
         var response = context.Response;
         response.StatusCode = wire.Status;
         foreach (var header in wire.Headers)

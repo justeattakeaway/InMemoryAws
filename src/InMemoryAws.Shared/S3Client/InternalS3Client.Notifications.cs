@@ -31,12 +31,12 @@ internal sealed partial class InternalS3Client
     /// <summary>The request id the wire protocol answers with, which events name; null outside HTTP.</summary>
     internal string? RequestId { get; init; }
 
-    public override Task<NotificationConfiguration> GetBucketNotificationConfigurationAsync(GetBucketNotificationConfigurationRequest request, CancellationToken cancellationToken)
+    public override NotificationConfiguration GetBucketNotificationConfiguration(GetBucketNotificationConfigurationRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            return Task.FromResult(bucket.Notifications ?? new NotificationConfiguration());
+            return bucket.Notifications ?? new NotificationConfiguration();
         }
     }
 
@@ -45,7 +45,7 @@ internal sealed partial class InternalS3Client
     /// checked (<see cref="S3NotificationRules.Validate"/>), then, unless the request skips it, every
     /// destination is validated; any destination that fails refuses the request, naming each one.
     /// </summary>
-    public override Task<PutBucketNotificationConfigurationOutput> PutBucketNotificationConfigurationAsync(PutBucketNotificationConfigurationRequest request, CancellationToken cancellationToken)
+    public override PutBucketNotificationConfigurationOutput PutBucketNotificationConfiguration(PutBucketNotificationConfigurationRequest request)
     {
         var configuration = request.NotificationConfiguration ?? throw S3Errors.MalformedXml();
         lock (Store.Gate)
@@ -84,7 +84,7 @@ internal sealed partial class InternalS3Client
                 }
             }
 
-            return Task.FromResult(new PutBucketNotificationConfigurationOutput());
+            return new PutBucketNotificationConfigurationOutput();
         }
     }
 

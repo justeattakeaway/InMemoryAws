@@ -8,7 +8,7 @@ internal sealed partial class InternalS3Client
     /// S3 has withdrawn BitTorrent delivery: GetObjectTorrent on an object in an existing bucket is
     /// <c>MethodNotAllowed</c>, and the object is untouched.
     /// </summary>
-    public override Task<GetObjectTorrentOutput> GetObjectTorrentAsync(GetObjectTorrentRequest request, CancellationToken cancellationToken)
+    public override GetObjectTorrentOutput GetObjectTorrent(GetObjectTorrentRequest request)
     {
         lock (Store.Gate)
         {

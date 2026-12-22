@@ -15,7 +15,7 @@ internal sealed partial class InternalEventBridgeClient
     /// not exist is accepted and dropped. A request with too many entries, or whose entries are too
     /// large together, is refused whole.
     /// </summary>
-    public Task<PutEventsResponse> PutEventsAsync(PutEventsRequest request, CancellationToken cancellationToken = default)
+    public PutEventsResponse PutEvents(PutEventsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         AuthorizePutEvents(request.Entries);
@@ -24,7 +24,7 @@ internal sealed partial class InternalEventBridgeClient
         EventBridgePutEventsValidation.ValidateRequest(entries);
         if (!string.IsNullOrEmpty(request.EndpointId))
         {
-            return Task.FromResult(PutEventsThroughEndpoint(request.EndpointId!, entries));
+            return PutEventsThroughEndpoint(request.EndpointId!, entries);
         }
 
         var results = new List<PutEventsResultEntry>(entries.Count);
@@ -48,11 +48,11 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "PutEvents");
-        return Task.FromResult(new PutEventsResponse
+        return new PutEventsResponse
         {
             FailedEntryCount = failed,
             Entries = results
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
     /// <summary>The bus PutEvents delivers an entry to, or <see langword="null"/> when there is no such bus.</summary>
@@ -66,7 +66,7 @@ internal sealed partial class InternalEventBridgeClient
         return _resources.EventBuses.TryGetValue(name, out var eventBus) ? eventBus : null;
     }
 
-    public Task<TestEventPatternResponse> TestEventPatternAsync(TestEventPatternRequest request, CancellationToken cancellationToken = default)
+    public TestEventPatternResponse TestEventPattern(TestEventPatternRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -75,6 +75,6 @@ internal sealed partial class InternalEventBridgeClient
 
         var result = EventBridgeEventPattern.Matches(request.EventPattern, @event);
         _cloud.RecordOperation(AwsServiceName.EventBridge, "TestEventPattern");
-        return Task.FromResult(new TestEventPatternResponse { Result = result }.SetCommonProperties());
+        return new TestEventPatternResponse { Result = result }.SetCommonProperties();
     }
 }

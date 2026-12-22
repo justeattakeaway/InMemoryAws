@@ -7,8 +7,7 @@ namespace InMemoryAws;
 /// <summary>CreateQueue, DeleteQueue, GetQueueUrl, ListQueues, ListDeadLetterSourceQueues and PurgeQueue.</summary>
 internal sealed partial class InternalSqsClient
 {
-    public Task<CreateQueueResponse> CreateQueueAsync(CreateQueueRequest request,
-        CancellationToken cancellationToken = default)
+    public CreateQueueResponse CreateQueue(CreateQueueRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -31,7 +30,7 @@ internal sealed partial class InternalSqsClient
             // An existing name is only reused when everything asked for matches the queue as it is now.
             EnsureMatchesExistingQueue(existingQueue, requestedAttributes, request.Tags);
             _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.CreateQueue, existingQueue.Arn);
-            return Task.FromResult(new CreateQueueResponse { QueueUrl = existingQueue.Url }.SetCommonProperties());
+            return new CreateQueueResponse { QueueUrl = existingQueue.Url }.SetCommonProperties();
         }
 
         var queueUrl = _cloud.ServiceUrl is not null
@@ -76,7 +75,7 @@ internal sealed partial class InternalSqsClient
             // Created concurrently under the same name: answer as for an existing queue.
             var winner = regionQueues[request.QueueName!];
             EnsureMatchesExistingQueue(winner, requestedAttributes, request.Tags);
-            return Task.FromResult(new CreateQueueResponse { QueueUrl = winner.Url }.SetCommonProperties());
+            return new CreateQueueResponse { QueueUrl = winner.Url }.SetCommonProperties();
         }
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.CreateQueue, queue.Arn);
@@ -86,7 +85,7 @@ internal sealed partial class InternalSqsClient
             QueueUrl = queueUrl
         };
 
-        return Task.FromResult(response.SetCommonProperties());
+        return response.SetCommonProperties();
     }
 
     /// <summary>
@@ -154,8 +153,7 @@ internal sealed partial class InternalSqsClient
         }
     }
 
-    public Task<DeleteQueueResponse> DeleteQueueAsync(DeleteQueueRequest request,
-        CancellationToken cancellationToken = default)
+    public DeleteQueueResponse DeleteQueue(DeleteQueueRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -171,11 +169,10 @@ internal sealed partial class InternalSqsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.DeleteQueue, removedQueue.Arn);
-        return Task.FromResult(new DeleteQueueResponse().SetCommonProperties());
+        return new DeleteQueueResponse().SetCommonProperties();
     }
 
-    public Task<GetQueueUrlResponse> GetQueueUrlAsync(GetQueueUrlRequest request,
-        CancellationToken cancellationToken = default)
+    public GetQueueUrlResponse GetQueueUrl(GetQueueUrlRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -185,11 +182,10 @@ internal sealed partial class InternalSqsClient
         }
         Authorize(queue, SqsActionName.GetQueueUrl);
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.GetQueueUrl, queue.Arn);
-        return Task.FromResult(new GetQueueUrlResponse { QueueUrl = queue.Url }.SetCommonProperties());
+        return new GetQueueUrlResponse { QueueUrl = queue.Url }.SetCommonProperties();
     }
 
-    public Task<ListQueuesResponse> ListQueuesAsync(ListQueuesRequest request,
-        CancellationToken cancellationToken = default)
+    public ListQueuesResponse ListQueues(ListQueuesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -219,11 +215,11 @@ internal sealed partial class InternalSqsClient
             request.NextToken);
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.ListQueues);
-        return Task.FromResult(new ListQueuesResponse
+        return new ListQueuesResponse
         {
             QueueUrls = items,
             NextToken = nextToken
-        }.SetCommonProperties());
+        }.SetCommonProperties();
 
         static string TokenGenerator(string x)
         {
@@ -245,9 +241,7 @@ internal sealed partial class InternalSqsClient
         }
     }
 
-    public Task<ListDeadLetterSourceQueuesResponse> ListDeadLetterSourceQueuesAsync(
-        ListDeadLetterSourceQueuesRequest request,
-        CancellationToken cancellationToken = default)
+    public ListDeadLetterSourceQueuesResponse ListDeadLetterSourceQueues(ListDeadLetterSourceQueuesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -278,11 +272,11 @@ internal sealed partial class InternalSqsClient
             request.NextToken);
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.ListDeadLetterSourceQueues);
-        return Task.FromResult(new ListDeadLetterSourceQueuesResponse
+        return new ListDeadLetterSourceQueuesResponse
         {
             QueueUrls = items,
             NextToken = nextToken
-        }.SetCommonProperties());
+        }.SetCommonProperties();
 
         static string TokenGenerator(string x)
         {
@@ -290,8 +284,7 @@ internal sealed partial class InternalSqsClient
         }
     }
 
-    public Task<PurgeQueueResponse> PurgeQueueAsync(PurgeQueueRequest request,
-        CancellationToken cancellationToken = default)
+    public PurgeQueueResponse PurgeQueue(PurgeQueueRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -305,6 +298,6 @@ internal sealed partial class InternalSqsClient
         queue.Purge();
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.PurgeQueue, queue.Arn);
-        return Task.FromResult(new PurgeQueueResponse().SetCommonProperties());
+        return new PurgeQueueResponse().SetCommonProperties();
     }
 }

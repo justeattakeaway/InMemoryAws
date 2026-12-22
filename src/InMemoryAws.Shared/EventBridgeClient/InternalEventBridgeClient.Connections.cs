@@ -16,7 +16,7 @@ internal sealed partial class InternalEventBridgeClient
     private static readonly string[] ConnectionAuthorizationTypes = [ConnectionResource.Basic, ConnectionResource.OAuthClientCredentials, ConnectionResource.ApiKey];
     private static readonly string[] ConnectionStates = ["CREATING", "UPDATING", "DELETING", "AUTHORIZED", "DEAUTHORIZED", "AUTHORIZING", "DEAUTHORIZING", "ACTIVE", "FAILED_CONNECTIVITY"];
 
-    public Task<CreateConnectionResponse> CreateConnectionAsync(CreateConnectionRequest request, CancellationToken cancellationToken = default)
+    public CreateConnectionResponse CreateConnection(CreateConnectionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var violations = new List<string>();
@@ -85,16 +85,16 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "CreateConnection", connection.Arn);
-        return Task.FromResult(new CreateConnectionResponse
+        return new CreateConnectionResponse
         {
             ConnectionArn = connection.Arn,
             ConnectionState = state,
             CreationTime = now.UtcDateTime,
             LastModifiedTime = now.UtcDateTime
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<DescribeConnectionResponse> DescribeConnectionAsync(DescribeConnectionRequest request, CancellationToken cancellationToken = default)
+    public DescribeConnectionResponse DescribeConnection(DescribeConnectionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var connection = GetConnection(request.Name, "describe");
@@ -138,7 +138,7 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "DescribeConnection", connection.Arn);
-        return Task.FromResult(response.SetCommonProperties());
+        return response.SetCommonProperties();
     }
 
     /// <summary>The API model's pattern for a connection's <c>KmsKeyIdentifier</c>, anchors and all.</summary>
@@ -148,7 +148,7 @@ internal sealed partial class InternalEventBridgeClient
     /// Changes a connection's description, KMS key, or authorization. New credentials need their
     /// <c>AuthorizationType</c>; they authorize the connection again, as creating it did.
     /// </summary>
-    public Task<UpdateConnectionResponse> UpdateConnectionAsync(UpdateConnectionRequest request, CancellationToken cancellationToken = default)
+    public UpdateConnectionResponse UpdateConnection(UpdateConnectionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var violations = new List<string>();
@@ -214,11 +214,11 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "UpdateConnection", connection.Arn);
-        return Task.FromResult(response.SetCommonProperties());
+        return response.SetCommonProperties();
     }
 
     /// <summary>Removes a connection's authorization; it is <c>DEAUTHORIZED</c> when the call returns, which answers <c>DEAUTHORIZING</c>.</summary>
-    public Task<DeauthorizeConnectionResponse> DeauthorizeConnectionAsync(DeauthorizeConnectionRequest request, CancellationToken cancellationToken = default)
+    public DeauthorizeConnectionResponse DeauthorizeConnection(DeauthorizeConnectionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var connection = GetConnection(request.Name, "deauthorize");
@@ -241,14 +241,14 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "DeauthorizeConnection", connection.Arn);
-        return Task.FromResult(response.SetCommonProperties());
+        return response.SetCommonProperties();
     }
 
     /// <summary>
     /// Deletes a connection, which is gone when the call returns (answering <c>DELETING</c>). API
     /// destinations that use it keep its ARN.
     /// </summary>
-    public Task<DeleteConnectionResponse> DeleteConnectionAsync(DeleteConnectionRequest request, CancellationToken cancellationToken = default)
+    public DeleteConnectionResponse DeleteConnection(DeleteConnectionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var connection = GetConnection(request.Name, "delete");
@@ -272,11 +272,11 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "DeleteConnection", connection.Arn);
-        return Task.FromResult(response.SetCommonProperties());
+        return response.SetCommonProperties();
     }
 
     /// <summary>Lists connections by name prefix or by state; EventBridge takes one of the two filters at a time.</summary>
-    public Task<ListConnectionsResponse> ListConnectionsAsync(ListConnectionsRequest request, CancellationToken cancellationToken = default)
+    public ListConnectionsResponse ListConnections(ListConnectionsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var violations = new List<string>();
@@ -322,10 +322,10 @@ internal sealed partial class InternalEventBridgeClient
             "Parameter NextToken is not valid. Reason: The request is malformed.");
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "ListConnections");
-        return Task.FromResult(new ListConnectionsResponse { Connections = page, NextToken = nextToken }.SetCommonProperties());
+        return new ListConnectionsResponse { Connections = page, NextToken = nextToken }.SetCommonProperties();
     }
 
-    public Task<CreateApiDestinationResponse> CreateApiDestinationAsync(CreateApiDestinationRequest request, CancellationToken cancellationToken = default)
+    public CreateApiDestinationResponse CreateApiDestination(CreateApiDestinationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var violations = new List<string>();
@@ -362,22 +362,22 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "CreateApiDestination", destination.Arn);
-        return Task.FromResult(new CreateApiDestinationResponse
+        return new CreateApiDestinationResponse
         {
             ApiDestinationArn = destination.Arn,
             ApiDestinationState = ApiDestinationState(destination.Settings),
             CreationTime = now.UtcDateTime,
             LastModifiedTime = now.UtcDateTime,
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<DescribeApiDestinationResponse> DescribeApiDestinationAsync(DescribeApiDestinationRequest request, CancellationToken cancellationToken = default)
+    public DescribeApiDestinationResponse DescribeApiDestination(DescribeApiDestinationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var destination = GetApiDestination(request.Name, "describe");
         var settings = destination.Settings;
         _cloud.RecordOperation(AwsServiceName.EventBridge, "DescribeApiDestination", destination.Arn);
-        return Task.FromResult(new DescribeApiDestinationResponse
+        return new DescribeApiDestinationResponse
         {
             ApiDestinationArn = destination.Arn,
             Name = destination.Name,
@@ -389,10 +389,10 @@ internal sealed partial class InternalEventBridgeClient
             InvocationRateLimitPerSecond = settings.InvocationRateLimitPerSecond,
             CreationTime = destination.CreationTime.UtcDateTime,
             LastModifiedTime = settings.LastModifiedTime.UtcDateTime,
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<UpdateApiDestinationResponse> UpdateApiDestinationAsync(UpdateApiDestinationRequest request, CancellationToken cancellationToken = default)
+    public UpdateApiDestinationResponse UpdateApiDestination(UpdateApiDestinationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var violations = new List<string>();
@@ -435,16 +435,16 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "UpdateApiDestination", destination.Arn);
-        return Task.FromResult(new UpdateApiDestinationResponse
+        return new UpdateApiDestinationResponse
         {
             ApiDestinationArn = destination.Arn,
             ApiDestinationState = ApiDestinationState(settings),
             CreationTime = destination.CreationTime.UtcDateTime,
             LastModifiedTime = settings.LastModifiedTime.UtcDateTime,
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<DeleteApiDestinationResponse> DeleteApiDestinationAsync(DeleteApiDestinationRequest request, CancellationToken cancellationToken = default)
+    public DeleteApiDestinationResponse DeleteApiDestination(DeleteApiDestinationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.Name is null || !_resources.EventBridgeApiDestinations.TryRemove(request.Name, out var destination))
@@ -453,10 +453,10 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "DeleteApiDestination", destination.Arn);
-        return Task.FromResult(new DeleteApiDestinationResponse().SetCommonProperties());
+        return new DeleteApiDestinationResponse().SetCommonProperties();
     }
 
-    public Task<ListApiDestinationsResponse> ListApiDestinationsAsync(ListApiDestinationsRequest request, CancellationToken cancellationToken = default)
+    public ListApiDestinationsResponse ListApiDestinations(ListApiDestinationsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var violations = new List<string>();
@@ -488,7 +488,7 @@ internal sealed partial class InternalEventBridgeClient
         var page = EventBridgePage.Take(destinations, request.Limit, request.NextToken, out var nextToken);
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "ListApiDestinations");
-        return Task.FromResult(new ListApiDestinationsResponse { ApiDestinations = page, NextToken = nextToken }.SetCommonProperties());
+        return new ListApiDestinationsResponse { ApiDestinations = page, NextToken = nextToken }.SetCommonProperties();
     }
 
     /// <summary>

@@ -25,12 +25,14 @@ internal static partial class SnsWireProtocol
     /// region), and writes the XML response, or the error document, to <paramref name="output"/>.
     /// Only cancellation escapes: every failure is answered in the protocol.
     /// </summary>
-    public static async ValueTask<WireResponse> HandleAsync(
+    public static WireResponse Handle(
         ReadOnlyMemory<byte> parameters,
         InternalSnsClient client,
         ArrayBufferWriter<byte> output,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         var parsed = QueryStringParser.Parse(parameters.Span);
         if (!parsed.TryGetValue("Action", out var action) || action.Length == 0)
         {
@@ -44,7 +46,7 @@ internal static partial class SnsWireProtocol
         Exception? failure = null;
         try
         {
-            var requestId = await TryDispatchAsync(action, parsed, client, output, cancellationToken).ConfigureAwait(false);
+            var requestId = TryDispatch(action, parsed, client, output);
             response = requestId is not null
                 ? new WireResponse(HttpStatusCode.OK, ContentType, requestId)
                 : Error(output, "InvalidAction", $"The action {action} is not valid for this endpoint.", HttpStatusCode.BadRequest);

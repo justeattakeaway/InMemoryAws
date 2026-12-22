@@ -7,7 +7,7 @@ namespace InMemoryAws;
 // Targets: PutTargets, RemoveTargets, ListTargetsByRule and ListRuleNamesByTarget.
 internal sealed partial class InternalEventBridgeClient
 {
-    public Task<PutTargetsResponse> PutTargetsAsync(PutTargetsRequest request, CancellationToken cancellationToken = default)
+    public PutTargetsResponse PutTargets(PutTargetsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -30,14 +30,14 @@ internal sealed partial class InternalEventBridgeClient
         rule.PutTargets(targets);
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "PutTargets", rule.Arn);
-        return Task.FromResult(new PutTargetsResponse
+        return new PutTargetsResponse
         {
             FailedEntryCount = 0,
             FailedEntries = []
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<RemoveTargetsResponse> RemoveTargetsAsync(RemoveTargetsRequest request, CancellationToken cancellationToken = default)
+    public RemoveTargetsResponse RemoveTargets(RemoveTargetsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -47,14 +47,14 @@ internal sealed partial class InternalEventBridgeClient
         rule.RemoveTargets(request.Ids ?? []);
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "RemoveTargets", rule.Arn);
-        return Task.FromResult(new RemoveTargetsResponse
+        return new RemoveTargetsResponse
         {
             FailedEntryCount = 0,
             FailedEntries = []
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<ListTargetsByRuleResponse> ListTargetsByRuleAsync(ListTargetsByRuleRequest request, CancellationToken cancellationToken = default)
+    public ListTargetsByRuleResponse ListTargetsByRule(ListTargetsByRuleRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -62,10 +62,10 @@ internal sealed partial class InternalEventBridgeClient
         var targets = EventBridgePage.Take(rule.Targets, request.Limit, request.NextToken, out var nextToken);
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "ListTargetsByRule", rule.Arn);
-        return Task.FromResult(new ListTargetsByRuleResponse { Targets = targets, NextToken = nextToken }.SetCommonProperties());
+        return new ListTargetsByRuleResponse { Targets = targets, NextToken = nextToken }.SetCommonProperties();
     }
 
-    public Task<ListRuleNamesByTargetResponse> ListRuleNamesByTargetAsync(ListRuleNamesByTargetRequest request, CancellationToken cancellationToken = default)
+    public ListRuleNamesByTargetResponse ListRuleNamesByTarget(ListRuleNamesByTargetRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -78,6 +78,6 @@ internal sealed partial class InternalEventBridgeClient
         var names = EventBridgePage.Take(matching, request.Limit, request.NextToken, out var nextToken);
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "ListRuleNamesByTarget");
-        return Task.FromResult(new ListRuleNamesByTargetResponse { RuleNames = names, NextToken = nextToken }.SetCommonProperties());
+        return new ListRuleNamesByTargetResponse { RuleNames = names, NextToken = nextToken }.SetCommonProperties();
     }
 }

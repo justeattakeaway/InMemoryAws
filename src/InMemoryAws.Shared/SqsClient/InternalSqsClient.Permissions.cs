@@ -8,8 +8,7 @@ namespace InMemoryAws;
 /// <summary>AddPermission and RemovePermission, which edit the queue's Policy.</summary>
 internal sealed partial class InternalSqsClient
 {
-    public Task<AddPermissionResponse> AddPermissionAsync(AddPermissionRequest request,
-        CancellationToken cancellationToken = default)
+    public AddPermissionResponse AddPermission(AddPermissionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -74,7 +73,7 @@ internal sealed partial class InternalSqsClient
         queue.Attributes[InternalQueueAttributeName.Policy] = policy.WithStatement(newStatement).ToJson();
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.AddPermission, queue.Arn);
-        return Task.FromResult(new AddPermissionResponse().SetCommonProperties());
+        return new AddPermissionResponse().SetCommonProperties();
 
         static JsonNode SingleOrList(JsonArray values)
         {
@@ -89,8 +88,7 @@ internal sealed partial class InternalSqsClient
         }
     }
 
-    public Task<RemovePermissionResponse> RemovePermissionAsync(RemovePermissionRequest request,
-        CancellationToken cancellationToken = default)
+    public RemovePermissionResponse RemovePermission(RemovePermissionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -120,7 +118,7 @@ internal sealed partial class InternalSqsClient
         }
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.RemovePermission, queue.Arn);
-        return Task.FromResult(new RemovePermissionResponse().SetCommonProperties());
+        return new RemovePermissionResponse().SetCommonProperties();
     }
 
     /// <summary>

@@ -14,7 +14,7 @@ internal sealed partial class InternalEventBridgeClient
     private const string IamRoleArnPattern = @"^arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=,.@/-]+$";
     private const string EndpointIdPattern = @"^[A-Za-z0-9\-]+[\.][A-Za-z0-9\-]+$";
 
-    public Task<CreateEndpointResponse> CreateEndpointAsync(CreateEndpointRequest request, CancellationToken cancellationToken = default)
+    public CreateEndpointResponse CreateEndpoint(CreateEndpointRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var violations = new List<string>();
@@ -52,7 +52,7 @@ internal sealed partial class InternalEventBridgeClient
 
         var settings = endpoint.Settings;
         _cloud.RecordOperation(AwsServiceName.EventBridge, "CreateEndpoint", endpoint.Arn);
-        return Task.FromResult(new CreateEndpointResponse
+        return new CreateEndpointResponse
         {
             Name = endpoint.Name,
             Arn = endpoint.Arn,
@@ -61,10 +61,10 @@ internal sealed partial class InternalEventBridgeClient
             EventBuses = EventBusesOf(settings),
             RoleArn = settings.RoleArn,
             State = EndpointResource.Active
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<DescribeEndpointResponse> DescribeEndpointAsync(DescribeEndpointRequest request, CancellationToken cancellationToken = default)
+    public DescribeEndpointResponse DescribeEndpoint(DescribeEndpointRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var violations = new List<string>();
@@ -74,7 +74,7 @@ internal sealed partial class InternalEventBridgeClient
         var endpoint = GetEndpoint(request.Name!, request.HomeRegion);
         var settings = endpoint.Settings;
         _cloud.RecordOperation(AwsServiceName.EventBridge, "DescribeEndpoint", endpoint.Arn);
-        return Task.FromResult(new DescribeEndpointResponse
+        return new DescribeEndpointResponse
         {
             Name = endpoint.Name,
             Description = settings.Description,
@@ -88,10 +88,10 @@ internal sealed partial class InternalEventBridgeClient
             State = EndpointResource.Active,
             CreationTime = endpoint.CreationTime.UtcDateTime,
             LastModifiedTime = settings.LastModifiedTime.UtcDateTime
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
-    public Task<UpdateEndpointResponse> UpdateEndpointAsync(UpdateEndpointRequest request, CancellationToken cancellationToken = default)
+    public UpdateEndpointResponse UpdateEndpoint(UpdateEndpointRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var violations = new List<string>();
@@ -123,7 +123,7 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "UpdateEndpoint", endpoint.Arn);
-        return Task.FromResult(new UpdateEndpointResponse
+        return new UpdateEndpointResponse
         {
             Name = endpoint.Name,
             Arn = endpoint.Arn,
@@ -134,11 +134,11 @@ internal sealed partial class InternalEventBridgeClient
             EndpointId = endpoint.EndpointId,
             EndpointUrl = endpoint.EndpointUrl,
             State = EndpointResource.Active
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
     /// <summary>Deletes an endpoint; deleting one that does not exist succeeds, as on AWS.</summary>
-    public Task<DeleteEndpointResponse> DeleteEndpointAsync(DeleteEndpointRequest request, CancellationToken cancellationToken = default)
+    public DeleteEndpointResponse DeleteEndpoint(DeleteEndpointRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var violations = new List<string>();
@@ -147,10 +147,10 @@ internal sealed partial class InternalEventBridgeClient
 
         _resources.EventBridgeEndpoints.TryRemove(request.Name!, out _);
         _cloud.RecordOperation(AwsServiceName.EventBridge, "DeleteEndpoint");
-        return Task.FromResult(new DeleteEndpointResponse().SetCommonProperties());
+        return new DeleteEndpointResponse().SetCommonProperties();
     }
 
-    public Task<ListEndpointsResponse> ListEndpointsAsync(ListEndpointsRequest request, CancellationToken cancellationToken = default)
+    public ListEndpointsResponse ListEndpoints(ListEndpointsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var violations = new List<string>();
@@ -171,7 +171,7 @@ internal sealed partial class InternalEventBridgeClient
         var page = EventBridgePage.Take(endpoints, request.MaxResults, request.NextToken, out var nextToken);
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "ListEndpoints");
-        return Task.FromResult(new ListEndpointsResponse
+        return new ListEndpointsResponse
         {
             Endpoints = [.. page.Select(endpoint =>
             {
@@ -193,7 +193,7 @@ internal sealed partial class InternalEventBridgeClient
                 };
             })],
             NextToken = nextToken
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
     /// <summary>

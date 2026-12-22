@@ -7,34 +7,34 @@ namespace InMemoryAws;
 // Tags: TagResource, UntagResource and ListTagsForResource, on event buses and rules.
 internal sealed partial class InternalEventBridgeClient
 {
-    public Task<TagResourceResponse> TagResourceAsync(TagResourceRequest request, CancellationToken cancellationToken = default)
+    public TagResourceResponse TagResource(TagResourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         ResolveTags(request.ResourceARN, write: true).Add(request.Tags);
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "TagResource", request.ResourceARN);
-        return Task.FromResult(new TagResourceResponse().SetCommonProperties());
+        return new TagResourceResponse().SetCommonProperties();
     }
 
-    public Task<UntagResourceResponse> UntagResourceAsync(UntagResourceRequest request, CancellationToken cancellationToken = default)
+    public UntagResourceResponse UntagResource(UntagResourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         ResolveTags(request.ResourceARN, write: true).Remove(request.TagKeys);
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "UntagResource", request.ResourceARN);
-        return Task.FromResult(new UntagResourceResponse().SetCommonProperties());
+        return new UntagResourceResponse().SetCommonProperties();
     }
 
-    public Task<ListTagsForResourceResponse> ListTagsForResourceAsync(ListTagsForResourceRequest request, CancellationToken cancellationToken = default)
+    public ListTagsForResourceResponse ListTagsForResource(ListTagsForResourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         var tags = ResolveTags(request.ResourceARN, write: false).ToList();
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "ListTagsForResource", request.ResourceARN);
-        return Task.FromResult(new ListTagsForResourceResponse { Tags = tags }.SetCommonProperties());
+        return new ListTagsForResourceResponse { Tags = tags }.SetCommonProperties();
     }
 
     /// <summary>

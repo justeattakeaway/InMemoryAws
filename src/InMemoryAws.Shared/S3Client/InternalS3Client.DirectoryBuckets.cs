@@ -49,7 +49,7 @@ internal sealed partial class InternalS3Client
     /// offers S3 Express One Zone (another name is <c>InvalidBucketName</c>), configured as a
     /// single-zone directory bucket in that zone.
     /// </summary>
-    private Task<CreateBucketOutput> CreateDirectoryBucket(string name, CreateBucketRequest request)
+    private CreateBucketOutput CreateDirectoryBucket(string name, CreateBucketRequest request)
     {
         var configuration = request.CreateBucketConfiguration!;
 
@@ -104,12 +104,12 @@ internal sealed partial class InternalS3Client
             }
 
             Store.Buckets.Add(name, bucket);
-            return Task.FromResult(new CreateBucketOutput { Location = Region, BucketArn = bucket.DirectoryArn(_cloud.CurrentAccountId) });
+            return new CreateBucketOutput { Location = Region, BucketArn = bucket.DirectoryArn(_cloud.CurrentAccountId) };
         }
     }
 
     /// <summary>The account's directory buckets, in name order, paged by <c>MaxDirectoryBuckets</c>.</summary>
-    public override Task<ListDirectoryBucketsOutput> ListDirectoryBucketsAsync(ListDirectoryBucketsRequest request, CancellationToken cancellationToken)
+    public override ListDirectoryBucketsOutput ListDirectoryBuckets(ListDirectoryBucketsRequest request)
     {
         if (request.MaxDirectoryBuckets is < 0 or > 1000)
         {
@@ -126,7 +126,7 @@ internal sealed partial class InternalS3Client
                 .Where(b => after is null || string.CompareOrdinal(b.Name, after) > 0)
                 .ToList();
             var page = buckets.Take(request.MaxDirectoryBuckets is { } max and > 0 ? max : 1000).ToList();
-            return Task.FromResult(new ListDirectoryBucketsOutput
+            return new ListDirectoryBucketsOutput
             {
                 Buckets = [.. page.Select(b => new Bucket
                 {
@@ -136,7 +136,7 @@ internal sealed partial class InternalS3Client
                     BucketArn = b.DirectoryArn(_cloud.CurrentAccountId),
                 })],
                 ContinuationToken = page.Count < buckets.Count ? EncodeToken(page[^1].Name) : null,
-            });
+            };
         }
     }
 
@@ -144,7 +144,7 @@ internal sealed partial class InternalS3Client
     /// Mints a session for a bucket: credentials that last five minutes, scoped to the bucket and to
     /// its mode (<c>ReadWrite</c>, or <c>ReadOnly</c>, which may only read). Every call mints a new one.
     /// </summary>
-    public override Task<CreateSessionOutput> CreateSessionAsync(CreateSessionRequest request, CancellationToken cancellationToken)
+    public override CreateSessionOutput CreateSession(CreateSessionRequest request)
     {
         var mode = request.SessionMode ?? "ReadWrite";
         if (mode is not ("ReadWrite" or "ReadOnly"))
@@ -178,7 +178,7 @@ internal sealed partial class InternalS3Client
                 SseKmsKeyId = kmsKeyId,
             };
             bucket.Sessions[session.Token] = session;
-            return Task.FromResult(new CreateSessionOutput
+            return new CreateSessionOutput
             {
                 Credentials = new SessionCredentials
                 {
@@ -190,7 +190,7 @@ internal sealed partial class InternalS3Client
                 ServerSideEncryption = session.ServerSideEncryption,
                 SSEKMSKeyId = session.SseKmsKeyId,
                 BucketKeyEnabled = session.SseKmsKeyId is null ? null : true,
-            });
+            };
         }
     }
 
@@ -413,7 +413,7 @@ internal sealed partial class InternalS3Client
     /// doesn't exist yet is created by an append at offset 0. The answer's <c>Size</c> is the object's
     /// size after the append.
     /// </summary>
-    private Task<PutObjectOutput> AppendObject(PutObjectRequest request)
+    private PutObjectOutput AppendObject(PutObjectRequest request)
     {
         var body = request.Body?.ToArray() ?? [];
         VerifyContentMd5(request.ContentMD5, body);
@@ -491,7 +491,7 @@ internal sealed partial class InternalS3Client
                 Size = version.Size,
             };
             SetChecksum(output, version.ChecksumAlgorithm, version.Checksum);
-            return Task.FromResult(output);
+            return output;
         }
     }
 

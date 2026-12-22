@@ -20,28 +20,28 @@ internal sealed partial class InternalEventBridgeClient
     private const string PartnerEventSourceNamePrefixPattern = @"aws\.partner/[\.\-_A-Za-z0-9]+/[/\.\-_A-Za-z0-9]*";
     private const string AccountIdPattern = @"\d{12}";
 
-    public Task<ActivateEventSourceResponse> ActivateEventSourceAsync(ActivateEventSourceRequest request, CancellationToken cancellationToken = default)
+    public ActivateEventSourceResponse ActivateEventSource(ActivateEventSourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         ValidateEventSourceName(request.Name, "name");
         throw EventSourceOrBusNotFound(request.Name!);
     }
 
-    public Task<DeactivateEventSourceResponse> DeactivateEventSourceAsync(DeactivateEventSourceRequest request, CancellationToken cancellationToken = default)
+    public DeactivateEventSourceResponse DeactivateEventSource(DeactivateEventSourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         ValidateEventSourceName(request.Name, "name");
         throw EventSourceOrBusNotFound(request.Name!);
     }
 
-    public Task<DescribeEventSourceResponse> DescribeEventSourceAsync(DescribeEventSourceRequest request, CancellationToken cancellationToken = default)
+    public DescribeEventSourceResponse DescribeEventSource(DescribeEventSourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         ValidateEventSourceName(request.Name, "name");
         throw new InternalResourceNotFoundException($"Event source {request.Name} does not exist.");
     }
 
-    public Task<ListEventSourcesResponse> ListEventSourcesAsync(ListEventSourcesRequest request, CancellationToken cancellationToken = default)
+    public ListEventSourcesResponse ListEventSources(ListEventSourcesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var violations = new List<string>();
@@ -50,10 +50,10 @@ internal sealed partial class InternalEventBridgeClient
         _ = EventBridgePage.Take(Array.Empty<EventSource>(), request.Limit, nextToken: null, out _);
 
         // No partner ever shares a source with the account.
-        return Task.FromResult(new ListEventSourcesResponse { EventSources = [] }.SetCommonProperties());
+        return new ListEventSourcesResponse { EventSources = [] }.SetCommonProperties();
     }
 
-    public Task<CreatePartnerEventSourceResponse> CreatePartnerEventSourceAsync(CreatePartnerEventSourceRequest request, CancellationToken cancellationToken = default)
+    public CreatePartnerEventSourceResponse CreatePartnerEventSource(CreatePartnerEventSourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var violations = new List<string>();
@@ -63,7 +63,7 @@ internal sealed partial class InternalEventBridgeClient
         throw NotPartnerNamespace(request.Name!);
     }
 
-    public Task<DeletePartnerEventSourceResponse> DeletePartnerEventSourceAsync(DeletePartnerEventSourceRequest request, CancellationToken cancellationToken = default)
+    public DeletePartnerEventSourceResponse DeletePartnerEventSource(DeletePartnerEventSourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var violations = new List<string>();
@@ -73,14 +73,14 @@ internal sealed partial class InternalEventBridgeClient
         throw NotPartnerNamespace(request.Name!);
     }
 
-    public Task<DescribePartnerEventSourceResponse> DescribePartnerEventSourceAsync(DescribePartnerEventSourceRequest request, CancellationToken cancellationToken = default)
+    public DescribePartnerEventSourceResponse DescribePartnerEventSource(DescribePartnerEventSourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         ValidateEventSourceName(request.Name, "name");
         throw NotPartnerNamespace(request.Name!);
     }
 
-    public Task<ListPartnerEventSourcesResponse> ListPartnerEventSourcesAsync(ListPartnerEventSourcesRequest request, CancellationToken cancellationToken = default)
+    public ListPartnerEventSourcesResponse ListPartnerEventSources(ListPartnerEventSourcesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var violations = new List<string>();
@@ -89,14 +89,14 @@ internal sealed partial class InternalEventBridgeClient
         throw NotPartnerNamespace(request.NamePrefix!);
     }
 
-    public Task<ListPartnerEventSourceAccountsResponse> ListPartnerEventSourceAccountsAsync(ListPartnerEventSourceAccountsRequest request, CancellationToken cancellationToken = default)
+    public ListPartnerEventSourceAccountsResponse ListPartnerEventSourceAccounts(ListPartnerEventSourceAccountsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         ValidateEventSourceName(request.EventSourceName, "eventSourceName");
         throw NotPartnerNamespace(request.EventSourceName!);
     }
 
-    public Task<PutPartnerEventsResponse> PutPartnerEventsAsync(PutPartnerEventsRequest request, CancellationToken cancellationToken = default)
+    public PutPartnerEventsResponse PutPartnerEvents(PutPartnerEventsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var entries = request.Entries ?? [];
@@ -114,11 +114,11 @@ internal sealed partial class InternalEventBridgeClient
             ErrorCode = "InvalidArgument",
             ErrorMessage = "Parameter Source is not valid. Reason: Caller AWS account is not whitelisted for the source."
         }).ToList();
-        return Task.FromResult(new PutPartnerEventsResponse
+        return new PutPartnerEventsResponse
         {
             FailedEntryCount = results.Count,
             Entries = results
-        }.SetCommonProperties());
+        }.SetCommonProperties();
     }
 
     private static void ValidateEventSourceName(string? name, string member)

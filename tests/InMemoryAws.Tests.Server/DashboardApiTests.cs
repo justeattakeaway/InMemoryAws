@@ -19,14 +19,13 @@ public class DashboardApiTests
     {
         var registry = new CloudRegistry(AccountId, "us-east-1", new Uri("http://localhost:4566"));
         var sqs = new InternalSqsClient(registry.DefaultCloud);
-        var queueUrl = sqs.CreateQueueAsync(new CreateQueueRequest { QueueName = queueName })
-            .GetAwaiter().GetResult().QueueUrl!;
+        var queueUrl = sqs.CreateQueue(new CreateQueueRequest { QueueName = queueName }).QueueUrl!;
         return (registry, sqs, queueUrl);
     }
 
-    private static async Task<string> SendAsync(InternalSqsClient sqs, string queueUrl, string body)
+    private static string Send(InternalSqsClient sqs, string queueUrl, string body)
     {
-        var response = await sqs.SendMessageAsync(new SendMessageRequest
+        var response = sqs.SendMessage(new SendMessageRequest
         {
             QueueUrl = queueUrl,
             MessageBody = body
@@ -38,8 +37,8 @@ public class DashboardApiTests
     public async Task GetQueueMessages_ReturnsWaitingMessagesWithoutConsumingThem()
     {
         var (registry, sqs, queueUrl) = CreateQueue("dashboard-queue");
-        await SendAsync(sqs, queueUrl, "first");
-        await SendAsync(sqs, queueUrl, "second");
+        Send(sqs, queueUrl, "first");
+        Send(sqs, queueUrl, "second");
 
         var result = DashboardApi.GetQueueMessages(registry, AccountId, null, "dashboard-queue")
             .ShouldBeOfType<JsonHttpResult<DashboardApi.QueueMessages>>();
@@ -66,9 +65,9 @@ public class DashboardApiTests
     public async Task DeleteMessage_RemovesOnlyThatMessageAndLeavesTheRestInOrder()
     {
         var (registry, sqs, queueUrl) = CreateQueue("dashboard-delete-queue");
-        await SendAsync(sqs, queueUrl, "first");
-        var second = await SendAsync(sqs, queueUrl, "second");
-        await SendAsync(sqs, queueUrl, "third");
+        Send(sqs, queueUrl, "first");
+        var second = Send(sqs, queueUrl, "second");
+        Send(sqs, queueUrl, "third");
 
         DashboardApi.DeleteMessage(registry, AccountId, null, "dashboard-delete-queue", second)
             .ShouldBeOfType<NoContent>();
@@ -85,7 +84,7 @@ public class DashboardApiTests
     public async Task DeleteMessage_UnknownMessageId_ReturnsNotFound()
     {
         var (registry, sqs, queueUrl) = CreateQueue("dashboard-missing-queue");
-        await SendAsync(sqs, queueUrl, "first");
+        Send(sqs, queueUrl, "first");
 
         DashboardApi.DeleteMessage(registry, AccountId, null, "dashboard-missing-queue", "no-such-message-id")
             .ShouldBeOfType<NotFound<string>>();
@@ -99,12 +98,12 @@ public class DashboardApiTests
     }
 
     [Test]
-    public async Task GetState_ListsTheViewedRegionEvenWhenItIsEmpty()
+    public void GetState_ListsTheViewedRegionEvenWhenItIsEmpty()
     {
         var registry = new CloudRegistry(AccountId, "us-east-1", new Uri("http://localhost:4566"));
         var euSqs = new InternalSqsClient(registry.DefaultCloud, "eu-west-1");
-        var queueUrl = (await euSqs.CreateQueueAsync(new CreateQueueRequest { QueueName = "dashboard-eu-queue" })).QueueUrl!;
-        await euSqs.DeleteQueueAsync(new DeleteQueueRequest { QueueUrl = queueUrl });
+        var queueUrl = euSqs.CreateQueue(new CreateQueueRequest { QueueName = "dashboard-eu-queue" }).QueueUrl!;
+        euSqs.DeleteQueue(new DeleteQueueRequest { QueueUrl = queueUrl });
 
         // eu-west-1 holds nothing now, but the dashboard is still viewing it: the region selector
         // must keep offering it, or the viewer can no longer switch away from it.
@@ -122,11 +121,11 @@ public class DashboardApiTests
     {
         var registry = new CloudRegistry(AccountId, "us-east-1", new Uri("http://localhost:4566"));
         var sqs = new InternalSqsClient(registry.DefaultCloud);
-        var queueUrl = sqs.CreateQueueAsync(new CreateQueueRequest
+        var queueUrl = sqs.CreateQueue(new CreateQueueRequest
         {
             QueueName = queueName,
             Attributes = new() { ["FifoQueue"] = "true", ["ContentBasedDeduplication"] = "true" }
-        }).GetAwaiter().GetResult().QueueUrl!;
+        }).QueueUrl!;
         return (registry, sqs, queueUrl);
     }
 
@@ -136,7 +135,7 @@ public class DashboardApiTests
         var (registry, sqs, queueUrl) = CreateFifoQueue("dashboard-fifo.fifo");
         foreach (var body in new[] { "first", "second" })
         {
-            await sqs.SendMessageAsync(new SendMessageRequest { QueueUrl = queueUrl, MessageBody = body, MessageGroupId = "g" });
+            sqs.SendMessage(new SendMessageRequest { QueueUrl = queueUrl, MessageBody = body, MessageGroupId = "g" });
         }
 
         var first = (await sqs.ReceiveMessageAsync(new ReceiveMessageRequest { QueueUrl = queueUrl })).Messages!.ShouldHaveSingleItem();
@@ -154,24 +153,24 @@ public class DashboardApiTests
     public async Task DeleteMessage_OfAnInFlightMessage_RetiresItsReceiptHandle()
     {
         var (registry, sqs, queueUrl) = CreateQueue("dashboard-handle-queue");
-        await SendAsync(sqs, queueUrl, "first");
+        Send(sqs, queueUrl, "first");
         var received = (await sqs.ReceiveMessageAsync(new ReceiveMessageRequest { QueueUrl = queueUrl })).Messages!.ShouldHaveSingleItem();
 
         DashboardApi.DeleteMessage(registry, AccountId, null, "dashboard-handle-queue", received.MessageId!)
             .ShouldBeOfType<NoContent>();
 
         // As after DeleteMessage: the handle's message no longer exists, so its visibility cannot change.
-        var error = await Should.ThrowAsync<InternalInvalidParameterValueException>(() => sqs.ChangeMessageVisibilityAsync(
+        var error = Should.Throw<InternalInvalidParameterValueException>(() => sqs.ChangeMessageVisibility(
             new ChangeMessageVisibilityRequest { QueueUrl = queueUrl, ReceiptHandle = received.ReceiptHandle, VisibilityTimeout = 10 }));
         error.Message.ShouldContain("Message does not exist or is not available for visibility timeout change.");
     }
 
     [Test]
-    public async Task GetState_CountsTheMessagesWaitingInFifoGroups()
+    public void GetState_CountsTheMessagesWaitingInFifoGroups()
     {
         var (registry, sqs, queueUrl) = CreateFifoQueue("dashboard-count.fifo");
-        await sqs.SendMessageAsync(new SendMessageRequest { QueueUrl = queueUrl, MessageBody = "a", MessageGroupId = "g1" });
-        await sqs.SendMessageAsync(new SendMessageRequest { QueueUrl = queueUrl, MessageBody = "b", MessageGroupId = "g2" });
+        sqs.SendMessage(new SendMessageRequest { QueueUrl = queueUrl, MessageBody = "a", MessageGroupId = "g1" });
+        sqs.SendMessage(new SendMessageRequest { QueueUrl = queueUrl, MessageBody = "b", MessageGroupId = "g2" });
 
         var state = DashboardApi.GetState(registry, AccountId, null)
             .ShouldBeOfType<JsonHttpResult<DashboardApi.CloudState>>().Value!;

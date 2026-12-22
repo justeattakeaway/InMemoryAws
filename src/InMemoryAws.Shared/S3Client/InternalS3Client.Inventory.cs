@@ -16,7 +16,7 @@ internal sealed partial class InternalS3Client
         "BucketKeyStatus", "ChecksumAlgorithm", "LifecycleExpirationDate",
     };
 
-    public override Task<PutBucketInventoryConfigurationOutput> PutBucketInventoryConfigurationAsync(PutBucketInventoryConfigurationRequest request, CancellationToken cancellationToken)
+    public override PutBucketInventoryConfigurationOutput PutBucketInventoryConfiguration(PutBucketInventoryConfigurationRequest request)
     {
         var configuration = request.InventoryConfiguration ?? throw S3Errors.MalformedXml();
         if (configuration.Id is null || configuration.IsEnabled is null || configuration.IncludedObjectVersions is null
@@ -41,16 +41,16 @@ internal sealed partial class InternalS3Client
             }
 
             bucket.Inventory[configuration.Id] = configuration;
-            return Task.FromResult(new PutBucketInventoryConfigurationOutput());
+            return new PutBucketInventoryConfigurationOutput();
         }
     }
 
-    public override Task<GetBucketInventoryConfigurationOutput> GetBucketInventoryConfigurationAsync(GetBucketInventoryConfigurationRequest request, CancellationToken cancellationToken)
+    public override GetBucketInventoryConfigurationOutput GetBucketInventoryConfiguration(GetBucketInventoryConfigurationRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            return Task.FromResult(new GetBucketInventoryConfigurationOutput { InventoryConfiguration = Inventory(bucket, request.Id) });
+            return new GetBucketInventoryConfigurationOutput { InventoryConfiguration = Inventory(bucket, request.Id) };
         }
     }
 
@@ -58,7 +58,7 @@ internal sealed partial class InternalS3Client
     /// Lists the bucket's inventory configurations, by id; S3 answers up to 100 a page, and a token
     /// works only on the bucket that minted it.
     /// </summary>
-    public override Task<ListBucketInventoryConfigurationsOutput> ListBucketInventoryConfigurationsAsync(ListBucketInventoryConfigurationsRequest request, CancellationToken cancellationToken)
+    public override ListBucketInventoryConfigurationsOutput ListBucketInventoryConfigurations(ListBucketInventoryConfigurationsRequest request)
     {
         lock (Store.Gate)
         {
@@ -74,25 +74,25 @@ internal sealed partial class InternalS3Client
                 page.RemoveAt(100);
             }
 
-            return Task.FromResult(new ListBucketInventoryConfigurationsOutput
+            return new ListBucketInventoryConfigurationsOutput
             {
                 ContinuationToken = request.ContinuationToken,
                 InventoryConfigurationList = page.Count == 0 ? null : page,
                 IsTruncated = truncated,
                 NextContinuationToken = truncated ? EncodeConfigurationToken(bucket, page[^1].Id!) : null,
-            });
+            };
         }
     }
 
     /// <summary>Deletes an inventory configuration; one that isn't there is <c>NoSuchConfiguration</c>.</summary>
-    public override Task<DeleteBucketInventoryConfigurationOutput> DeleteBucketInventoryConfigurationAsync(DeleteBucketInventoryConfigurationRequest request, CancellationToken cancellationToken)
+    public override DeleteBucketInventoryConfigurationOutput DeleteBucketInventoryConfiguration(DeleteBucketInventoryConfigurationRequest request)
     {
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
             Inventory(bucket, request.Id);
             bucket.Inventory.Remove(request.Id!);
-            return Task.FromResult(new DeleteBucketInventoryConfigurationOutput());
+            return new DeleteBucketInventoryConfigurationOutput();
         }
     }
 
