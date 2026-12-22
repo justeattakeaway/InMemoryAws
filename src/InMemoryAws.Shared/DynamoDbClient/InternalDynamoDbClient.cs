@@ -98,20 +98,34 @@ internal sealed partial class InternalDynamoDbClient
     /// <summary>Checks a table name as DynamoDB does: 3 to 255 characters of <c>[a-zA-Z0-9_.-]</c>.</summary>
     private static void CheckTableName(string name, string member = "tableName")
     {
-        var clauses = new List<string>();
+        List<string>? clauses = null;
         if (name.Length < 3)
         {
-            clauses.Add(AwsValidation.Clause(name, member, "Member must have length greater than or equal to 3"));
+            AwsValidation.AddViolation(ref clauses, AwsValidation.Clause(name, member, "Member must have length greater than or equal to 3"));
         }
 
         if (name.Length > 255)
         {
-            clauses.Add(AwsValidation.Clause(name, member, "Member must have length less than or equal to 255"));
+            AwsValidation.AddViolation(ref clauses, AwsValidation.Clause(name, member, "Member must have length less than or equal to 255"));
         }
 
-        if (name.Length == 0 || name.Any(c => !(c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_' or '.' or '-')))
+        var invalidChar = name.Length == 0;
+        if (!invalidChar)
         {
-            clauses.Add(AwsValidation.Clause(name, member, "Member must satisfy regular expression pattern: [a-zA-Z0-9_.-]+"));
+            for (var i = 0; i < name.Length; i++)
+            {
+                var c = name[i];
+                if (!(c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_' or '.' or '-'))
+                {
+                    invalidChar = true;
+                    break;
+                }
+            }
+        }
+
+        if (invalidChar)
+        {
+            AwsValidation.AddViolation(ref clauses, AwsValidation.Clause(name, member, "Member must satisfy regular expression pattern: [a-zA-Z0-9_.-]+"));
         }
 
         AwsValidation.ThrowIfAny(clauses);
@@ -154,6 +168,11 @@ internal sealed partial class InternalDynamoDbClient
         if (!Store.Tables.TryGetValue(name, out var table))
         {
             return null;
+        }
+
+        if (!table.NeedsSettle)
+        {
+            return table;
         }
 
         var now = _cloud.TimeProvider.GetUtcNow();
@@ -279,20 +298,30 @@ internal sealed partial class InternalDynamoDbClient
         IReadOnlyDictionary<string, DynamoValue>? before,
         IReadOnlyDictionary<string, DynamoValue>? after)
     {
+        if (IndexWriteUnits(table, before, after) is not { Count: > 0 } perIndex)
+        {
+            return;
+        }
+
         if (!totals.TryGetValue(table, out var sums))
         {
             totals[table] = sums = new Dictionary<string, double>(StringComparer.Ordinal);
         }
 
-        foreach (var (index, cost) in IndexWriteUnits(table, before, after))
+        foreach (var (index, cost) in perIndex)
         {
             sums[index] = (sums.TryGetValue(index, out var sum) ? sum : 0) + cost;
         }
     }
 
     /// <summary>What an item write costs each global index it changes: a unit per 1 KB of the index entry, twice when the entry moves.</summary>
-    private static Dictionary<string, double> IndexWriteUnits(DynamoTable table, IReadOnlyDictionary<string, DynamoValue>? before, IReadOnlyDictionary<string, DynamoValue>? after)
+    private static Dictionary<string, double>? IndexWriteUnits(DynamoTable table, IReadOnlyDictionary<string, DynamoValue>? before, IReadOnlyDictionary<string, DynamoValue>? after)
     {
+        if (table.LocalIndexes.Count == 0 && table.GlobalIndexes.Count == 0)
+        {
+            return null;
+        }
+
         var units = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (var index in table.Indexes)
         {
@@ -366,12 +395,27 @@ internal sealed partial class InternalDynamoDbClient
 
     private static List<KeySchemaElement> KeySchemaElements(DynamoKeySchema schema)
     {
-        return
-        [
-            .. schema.Hash.Select(a => new KeySchemaElement { AttributeName = a.Name, KeyType = "HASH" }),
-            .. schema.Range.Select(a => new KeySchemaElement { AttributeName = a.Name, KeyType = "RANGE" }),
-        ];
+        var list = new List<KeySchemaElement>(schema.Hash.Count + schema.Range.Count);
+        for (var i = 0; i < schema.Hash.Count; i++)
+        {
+            list.Add(new KeySchemaElement { AttributeName = schema.Hash[i].Name, KeyType = "HASH" });
+        }
+
+        for (var i = 0; i < schema.Range.Count; i++)
+        {
+            list.Add(new KeySchemaElement { AttributeName = schema.Range[i].Name, KeyType = "RANGE" });
+        }
+
+        return list;
     }
+
+    private static string ScalarTypeName(DynamoType type) => type switch
+    {
+        DynamoType.S => "S",
+        DynamoType.N => "N",
+        DynamoType.B => "B",
+        _ => type.ToString(),
+    };
 
     private static Model.Projection ProjectionModel(DynamoProjection projection) => new()
     {
@@ -392,9 +436,16 @@ internal sealed partial class InternalDynamoDbClient
     private static TableDescription Describe(DynamoTable table)
     {
         var onDemand = table.BillingMode == "PAY_PER_REQUEST";
+        var attrDefs = new List<AttributeDefinition>(table.AttributeDefinitions.Count);
+        for (var i = 0; i < table.AttributeDefinitions.Count; i++)
+        {
+            var a = table.AttributeDefinitions[i];
+            attrDefs.Add(new AttributeDefinition { AttributeName = a.Name, AttributeType = ScalarTypeName(a.Type) });
+        }
+
         var description = new TableDescription
         {
-            AttributeDefinitions = table.AttributeDefinitions.Select(a => new AttributeDefinition { AttributeName = a.Name, AttributeType = a.Type.ToString() }).ToList(),
+            AttributeDefinitions = attrDefs,
             TableName = table.Name,
             KeySchema = KeySchemaElements(table.KeySchema),
             TableStatus = table.Status,

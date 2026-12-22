@@ -44,6 +44,9 @@ internal sealed class DynamoDbStore(string region, object gate)
     /// <summary>The <c>ClientRequestToken</c>s of recent TransactWriteItems calls, for ten minutes of idempotency.</summary>
     public Dictionary<string, DynamoTransactionToken> TransactionTokens { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The earliest expiry among <see cref="TransactionTokens"/>, so requests avoid scanning while none are expired.</summary>
+    public DateTimeOffset EarliestTransactionTokenExpiry { get; set; } = DateTimeOffset.MaxValue;
+
     /// <summary>Running time-to-live sweeps, by table name.</summary>
     public Dictionary<string, DynamoTimeToLiveJob> TimeToLiveJobs { get; } = new(StringComparer.Ordinal);
 }

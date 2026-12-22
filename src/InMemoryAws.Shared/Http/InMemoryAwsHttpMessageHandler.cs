@@ -38,7 +38,7 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
             : throw new NotSupportedException($"Service type {serviceType} is not supported.");
     }
 
-    protected override async Task<HttpResponseMessage> SendAsync(
+    protected override Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
@@ -46,25 +46,25 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
 
         if (_serviceType == AwsServiceType.Sqs)
         {
-            return await SendSqsAsync(request, cancellationToken).ConfigureAwait(false);
+            return SendSqsAsync(request, cancellationToken);
         }
 
         if (_serviceType is AwsServiceType.DynamoDb or AwsServiceType.DynamoDbStreams)
         {
-            return await SendDynamoDbAsync(request, cancellationToken).ConfigureAwait(false);
+            return SendDynamoDbAsync(request, cancellationToken);
         }
 
         if (_serviceType == AwsServiceType.S3)
         {
-            return await SendS3Async(request, cancellationToken).ConfigureAwait(false);
+            return SendS3Async(request, cancellationToken);
         }
 
         if (_serviceType == AwsServiceType.Sns)
         {
-            return await SendSnsAsync(request, cancellationToken).ConfigureAwait(false);
+            return SendSnsAsync(request, cancellationToken);
         }
 
-        return await SendEventBridgeAsync(request, cancellationToken).ConfigureAwait(false);
+        return SendEventBridgeAsync(request, cancellationToken);
     }
 
 #if NET5_0_OR_GREATER
@@ -236,17 +236,45 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
     }
 
     /// <summary>Serves a DynamoDB or DynamoDB Streams request (see <see cref="DynamoDbWireProtocol"/>).</summary>
-    private async Task<HttpResponseMessage> SendDynamoDbAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    private Task<HttpResponseMessage> SendDynamoDbAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        using var body = await PooledRequestBody.ReadAsync(request.Content, cancellationToken).ConfigureAwait(false);
+        var bodyTask = PooledRequestBody.ReadAsync(request.Content, cancellationToken);
+        if (bodyTask.IsCompletedSuccessfully)
+        {
+            using var body = bodyTask.Result;
+            return Task.FromResult(HandleDynamoDb(request, body.Memory, cancellationToken));
+        }
+
+        return SendDynamoDbSlowAsync(request, bodyTask, cancellationToken);
+    }
+
+    private async Task<HttpResponseMessage> SendDynamoDbSlowAsync(
+        HttpRequestMessage request,
+        ValueTask<PooledRequestBody> bodyTask,
+        CancellationToken cancellationToken)
+    {
+        using var body = await bodyTask.ConfigureAwait(false);
+        return HandleDynamoDb(request, body.Memory, cancellationToken);
+    }
+
+    private HttpResponseMessage HandleDynamoDb(HttpRequestMessage request, ReadOnlyMemory<byte> body, CancellationToken cancellationToken)
+    {
         using var output = PooledArrayBufferWriter.Rent();
+        var authorization = AwsRequestRegion.GetSingleOrJoinedHeader(request, "Authorization");
+        var uri = request.RequestUri;
+        var query = uri is { IsAbsoluteUri: true } ? uri.Query : null;
         var wire = DynamoDbWireProtocol.ConflictingSignatures(
                 // Authorization, not Headers.Authorization: .NET can't parse a SigV4 value, so that is null.
-                request.Headers.Contains("Authorization"),
-                request.RequestUri?.Query.Contains("X-Amz-Algorithm=", StringComparison.Ordinal) == true,
+                authorization is not null,
+                query is { Length: > 0 } && query.Contains("X-Amz-Algorithm=", StringComparison.Ordinal),
                 output.Writer)
-            ?? await DynamoDbWireProtocol.HandleAsync(
-                TargetOf(request), body.Memory, _cloud, AwsRequestRegion.FromRequest(request), output.Writer, cancellationToken).ConfigureAwait(false);
+            ?? DynamoDbWireProtocol.Handle(
+                TargetOf(request),
+                body,
+                _cloud,
+                AwsRequestRegion.FromParts(authorization, query, uri is { IsAbsoluteUri: true } ? uri.Host : null),
+                output.Writer,
+                cancellationToken);
         return ToHttpResponse(wire, output.Writer);
     }
 

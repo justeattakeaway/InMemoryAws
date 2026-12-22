@@ -93,16 +93,17 @@ internal sealed class KeyCondition
     /// written, so whichever of the two defects comes first is the one it reports. Every other
     /// defect is left to <see cref="ExpressionAttributes.CheckAllReferenced"/> and <see cref="Parse"/>.
     /// </summary>
-    public static void CheckOperandsBeforeUndefined(string expression, ExpressionAttributes attributes)
+    public static List<KeyComparison>? CheckOperandsBeforeUndefined(string expression, ExpressionAttributes attributes)
     {
         var parser = new Parser(expression, attributes);
         try
         {
-            parser.Run();
+            return parser.Run();
         }
         catch (DynamoDbException) when (parser.OperandFault is null)
         {
             // Left to the checks that come after.
+            return null;
         }
     }
 
@@ -189,21 +190,47 @@ internal sealed class KeyCondition
             }
             else
             {
-                ranges[atRange] = comparison with { Operands = comparison.Operands.Select(o => DynamoValueRules.Canonicalize(o, enveloped: false)).ToList() };
+                var ops = comparison.Operands;
+                List<DynamoValue>? canonicalOps = null;
+                for (var oi = 0; oi < ops.Count; oi++)
+                {
+                    var canonical = DynamoValueRules.Canonicalize(ops[oi], enveloped: false);
+                    if (canonicalOps is null && !ReferenceEquals(canonical, ops[oi]))
+                    {
+                        canonicalOps = new List<DynamoValue>(ops.Count);
+                        for (var oj = 0; oj < oi; oj++)
+                        {
+                            canonicalOps.Add(ops[oj]);
+                        }
+                    }
+
+                    canonicalOps?.Add(canonical);
+                }
+
+                ranges[atRange] = canonicalOps is null ? comparison : comparison with { Operands = canonicalOps };
             }
         }
 
-        var unconstrainedHash = schema.Hash.Where((_, i) => hashes[i] is null).Select(a => a.Name).ToList();
-        if (nonKey || unconstrainedHash.Count == schema.Hash.Count)
+        var missingHashCount = 0;
+        for (var i = 0; i < hashes.Length; i++)
         {
-            var missed = unconstrainedHash.FirstOrDefault() ?? schema.Range.Where((_, i) => ranges[i] is null).Select(a => a.Name).FirstOrDefault();
-            throw missed is null
-                ? DynamoDbErrors.Validation("Query key condition not supported")
-                : DynamoDbErrors.Validation($"Query condition missed key schema element: {missed}");
+            if (hashes[i] is null)
+            {
+                missingHashCount++;
+            }
         }
 
-        if (unconstrainedHash.Count > 0)
+        if (nonKey || missingHashCount > 0)
         {
+            var unconstrainedHash = schema.Hash.Where((_, i) => hashes[i] is null).Select(a => a.Name).ToList();
+            if (nonKey || unconstrainedHash.Count == schema.Hash.Count)
+            {
+                var missed = unconstrainedHash.FirstOrDefault() ?? schema.Range.Where((_, i) => ranges[i] is null).Select(a => a.Name).FirstOrDefault();
+                throw missed is null
+                    ? DynamoDbErrors.Validation("Query key condition not supported")
+                    : DynamoDbErrors.Validation($"Query condition missed key schema element: {missed}");
+            }
+
             throw DynamoDbErrors.Validation($"HASH key attributes {string.Join(", ", unconstrainedHash)} must have equality conditions specified in the query");
         }
 
@@ -211,7 +238,7 @@ internal sealed class KeyCondition
         var partition = schema.Hash.Count == 1 ? hashes[0]! : DynamoValue.FromList(hashes.Select(h => h!).ToList());
         if (schema.Range.Count <= 1)
         {
-            return new KeyCondition(partition, ranges.FirstOrDefault(), rangePrefix: null);
+            return new KeyCondition(partition, ranges.Length > 0 ? ranges[0] : null, rangePrefix: null);
         }
 
         // Several RANGE attributes: every one before the last one compared needs an equality.

@@ -52,62 +52,123 @@ internal static class DynamoValueRules
         switch (value.Type)
         {
             case DynamoType.N:
-                var number = ParseNumber(value.N, enveloped);
-                var text = number.ToString();
-                return string.Equals(text, value.N, StringComparison.Ordinal) ? value : DynamoValue.FromNumberText(text);
+            {
+                var fault = DynamoNumber.TryCanonicalize(value.N, out var text);
+                if (fault != DynamoNumberFault.None)
+                {
+                    throw NumberRefusal(value.N, fault, enveloped);
+                }
+
+                return ReferenceEquals(text, value.N) ? value : DynamoValue.FromNumberText(text);
+            }
+
             case DynamoType.NS:
+            {
                 CheckSetNotEmpty(value, enveloped);
-                var members = value.NS.Select(member => ParseNumber(member, enveloped).ToString()).ToList();
+                var ns = value.NS;
+                var members = new List<string>(ns.Count);
+                for (var i = 0; i < ns.Count; i++)
+                {
+                    var fault = DynamoNumber.TryCanonicalize(ns[i], out var member);
+                    if (fault != DynamoNumberFault.None)
+                    {
+                        throw NumberRefusal(ns[i], fault, enveloped);
+                    }
+
+                    members.Add(member);
+                }
+
                 if (HasDuplicate(members))
                 {
                     throw DuplicateMember(string.Empty, enveloped);
                 }
 
                 return DynamoValue.FromNumberSet(members);
+            }
+
             case DynamoType.SS:
             case DynamoType.BS:
                 CheckSetRules(value, enveloped);
                 return value;
             case DynamoType.L:
+            {
+                var listValue = value.L;
                 List<DynamoValue>? list = null;
-                for (var i = 0; i < value.L.Count; i++)
+                for (var i = 0; i < listValue.Count; i++)
                 {
-                    var element = Canonicalize(value.L[i], enveloped);
-                    if (list is null && !ReferenceEquals(element, value.L[i]))
+                    var element = Canonicalize(listValue[i], enveloped);
+                    if (list is null && !ReferenceEquals(element, listValue[i]))
                     {
-                        list = new List<DynamoValue>(value.L.Take(i));
+                        list = new List<DynamoValue>(listValue.Count);
+                        for (var j = 0; j < i; j++)
+                        {
+                            list.Add(listValue[j]);
+                        }
                     }
 
                     list?.Add(element);
                 }
 
                 return list is null ? value : DynamoValue.FromList(list);
-            case DynamoType.M:
-                Dictionary<string, DynamoValue>? map = null;
-                foreach (var entry in value.M)
-                {
-                    var canonical = Canonicalize(entry.Value, enveloped);
-                    if (map is null && !ReferenceEquals(canonical, entry.Value))
-                    {
-                        map = new Dictionary<string, DynamoValue>(StringComparer.Ordinal);
-                        foreach (var earlier in value.M)
-                        {
-                            if (string.Equals(earlier.Key, entry.Key, StringComparison.Ordinal))
-                            {
-                                break;
-                            }
+            }
 
-                            map[earlier.Key] = earlier.Value;
+            case DynamoType.M:
+            {
+                Dictionary<string, DynamoValue>? map = null;
+                if (value.M is Dictionary<string, DynamoValue> dict)
+                {
+                    foreach (var entry in dict)
+                    {
+                        var canonical = Canonicalize(entry.Value, enveloped);
+                        if (map is null && !ReferenceEquals(canonical, entry.Value))
+                        {
+                            map = new Dictionary<string, DynamoValue>(dict.Count, StringComparer.Ordinal);
+                            foreach (var earlier in dict)
+                            {
+                                if (string.Equals(earlier.Key, entry.Key, StringComparison.Ordinal))
+                                {
+                                    break;
+                                }
+
+                                map[earlier.Key] = earlier.Value;
+                            }
+                        }
+
+                        if (map is not null)
+                        {
+                            map[entry.Key] = canonical;
                         }
                     }
-
-                    if (map is not null)
+                }
+                else
+                {
+                    foreach (var entry in value.M)
                     {
-                        map[entry.Key] = canonical;
+                        var canonical = Canonicalize(entry.Value, enveloped);
+                        if (map is null && !ReferenceEquals(canonical, entry.Value))
+                        {
+                            map = new Dictionary<string, DynamoValue>(value.M.Count, StringComparer.Ordinal);
+                            foreach (var earlier in value.M)
+                            {
+                                if (string.Equals(earlier.Key, entry.Key, StringComparison.Ordinal))
+                                {
+                                    break;
+                                }
+
+                                map[earlier.Key] = earlier.Value;
+                            }
+                        }
+
+                        if (map is not null)
+                        {
+                            map[entry.Key] = canonical;
+                        }
                     }
                 }
 
                 return map is null ? value : DynamoValue.FromMap(map);
+            }
+
             case DynamoType.NULL:
                 if (!value.NullStated)
                 {
@@ -120,9 +181,59 @@ internal static class DynamoValueRules
         }
     }
 
+    /// <summary>
+    /// Canonicalizes every attribute of an item (or key), keeping attribute order. When
+    /// <paramref name="reuseIfUnchanged"/> is true and <paramref name="item"/> is already canonical,
+    /// returns <paramref name="item"/> directly without allocating a copy.
+    /// </summary>
+    public static Dictionary<string, DynamoValue> CanonicalizeItem(Dictionary<string, DynamoValue> item, bool enveloped = true, bool reuseIfUnchanged = false)
+    {
+        if (reuseIfUnchanged)
+        {
+            Dictionary<string, DynamoValue>? copy = null;
+            foreach (var entry in item)
+            {
+                var canonical = Canonicalize(entry.Value, enveloped);
+                if (copy is null && !ReferenceEquals(canonical, entry.Value))
+                {
+                    copy = new Dictionary<string, DynamoValue>(item.Count, StringComparer.Ordinal);
+                    foreach (var earlier in item)
+                    {
+                        if (string.Equals(earlier.Key, entry.Key, StringComparison.Ordinal))
+                        {
+                            break;
+                        }
+
+                        copy[earlier.Key] = earlier.Value;
+                    }
+                }
+
+                if (copy is not null)
+                {
+                    copy[entry.Key] = canonical;
+                }
+            }
+
+            return copy ?? item;
+        }
+
+        var result = new Dictionary<string, DynamoValue>(item.Count, StringComparer.Ordinal);
+        foreach (var entry in item)
+        {
+            result[entry.Key] = Canonicalize(entry.Value, enveloped);
+        }
+
+        return result;
+    }
+
     /// <summary>Canonicalizes every attribute of an item (or key), keeping attribute order.</summary>
     public static Dictionary<string, DynamoValue> CanonicalizeItem(IReadOnlyDictionary<string, DynamoValue> item, bool enveloped = true)
     {
+        if (item is Dictionary<string, DynamoValue> dict)
+        {
+            return CanonicalizeItem(dict, enveloped, reuseIfUnchanged: false);
+        }
+
         var result = new Dictionary<string, DynamoValue>(item.Count, StringComparer.Ordinal);
         foreach (var entry in item)
         {
@@ -173,16 +284,30 @@ internal static class DynamoValueRules
                 break;
             }
             case DynamoType.L:
-                foreach (var element in value.L)
+            {
+                var list = value.L;
+                for (var i = 0; i < list.Count; i++)
                 {
-                    CheckSetRules(element, enveloped);
+                    CheckSetRules(list[i], enveloped);
                 }
 
                 break;
+            }
+
             case DynamoType.M:
-                foreach (var element in value.M.Values)
+                if (value.M is Dictionary<string, DynamoValue> dict)
                 {
-                    CheckSetRules(element, enveloped);
+                    foreach (var entry in dict)
+                    {
+                        CheckSetRules(entry.Value, enveloped);
+                    }
+                }
+                else
+                {
+                    foreach (var entry in value.M)
+                    {
+                        CheckSetRules(entry.Value, enveloped);
+                    }
                 }
 
                 break;
@@ -226,6 +351,16 @@ internal static class DynamoValueRules
     public static long ItemSize(IReadOnlyDictionary<string, DynamoValue> item)
     {
         var size = 0L;
+        if (item is Dictionary<string, DynamoValue> dict)
+        {
+            foreach (var entry in dict)
+            {
+                size += Encoding.UTF8.GetByteCount(entry.Key) + entry.Value.Size();
+            }
+
+            return size;
+        }
+
         foreach (var entry in item)
         {
             size += Encoding.UTF8.GetByteCount(entry.Key) + entry.Value.Size();
@@ -237,9 +372,22 @@ internal static class DynamoValueRules
     /// <summary>Whether any attribute nests deeper than DynamoDB's 32 levels.</summary>
     public static bool ExceedsDepth(IReadOnlyDictionary<string, DynamoValue> item)
     {
-        foreach (var value in item.Values)
+        if (item is Dictionary<string, DynamoValue> dict)
         {
-            if (value.Depth() > MaxDepth)
+            foreach (var entry in dict)
+            {
+                if (entry.Value.Depth() > MaxDepth)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        foreach (var entry in item)
+        {
+            if (entry.Value.Depth() > MaxDepth)
             {
                 return true;
             }

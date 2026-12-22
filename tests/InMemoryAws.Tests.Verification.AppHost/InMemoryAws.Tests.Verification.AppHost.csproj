@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.AppHost" />
+    <!-- Pin transitive Aspire dependency past GHSA-r5w3-c3gf-w53h until Aspire updates it. -->
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
 </Project>

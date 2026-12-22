@@ -365,8 +365,7 @@ internal sealed partial class InternalDynamoDbClient
         {
             if (colon > 0)
             {
-                using var document = System.Text.Json.JsonDocument.Parse(Convert.FromBase64String(token[(colon + 1)..]));
-                if (DynamoValueJson.Read(document.RootElement) is { Type: DynamoType.M } position)
+                if (DynamoValueJson.Read(Convert.FromBase64String(token[(colon + 1)..])) is { Type: DynamoType.M } position)
                 {
                     return position.M.ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
                 }

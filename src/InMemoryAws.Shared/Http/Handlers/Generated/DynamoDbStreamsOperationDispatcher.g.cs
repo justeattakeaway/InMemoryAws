@@ -18,50 +18,50 @@ internal static partial class DynamoDbStreamsOperationDispatcher
     };
 
     /// <summary>
-    /// Deserializes the request in <paramref name="root"/>, validates it against the model's
+    /// Deserializes the request from <paramref name="reader"/>, validates it against the model's
     /// constraints, runs it on <paramref name="client"/> and writes the response to <paramref name="writer"/>.
     /// </summary>
-    public static async Task DispatchAsync(string operationName, JsonElement root, InMemoryAws.DynamoDb.InternalDynamoDbStreamsClient client, Utf8JsonWriter writer, CancellationToken cancellationToken)
+    public static void Dispatch(string operationName, ref Utf8JsonReader reader, InMemoryAws.DynamoDb.InternalDynamoDbStreamsClient client, Utf8JsonWriter writer, CancellationToken cancellationToken)
     {
         switch (operationName)
         {
             case "DescribeStream":
             {
-                var request = DynamoDbStreamsJsonSerializers.Read_DescribeStreamInput(root);
-                var violations = new List<string>();
-                DynamoDbStreamsJsonSerializers.Validate_DescribeStreamInput(request, string.Empty, violations);
+                var request = DynamoDbStreamsJsonSerializers.Read_DescribeStreamInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbStreamsJsonSerializers.Validate_DescribeStreamInput(request, string.Empty, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DescribeStreamAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DescribeStreamAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbStreamsJsonSerializers.Write_DescribeStreamOutput(writer, response);
                 return;
             }
             case "GetRecords":
             {
-                var request = DynamoDbStreamsJsonSerializers.Read_GetRecordsInput(root);
-                var violations = new List<string>();
-                DynamoDbStreamsJsonSerializers.Validate_GetRecordsInput(request, string.Empty, violations);
+                var request = DynamoDbStreamsJsonSerializers.Read_GetRecordsInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbStreamsJsonSerializers.Validate_GetRecordsInput(request, string.Empty, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.GetRecordsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.GetRecordsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbStreamsJsonSerializers.Write_GetRecordsOutput(writer, response);
                 return;
             }
             case "GetShardIterator":
             {
-                var request = DynamoDbStreamsJsonSerializers.Read_GetShardIteratorInput(root);
-                var violations = new List<string>();
-                DynamoDbStreamsJsonSerializers.Validate_GetShardIteratorInput(request, string.Empty, violations);
+                var request = DynamoDbStreamsJsonSerializers.Read_GetShardIteratorInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbStreamsJsonSerializers.Validate_GetShardIteratorInput(request, string.Empty, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.GetShardIteratorAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.GetShardIteratorAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbStreamsJsonSerializers.Write_GetShardIteratorOutput(writer, response);
                 return;
             }
             case "ListStreams":
             {
-                var request = DynamoDbStreamsJsonSerializers.Read_ListStreamsInput(root);
-                var violations = new List<string>();
-                DynamoDbStreamsJsonSerializers.Validate_ListStreamsInput(request, string.Empty, violations);
+                var request = DynamoDbStreamsJsonSerializers.Read_ListStreamsInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbStreamsJsonSerializers.Validate_ListStreamsInput(request, string.Empty, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.ListStreamsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ListStreamsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbStreamsJsonSerializers.Write_ListStreamsOutput(writer, response);
                 return;
             }

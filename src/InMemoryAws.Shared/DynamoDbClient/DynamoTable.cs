@@ -44,8 +44,26 @@ internal sealed class DynamoKeySchema
 
     public IEnumerable<DynamoKeyAttribute> Attributes => Hash.Concat(Range);
 
-    public bool IsKeyAttribute(string name) =>
-        Attributes.Any(a => string.Equals(a.Name, name, StringComparison.Ordinal));
+    public bool IsKeyAttribute(string name)
+    {
+        for (var i = 0; i < Hash.Count; i++)
+        {
+            if (string.Equals(Hash[i].Name, name, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        for (var i = 0; i < Range.Count; i++)
+        {
+            if (string.Equals(Range[i].Name, name, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>The key of <paramref name="item"/> under this schema, or null when it lacks a key attribute or has one of the wrong type.</summary>
     public DynamoKey? KeyOf(IReadOnlyDictionary<string, DynamoValue> item)
@@ -253,7 +271,7 @@ internal readonly record struct DynamoItemChange(
 /// </summary>
 internal sealed class DynamoTable
 {
-    private readonly Dictionary<DynamoKey, Dictionary<string, DynamoValue>> _items = [];
+    private readonly Dictionary<DynamoKey, (Dictionary<string, DynamoValue> Item, long SizeBytes)> _items = [];
 
     public required string Name { get; init; }
 
@@ -395,12 +413,28 @@ internal sealed class DynamoTable
         Status = "DELETING";
     }
 
+    /// <summary>Whether the table is already ACTIVE with no pending transitions, indexes, insights or replication to settle.</summary>
+    public bool NeedsSettle =>
+        Status != "ACTIVE"
+        || GoneAt is not null
+        || ActiveAt is not null
+        || ThroughputSettlesAt is not null
+        || GlobalIndexes.Count > 0
+        || VectorIndexes.Count > 0
+        || ContributorInsights.Count > 0
+        || Replication is not null;
+
     /// <summary>
     /// Moves the table, its indexes and its contributor insights on through every change whose
     /// time has come; false once a deleted table is gone.
     /// </summary>
     public bool Settle(DateTimeOffset now)
     {
+        if (!NeedsSettle)
+        {
+            return true;
+        }
+
         if (GoneAt is { } goneAt)
         {
             return now < goneAt;
@@ -409,22 +443,38 @@ internal sealed class DynamoTable
         if (ActiveAt is { } activeAt && now >= activeAt)
         {
             ActiveAt = null;
-            foreach (var vectorIndex in VectorIndexes.Where(v => v.ActiveAt is null))
+            for (var i = 0; i < VectorIndexes.Count; i++)
             {
-                vectorIndex.Status = "ACTIVE";
+                if (VectorIndexes[i].ActiveAt is null)
+                {
+                    VectorIndexes[i].Status = "ACTIVE";
+                }
             }
         }
 
-        var removed = GlobalIndexes.RemoveAll(index => !index.Settle(now, tableActive: ActiveAt is null));
-        if (removed > 0)
+        if (GlobalIndexes.Count > 0)
         {
-            var stillUsed = UsedAttributeNames();
-            AttributeDefinitions.RemoveAll(a => !stillUsed.Contains(a.Name));
+            var removed = 0;
+            var tableActive = ActiveAt is null;
+            for (var i = GlobalIndexes.Count - 1; i >= 0; i--)
+            {
+                if (!GlobalIndexes[i].Settle(now, tableActive))
+                {
+                    GlobalIndexes.RemoveAt(i);
+                    removed++;
+                }
+            }
+
+            if (removed > 0)
+            {
+                var stillUsed = UsedAttributeNames();
+                AttributeDefinitions.RemoveAll(a => !stillUsed.Contains(a.Name));
+            }
         }
 
-        foreach (var vectorIndex in VectorIndexes)
+        for (var i = 0; i < VectorIndexes.Count; i++)
         {
-            vectorIndex.Refresh(now);
+            VectorIndexes[i].Refresh(now);
         }
 
         if (ThroughputSettlesAt is { } settlesAt && now >= settlesAt)
@@ -432,9 +482,12 @@ internal sealed class DynamoTable
             ThroughputSettlesAt = null;
         }
 
-        foreach (var insights in ContributorInsights.Values)
+        if (ContributorInsights.Count > 0)
         {
-            insights.Settle(now);
+            foreach (var insights in ContributorInsights.Values)
+            {
+                insights.Settle(now);
+            }
         }
 
         Status = ActiveAt is not null ? "CREATING"
@@ -508,38 +561,98 @@ internal sealed class DynamoTable
         return size;
     }
 
+    /// <summary>An item's billed size using a precomputed <paramref name="cachedSize"/> when the table has no vector indexes.</summary>
+    public long BilledSize(IReadOnlyDictionary<string, DynamoValue>? item, long cachedSize) =>
+        item is null ? 0 : VectorIndexes.Count == 0 ? cachedSize : BilledSize(item);
+
     /// <summary>The billed size of the entry <paramref name="index"/> holds for <paramref name="item"/>.</summary>
     public long VectorEntrySize(DynamoVectorIndex index, IReadOnlyDictionary<string, DynamoValue> item) =>
         BilledSize(index.Entry(KeySchema, item));
 
-    public DynamoType? DeclaredType(string attribute) =>
-        AttributeDefinitions.FirstOrDefault(a => string.Equals(a.Name, attribute, StringComparison.Ordinal))?.Type;
+    public DynamoType? DeclaredType(string attribute)
+    {
+        for (var i = 0; i < AttributeDefinitions.Count; i++)
+        {
+            if (string.Equals(AttributeDefinitions[i].Name, attribute, StringComparison.Ordinal))
+            {
+                return AttributeDefinitions[i].Type;
+            }
+        }
 
-    public Dictionary<string, DynamoValue>? Get(DynamoKey key) => _items.TryGetValue(key, out var item) ? item : null;
+        return null;
+    }
+
+    public Dictionary<string, DynamoValue>? Get(DynamoKey key) => _items.TryGetValue(key, out var entry) ? entry.Item : null;
+
+    public bool TryGetWithSize(DynamoKey key, out Dictionary<string, DynamoValue>? item, out long sizeBytes)
+    {
+        if (_items.TryGetValue(key, out var entry))
+        {
+            item = entry.Item;
+            sizeBytes = entry.SizeBytes;
+            return true;
+        }
+
+        item = null;
+        sizeBytes = 0;
+        return false;
+    }
 
     /// <summary>Every item, in key order.</summary>
     public IEnumerable<(DynamoKey Key, Dictionary<string, DynamoValue> Item)> All() =>
-        Keys.Select(k => (k, _items[k]));
+        Keys.Select(k => (k, _items[k].Item));
 
     /// <summary>Stores <paramref name="item"/> under <paramref name="key"/>, replacing any item there.</summary>
-    public DynamoItemChange Put(DynamoKey key, Dictionary<string, DynamoValue> item)
+    public DynamoItemChange Put(DynamoKey key, Dictionary<string, DynamoValue> item, long? knownSize = null)
     {
-        var old = Remove(key);
-        PointInTimeLog?.Record(key, old);
-        _items[key] = item;
+        var itemSize = knownSize ?? DynamoValueRules.ItemSize(item);
+        if (_items.TryGetValue(key, out var oldEntry))
+        {
+            var old = oldEntry.Item;
+            PointInTimeLog?.Record(key, old);
+            _items[key] = (item, itemSize);
+            SizeBytes += itemSize - oldEntry.SizeBytes;
+            for (var i = 0; i < LocalIndexes.Count; i++)
+            {
+                LocalIndexes[i].Remove(key, old);
+                LocalIndexes[i].Add(key, item);
+            }
+
+            for (var i = 0; i < GlobalIndexes.Count; i++)
+            {
+                GlobalIndexes[i].Remove(key, old);
+                GlobalIndexes[i].Add(key, item);
+            }
+
+            for (var i = 0; i < VectorIndexes.Count; i++)
+            {
+                VectorIndexes[i].Remove(key);
+                AddToVectorIndex(VectorIndexes[i], key, item);
+            }
+
+            return new DynamoItemChange(key, old, item);
+        }
+
+        PointInTimeLog?.Record(key, null);
+        _items[key] = (item, itemSize);
         Keys.Add(key);
-        SizeBytes += DynamoValueRules.ItemSize(item);
-        foreach (var index in Indexes)
+        SizeBytes += itemSize;
+        for (var i = 0; i < LocalIndexes.Count; i++)
         {
-            index.Add(key, item);
+            LocalIndexes[i].Add(key, item);
         }
 
-        foreach (var vectorIndex in VectorIndexes)
+        for (var i = 0; i < GlobalIndexes.Count; i++)
         {
-            AddToVectorIndex(vectorIndex, key, item);
+            GlobalIndexes[i].Add(key, item);
         }
 
-        return new DynamoItemChange(key, old, item);
+        for (var i = 0; i < VectorIndexes.Count; i++)
+        {
+            AddToVectorIndex(VectorIndexes[i], key, item);
+        }
+
+        return new DynamoItemChange(key, null, item);
     }
 
     public DynamoItemChange Delete(DynamoKey key, bool byTimeToLive = false)
@@ -556,7 +669,12 @@ internal sealed class DynamoTable
     /// <summary>The table's items as they stood at <paramref name="time"/>: today's, with every later change undone.</summary>
     public Dictionary<DynamoKey, Dictionary<string, DynamoValue>> ItemsAt(DateTime time)
     {
-        var items = new Dictionary<DynamoKey, Dictionary<string, DynamoValue>>(_items);
+        var items = new Dictionary<DynamoKey, Dictionary<string, DynamoValue>>(_items.Count);
+        foreach (var entry in _items)
+        {
+            items[entry.Key] = entry.Value.Item;
+        }
+
         if (PointInTimeLog is { } log)
         {
             foreach (var change in log.Since(time))
@@ -583,18 +701,23 @@ internal sealed class DynamoTable
         }
 
         Keys.Remove(key);
-        SizeBytes -= DynamoValueRules.ItemSize(old);
-        foreach (var index in Indexes)
+        SizeBytes -= old.SizeBytes;
+        for (var i = 0; i < LocalIndexes.Count; i++)
         {
-            index.Remove(key, old);
+            LocalIndexes[i].Remove(key, old.Item);
         }
 
-        foreach (var vectorIndex in VectorIndexes)
+        for (var i = 0; i < GlobalIndexes.Count; i++)
         {
-            vectorIndex.Remove(key);
+            GlobalIndexes[i].Remove(key, old.Item);
         }
 
-        return old;
+        for (var i = 0; i < VectorIndexes.Count; i++)
+        {
+            VectorIndexes[i].Remove(key);
+        }
+
+        return old.Item;
     }
 
     /// <summary>Fills a new index from the items already in the table, as DynamoDB backfills a new global index.</summary>

@@ -381,6 +381,7 @@ internal sealed class ShapeJsonCodeGenerator
         foreach (var shapeName in _requestReachable.Where(s => TypeOf(s) == "structure"))
         {
             GenerateValidator(code, shapeName);
+            GenerateIsValid(code, shapeName);
         }
 
         foreach (var (pattern, field) in _patternFields.OrderBy(p => p.Value, StringComparer.Ordinal))
@@ -389,7 +390,7 @@ internal sealed class ShapeJsonCodeGenerator
             // Anchored with \z: AWS matches the whole value, and $ would also match before a final newline.
             var backing = "_" + char.ToLowerInvariant(field[0]) + field[1..];
             code.AppendLine($"    private static System.Text.RegularExpressions.Regex? {backing};");
-            code.AppendLine($"    private static System.Text.RegularExpressions.Regex {field} => {backing} ??= new({Literal("^(?:" + DotNetPattern(pattern) + @")\z")}, System.Text.RegularExpressions.RegexOptions.CultureInvariant);");
+            code.AppendLine($"    private static System.Text.RegularExpressions.Regex {field} => {backing} ??= new({Literal("^(?:" + DotNetPattern(pattern) + @")\z")}, System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Compiled);");
         }
 
         code.AppendLine("}");
@@ -400,57 +401,66 @@ internal sealed class ShapeJsonCodeGenerator
     {
         var shape = Shape(shapeName);
         var type = CsType(shapeName);
-        code.AppendLine($"    internal static {type} Read_{shapeName}(JsonElement element)");
+        code.AppendLine($"    internal static {type} Read_{shapeName}(ref Utf8JsonReader reader)");
         code.AppendLine("    {");
         switch (TypeOf(shapeName))
         {
             case "structure":
                 var className = ClassName(shapeName);
-                code.AppendLine($"        AwsJsonReader.ExpectObject(element, \"{className}\");");
+                code.AppendLine($"        AwsJsonReader.ExpectObject(ref reader, \"{className}\");");
                 code.AppendLine($"        var value = new global::{_modelNamespace}.{className}();");
-                if (!Members(shape).Any())
+                var members = Members(shape).ToList();
+                if (members.Count == 0)
                 {
+                    code.AppendLine("        reader.Skip();");
                     code.AppendLine("        return value;");
                     break;
                 }
 
-                code.AppendLine("        foreach (var property in element.EnumerateObject())");
+                code.AppendLine("        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)");
                 code.AppendLine("        {");
-                code.AppendLine("            if (property.Value.ValueKind == JsonValueKind.Null)");
-                code.AppendLine("            {");
-                code.AppendLine("                continue;");
-                code.AppendLine("            }");
-                code.AppendLine();
-                code.AppendLine("            switch (property.Name)");
-                code.AppendLine("            {");
-                foreach (var (name, memberShape) in Members(shape))
+                var first = true;
+                foreach (var (name, memberShape) in members)
                 {
-                    code.AppendLine($"                case \"{name}\":");
-                    code.AppendLine($"                    value.{PropertyName(className, name)} = {ReadExpression(memberShape, "property.Value")};");
-                    code.AppendLine("                    break;");
+                    var keyword = first ? "if" : "else if";
+                    first = false;
+                    code.AppendLine($"            {keyword} (reader.ValueTextEquals(\"{name}\"u8))");
+                    code.AppendLine("            {");
+                    code.AppendLine("                reader.Read();");
+                    code.AppendLine("                if (reader.TokenType != JsonTokenType.Null)");
+                    code.AppendLine("                {");
+                    code.AppendLine($"                    value.{PropertyName(className, name)} = {ReadExpression(memberShape)};");
+                    code.AppendLine("                }");
+                    code.AppendLine("            }");
                 }
 
+                code.AppendLine("            else");
+                code.AppendLine("            {");
+                code.AppendLine("                reader.Read();");
+                code.AppendLine("                reader.Skip();");
                 code.AppendLine("            }");
                 code.AppendLine("        }");
                 code.AppendLine();
                 code.AppendLine("        return value;");
                 break;
             case "list":
-                code.AppendLine("        AwsJsonReader.ExpectArray(element);");
-                code.AppendLine($"        var list = new {type}(element.GetArrayLength());");
-                code.AppendLine("        foreach (var item in element.EnumerateArray())");
+                code.AppendLine("        AwsJsonReader.ExpectArray(ref reader);");
+                code.AppendLine($"        var list = new {type}();");
+                code.AppendLine("        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)");
                 code.AppendLine("        {");
-                code.AppendLine($"            list.Add({ReadExpression(ListMember(shape), "item")});");
+                code.AppendLine($"            list.Add({ReadExpression(ListMember(shape))});");
                 code.AppendLine("        }");
                 code.AppendLine();
                 code.AppendLine("        return list;");
                 break;
             case "map":
-                code.AppendLine("        AwsJsonReader.ExpectMap(element);");
+                code.AppendLine("        AwsJsonReader.ExpectMap(ref reader);");
                 code.AppendLine($"        var map = new {type}(StringComparer.Ordinal);");
-                code.AppendLine("        foreach (var property in element.EnumerateObject())");
+                code.AppendLine("        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)");
                 code.AppendLine("        {");
-                code.AppendLine($"            map[property.Name] = {ReadExpression(MapValue(shape), "property.Value")};");
+                code.AppendLine("            var key = reader.GetString()!;");
+                code.AppendLine("            reader.Read();");
+                code.AppendLine($"            map[key] = {ReadExpression(MapValue(shape))};");
                 code.AppendLine("        }");
                 code.AppendLine();
                 code.AppendLine("        return map;");
@@ -461,24 +471,24 @@ internal sealed class ShapeJsonCodeGenerator
         code.AppendLine();
     }
 
-    private string ReadExpression(string shapeName, string element)
+    private string ReadExpression(string shapeName)
     {
         if (_customShapes.TryGetValue(shapeName, out var custom))
         {
-            return $"{custom.Read}({element})";
+            return $"{custom.Read}(ref reader)";
         }
 
         return TypeOf(shapeName) switch
         {
-            "string" => $"AwsJsonReader.ReadString({element})",
-            "integer" => $"AwsJsonReader.ReadInt32({element})",
-            "long" => $"AwsJsonReader.ReadInt64({element})",
-            "boolean" => $"AwsJsonReader.ReadBoolean({element})",
-            "double" => $"AwsJsonReader.ReadDouble({element})",
-            "float" => $"(float)AwsJsonReader.ReadDouble({element})",
-            "timestamp" => $"AwsJsonReader.ReadTimestamp({element})",
-            "blob" => $"AwsJsonReader.ReadBlob({element})",
-            _ => $"Read_{shapeName}({element})",
+            "string" => "AwsJsonReader.ReadString(ref reader)",
+            "integer" => "AwsJsonReader.ReadInt32(ref reader)",
+            "long" => "AwsJsonReader.ReadInt64(ref reader)",
+            "boolean" => "AwsJsonReader.ReadBoolean(ref reader)",
+            "double" => "AwsJsonReader.ReadDouble(ref reader)",
+            "float" => "(float)AwsJsonReader.ReadDouble(ref reader)",
+            "timestamp" => "AwsJsonReader.ReadTimestamp(ref reader)",
+            "blob" => "AwsJsonReader.ReadBlob(ref reader)",
+            _ => $"Read_{shapeName}(ref reader)",
         };
     }
 
@@ -497,7 +507,7 @@ internal sealed class ShapeJsonCodeGenerator
                     var property = $"value.{PropertyName(className, name)}";
                     code.AppendLine($"        if ({property} is not null)");
                     code.AppendLine("        {");
-                    code.AppendLine($"            writer.WritePropertyName(\"{name}\");");
+                    code.AppendLine($"            writer.WritePropertyName(\"{name}\"u8);");
                     code.AppendLine($"            {WriteStatement(memberShape, IsValueType(memberShape) ? property + ".Value" : property)}");
                     code.AppendLine("        }");
                 }
@@ -506,9 +516,9 @@ internal sealed class ShapeJsonCodeGenerator
                 break;
             case "list":
                 code.AppendLine("        writer.WriteStartArray();");
-                code.AppendLine("        foreach (var item in value)");
+                code.AppendLine("        for (var i = 0; i < value.Count; i++)");
                 code.AppendLine("        {");
-                code.AppendLine($"            {WriteStatement(ListMember(shape), "item")}");
+                code.AppendLine($"            {WriteStatement(ListMember(shape), "value[i]")}");
                 code.AppendLine("        }");
                 code.AppendLine("        writer.WriteEndArray();");
                 break;
@@ -552,7 +562,7 @@ internal sealed class ShapeJsonCodeGenerator
         var shape = Shape(shapeName);
         var className = ClassName(shapeName);
         var required = Required(shape);
-        code.AppendLine($"    internal static void Validate_{shapeName}(global::{_modelNamespace}.{className} value, string path, List<string> violations)");
+        code.AppendLine($"    internal static void Validate_{shapeName}(global::{_modelNamespace}.{className} value, string path, ref List<string>? violations)");
         code.AppendLine("    {");
         foreach (var (name, memberShape) in InValidationOrder(Members(shape)))
         {
@@ -560,39 +570,192 @@ internal sealed class ShapeJsonCodeGenerator
             var memberPath = $"{Literal(LowerCamel(name))}";
             var pathExpression = $"(path.Length == 0 ? {memberPath} : path + \".\" + {memberPath})";
             var checks = new StringBuilder();
-            AppendValueChecks(checks, memberShape, IsValueType(memberShape) ? property + ".Value" : property, "memberPath", "                ", depth: 0);
+            AppendValueChecks(checks, memberShape, IsValueType(memberShape) ? property + ".Value" : property, pathExpression, "            ", depth: 0);
             if (!required.Contains(name) && checks.Length == 0)
             {
                 continue;
             }
 
-            code.AppendLine("        {");
-            code.AppendLine($"            var memberPath = {pathExpression};");
             if (required.Contains(name))
             {
-                code.AppendLine($"            if ({property} is null)");
-                code.AppendLine("            {");
-                code.AppendLine("                violations.Add(AwsValidation.Missing(memberPath));");
-                code.AppendLine("            }");
+                code.AppendLine($"        if ({property} is null)");
+                code.AppendLine("        {");
+                code.AppendLine($"            AwsValidation.AddViolation(ref violations, AwsValidation.Missing({pathExpression}));");
+                code.AppendLine("        }");
             }
 
             if (checks.Length > 0)
             {
-                code.AppendLine($"            if ({property} is not null)");
-                code.AppendLine("            {");
+                code.AppendLine($"        if ({property} is not null)");
+                code.AppendLine("        {");
                 code.Append(checks);
-                code.AppendLine("            }");
+                code.AppendLine("        }");
             }
-
-            code.AppendLine("        }");
         }
 
         code.AppendLine("    }");
         code.AppendLine();
     }
 
-    /// <summary>The checks on one present value of <paramref name="shapeName"/> at <paramref name="pathVariable"/>.</summary>
-    private void AppendValueChecks(StringBuilder code, string shapeName, string value, string pathVariable, string indent, int depth)
+    private void GenerateIsValid(StringBuilder code, string shapeName)
+    {
+        var shape = Shape(shapeName);
+        var className = ClassName(shapeName);
+        var required = Required(shape);
+        code.AppendLine($"    internal static bool IsValid_{shapeName}(global::{_modelNamespace}.{className} value)");
+        code.AppendLine("    {");
+        foreach (var (name, memberShape) in InValidationOrder(Members(shape)))
+        {
+            var property = $"value.{PropertyName(className, name)}";
+            var checks = new StringBuilder();
+            AppendIsValidChecks(checks, memberShape, IsValueType(memberShape) ? property + ".Value" : property, "            ", depth: 0);
+            if (!required.Contains(name) && checks.Length == 0)
+            {
+                continue;
+            }
+
+            if (required.Contains(name))
+            {
+                code.AppendLine($"        if ({property} is null) return false;");
+            }
+
+            if (checks.Length > 0)
+            {
+                code.AppendLine($"        if ({property} is not null)");
+                code.AppendLine("        {");
+                code.Append(checks);
+                code.AppendLine("        }");
+            }
+        }
+
+        code.AppendLine("        return true;");
+        code.AppendLine("    }");
+        code.AppendLine();
+    }
+
+    private void AppendIsValidChecks(StringBuilder code, string shapeName, string value, string indent, int depth)
+    {
+        if (_customShapes.ContainsKey(shapeName) || ServiceCheckedShapes.Contains(shapeName))
+        {
+            return;
+        }
+
+        var shape = Shape(shapeName);
+        var type = TypeOf(shapeName);
+        var min = shape.TryGetProperty("min", out var minElement) ? minElement.GetDouble() : (double?)null;
+        var max = shape.TryGetProperty("max", out var maxElement) ? maxElement.GetDouble() : (double?)null;
+        switch (type)
+        {
+            case "string":
+                if (min is not null)
+                    code.AppendLine($"{indent}if ({value}.Length < {(long)min}) return false;");
+                if (max is not null)
+                    code.AppendLine($"{indent}if ({value}.Length > {(long)max}) return false;");
+                if (shape.TryGetProperty("pattern", out var pattern))
+                    code.AppendLine($"{indent}if (!{PatternField(pattern.GetString()!)}.IsMatch({value})) return false;");
+                if (shape.TryGetProperty("enum", out var values) && shapeName != "ConditionalOperator")
+                {
+                    var names = EnumValues(shapeName, values).ToList();
+                    code.AppendLine($"{indent}if ({string.Join(" && ", names.Select(n => $"!string.Equals({value}, {Literal(n)}, StringComparison.Ordinal)"))}) return false;");
+                }
+
+                break;
+            case "blob":
+                if (min is not null)
+                    code.AppendLine($"{indent}if ({value}.Length < {(long)min}) return false;");
+                if (max is not null)
+                    code.AppendLine($"{indent}if ({value}.Length > {(long)max}) return false;");
+                break;
+            case "integer" or "long" or "double" or "float":
+                if (min is not null)
+                    code.AppendLine($"{indent}if ({value} < {Number(min.Value)}) return false;");
+                if (max is not null)
+                    code.AppendLine($"{indent}if ({value} > {Number(max.Value)}) return false;");
+                break;
+            case "list":
+            {
+                if (min is not null)
+                    code.AppendLine($"{indent}if ({value}.Count < {(long)min}) return false;");
+                if (max is not null)
+                    code.AppendLine($"{indent}if ({value}.Count > {(long)max}) return false;");
+
+                var memberShape = ListMember(shape);
+                if (TypeOf(memberShape) == "structure" && !_customShapes.ContainsKey(memberShape))
+                {
+                    var i = $"i{depth}";
+                    code.AppendLine($"{indent}for (var {i} = 0; {i} < {value}.Count; {i}++)");
+                    code.AppendLine($"{indent}    if (!IsValid_{memberShape}({value}[{i}])) return false;");
+                }
+                else if (Requirements(memberShape).Count > 0)
+                {
+                    var item = $"item{depth}";
+                    var elementChecks = new StringBuilder();
+                    AppendIsValidChecks(elementChecks, memberShape, item, indent + "    ", depth + 1);
+                    if (elementChecks.Length > 0)
+                    {
+                        var i = $"i{depth}";
+                        code.AppendLine($"{indent}for (var {i} = 0; {i} < {value}.Count; {i}++)");
+                        code.AppendLine($"{indent}{{");
+                        code.AppendLine($"{indent}    var {item} = {value}[{i}];");
+                        code.Append(elementChecks);
+                        code.AppendLine($"{indent}}}");
+                    }
+                }
+
+                break;
+            }
+            case "map":
+            {
+                if (min is not null)
+                    code.AppendLine($"{indent}if ({value}.Count < {(long)min}) return false;");
+                if (max is not null)
+                    code.AppendLine($"{indent}if ({value}.Count > {(long)max}) return false;");
+
+                var keyShape = MapKey(shape);
+                if (Requirements(keyShape).Count > 0)
+                {
+                    var key = $"keyEntry{depth}";
+                    code.AppendLine($"{indent}foreach (var {key} in {value})");
+                    code.AppendLine($"{indent}    if ({Violates(keyShape, key + ".Key")}) return false;");
+                }
+
+                var valueShape = MapValue(shape);
+                if (TypeOf(valueShape) == "structure" && !_customShapes.ContainsKey(valueShape))
+                {
+                    var entry = $"entry{depth}";
+                    code.AppendLine($"{indent}foreach (var {entry} in {value})");
+                    code.AppendLine($"{indent}    if (!IsValid_{valueShape}({entry}.Value)) return false;");
+                }
+                else
+                {
+                    if (Requirements(valueShape).Count > 0)
+                    {
+                        var entry = $"entry{depth}";
+                        code.AppendLine($"{indent}foreach (var {entry} in {value})");
+                        code.AppendLine($"{indent}    if ({Violates(valueShape, entry + ".Value")}) return false;");
+                    }
+
+                    if (TypeOf(valueShape) == "list" && ListMember(Shape(valueShape)) is var elementShape
+                        && TypeOf(elementShape) == "structure" && !_customShapes.ContainsKey(elementShape))
+                    {
+                        var entry = $"entry{depth}";
+                        var i = $"i{depth}";
+                        code.AppendLine($"{indent}foreach (var {entry} in {value})");
+                        code.AppendLine($"{indent}    for (var {i} = 0; {i} < {entry}.Value.Count; {i}++)");
+                        code.AppendLine($"{indent}        if (!IsValid_{elementShape}({entry}.Value[{i}])) return false;");
+                    }
+                }
+
+                break;
+            }
+            case "structure":
+                code.AppendLine($"{indent}if (!IsValid_{shapeName}({value})) return false;");
+                break;
+        }
+    }
+
+    /// <summary>The checks on one present value of <paramref name="shapeName"/> at <paramref name="pathExpression"/>.</summary>
+    private void AppendValueChecks(StringBuilder code, string shapeName, string value, string pathExpression, string indent, int depth)
     {
         if (_customShapes.ContainsKey(shapeName) || ServiceCheckedShapes.Contains(shapeName))
         {
@@ -610,20 +773,20 @@ internal sealed class ShapeJsonCodeGenerator
                 if (min is not null)
                 {
                     code.AppendLine($"{indent}if ({value}.Length < {(long)min})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({value}, {pathVariable}, \"Member must have length greater than or equal to {(long)min}\"));");
+                    code.AppendLine($"{indent}    AwsValidation.AddViolation(ref violations, AwsValidation.Clause({value}, {pathExpression}, \"Member must have length greater than or equal to {(long)min}\"));");
                 }
 
                 if (max is not null)
                 {
                     code.AppendLine($"{indent}if ({value}.Length > {(long)max})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({value}, {pathVariable}, \"Member must have length less than or equal to {(long)max}\"));");
+                    code.AppendLine($"{indent}    AwsValidation.AddViolation(ref violations, AwsValidation.Clause({value}, {pathExpression}, \"Member must have length less than or equal to {(long)max}\"));");
                 }
 
                 if (shape.TryGetProperty("pattern", out var pattern))
                 {
                     var field = PatternField(pattern.GetString()!);
                     code.AppendLine($"{indent}if (!{field}.IsMatch({value}))");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({value}, {pathVariable}, {Literal("Member must satisfy regular expression pattern: " + pattern.GetString())}));");
+                    code.AppendLine($"{indent}    AwsValidation.AddViolation(ref violations, AwsValidation.Clause({value}, {pathExpression}, {Literal("Member must satisfy regular expression pattern: " + pattern.GetString())}));");
                 }
 
                 // DynamoDB refuses a ConditionalOperator in its own words (naming AND as ALL), so
@@ -632,7 +795,7 @@ internal sealed class ShapeJsonCodeGenerator
                 {
                     var names = EnumValues(shapeName, values).ToList();
                     code.AppendLine($"{indent}if ({string.Join(" && ", names.Select(n => $"!string.Equals({value}, {Literal(n)}, StringComparison.Ordinal)"))})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({value}, {pathVariable}, {Literal("Member must satisfy enum value set: [" + string.Join(", ", names) + "]")}));");
+                    code.AppendLine($"{indent}    AwsValidation.AddViolation(ref violations, AwsValidation.Clause({value}, {pathExpression}, {Literal("Member must satisfy enum value set: [" + string.Join(", ", names) + "]")}));");
                 }
 
                 break;
@@ -640,13 +803,13 @@ internal sealed class ShapeJsonCodeGenerator
                 if (min is not null)
                 {
                     code.AppendLine($"{indent}if ({value}.Length < {(long)min})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({rendered}, {pathVariable}, \"Member must have length greater than or equal to {(long)min}\"));");
+                    code.AppendLine($"{indent}    AwsValidation.AddViolation(ref violations, AwsValidation.Clause({rendered}, {pathExpression}, \"Member must have length greater than or equal to {(long)min}\"));");
                 }
 
                 if (max is not null)
                 {
                     code.AppendLine($"{indent}if ({value}.Length > {(long)max})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({rendered}, {pathVariable}, \"Member must have length less than or equal to {(long)max}\"));");
+                    code.AppendLine($"{indent}    AwsValidation.AddViolation(ref violations, AwsValidation.Clause({rendered}, {pathExpression}, \"Member must have length less than or equal to {(long)max}\"));");
                 }
 
                 break;
@@ -654,13 +817,13 @@ internal sealed class ShapeJsonCodeGenerator
                 if (min is not null)
                 {
                     code.AppendLine($"{indent}if ({value} < {Number(min.Value)})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({rendered}, {pathVariable}, \"Member must have value greater than or equal to {Number(min.Value)}\"));");
+                    code.AppendLine($"{indent}    AwsValidation.AddViolation(ref violations, AwsValidation.Clause({rendered}, {pathExpression}, \"Member must have value greater than or equal to {Number(min.Value)}\"));");
                 }
 
                 if (max is not null)
                 {
                     code.AppendLine($"{indent}if ({value} > {Number(max.Value)})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({rendered}, {pathVariable}, \"Member must have value less than or equal to {Number(max.Value)}\"));");
+                    code.AppendLine($"{indent}    AwsValidation.AddViolation(ref violations, AwsValidation.Clause({rendered}, {pathExpression}, \"Member must have value less than or equal to {Number(max.Value)}\"));");
                 }
 
                 break;
@@ -669,13 +832,13 @@ internal sealed class ShapeJsonCodeGenerator
                 if (min is not null)
                 {
                     code.AppendLine($"{indent}if ({value}.Count < {(long)min})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({rendered}, {pathVariable}, \"Member must have length greater than or equal to {(long)min}\"));");
+                    code.AppendLine($"{indent}    AwsValidation.AddViolation(ref violations, AwsValidation.Clause({rendered}, {pathExpression}, \"Member must have length greater than or equal to {(long)min}\"));");
                 }
 
                 if (max is not null)
                 {
                     code.AppendLine($"{indent}if ({value}.Count > {(long)max})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({rendered}, {pathVariable}, \"Member must have length less than or equal to {(long)max}\"));");
+                    code.AppendLine($"{indent}    AwsValidation.AddViolation(ref violations, AwsValidation.Clause({rendered}, {pathExpression}, \"Member must have length less than or equal to {(long)max}\"));");
                 }
 
                 var memberShape = ListMember(shape);
@@ -684,7 +847,8 @@ internal sealed class ShapeJsonCodeGenerator
                     var i = $"i{depth}";
                     code.AppendLine($"{indent}for (var {i} = 0; {i} < {value}.Count; {i}++)");
                     code.AppendLine($"{indent}{{");
-                    code.AppendLine($"{indent}    Validate_{memberShape}({value}[{i}], {pathVariable} + \".\" + ({i} + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + \".member\", violations);");
+                    code.AppendLine($"{indent}    if (!IsValid_{memberShape}({value}[{i}]))");
+                    code.AppendLine($"{indent}        Validate_{memberShape}({value}[{i}], {pathExpression} + \".\" + ({i} + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + \".member\", ref violations);");
                     code.AppendLine($"{indent}}}");
                 }
                 else
@@ -693,15 +857,15 @@ internal sealed class ShapeJsonCodeGenerator
                     if (requirements.Count > 0)
                     {
                         var item = $"item{depth}";
+                        var i = $"i{depth}";
+                        var elemPathExpr = $"({pathExpression} + \".\" + ({i} + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + \".member\")";
                         var elementChecks = new StringBuilder();
-                        AppendValueChecks(elementChecks, memberShape, item, $"elementPath{depth}", indent + "    ", depth + 1);
+                        AppendValueChecks(elementChecks, memberShape, item, elemPathExpr, indent + "    ", depth + 1);
                         if (elementChecks.Length > 0)
                         {
-                            var i = $"i{depth}";
                             code.AppendLine($"{indent}for (var {i} = 0; {i} < {value}.Count; {i}++)");
                             code.AppendLine($"{indent}{{");
                             code.AppendLine($"{indent}    var {item} = {value}[{i}];");
-                            code.AppendLine($"{indent}    var elementPath{depth} = {pathVariable} + \".\" + ({i} + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + \".member\";");
                             code.Append(elementChecks);
                             code.AppendLine($"{indent}}}");
                         }
@@ -715,13 +879,13 @@ internal sealed class ShapeJsonCodeGenerator
                 if (min is not null)
                 {
                     code.AppendLine($"{indent}if ({value}.Count < {(long)min})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({rendered}, {pathVariable}, \"Member must have length greater than or equal to {(long)min}\"));");
+                    code.AppendLine($"{indent}    AwsValidation.AddViolation(ref violations, AwsValidation.Clause({rendered}, {pathExpression}, \"Member must have length greater than or equal to {(long)min}\"));");
                 }
 
                 if (max is not null)
                 {
                     code.AppendLine($"{indent}if ({value}.Count > {(long)max})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({rendered}, {pathVariable}, \"Member must have length less than or equal to {(long)max}\"));");
+                    code.AppendLine($"{indent}    AwsValidation.AddViolation(ref violations, AwsValidation.Clause({rendered}, {pathExpression}, \"Member must have length less than or equal to {(long)max}\"));");
                 }
 
                 // AWS reports a key or a (scalar or list) value that breaks its shape's constraints
@@ -730,12 +894,12 @@ internal sealed class ShapeJsonCodeGenerator
                 var keyRequirements = Requirements(keyShape);
                 if (keyRequirements.Count > 0)
                 {
-                    var key = $"key{depth}";
-                    code.AppendLine($"{indent}foreach (var {key} in {value}.Keys)");
+                    var key = $"keyEntry{depth}";
+                    code.AppendLine($"{indent}foreach (var {key} in {value})");
                     code.AppendLine($"{indent}{{");
-                    code.AppendLine($"{indent}    if ({Violates(keyShape, key)})");
+                    code.AppendLine($"{indent}    if ({Violates(keyShape, key + ".Key")})");
                     code.AppendLine($"{indent}    {{");
-                    code.AppendLine($"{indent}        violations.Add(AwsValidation.Clause({rendered}, {pathVariable}, {Literal("Map keys must satisfy constraint: [" + string.Join(", ", keyRequirements) + "]")}));");
+                    code.AppendLine($"{indent}        AwsValidation.AddViolation(ref violations, AwsValidation.Clause({rendered}, {pathExpression}, {Literal("Map keys must satisfy constraint: [" + string.Join(", ", keyRequirements) + "]")}));");
                     code.AppendLine($"{indent}        break;");
                     code.AppendLine($"{indent}    }}");
                     code.AppendLine($"{indent}}}");
@@ -747,7 +911,8 @@ internal sealed class ShapeJsonCodeGenerator
                     var entry = $"entry{depth}";
                     code.AppendLine($"{indent}foreach (var {entry} in {value})");
                     code.AppendLine($"{indent}{{");
-                    code.AppendLine($"{indent}    Validate_{valueShape}({entry}.Value, {pathVariable} + \".\" + {entry}.Key + \".member\", violations);");
+                    code.AppendLine($"{indent}    if (!IsValid_{valueShape}({entry}.Value))");
+                    code.AppendLine($"{indent}        Validate_{valueShape}({entry}.Value, {pathExpression} + \".\" + {entry}.Key + \".member\", ref violations);");
                     code.AppendLine($"{indent}}}");
                 }
                 else
@@ -760,7 +925,7 @@ internal sealed class ShapeJsonCodeGenerator
                         code.AppendLine($"{indent}{{");
                         code.AppendLine($"{indent}    if ({Violates(valueShape, entry + ".Value")})");
                         code.AppendLine($"{indent}    {{");
-                        code.AppendLine($"{indent}        violations.Add(AwsValidation.Clause({rendered}, {pathVariable}, {Literal("Map value must satisfy constraint: [" + string.Join(", ", valueRequirements) + "]")}));");
+                        code.AppendLine($"{indent}        AwsValidation.AddViolation(ref violations, AwsValidation.Clause({rendered}, {pathExpression}, {Literal("Map value must satisfy constraint: [" + string.Join(", ", valueRequirements) + "]")}));");
                         code.AppendLine($"{indent}        break;");
                         code.AppendLine($"{indent}    }}");
                         code.AppendLine($"{indent}}}");
@@ -777,7 +942,8 @@ internal sealed class ShapeJsonCodeGenerator
                         code.AppendLine($"{indent}{{");
                         code.AppendLine($"{indent}    for (var {i} = 0; {i} < {entry}.Value.Count; {i}++)");
                         code.AppendLine($"{indent}    {{");
-                        code.AppendLine($"{indent}        Validate_{elementShape}({entry}.Value[{i}], {pathVariable} + \".\" + {entry}.Key + \".member.\" + ({i} + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + \".member\", violations);");
+                        code.AppendLine($"{indent}        if (!IsValid_{elementShape}({entry}.Value[{i}]))");
+                        code.AppendLine($"{indent}            Validate_{elementShape}({entry}.Value[{i}], {pathExpression} + \".\" + {entry}.Key + \".member.\" + ({i} + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + \".member\", ref violations);");
                         code.AppendLine($"{indent}    }}");
                         code.AppendLine($"{indent}}}");
                     }
@@ -786,7 +952,8 @@ internal sealed class ShapeJsonCodeGenerator
                 break;
             }
             case "structure":
-                code.AppendLine($"{indent}Validate_{shapeName}({value}, {pathVariable}, violations);");
+                code.AppendLine($"{indent}if (!IsValid_{shapeName}({value}))");
+                code.AppendLine($"{indent}    Validate_{shapeName}({value}, {pathExpression}, ref violations);");
                 break;
         }
     }
@@ -943,10 +1110,10 @@ internal sealed class ShapeJsonCodeGenerator
         code.AppendLine("    };");
         code.AppendLine();
         code.AppendLine("    /// <summary>");
-        code.AppendLine("    /// Deserializes the request in <paramref name=\"root\"/>, validates it against the model's");
+        code.AppendLine("    /// Deserializes the request from <paramref name=\"reader\"/>, validates it against the model's");
         code.AppendLine("    /// constraints, runs it on <paramref name=\"client\"/> and writes the response to <paramref name=\"writer\"/>.");
         code.AppendLine("    /// </summary>");
-        code.AppendLine($"    public static async Task DispatchAsync(string operationName, JsonElement root, {_clientType} client, Utf8JsonWriter writer, CancellationToken cancellationToken)");
+        code.AppendLine($"    public static void Dispatch(string operationName, ref Utf8JsonReader reader, {_clientType} client, Utf8JsonWriter writer, CancellationToken cancellationToken)");
         code.AppendLine("    {");
         code.AppendLine("        switch (operationName)");
         code.AppendLine("        {");
@@ -955,16 +1122,16 @@ internal sealed class ShapeJsonCodeGenerator
             var inputShape = operation.GetProperty("input").GetProperty("shape").GetString()!;
             code.AppendLine($"            case \"{opName}\":");
             code.AppendLine("            {");
-            code.AppendLine($"                var request = {_serviceName}JsonSerializers.Read_{inputShape}(root);");
-            code.AppendLine("                var violations = new List<string>();");
-            code.AppendLine($"                {_serviceName}JsonSerializers.Validate_{inputShape}(request, string.Empty, violations);");
+            code.AppendLine($"                var request = {_serviceName}JsonSerializers.Read_{inputShape}(ref reader);");
+            code.AppendLine("                List<string>? violations = null;");
+            code.AppendLine($"                {_serviceName}JsonSerializers.Validate_{inputShape}(request, string.Empty, ref violations);");
             if (_requestChecks is not null)
             {
-                code.AppendLine($"                global::{_requestChecks}.Check(request, violations);");
+                code.AppendLine($"                global::{_requestChecks}.Check(request, ref violations);");
             }
 
             code.AppendLine("                AwsValidation.ThrowIfAny(violations);");
-            code.AppendLine($"                var response = await client.{opName}Async(request, cancellationToken).ConfigureAwait(false);");
+            code.AppendLine($"                var response = client.{opName}Async(request, cancellationToken).GetAwaiter().GetResult();");
             if (operation.TryGetProperty("output", out var output))
             {
                 code.AppendLine($"                {_serviceName}JsonSerializers.Write_{output.GetProperty("shape").GetString()}(writer, response);");

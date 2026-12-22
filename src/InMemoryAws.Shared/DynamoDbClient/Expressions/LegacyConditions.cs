@@ -185,13 +185,38 @@ internal static class LegacyConditions
     /// </summary>
     public static void CheckNoMix(IReadOnlyList<(string Member, bool Sent)> legacy, IReadOnlyList<(string Member, bool Sent)> expressions)
     {
-        var sentExpressions = expressions.Where(e => e.Sent).Select(e => e.Member).ToList();
-        var sentLegacy = legacy.Where(l => l.Sent).Select(l => l.Member).ToList();
-        if (sentExpressions.Count == 0 || sentLegacy.Count == 0)
+        var hasLegacy = false;
+        for (var i = 0; i < legacy.Count; i++)
+        {
+            if (legacy[i].Sent)
+            {
+                hasLegacy = true;
+                break;
+            }
+        }
+
+        if (!hasLegacy)
         {
             return;
         }
 
+        var hasExpression = false;
+        for (var i = 0; i < expressions.Count; i++)
+        {
+            if (expressions[i].Sent)
+            {
+                hasExpression = true;
+                break;
+            }
+        }
+
+        if (!hasExpression)
+        {
+            return;
+        }
+
+        var sentExpressions = expressions.Where(e => e.Sent).Select(e => e.Member).ToList();
+        var sentLegacy = legacy.Where(l => l.Sent).Select(l => l.Member).ToList();
         var clause = $"Can not use both expression and non-expression parameters in the same request: Non-expression parameters: {{{string.Join(", ", sentLegacy)}}} Expression parameters: {{{string.Join(", ", sentExpressions)}}}";
         var enveloped = sentLegacy.Concat(sentExpressions).Any(m => m is "UpdateExpression" or "ConditionExpression" or "Expected");
         throw enveloped ? DynamoDbErrors.ValidationClause(clause) : DynamoDbErrors.Validation(clause);

@@ -1,6 +1,6 @@
 using System.Buffers;
 using System.Net;
-using System.Text.Encodings.Web;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using InMemoryAws.DynamoDb;
 using InMemoryAws.Http.Handlers;
@@ -26,14 +26,7 @@ internal static class DynamoDbWireProtocol
     /// Deep enough for an item nested past DynamoDB's 32 levels (each level is two JSON levels), so
     /// DynamoDB's own nesting refusal is what such an item gets.
     /// </summary>
-    private static readonly JsonDocumentOptions DocumentOptions = new() { MaxDepth = 512 };
-
-    /// <summary>
-    /// DynamoDB writes text as UTF-8, escaping only what JSON requires, so a response's bytes (and
-    /// the <c>x-amz-crc32</c> over them) carry its strings as stored. The relaxed encoder comes
-    /// closest: it still escapes characters outside the Basic Multilingual Plane.
-    /// </summary>
-    private static readonly JavaScriptEncoder ResponseEncoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
+    private static readonly JsonReaderOptions ReaderOptions = new() { MaxDepth = 512 };
 
     /// <summary>Whether <paramref name="target"/> is a DynamoDB or DynamoDB Streams <c>X-Amz-Target</c>.</summary>
     public static bool IsTarget(string? target) =>
@@ -59,7 +52,7 @@ internal static class DynamoDbWireProtocol
     /// DynamoDB and DynamoDB Streams share this one protocol, and the target names which of the two
     /// a request is for, so this builds the client itself.
     /// </remarks>
-    public static async ValueTask<WireResponse> HandleAsync(
+    public static WireResponse Handle(
         string? target,
         ReadOnlyMemory<byte> body,
         InMemoryAwsCloud cloud,
@@ -67,13 +60,9 @@ internal static class DynamoDbWireProtocol
         ArrayBufferWriter<byte> output,
         CancellationToken cancellationToken)
     {
-        var dot = target?.IndexOf('.', StringComparison.Ordinal) ?? -1;
-        var service = dot > 0 ? target![..dot] : string.Empty;
-        var operation = dot > 0 ? target![(dot + 1)..] : string.Empty;
-        var isStreams = string.Equals(service, StreamsTargetPrefix, StringComparison.Ordinal);
-        var isOperation = isStreams
-            ? DynamoDbStreamsOperationDispatcher.IsOperation(operation)
-            : string.Equals(service, DynamoDbTargetPrefix, StringComparison.Ordinal) && DynamoDbOperationDispatcher.IsOperation(operation);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var (isStreams, operation, isOperation) = ParseTarget(target);
 
 #if NET
         using var activity = isOperation ? WireTracing.Start(isStreams ? "DynamoDBStreams" : "DynamoDB", operation) : null;
@@ -87,29 +76,45 @@ internal static class DynamoDbWireProtocol
                 throw new InternalUnknownOperationException();
             }
 
-            JsonDocument document;
+            var reader = new Utf8JsonReader(body.Length == 0 ? "{}"u8 : body.Span, ReaderOptions);
             try
             {
-                document = body.Length == 0 ? JsonDocument.Parse("{}") : JsonDocument.Parse(body, DocumentOptions);
+                if (!reader.Read())
+                {
+                    throw new InternalSerializationException("Start of structure or map found where not expected.");
+                }
             }
             catch (JsonException)
             {
                 throw new InternalSerializationException("Start of structure or map found where not expected.");
             }
 
-            using (document)
-            using (var writer = new Utf8JsonWriter(output, new JsonWriterOptions { SkipValidation = true, Encoder = ResponseEncoder }))
+            using (var pooledWriter = PooledUtf8JsonWriter.RentRelaxed(output))
             {
-                if (isStreams)
+                try
                 {
-                    await DynamoDbStreamsOperationDispatcher.DispatchAsync(
-                        operation, document.RootElement, new InternalDynamoDbStreamsClient(cloud, region), writer, cancellationToken).ConfigureAwait(false);
+                    if (isStreams)
+                    {
+                        DynamoDbStreamsOperationDispatcher.Dispatch(
+                            operation, ref reader, new InternalDynamoDbStreamsClient(cloud, region), pooledWriter.Writer, cancellationToken);
+                    }
+                    else
+                    {
+                        DynamoDbOperationDispatcher.Dispatch(
+                            operation, ref reader, new InternalDynamoDbClient(cloud, region), pooledWriter.Writer, cancellationToken);
+                    }
+
+                    if (reader.Read())
+                    {
+                        throw new InternalSerializationException("Start of structure or map found where not expected.");
+                    }
                 }
-                else
+                catch (JsonException)
                 {
-                    await DynamoDbOperationDispatcher.DispatchAsync(
-                        operation, document.RootElement, new InternalDynamoDbClient(cloud, region), writer, cancellationToken).ConfigureAwait(false);
+                    throw new InternalSerializationException("Start of structure or map found where not expected.");
                 }
+
+                pooledWriter.Writer.Flush();
             }
 
             response = Answer(output, HttpStatusCode.OK);
@@ -156,6 +161,59 @@ internal static class DynamoDbWireProtocol
         return response;
     }
 
+    private static (bool IsStreams, string Operation, bool IsOperation) ParseTarget(string? target)
+    {
+        if (target is null)
+        {
+            return (false, string.Empty, false);
+        }
+
+        var dot = target.IndexOf('.', StringComparison.Ordinal);
+        if (dot <= 0)
+        {
+            return (false, string.Empty, false);
+        }
+
+        var service = target.AsSpan(0, dot);
+        var opSpan = target.AsSpan(dot + 1);
+        if (service.SequenceEqual(DynamoDbTargetPrefix.AsSpan()))
+        {
+            var operation = InternCommonDynamoDbOperation(opSpan);
+            return (false, operation, DynamoDbOperationDispatcher.IsOperation(operation));
+        }
+
+        if (service.SequenceEqual(StreamsTargetPrefix.AsSpan()))
+        {
+            var operation = opSpan.ToString();
+            return (true, operation, DynamoDbStreamsOperationDispatcher.IsOperation(operation));
+        }
+
+        return (false, string.Empty, false);
+    }
+
+    private static string InternCommonDynamoDbOperation(ReadOnlySpan<char> op) => op switch
+    {
+        "GetItem" => "GetItem",
+        "PutItem" => "PutItem",
+        "UpdateItem" => "UpdateItem",
+        "DeleteItem" => "DeleteItem",
+        "Query" => "Query",
+        "Scan" => "Scan",
+        "BatchGetItem" => "BatchGetItem",
+        "BatchWriteItem" => "BatchWriteItem",
+        "TransactGetItems" => "TransactGetItems",
+        "TransactWriteItems" => "TransactWriteItems",
+        "CreateTable" => "CreateTable",
+        "DescribeTable" => "DescribeTable",
+        "UpdateTable" => "UpdateTable",
+        "DeleteTable" => "DeleteTable",
+        "ListTables" => "ListTables",
+        "ExecuteStatement" => "ExecuteStatement",
+        "BatchExecuteStatement" => "BatchExecuteStatement",
+        "ExecuteTransaction" => "ExecuteTransaction",
+        _ => op.ToString(),
+    };
+
     private static string? BareReturnConsumedCapacityClause(string? target, AwsServiceException ex)
     {
         const string Envelope = "1 validation error detected: ";
@@ -178,18 +236,27 @@ internal static class DynamoDbWireProtocol
     private static WireResponse Error(ArrayBufferWriter<byte> output, string code, string message, HttpStatusCode status, IAwsJsonErrorMembers? members)
     {
         output.ResetWrittenCount();
-        using (var writer = new Utf8JsonWriter(output, new JsonWriterOptions { Encoder = ResponseEncoder }))
+        using (var pooledWriter = PooledUtf8JsonWriter.RentRelaxed(output))
         {
+            var writer = pooledWriter.Writer;
             writer.WriteStartObject();
-            writer.WriteString("__type", $"{ErrorNamespace(code)}#{code}");
+            writer.WriteString("__type"u8, $"{ErrorNamespace(code)}#{code}");
             if (message.Length > 0)
             {
                 // The service framework's SerializationException spells the member Message.
-                writer.WriteString(code == "SerializationException" ? "Message" : "message", message);
+                if (code == "SerializationException")
+                {
+                    writer.WriteString("Message"u8, message);
+                }
+                else
+                {
+                    writer.WriteString("message"u8, message);
+                }
             }
 
             members?.WriteMembers(writer);
             writer.WriteEndObject();
+            writer.Flush();
         }
 
         return Answer(output, status);
@@ -216,9 +283,12 @@ internal static class DynamoDbWireProtocol
 /// <summary>The CRC-32 (IEEE 802.3) checksum, which DynamoDB sends as <c>x-amz-crc32</c>.</summary>
 internal static class Crc32
 {
-    private static readonly uint[] Table = BuildTable();
+    private static readonly uint[] Table0 = BuildTable0();
+    private static readonly uint[] Table1 = BuildNextTable(Table0);
+    private static readonly uint[] Table2 = BuildNextTable(Table1);
+    private static readonly uint[] Table3 = BuildNextTable(Table2);
 
-    private static uint[] BuildTable()
+    private static uint[] BuildTable0()
     {
         var table = new uint[256];
         for (uint i = 0; i < 256; i++)
@@ -235,12 +305,40 @@ internal static class Crc32
         return table;
     }
 
+    private static uint[] BuildNextTable(uint[] previous)
+    {
+        var t0 = Table0;
+        var table = new uint[256];
+        for (var i = 0; i < 256; i++)
+        {
+            var c = previous[i];
+            table[i] = t0[c & 0xFF] ^ (c >> 8);
+        }
+
+        return table;
+    }
+
     public static uint Compute(ReadOnlySpan<byte> data)
     {
+        var t0 = Table0;
+        var t1 = Table1;
+        var t2 = Table2;
+        var t3 = Table3;
         var crc = 0xFFFFFFFFu;
-        foreach (var b in data)
+        var i = 0;
+        var length = data.Length;
+
+        while (i + 4 <= length)
         {
-            crc = Table[(crc ^ b) & 0xFF] ^ (crc >> 8);
+            crc ^= (uint)(data[i] | (data[i + 1] << 8) | (data[i + 2] << 16) | (data[i + 3] << 24));
+            crc = t3[crc & 0xFF] ^ t2[(crc >> 8) & 0xFF] ^ t1[(crc >> 16) & 0xFF] ^ t0[crc >> 24];
+            i += 4;
+        }
+
+        while (i < length)
+        {
+            crc = t0[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
+            i++;
         }
 
         return ~crc;

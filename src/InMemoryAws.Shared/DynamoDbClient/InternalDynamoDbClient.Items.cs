@@ -14,37 +14,62 @@ internal sealed partial class InternalDynamoDbClient
     {
         var name = TableName(request.TableName!);
         CheckReturnValuesOnConditionCheckFailure(request.ReturnValuesOnConditionCheckFailure);
-        LegacyConditions.CheckNoMix(
-            [("Expected", request.Expected is { Count: > 0 }), ("ConditionalOperator", request.ConditionalOperator is not null)],
-            [("ConditionExpression", request.ConditionExpression is not null)]);
-        var attributes = Attributes(request.ExpressionAttributeNames, request.ExpressionAttributeValues, ("ConditionExpression", request.ConditionExpression));
+        if ((request.Expected is { Count: > 0 } || request.ConditionalOperator is not null) && request.ConditionExpression is not null)
+        {
+            LegacyConditions.CheckNoMix(
+                [("Expected", request.Expected is { Count: > 0 }), ("ConditionalOperator", request.ConditionalOperator is not null)],
+                [("ConditionExpression", true)]);
+        }
+
+        var attributes = request.ExpressionAttributeNames is not null || request.ExpressionAttributeValues is not null || request.ConditionExpression is not null
+            ? Attributes(request.ExpressionAttributeNames, request.ExpressionAttributeValues, ("ConditionExpression", request.ConditionExpression))
+            : null;
         if (request.ReturnValues is not (null or "NONE" or "ALL_OLD"))
         {
             throw DynamoDbErrors.ValidationClause("ReturnValues can only be ALL_OLD or NONE");
         }
 
         // PutItem sizes the item only once it has found the table (BatchWriteItem sizes it first).
-        var item = CanonicalItem(request.Item!, sized: false);
+        var item = CanonicalItem(request.Item!, sized: false, reuseIfUnchanged: true);
         var condition = WriteCondition(request.ConditionExpression, request.Expected, request.ConditionalOperator, attributes);
 
         lock (Store.Gate)
         {
             var table = ActiveTable(name);
             Authorize(table, "PutItem");
-            CheckItemSize(item);
-            item = WithVectorsAsWritten(table, item, request.Item!);
+            var itemSize = DynamoValueRules.ItemSize(item);
+            if (itemSize > DynamoValueRules.MaxItemBytes)
+            {
+                throw DynamoDbErrors.Validation(DynamoValueRules.ItemSizeExceeded);
+            }
+
+            if (table.VectorIndexes.Count > 0)
+            {
+                item = WithVectorsAsWritten(table, item, request.Item!);
+                itemSize = DynamoValueRules.ItemSize(item);
+            }
+
             CheckIndexKeys(table, item, update: false);
             var key = KeyFromItem(table, item);
-            CheckLocalIndexEntrySizes(table, item);
-            var old = table.Get(key);
+            CheckLocalIndexEntrySizes(table, item, itemSize);
+            table.TryGetWithSize(key, out var old, out var oldSize);
             CheckCondition(condition, old, request.ReturnValuesOnConditionCheckFailure);
-            var change = table.Put(key, item);
+            var change = table.Put(key, item, itemSize);
             Changed(table, change);
             Record("PutItem", table.Arn);
+            var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
             return Task.FromResult(new PutItemResponse
             {
                 Attributes = request.ReturnValues == "ALL_OLD" ? old : null,
-                ConsumedCapacity = Consumed(request.ReturnConsumedCapacity, table, WriteUnits(table, old, item), write: true, IndexWriteUnits(table, old, item), vectorBytes: VectorWriteBytes(table, old, item)),
+                ConsumedCapacity = wantsCapacity
+                    ? Consumed(
+                        request.ReturnConsumedCapacity,
+                        table,
+                        WriteUnits(Math.Max(table.BilledSize(old, oldSize), table.BilledSize(item, itemSize))),
+                        write: true,
+                        IndexWriteUnits(table, old, item),
+                        vectorBytes: VectorWriteBytes(table, old, item))
+                    : null,
                 ItemCollectionMetrics = CollectionMetrics(request.ReturnItemCollectionMetrics, table, key),
             });
         }
@@ -53,9 +78,21 @@ internal sealed partial class InternalDynamoDbClient
     public Task<GetItemResponse> GetItemAsync(GetItemRequest request, CancellationToken cancellationToken = default)
     {
         var name = TableName(request.TableName!);
-        LegacyConditions.CheckNoMix([("AttributesToGet", request.AttributesToGet is not null)], [("ProjectionExpression", request.ProjectionExpression is not null)]);
-        var attributes = ReadAttributes(request.ExpressionAttributeNames, null, request.ProjectionExpression);
-        var projection = request.ProjectionExpression is null ? null : ExpressionParser.ParseProjection(request.ProjectionExpression, attributes);
+        if (request.AttributesToGet is not null && request.ProjectionExpression is not null)
+        {
+            LegacyConditions.CheckNoMix([("AttributesToGet", true)], [("ProjectionExpression", true)]);
+        }
+
+        IReadOnlyList<DocumentPath>? projection = null;
+        if (request.ExpressionAttributeNames is not null || request.ProjectionExpression is not null)
+        {
+            var attributes = ReadAttributes(request.ExpressionAttributeNames, null, request.ProjectionExpression);
+            if (request.ProjectionExpression is not null)
+            {
+                projection = ExpressionParser.ParseProjection(request.ProjectionExpression, attributes);
+            }
+        }
+
         CheckAttributesToGet(request.AttributesToGet);
 
         CheckKeyValues(request.Key!, enveloped: false);
@@ -65,13 +102,16 @@ internal sealed partial class InternalDynamoDbClient
             var table = ActiveTable(name);
             Authorize(table, "GetItem");
             var key = KeyFromKeyMap(table, request.Key!, enveloped: false);
-            var item = table.Get(key);
+            table.TryGetWithSize(key, out var item, out var itemSize);
             var consistent = request.ConsistentRead ?? false;
             Record("GetItem", table.Arn);
+            var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
             return Task.FromResult(new GetItemResponse
             {
                 Item = item is null ? null : Project(item, projection, request.AttributesToGet),
-                ConsumedCapacity = Consumed(request.ReturnConsumedCapacity, table, ReadUnits(table.BilledSize(item), consistent), write: false),
+                ConsumedCapacity = wantsCapacity
+                    ? Consumed(request.ReturnConsumedCapacity, table, ReadUnits(table.BilledSize(item, itemSize), consistent), write: false)
+                    : null,
             });
         }
     }
@@ -80,10 +120,16 @@ internal sealed partial class InternalDynamoDbClient
     {
         var name = TableName(request.TableName!);
         CheckReturnValuesOnConditionCheckFailure(request.ReturnValuesOnConditionCheckFailure);
-        LegacyConditions.CheckNoMix(
-            [("Expected", request.Expected is { Count: > 0 }), ("ConditionalOperator", request.ConditionalOperator is not null)],
-            [("ConditionExpression", request.ConditionExpression is not null)]);
-        var attributes = Attributes(request.ExpressionAttributeNames, request.ExpressionAttributeValues, ("ConditionExpression", request.ConditionExpression));
+        if ((request.Expected is { Count: > 0 } || request.ConditionalOperator is not null) && request.ConditionExpression is not null)
+        {
+            LegacyConditions.CheckNoMix(
+                [("Expected", request.Expected is { Count: > 0 }), ("ConditionalOperator", request.ConditionalOperator is not null)],
+                [("ConditionExpression", true)]);
+        }
+
+        var attributes = request.ExpressionAttributeNames is not null || request.ExpressionAttributeValues is not null || request.ConditionExpression is not null
+            ? Attributes(request.ExpressionAttributeNames, request.ExpressionAttributeValues, ("ConditionExpression", request.ConditionExpression))
+            : null;
         if (request.ReturnValues is not (null or "NONE" or "ALL_OLD"))
         {
             throw DynamoDbErrors.ValidationClause("ReturnValues can only be ALL_OLD or NONE");
@@ -97,7 +143,7 @@ internal sealed partial class InternalDynamoDbClient
             var table = ActiveTable(name);
             Authorize(table, "DeleteItem");
             var key = KeyFromKeyMap(table, request.Key!);
-            var old = table.Get(key);
+            table.TryGetWithSize(key, out var old, out var oldSize);
             CheckCondition(condition, old, request.ReturnValuesOnConditionCheckFailure);
             if (old is not null)
             {
@@ -105,10 +151,19 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             Record("DeleteItem", table.Arn);
+            var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
             return Task.FromResult(new DeleteItemResponse
             {
                 Attributes = request.ReturnValues == "ALL_OLD" ? old : null,
-                ConsumedCapacity = Consumed(request.ReturnConsumedCapacity, table, WriteUnits(table, old, null), write: true, IndexWriteUnits(table, old, null), vectorBytes: VectorWriteBytes(table, old, null)),
+                ConsumedCapacity = wantsCapacity
+                    ? Consumed(
+                        request.ReturnConsumedCapacity,
+                        table,
+                        WriteUnits(table.BilledSize(old, oldSize)),
+                        write: true,
+                        IndexWriteUnits(table, old, null),
+                        vectorBytes: VectorWriteBytes(table, old, null))
+                    : null,
                 ItemCollectionMetrics = CollectionMetrics(request.ReturnItemCollectionMetrics, table, key),
             });
         }
@@ -118,23 +173,33 @@ internal sealed partial class InternalDynamoDbClient
     {
         var name = TableName(request.TableName!);
         CheckReturnValuesOnConditionCheckFailure(request.ReturnValuesOnConditionCheckFailure);
-        LegacyConditions.CheckNoMix(
-            [
-                ("AttributeUpdates", request.AttributeUpdates is { Count: > 0 }),
-                ("Expected", request.Expected is { Count: > 0 }),
-                ("ConditionalOperator", request.ConditionalOperator is not null),
-            ],
-            [("UpdateExpression", request.UpdateExpression is not null), ("ConditionExpression", request.ConditionExpression is not null)]);
-        var attributes = Attributes(
-            request.ExpressionAttributeNames,
-            request.ExpressionAttributeValues,
-            ("UpdateExpression", request.UpdateExpression),
-            ("ConditionExpression", request.ConditionExpression));
+        if ((request.AttributeUpdates is { Count: > 0 } || request.Expected is { Count: > 0 } || request.ConditionalOperator is not null)
+            && (request.UpdateExpression is not null || request.ConditionExpression is not null))
+        {
+            LegacyConditions.CheckNoMix(
+                [
+                    ("AttributeUpdates", request.AttributeUpdates is { Count: > 0 }),
+                    ("Expected", request.Expected is { Count: > 0 }),
+                    ("ConditionalOperator", request.ConditionalOperator is not null),
+                ],
+                [("UpdateExpression", request.UpdateExpression is not null), ("ConditionExpression", request.ConditionExpression is not null)]);
+        }
+
+        var attributes = request.ExpressionAttributeNames is not null
+            || request.ExpressionAttributeValues is not null
+            || request.UpdateExpression is not null
+            || request.ConditionExpression is not null
+            ? Attributes(
+                request.ExpressionAttributeNames,
+                request.ExpressionAttributeValues,
+                ("UpdateExpression", request.UpdateExpression),
+                ("ConditionExpression", request.ConditionExpression))
+            : null;
 
         UpdateProgram? update = null;
         if (request.UpdateExpression is not null)
         {
-            update = ExpressionParser.ParseUpdate(request.UpdateExpression, attributes);
+            update = ExpressionParser.ParseUpdate(request.UpdateExpression, attributes!);
         }
         else if (request.AttributeUpdates is { Count: > 0 } attributeUpdates)
         {
@@ -156,7 +221,7 @@ internal sealed partial class InternalDynamoDbClient
             var table = ActiveTable(name);
             Authorize(table, "UpdateItem");
             var key = KeyFromKeyMap(table, request.Key!);
-            var old = table.Get(key);
+            table.TryGetWithSize(key, out var old, out var oldSize);
 
             // The update's request shape is held to the item limit before the condition is read.
             if (request.UpdateExpression is not null && update!.RequestShapeBytes() > DynamoValueRules.MaxItemBytes)
@@ -169,29 +234,54 @@ internal sealed partial class InternalDynamoDbClient
             var updated = old is null
                 ? table.KeySchema.ToAttributes(key)
                 : new Dictionary<string, DynamoValue>(old, StringComparer.Ordinal);
-            var changed = new List<DocumentPath>();
+            List<DocumentPath>? changed = null;
             if (update is not null)
             {
-                foreach (var action in update.Actions)
+                var actions = update.Actions;
+                for (var i = 0; i < actions.Count; i++)
                 {
-                    if (table.KeySchema.IsKeyAttribute(action.Path.AttributeName))
+                    var attrName = actions[i].Path.AttributeName;
+                    if (table.KeySchema.IsKeyAttribute(attrName))
                     {
-                        throw DynamoDbErrors.InvalidParameter($"Cannot update attribute {action.Path.AttributeName}. This attribute is part of the key");
+                        throw DynamoDbErrors.InvalidParameter($"Cannot update attribute {attrName}. This attribute is part of the key");
                     }
                 }
 
-                changed = update.Apply(updated, itemExists: old is not null);
+                changed = update.Apply(updated, itemExists: old is not null, immutableBefore: old);
             }
 
             CheckIndexKeys(table, updated, update: true);
-            DynamoValueRules.CheckItemLimits(updated, DynamoValueRules.UpdateItemSizeExceeded);
-            CheckLocalIndexEntrySizes(table, updated, DynamoValueRules.UpdateItemSizeExceeded);
+            if (DynamoValueRules.ExceedsDepth(updated))
+            {
+                throw DynamoDbErrors.ValidationClause(DynamoValueRules.NestingExceeded);
+            }
+
+            var updatedSize = DynamoValueRules.ItemSize(updated);
+            if (updatedSize > DynamoValueRules.MaxItemBytes)
+            {
+                throw DynamoDbErrors.Validation(DynamoValueRules.UpdateItemSizeExceeded);
+            }
+
+            CheckLocalIndexEntrySizes(table, updated, updatedSize, DynamoValueRules.UpdateItemSizeExceeded);
 
             // An update whose every action only takes something away adds no item where there was none.
-            var createsNothing = old is null && update is { Actions.Count: > 0 } && updated.Keys.All(table.KeySchema.IsKeyAttribute);
+            var createsNothing = false;
+            if (old is null && update is { Actions.Count: > 0 })
+            {
+                createsNothing = true;
+                foreach (var attr in updated.Keys)
+                {
+                    if (!table.KeySchema.IsKeyAttribute(attr))
+                    {
+                        createsNothing = false;
+                        break;
+                    }
+                }
+            }
+
             if (!createsNothing)
             {
-                var change = table.Put(key, updated);
+                var change = table.Put(key, updated, updatedSize);
                 Changed(table, change);
             }
 
@@ -202,18 +292,46 @@ internal sealed partial class InternalDynamoDbClient
                 _ when createsNothing => null,
                 "ALL_OLD" => old,
                 "ALL_NEW" => updated,
-                "UPDATED_OLD" => old is null ? null : NonEmpty(ItemProjection.Apply(old, changed)),
-                "UPDATED_NEW" => NonEmpty(ItemProjection.Apply(updated, changed.Where(p => p.Get(updated) is not null).ToList())),
+                "UPDATED_OLD" => old is null ? null : NonEmpty(ItemProjection.Apply(old, changed ?? [])),
+                "UPDATED_NEW" => NonEmpty(ItemProjection.Apply(updated, PresentPaths(updated, changed))),
                 _ => null,
             };
 
+            var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
             return Task.FromResult(new UpdateItemResponse
             {
                 Attributes = returned,
-                ConsumedCapacity = Consumed(request.ReturnConsumedCapacity, table, WriteUnits(table, old, createsNothing ? null : updated), write: true, IndexWriteUnits(table, old, createsNothing ? null : updated), vectorBytes: VectorWriteBytes(table, old, createsNothing ? null : updated)),
+                ConsumedCapacity = wantsCapacity
+                    ? Consumed(
+                        request.ReturnConsumedCapacity,
+                        table,
+                        WriteUnits(Math.Max(table.BilledSize(old, oldSize), createsNothing ? 0 : table.BilledSize(updated, updatedSize))),
+                        write: true,
+                        IndexWriteUnits(table, old, createsNothing ? null : updated),
+                        vectorBytes: VectorWriteBytes(table, old, createsNothing ? null : updated))
+                    : null,
                 ItemCollectionMetrics = createsNothing ? null : CollectionMetrics(request.ReturnItemCollectionMetrics, table, key),
             });
         }
+    }
+
+    private static List<DocumentPath> PresentPaths(Dictionary<string, DynamoValue> updated, List<DocumentPath>? changed)
+    {
+        if (changed is null || changed.Count == 0)
+        {
+            return [];
+        }
+
+        var present = new List<DocumentPath>(changed.Count);
+        for (var i = 0; i < changed.Count; i++)
+        {
+            if (changed[i].Get(updated) is not null)
+            {
+                present.Add(changed[i]);
+            }
+        }
+
+        return present;
     }
 
     private static Dictionary<string, DynamoValue>? NonEmpty(Dictionary<string, DynamoValue> item) => item.Count == 0 ? null : item;
@@ -269,16 +387,39 @@ internal sealed partial class InternalDynamoDbClient
 
         if (values is not null)
         {
-            if (values.Values.Sum(v => v.Size()) > MaxExpressionAttributeValuesBytes)
+            var totalBytes = 0L;
+            var updating = false;
+            var enveloped = false;
+            for (var i = 0; i < expressions.Length; i++)
+            {
+                if (expressions[i].Expression is not null)
+                {
+                    if (expressions[i].Member == "UpdateExpression")
+                    {
+                        updating = true;
+                    }
+
+                    if (ExpressionErrors.IsEnveloped(expressions[i].Member))
+                    {
+                        enveloped = true;
+                    }
+                }
+            }
+
+            foreach (var entry in values)
+            {
+                totalBytes += entry.Value.Size();
+            }
+
+            if (totalBytes > MaxExpressionAttributeValuesBytes)
             {
                 throw DynamoDbErrors.ValidationClause("ExpressionAttributeValues exceeds max size");
             }
 
-            // An update's values are held to the item limit by its request shape instead.
-            var updating = expressions.Any(e => e.Member == "UpdateExpression" && e.Expression is not null);
-            foreach (var placeholder in values.Keys.ToList())
+            List<(string Key, DynamoValue Value)>? updates = null;
+            foreach (var entry in values)
             {
-                var value = values[placeholder];
+                var value = entry.Value;
                 if (value.Depth() > DynamoValueRules.MaxDepth)
                 {
                     throw DynamoDbErrors.ValidationClause(DynamoValueRules.NestingExceeded);
@@ -287,12 +428,24 @@ internal sealed partial class InternalDynamoDbClient
                 if (!updating && value.Size() > DynamoValueRules.MaxItemBytes)
                 {
                     // A value no item can hold: an update words it as the item it would grow.
-                    throw DynamoDbErrors.Validation(expressions.Any(e => e.Member == "UpdateExpression" && e.Expression is not null)
+                    throw DynamoDbErrors.Validation(updating
                         ? DynamoValueRules.UpdateItemSizeExceeded
                         : DynamoValueRules.ItemSizeExceeded);
                 }
 
-                values[placeholder] = DynamoValueRules.Canonicalize(value, enveloped: expressions.Any(e => e.Expression is not null && ExpressionErrors.IsEnveloped(e.Member)));
+                var canonical = DynamoValueRules.Canonicalize(value, enveloped);
+                if (!ReferenceEquals(canonical, value))
+                {
+                    (updates ??= []).Add((entry.Key, canonical));
+                }
+            }
+
+            if (updates is not null)
+            {
+                for (var i = 0; i < updates.Count; i++)
+                {
+                    values[updates[i].Key] = updates[i].Value;
+                }
             }
         }
 
@@ -325,14 +478,14 @@ internal sealed partial class InternalDynamoDbClient
     /// An item a write carries, held to DynamoDB's value rules and canonicalized; unless
     /// <paramref name="sized"/> is false, also refused when it is over 400 KB.
     /// </summary>
-    private static Dictionary<string, DynamoValue> CanonicalItem(Dictionary<string, DynamoValue> item, bool sized = true)
+    private static Dictionary<string, DynamoValue> CanonicalItem(Dictionary<string, DynamoValue> item, bool sized = true, bool reuseIfUnchanged = false)
     {
         if (DynamoValueRules.ExceedsDepth(item))
         {
             throw DynamoDbErrors.ValidationClause(DynamoValueRules.NestingExceeded);
         }
 
-        var canonical = DynamoValueRules.CanonicalizeItem(item);
+        var canonical = DynamoValueRules.CanonicalizeItem(item, enveloped: true, reuseIfUnchanged: reuseIfUnchanged);
         if (sized)
         {
             CheckItemSize(canonical);
@@ -355,11 +508,11 @@ internal sealed partial class InternalDynamoDbClient
         string? conditionExpression,
         Dictionary<string, ExpectedAttributeValue>? expected,
         string? conditionalOperator,
-        ExpressionAttributes attributes)
+        ExpressionAttributes? attributes)
     {
         if (conditionExpression is not null)
         {
-            return ExpressionParser.ParseCondition("ConditionExpression", conditionExpression, attributes);
+            return ExpressionParser.ParseCondition("ConditionExpression", conditionExpression, attributes!);
         }
 
         if (expected is { Count: > 0 })
@@ -413,9 +566,9 @@ internal sealed partial class InternalDynamoDbClient
     /// </summary>
     private static void CheckKeyValues(Dictionary<string, DynamoValue> key, bool enveloped)
     {
-        foreach (var value in key.Values)
+        foreach (var entry in key)
         {
-            DynamoValueRules.CheckSetRules(value, enveloped);
+            DynamoValueRules.CheckSetRules(entry.Value, enveloped);
         }
     }
 
@@ -426,11 +579,11 @@ internal sealed partial class InternalDynamoDbClient
     /// </summary>
     private static void CheckKeyNumbers(Dictionary<string, DynamoValue> key)
     {
-        foreach (var value in key.Values)
+        foreach (var entry in key)
         {
-            if (value.Type == DynamoType.N)
+            if (entry.Value.Type == DynamoType.N)
             {
-                DynamoValueRules.ParseNumber(value.N, enveloped: false);
+                DynamoValueRules.ParseNumber(entry.Value.N, enveloped: false);
             }
         }
     }
@@ -515,6 +668,11 @@ internal sealed partial class InternalDynamoDbClient
     /// <summary>Refuses an item whose secondary index key attribute has another type than the index declares, or is empty.</summary>
     private static void CheckIndexKeys(DynamoTable table, Dictionary<string, DynamoValue> item, bool update)
     {
+        if (table.GlobalIndexes.Count == 0 && table.LocalIndexes.Count == 0 && table.VectorIndexes.Count == 0)
+        {
+            return;
+        }
+
         CheckIndexKeyTypes(table, item);
         CheckIndexKeyValues(table, item, update);
     }
@@ -525,8 +683,15 @@ internal sealed partial class InternalDynamoDbClient
     /// </summary>
     private static void CheckIndexKeyTypes(DynamoTable table, Dictionary<string, DynamoValue> item)
     {
-        CheckIndexKeyTypesOnly(table, item);
-        CheckVectorAttributes(table, item);
+        if (table.GlobalIndexes.Count > 0 || table.LocalIndexes.Count > 0)
+        {
+            CheckIndexKeyTypesOnly(table, item);
+        }
+
+        if (table.VectorIndexes.Count > 0)
+        {
+            CheckVectorAttributes(table, item);
+        }
     }
 
     /// <summary>
@@ -536,28 +701,41 @@ internal sealed partial class InternalDynamoDbClient
     /// </summary>
     private static void CheckIndexKeyTypesOnly(DynamoTable table, Dictionary<string, DynamoValue> item)
     {
-        foreach (var index in table.GlobalIndexes.Concat(table.LocalIndexes))
+        CheckIndexListKeyTypes(table, table.GlobalIndexes, item);
+        CheckIndexListKeyTypes(table, table.LocalIndexes, item);
+    }
+
+    private static void CheckIndexListKeyTypes(DynamoTable table, List<DynamoIndex> indexes, Dictionary<string, DynamoValue> item)
+    {
+        for (var i = 0; i < indexes.Count; i++)
         {
-            foreach (var attribute in index.KeySchema.Attributes)
+            var index = indexes[i];
+            CheckIndexRoleKeyTypes(table, index, index.KeySchema.Hash, MaxPartitionKeyBytes, item);
+            CheckIndexRoleKeyTypes(table, index, index.KeySchema.Range, MaxSortKeyBytes, item);
+        }
+    }
+
+    private static void CheckIndexRoleKeyTypes(DynamoTable table, DynamoIndex index, IReadOnlyList<DynamoKeyAttribute> attributes, int maxBytes, Dictionary<string, DynamoValue> item)
+    {
+        for (var i = 0; i < attributes.Count; i++)
+        {
+            var attribute = attributes[i];
+            if (table.KeySchema.IsKeyAttribute(attribute.Name) || !item.TryGetValue(attribute.Name, out var value))
             {
-                if (table.KeySchema.IsKeyAttribute(attribute.Name) || !item.TryGetValue(attribute.Name, out var value))
-                {
-                    continue;
-                }
+                continue;
+            }
 
-                if (value.Type != attribute.Type)
-                {
-                    throw DynamoDbErrors.InvalidParameter($"Type mismatch for Index Key {attribute.Name} Expected: {attribute.Type} Actual: {value.Type} IndexName: {index.Name}");
-                }
+            if (value.Type != attribute.Type)
+            {
+                throw DynamoDbErrors.InvalidParameter($"Type mismatch for Index Key {attribute.Name} Expected: {attribute.Type} Actual: {value.Type} IndexName: {index.Name}");
+            }
 
-                // An index key is held to the table key's limits: 2048 bytes for a HASH attribute, 1024 for a RANGE one.
-                var maxBytes = index.KeySchema.Hash.Contains(attribute) ? MaxPartitionKeyBytes : MaxSortKeyBytes;
-                var size = value.Type is DynamoType.S or DynamoType.B ? value.Size() : 0;
-                if (size > maxBytes)
-                {
-                    throw DynamoDbErrors.InvalidParameter(
-                        $"Size limit exceeded for Index Key {attribute.Name} Actual Size: {size.ToString(System.Globalization.CultureInfo.InvariantCulture)} bytes Max Size: {maxBytes.ToString(System.Globalization.CultureInfo.InvariantCulture)} bytes IndexName: {index.Name}");
-                }
+            // An index key is held to the table key's limits: 2048 bytes for a HASH attribute, 1024 for a RANGE one.
+            var size = value.Type is DynamoType.S or DynamoType.B ? value.Size() : 0;
+            if (size > maxBytes)
+            {
+                throw DynamoDbErrors.InvalidParameter(
+                    $"Size limit exceeded for Index Key {attribute.Name} Actual Size: {size.ToString(System.Globalization.CultureInfo.InvariantCulture)} bytes Max Size: {maxBytes.ToString(System.Globalization.CultureInfo.InvariantCulture)} bytes IndexName: {index.Name}");
             }
         }
     }
@@ -565,25 +743,56 @@ internal sealed partial class InternalDynamoDbClient
     /// <summary>Refuses an item whose secondary index key attribute (or vector index <c>HASH</c> attribute) is an empty string or binary.</summary>
     private static void CheckIndexKeyValues(DynamoTable table, Dictionary<string, DynamoValue> item, bool update)
     {
-        var keyed = table.Indexes.Select(i => (i.Name, Attributes: i.KeySchema.Attributes.Select(a => a.Name)))
-            .Concat(table.VectorIndexes.Select(v => (v.Name, Attributes: v.SearchSchema.Where(e => e.Type == DynamoSearchSchemaElement.Hash).Select(e => e.Name))));
-        foreach (var index in keyed)
-        {
-            foreach (var attribute in index.Attributes)
-            {
-                if (table.KeySchema.IsKeyAttribute(attribute) || !item.TryGetValue(attribute, out var value))
-                {
-                    continue;
-                }
+        CheckIndexListKeyValues(table, table.LocalIndexes, item, update);
+        CheckIndexListKeyValues(table, table.GlobalIndexes, item, update);
 
-                if ((value.Type == DynamoType.S && value.S.Length == 0) || (value.Type == DynamoType.B && value.B.Length == 0))
+        for (var i = 0; i < table.VectorIndexes.Count; i++)
+        {
+            var v = table.VectorIndexes[i];
+            var schema = v.SearchSchema;
+            for (var j = 0; j < schema.Count; j++)
+            {
+                var element = schema[j];
+                if (element.Type == DynamoSearchSchemaElement.Hash)
                 {
-                    var kind = value.Type == DynamoType.S ? "string" : "binary";
-                    throw DynamoDbErrors.Validation(update
-                        ? $"One or more parameter values are not valid. The update expression attempted to update a secondary index key to a value that is not supported. The AttributeValue for a key attribute cannot contain an empty {kind} value."
-                        : $"One or more parameter values are not valid. A value specified for a secondary index key is not supported. The AttributeValue for a key attribute cannot contain an empty {kind} value. IndexName: {index.Name}, IndexKey: {attribute}");
+                    CheckSingleIndexKeyValue(table, v.Name, element.Name, item, update);
                 }
             }
+        }
+    }
+
+    private static void CheckIndexListKeyValues(DynamoTable table, List<DynamoIndex> indexes, Dictionary<string, DynamoValue> item, bool update)
+    {
+        for (var i = 0; i < indexes.Count; i++)
+        {
+            var index = indexes[i];
+            var hash = index.KeySchema.Hash;
+            for (var j = 0; j < hash.Count; j++)
+            {
+                CheckSingleIndexKeyValue(table, index.Name, hash[j].Name, item, update);
+            }
+
+            var range = index.KeySchema.Range;
+            for (var j = 0; j < range.Count; j++)
+            {
+                CheckSingleIndexKeyValue(table, index.Name, range[j].Name, item, update);
+            }
+        }
+    }
+
+    private static void CheckSingleIndexKeyValue(DynamoTable table, string indexName, string attribute, Dictionary<string, DynamoValue> item, bool update)
+    {
+        if (table.KeySchema.IsKeyAttribute(attribute) || !item.TryGetValue(attribute, out var value))
+        {
+            return;
+        }
+
+        if ((value.Type == DynamoType.S && value.S.Length == 0) || (value.Type == DynamoType.B && value.B.Length == 0))
+        {
+            var kind = value.Type == DynamoType.S ? "string" : "binary";
+            throw DynamoDbErrors.Validation(update
+                ? $"One or more parameter values are not valid. The update expression attempted to update a secondary index key to a value that is not supported. The AttributeValue for a key attribute cannot contain an empty {kind} value."
+                : $"One or more parameter values are not valid. A value specified for a secondary index key is not supported. The AttributeValue for a key attribute cannot contain an empty {kind} value. IndexName: {indexName}, IndexKey: {attribute}");
         }
     }
 
@@ -593,9 +802,24 @@ internal sealed partial class InternalDynamoDbClient
     /// </summary>
     private static void CheckLocalIndexEntrySizes(DynamoTable table, Dictionary<string, DynamoValue> item, string message = DynamoValueRules.ItemSizeExceeded)
     {
-        var size = DynamoValueRules.ItemSize(item);
-        foreach (var index in table.LocalIndexes)
+        if (table.LocalIndexes.Count == 0)
         {
+            return;
+        }
+
+        CheckLocalIndexEntrySizes(table, item, DynamoValueRules.ItemSize(item), message);
+    }
+
+    private static void CheckLocalIndexEntrySizes(DynamoTable table, Dictionary<string, DynamoValue> item, long size, string message = DynamoValueRules.ItemSizeExceeded)
+    {
+        if (table.LocalIndexes.Count == 0)
+        {
+            return;
+        }
+
+        for (var i = 0; i < table.LocalIndexes.Count; i++)
+        {
+            var index = table.LocalIndexes[i];
             if (index.KeySchema.KeyOf(item) is not null && size + DynamoValueRules.ItemSize(ProjectForIndex(table, index, item)) > DynamoValueRules.MaxItemBytes)
             {
                 throw DynamoDbErrors.Validation(message);
@@ -620,6 +844,11 @@ internal sealed partial class InternalDynamoDbClient
     /// <summary>Hands a write to the table's stream, if it has one enabled, and to its replicas, if it has any.</summary>
     private void Changed(DynamoTable table, DynamoItemChange change)
     {
+        if (!(table.StreamEnabled && table.LatestStream is { Enabled: true }) && table.Replication is null)
+        {
+            return;
+        }
+
         var now = _cloud.TimeProvider.GetUtcNow();
         if (table.StreamEnabled && table.LatestStream is { Enabled: true } stream)
         {

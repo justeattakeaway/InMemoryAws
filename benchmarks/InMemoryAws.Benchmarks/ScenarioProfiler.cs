@@ -15,6 +15,7 @@ internal static class ScenarioProfiler
 
         var scenarios = new SqsSnsScenarioBenchmarks();
         var layers = new SqsSnsLayerBenchmarks();
+        var dynamo = new DynamoDbScenarioBenchmarks();
 
         var runners = new Dictionary<string, (Func<Task> Setup, Action Cleanup, Func<Task> Step)>(StringComparer.OrdinalIgnoreCase)
         {
@@ -34,7 +35,47 @@ internal static class ScenarioProfiler
             ["layer-sns-full"] = (layers.SetupAsync, layers.Cleanup, layers.SnsPublish_Full),
             ["layer-sns-sdk"] = (layers.SetupAsync, layers.Cleanup, layers.SnsPublish_SdkOnly),
             ["layer-sns-inmem"] = (layers.SetupAsync, layers.Cleanup, layers.SnsPublish_InMemoryAwsOnly),
+            ["ddb-raw-create"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Raw_CreateCloudAndTable),
+            ["ddb-raw-get"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Raw_GetItem),
+            ["ddb-raw-put"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Raw_PutItem),
+            ["ddb-raw-update"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Raw_UpdateItem),
+            ["ddb-raw-query"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Raw_Query),
+            ["ddb-raw-scan"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Raw_Scan),
+            ["ddb-raw-batch-get"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Raw_BatchGetItem),
+            ["ddb-raw-batch-write"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Raw_BatchWriteItem),
+            ["ddb-raw-tx-get"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Raw_TransactGetItems),
+            ["ddb-raw-tx-write"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Raw_TransactWriteItems),
+            ["ddb-sdk-create"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Sdk_CreateCloudAndTable),
+            ["ddb-sdk-get"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Sdk_GetItem),
+            ["ddb-sdk-put"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Sdk_PutItem),
+            ["ddb-sdk-update"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Sdk_UpdateItem),
+            ["ddb-sdk-query"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Sdk_Query),
+            ["ddb-sdk-scan"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Sdk_Scan),
+            ["ddb-sdk-batch-get"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Sdk_BatchGetItem),
+            ["ddb-sdk-batch-write"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Sdk_BatchWriteItem),
+            ["ddb-sdk-tx-get"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Sdk_TransactGetItems),
+            ["ddb-sdk-tx-write"] = (dynamo.SetupAsync, dynamo.Cleanup, dynamo.Sdk_TransactWriteItems),
         };
+
+        if (string.Equals(scenario, "ddb-all", StringComparison.OrdinalIgnoreCase))
+        {
+            await dynamo.SetupAsync();
+            try
+            {
+                var ddbKeys = runners.Keys.Where(k => k.StartsWith("ddb-", StringComparison.Ordinal)).ToList();
+                var allocProfile = args.Any(a => string.Equals(a, "--alloc-types", StringComparison.OrdinalIgnoreCase));
+                foreach (var key in ddbKeys)
+                {
+                    await RunSingleAsync(key, runners[key].Step, iterations, allocProfile);
+                }
+            }
+            finally
+            {
+                dynamo.Cleanup();
+            }
+
+            return 0;
+        }
 
         if (!runners.TryGetValue(scenario, out var target))
         {
@@ -45,26 +86,8 @@ internal static class ScenarioProfiler
         await target.Setup();
         try
         {
-            var warmup = Math.Min(500, Math.Max(50, iterations / 10));
-            for (var i = 0; i < warmup; i++)
-            {
-                await target.Step();
-            }
-
-            var allocBefore = GC.GetTotalAllocatedBytes(precise: true);
-            var sw = Stopwatch.StartNew();
-            for (var i = 0; i < iterations; i++)
-            {
-                await target.Step();
-            }
-
-            sw.Stop();
-            var allocAfter = GC.GetTotalAllocatedBytes(precise: true);
-
-            var usPerOp = sw.Elapsed.TotalMicroseconds / iterations;
-            var bytesPerOp = (allocAfter - allocBefore) / (double)iterations;
-            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"{scenario}: {iterations} ops in {sw.Elapsed.TotalMilliseconds:F1} ms ({usPerOp:F2} us/op, {bytesPerOp / 1024.0:F2} KB/op)"));
+            var allocProfile = args.Any(a => string.Equals(a, "--alloc-types", StringComparison.OrdinalIgnoreCase));
+            await RunSingleAsync(scenario, target.Step, iterations, allocProfile);
         }
         finally
         {
@@ -72,5 +95,75 @@ internal static class ScenarioProfiler
         }
 
         return 0;
+    }
+
+    private static async Task RunSingleAsync(string name, Func<Task> step, int iterations, bool allocProfile)
+    {
+        var warmup = Math.Min(500, Math.Max(50, iterations / 10));
+        for (var i = 0; i < warmup; i++)
+        {
+            await step();
+        }
+
+        using var listener = allocProfile ? new AllocationEventListener() : null;
+        var allocBefore = GC.GetTotalAllocatedBytes(precise: true);
+        var sw = Stopwatch.StartNew();
+        for (var i = 0; i < iterations; i++)
+        {
+            await step();
+        }
+
+        sw.Stop();
+        var allocAfter = GC.GetTotalAllocatedBytes(precise: true);
+
+        var usPerOp = sw.Elapsed.TotalMicroseconds / iterations;
+        var bytesPerOp = (allocAfter - allocBefore) / (double)iterations;
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"{name,-22} {iterations,6} ops in {sw.Elapsed.TotalMilliseconds,7:F1} ms ({usPerOp,7:F2} us/op, {bytesPerOp,9:F0} B/op)"));
+
+        if (listener is not null)
+        {
+            foreach (var (typeName, bytes) in listener.TopTypes(12))
+            {
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"    {bytes / (double)iterations,8:F0} B/op  {typeName}"));
+            }
+        }
+    }
+
+    private sealed class AllocationEventListener : System.Diagnostics.Tracing.EventListener
+    {
+        private readonly Dictionary<string, long> _byType = new(StringComparer.Ordinal);
+        private readonly object _lock = new();
+
+        protected override void OnEventSourceCreated(System.Diagnostics.Tracing.EventSource eventSource)
+        {
+            if (eventSource.Name == "Microsoft-Windows-DotNETRuntime")
+            {
+                // GCKeyword (0x1) at Verbose emits GCAllocationTick (event 10, ~100 KB sampling).
+                EnableEvents(eventSource, System.Diagnostics.Tracing.EventLevel.Verbose, (System.Diagnostics.Tracing.EventKeywords)0x1);
+            }
+        }
+
+        protected override void OnEventWritten(System.Diagnostics.Tracing.EventWrittenEventArgs eventData)
+        {
+            if (eventData.EventId == 10 && eventData.Payload is { Count: >= 6 })
+            {
+                var bytes = Convert.ToInt64(eventData.Payload[3], CultureInfo.InvariantCulture);
+                var typeName = eventData.Payload[5]?.ToString() ?? "<unknown>";
+                lock (_lock)
+                {
+                    _byType[typeName] = (_byType.TryGetValue(typeName, out var existing) ? existing : 0) + bytes;
+                }
+            }
+        }
+
+        public List<(string TypeName, long Bytes)> TopTypes(int count)
+        {
+            lock (_lock)
+            {
+                return _byType.OrderByDescending(e => e.Value).Take(count).Select(e => (e.Key, e.Value)).ToList();
+            }
+        }
     }
 }

@@ -25,30 +25,28 @@ internal sealed partial class InternalDynamoDbClient
             throw DynamoDbErrors.ValidationClause(AwsValidation.Missing("attributeDefinitions"));
         }
 
-        var definitions = new List<DynamoKeyAttribute>();
-        foreach (var definition in request.AttributeDefinitions)
+        var definitions = new List<DynamoKeyAttribute>(request.AttributeDefinitions.Count);
+        for (var i = 0; i < request.AttributeDefinitions.Count; i++)
         {
-            if (definitions.Any(d => string.Equals(d.Name, definition.AttributeName, StringComparison.Ordinal)))
+            var definition = request.AttributeDefinitions[i];
+            for (var j = 0; j < definitions.Count; j++)
             {
-                throw DynamoDbErrors.InvalidParameter($"Duplicate AttributeName in AttributeDefinitions: {definition.AttributeName}");
+                if (string.Equals(definitions[j].Name, definition.AttributeName, StringComparison.Ordinal))
+                {
+                    throw DynamoDbErrors.InvalidParameter($"Duplicate AttributeName in AttributeDefinitions: {definition.AttributeName}");
+                }
             }
 
             definitions.Add(new DynamoKeyAttribute(definition.AttributeName!, ParseScalarType(definition.AttributeType)));
         }
 
-        var keyAttributes = new HashSet<string>(
-            request.KeySchema
-                .Concat(request.LocalSecondaryIndexes?.SelectMany(i => i.KeySchema ?? []) ?? [])
-                .Concat(request.GlobalSecondaryIndexes?.SelectMany(i => i.KeySchema ?? []) ?? [])
-                .Select(e => e.AttributeName!),
-            StringComparer.Ordinal);
         // The billing mode and the table's throughput are checked before the key schema.
         var billingMode = request.BillingMode ?? "PROVISIONED";
         var onDemand = billingMode == "PAY_PER_REQUEST";
         CheckThroughput(request.ProvisionedThroughput, onDemand, indexName: null);
         CheckTableThroughputQuota(request.ProvisionedThroughput);
 
-        var keySchema = ParseKeySchema(request.KeySchema, definitions, indexName: null, keyAttributes);
+        var keySchema = ParseKeySchema(request.KeySchema, definitions, indexName: null, request: request);
         if (request.StreamSpecification is { StreamEnabled: not true, StreamViewType: not null })
         {
             throw DynamoDbErrors.InvalidParameter("Table is being created with a stream disabled, UpdateViewType should not be specified");
@@ -57,19 +55,20 @@ internal sealed partial class InternalDynamoDbClient
         CheckOnDemandThroughput(billingMode, request.OnDemandThroughput, request.GlobalSecondaryIndexes?.Select(i => i.OnDemandThroughput));
         CheckTableClass(request.TableClass);
 
+        var now = Now;
         var arn = TableArn(name);
         var table = new DynamoTable
         {
             Name = name,
             Arn = arn,
             TableId = Guid.NewGuid().ToString(),
-            CreationDateTime = Now,
+            CreationDateTime = now,
             KeySchema = keySchema,
             AttributeDefinitions = definitions,
             BillingMode = billingMode,
             // A table created PROVISIONED, even by name, has no billing summary until it has been on demand.
             BillingModeStated = onDemand,
-            LastUpdateToPayPerRequestDateTime = onDemand ? Now : null,
+            LastUpdateToPayPerRequestDateTime = onDemand ? now : null,
             Throughput = new DynamoThroughput
             {
                 ReadCapacityUnits = request.ProvisionedThroughput?.ReadCapacityUnits ?? 0,
@@ -87,99 +86,127 @@ internal sealed partial class InternalDynamoDbClient
             table.ResourcePolicy.Set(DynamoResourcePolicyDocument.Validate(resourcePolicy, stream: false), _cloud.TimeProvider);
         }
 
-        var used = new HashSet<string>(keySchema.Attributes.Select(a => a.Name), StringComparer.Ordinal);
-        var indexNames = new HashSet<string>(StringComparer.Ordinal);
-        if (request.LocalSecondaryIndexes is { } localIndexes)
+        var hasAnyIndexes = request.LocalSecondaryIndexes is { Count: > 0 }
+            || request.GlobalSecondaryIndexes is { Count: > 0 }
+            || request.VectorIndexes is { Count: > 0 };
+
+        if (hasAnyIndexes)
         {
-            if (keySchema.Sort is null)
+            var used = new HashSet<string>(keySchema.Attributes.Select(a => a.Name), StringComparer.Ordinal);
+            var indexNames = new HashSet<string>(StringComparer.Ordinal);
+            if (request.LocalSecondaryIndexes is { } localIndexes)
             {
-                throw DynamoDbErrors.InvalidParameter("Table KeySchema does not have a range key, which is required when specifying a LocalSecondaryIndex");
-            }
-
-            if (localIndexes.Count > MaxLocalIndexes)
-            {
-                throw DynamoDbErrors.InvalidParameter($"Number of LocalSecondaryIndexes exceeds per-table limit of {MaxLocalIndexes}");
-            }
-
-            foreach (var local in localIndexes)
-            {
-                var indexName = local.IndexName!;
-                if (!indexNames.Add(indexName))
+                if (keySchema.Sort is null)
                 {
-                    throw DynamoDbErrors.InvalidParameter($"Duplicate index name: {indexName}");
+                    throw DynamoDbErrors.InvalidParameter("Table KeySchema does not have a range key, which is required when specifying a LocalSecondaryIndex");
                 }
 
-                var indexKey = ParseKeySchema(local.KeySchema ?? [], definitions, indexName);
-                if (!string.Equals(indexKey.Partition.Name, keySchema.Partition.Name, StringComparison.Ordinal))
+                if (localIndexes.Count > MaxLocalIndexes)
                 {
-                    throw DynamoDbErrors.InvalidParameter($"Index KeySchema does not have the same leading hash key as table KeySchema for index: {indexName}. index hash key: {indexKey.Partition.Name}, table hash key: {keySchema.Partition.Name}");
+                    throw DynamoDbErrors.InvalidParameter($"Number of LocalSecondaryIndexes exceeds per-table limit of {MaxLocalIndexes}");
                 }
 
-                if (indexKey.Sort is null)
+                foreach (var local in localIndexes)
                 {
-                    throw DynamoDbErrors.InvalidParameter($"Index KeySchema does not have a range key for index: {indexName}");
-                }
-
-                used.UnionWith(indexKey.Attributes.Select(a => a.Name));
-                table.LocalIndexes.Add(new DynamoIndex
-                {
-                    Name = indexName,
-                    Arn = $"{arn}/index/{indexName}",
-                    IsGlobal = false,
-                    KeySchema = indexKey,
-                    Projection = ParseProjection(local.Projection),
-                });
-            }
-        }
-
-        if (request.GlobalSecondaryIndexes is { } globalIndexes)
-        {
-            if (globalIndexes.Count > MaxGlobalIndexes)
-            {
-                throw DynamoDbErrors.LimitExceeded($"Subscriber limit exceeded: Number of global secondary indexes exceeds per-table limit of {MaxGlobalIndexes}");
-            }
-
-            foreach (var global in globalIndexes)
-            {
-                var indexName = global.IndexName!;
-                if (!indexNames.Add(indexName))
-                {
-                    throw DynamoDbErrors.InvalidParameter($"Duplicate index name: {indexName}");
-                }
-
-                var indexKey = ParseKeySchema(global.KeySchema ?? [], definitions, indexName, global: true);
-                CheckThroughput(global.ProvisionedThroughput, onDemand, indexName);
-                used.UnionWith(indexKey.Attributes.Select(a => a.Name));
-                table.GlobalIndexes.Add(new DynamoIndex
-                {
-                    Name = indexName,
-                    Arn = $"{arn}/index/{indexName}",
-                    IsGlobal = true,
-                    KeySchema = indexKey,
-                    Projection = ParseProjection(global.Projection),
-                    Throughput = new DynamoThroughput
+                    var indexName = local.IndexName!;
+                    if (!indexNames.Add(indexName))
                     {
-                        ReadCapacityUnits = global.ProvisionedThroughput?.ReadCapacityUnits ?? 0,
-                        WriteCapacityUnits = global.ProvisionedThroughput?.WriteCapacityUnits ?? 0,
-                    },
-                    MaxReadRequestUnits = global.OnDemandThroughput?.MaxReadRequestUnits,
-                    MaxWriteRequestUnits = global.OnDemandThroughput?.MaxWriteRequestUnits,
-                });
+                        throw DynamoDbErrors.InvalidParameter($"Duplicate index name: {indexName}");
+                    }
+
+                    var indexKey = ParseKeySchema(local.KeySchema ?? [], definitions, indexName);
+                    if (!string.Equals(indexKey.Partition.Name, keySchema.Partition.Name, StringComparison.Ordinal))
+                    {
+                        throw DynamoDbErrors.InvalidParameter($"Index KeySchema does not have the same leading hash key as table KeySchema for index: {indexName}. index hash key: {indexKey.Partition.Name}, table hash key: {keySchema.Partition.Name}");
+                    }
+
+                    if (indexKey.Sort is null)
+                    {
+                        throw DynamoDbErrors.InvalidParameter($"Index KeySchema does not have a range key for index: {indexName}");
+                    }
+
+                    used.UnionWith(indexKey.Attributes.Select(a => a.Name));
+                    table.LocalIndexes.Add(new DynamoIndex
+                    {
+                        Name = indexName,
+                        Arn = $"{arn}/index/{indexName}",
+                        IsGlobal = false,
+                        KeySchema = indexKey,
+                        Projection = ParseProjection(local.Projection),
+                    });
+                }
+            }
+
+            if (request.GlobalSecondaryIndexes is { } globalIndexes)
+            {
+                if (globalIndexes.Count > MaxGlobalIndexes)
+                {
+                    throw DynamoDbErrors.LimitExceeded($"Subscriber limit exceeded: Number of global secondary indexes exceeds per-table limit of {MaxGlobalIndexes}");
+                }
+
+                foreach (var global in globalIndexes)
+                {
+                    var indexName = global.IndexName!;
+                    if (!indexNames.Add(indexName))
+                    {
+                        throw DynamoDbErrors.InvalidParameter($"Duplicate index name: {indexName}");
+                    }
+
+                    var indexKey = ParseKeySchema(global.KeySchema ?? [], definitions, indexName, global: true);
+                    CheckThroughput(global.ProvisionedThroughput, onDemand, indexName);
+                    used.UnionWith(indexKey.Attributes.Select(a => a.Name));
+                    table.GlobalIndexes.Add(new DynamoIndex
+                    {
+                        Name = indexName,
+                        Arn = $"{arn}/index/{indexName}",
+                        IsGlobal = true,
+                        KeySchema = indexKey,
+                        Projection = ParseProjection(global.Projection),
+                        Throughput = new DynamoThroughput
+                        {
+                            ReadCapacityUnits = global.ProvisionedThroughput?.ReadCapacityUnits ?? 0,
+                            WriteCapacityUnits = global.ProvisionedThroughput?.WriteCapacityUnits ?? 0,
+                        },
+                        MaxReadRequestUnits = global.OnDemandThroughput?.MaxReadRequestUnits,
+                        MaxWriteRequestUnits = global.OnDemandThroughput?.MaxWriteRequestUnits,
+                    });
+                }
+            }
+
+            AddVectorIndexes(table, request.VectorIndexes, definitions, indexNames, used);
+
+            // The 100-attribute projection budget is the table's, and a name projected into two indexes counts twice.
+            var projected = table.LocalIndexes.Concat(table.GlobalIndexes).Sum(i => i.Projection.NonKeyAttributes?.Count ?? 0);
+            if (projected > MaxProjectedAttributes)
+            {
+                throw DynamoDbErrors.InvalidParameter($"Number of projected attributes in all indexes exceeds limit of {MaxProjectedAttributes}, number of projected attributes:{projected.ToString(CultureInfo.InvariantCulture)}");
+            }
+
+            if (definitions.Count != used.Count || definitions.Any(d => !used.Contains(d.Name)))
+            {
+                throw DynamoDbErrors.InvalidParameter("Number of attributes in KeySchema does not exactly match number of attributes defined in AttributeDefinitions");
             }
         }
-
-        AddVectorIndexes(table, request.VectorIndexes, definitions, indexNames, used);
-
-        // The 100-attribute projection budget is the table's, and a name projected into two indexes counts twice.
-        var projected = table.LocalIndexes.Concat(table.GlobalIndexes).Sum(i => i.Projection.NonKeyAttributes?.Count ?? 0);
-        if (projected > MaxProjectedAttributes)
+        else
         {
-            throw DynamoDbErrors.InvalidParameter($"Number of projected attributes in all indexes exceeds limit of {MaxProjectedAttributes}, number of projected attributes:{projected.ToString(CultureInfo.InvariantCulture)}");
-        }
+            var keyCount = keySchema.Hash.Count + keySchema.Range.Count;
+            var allUsed = definitions.Count == keyCount;
+            if (allUsed)
+            {
+                for (var i = 0; i < definitions.Count; i++)
+                {
+                    if (!keySchema.IsKeyAttribute(definitions[i].Name))
+                    {
+                        allUsed = false;
+                        break;
+                    }
+                }
+            }
 
-        if (definitions.Count != used.Count || definitions.Any(d => !used.Contains(d.Name)))
-        {
-            throw DynamoDbErrors.InvalidParameter("Number of attributes in KeySchema does not exactly match number of attributes defined in AttributeDefinitions");
+            if (!allUsed)
+            {
+                throw DynamoDbErrors.InvalidParameter("Number of attributes in KeySchema does not exactly match number of attributes defined in AttributeDefinitions");
+            }
         }
 
         if (request.StreamSpecification is { } stream)
@@ -259,7 +286,7 @@ internal sealed partial class InternalDynamoDbClient
     /// of the two lists.
     /// </param>
     /// <param name="global">Whether the schema keys a global secondary index.</param>
-    private static DynamoKeySchema ParseKeySchema(List<KeySchemaElement> elements, List<DynamoKeyAttribute> definitions, string? indexName, HashSet<string>? keyAttributes = null, bool global = false)
+    private static DynamoKeySchema ParseKeySchema(List<KeySchemaElement> elements, List<DynamoKeyAttribute> definitions, string? indexName, CreateTableRequest? request = null, bool global = false)
     {
         if (elements.Count == 0 || (elements.Count > 2 && !global))
         {
@@ -290,41 +317,100 @@ internal sealed partial class InternalDynamoDbClient
         else if (elements.Count == 2 && elements[1].KeyType != "RANGE")
         {
             // An undefined key attribute is refused before the second element's key type.
-            CheckKeysDefined();
+            CheckKeysDefined(elements, definitions, indexName, request);
             throw DynamoDbErrors.Validation("Invalid KeySchema: The second KeySchemaElement is not a RANGE key type");
         }
 
-        CheckKeysDefined();
+        CheckKeysDefined(elements, definitions, indexName, request);
 
-        void CheckKeysDefined()
+        // A repeated key attribute leaves an element without a definition of its own, unless the
+        // request declared as many definitions as the table key has elements.
+        for (var i = 0; i < elements.Count; i++)
         {
-            var undefined = elements.Where(e => !definitions.Any(d => string.Equals(d.Name, e.AttributeName, StringComparison.Ordinal))).ToList();
-            if (undefined.Count > 0)
+            for (var j = i + 1; j < elements.Count; j++)
             {
-                if (indexName is null && keyAttributes is not null && definitions.All(d => keyAttributes.Contains(d.Name)))
+                if (string.Equals(elements[i].AttributeName, elements[j].AttributeName, StringComparison.Ordinal))
                 {
-                    throw DynamoDbErrors.Validation(KeyWithoutDefinition);
+                    throw DynamoDbErrors.Validation(indexName is null && definitions.Count >= elements.Count
+                        ? "Both the Hash Key and the Range Key element in the KeySchema have the same name"
+                        : KeyWithoutDefinition);
+                }
+            }
+        }
+
+        var hashCount = 0;
+        for (var i = 0; i < elements.Count; i++)
+        {
+            if (elements[i].KeyType == "HASH")
+            {
+                hashCount++;
+            }
+        }
+
+        var hash = new DynamoKeyAttribute[hashCount];
+        var range = elements.Count == hashCount ? Array.Empty<DynamoKeyAttribute>() : new DynamoKeyAttribute[elements.Count - hashCount];
+        var hi = 0;
+        var ri = 0;
+        for (var i = 0; i < elements.Count; i++)
+        {
+            var element = elements[i];
+            DynamoKeyAttribute found = null!;
+            for (var j = 0; j < definitions.Count; j++)
+            {
+                if (string.Equals(definitions[j].Name, element.AttributeName, StringComparison.Ordinal))
+                {
+                    found = definitions[j];
+                    break;
+                }
+            }
+
+            if (element.KeyType == "HASH")
+            {
+                hash[hi++] = found;
+            }
+            else
+            {
+                range[ri++] = found;
+            }
+        }
+
+        return new DynamoKeySchema(hash, range);
+    }
+
+    private static void CheckKeysDefined(List<KeySchemaElement> elements, List<DynamoKeyAttribute> definitions, string? indexName, CreateTableRequest? request)
+    {
+        for (var i = 0; i < elements.Count; i++)
+        {
+            var attrName = elements[i].AttributeName;
+            var found = false;
+            for (var j = 0; j < definitions.Count; j++)
+            {
+                if (string.Equals(definitions[j].Name, attrName, StringComparison.Ordinal))
+                {
+                    found = true;
+                    break;
+                }
+            }
+
+            if (!found)
+            {
+                if (indexName is null && request is not null)
+                {
+                    var keyAttributes = new HashSet<string>(
+                        request.KeySchema!
+                            .Concat(request.LocalSecondaryIndexes?.SelectMany(idx => idx.KeySchema ?? []) ?? [])
+                            .Concat(request.GlobalSecondaryIndexes?.SelectMany(idx => idx.KeySchema ?? []) ?? [])
+                            .Select(e => e.AttributeName!),
+                        StringComparer.Ordinal);
+                    if (definitions.All(d => keyAttributes.Contains(d.Name)))
+                    {
+                        throw DynamoDbErrors.Validation(KeyWithoutDefinition);
+                    }
                 }
 
                 throw UndefinedIndexKeys(elements, definitions.Select(d => d.Name));
             }
         }
-
-        // A repeated key attribute leaves an element without a definition of its own, unless the
-        // request declared as many definitions as the table key has elements.
-        if (elements.Select(e => e.AttributeName).Distinct(StringComparer.Ordinal).Count() < elements.Count)
-        {
-            throw DynamoDbErrors.Validation(indexName is null && definitions.Count >= elements.Count
-                ? "Both the Hash Key and the Range Key element in the KeySchema have the same name"
-                : KeyWithoutDefinition);
-        }
-
-        DynamoKeyAttribute Attribute(KeySchemaElement element) =>
-            definitions.First(d => string.Equals(d.Name, element.AttributeName, StringComparison.Ordinal));
-
-        return new DynamoKeySchema(
-            elements.Where(e => e.KeyType == "HASH").Select(Attribute).ToList(),
-            elements.Where(e => e.KeyType != "HASH").Select(Attribute).ToList());
     }
 
     /// <summary>The most attributes a global index's key may have in one role (HASH or RANGE).</summary>
