@@ -24,14 +24,14 @@ internal sealed partial class InternalDynamoDbClient
             : throw new DynamoDbException("TableNotFoundException", $"Table not found: {name}");
     }
 
-    public Task<DescribeContinuousBackupsResponse> DescribeContinuousBackupsAsync(DescribeContinuousBackupsRequest request, CancellationToken cancellationToken = default)
+    public DescribeContinuousBackupsResponse DescribeContinuousBackups(DescribeContinuousBackupsRequest request)
     {
         lock (Store.Gate)
         {
             var table = TableForBackup(request.TableName);
             Authorize(table, "DescribeContinuousBackups");
             Record("DescribeContinuousBackups", table.Arn);
-            return Task.FromResult(new DescribeContinuousBackupsResponse { ContinuousBackupsDescription = ContinuousBackups(table) });
+            return new DescribeContinuousBackupsResponse { ContinuousBackupsDescription = ContinuousBackups(table) };
         }
     }
 
@@ -49,7 +49,7 @@ internal sealed partial class InternalDynamoDbClient
             : new PointInTimeRecoveryDescription { PointInTimeRecoveryStatus = "DISABLED" },
     };
 
-    public Task<UpdateContinuousBackupsResponse> UpdateContinuousBackupsAsync(UpdateContinuousBackupsRequest request, CancellationToken cancellationToken = default)
+    public UpdateContinuousBackupsResponse UpdateContinuousBackups(UpdateContinuousBackupsRequest request)
     {
         lock (Store.Gate)
         {
@@ -91,11 +91,11 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             Record("UpdateContinuousBackups", table.Arn);
-            return Task.FromResult(new UpdateContinuousBackupsResponse { ContinuousBackupsDescription = ContinuousBackups(table) });
+            return new UpdateContinuousBackupsResponse { ContinuousBackupsDescription = ContinuousBackups(table) };
         }
     }
 
-    public Task<CreateBackupResponse> CreateBackupAsync(CreateBackupRequest request, CancellationToken cancellationToken = default)
+    public CreateBackupResponse CreateBackup(CreateBackupRequest request)
     {
         lock (Store.Gate)
         {
@@ -116,7 +116,7 @@ internal sealed partial class InternalDynamoDbClient
             };
             Store.Backups[arn] = backup;
             Record("CreateBackup", table.Arn);
-            return Task.FromResult(new CreateBackupResponse { BackupDetails = Details(backup) });
+            return new CreateBackupResponse { BackupDetails = Details(backup) };
         }
     }
 
@@ -135,14 +135,14 @@ internal sealed partial class InternalDynamoDbClient
             ? backup
             : throw new DynamoDbException("BackupNotFoundException", $"Backup not found: {arn}");
 
-    public Task<DescribeBackupResponse> DescribeBackupAsync(DescribeBackupRequest request, CancellationToken cancellationToken = default)
+    public DescribeBackupResponse DescribeBackup(DescribeBackupRequest request)
     {
         lock (Store.Gate)
         {
             var backup = FindBackup(request.BackupArn);
             var snapshot = backup.Snapshot;
             Record("DescribeBackup", backup.Arn);
-            return Task.FromResult(new DescribeBackupResponse
+            return new DescribeBackupResponse
             {
                 BackupDescription = new BackupDescription
                 {
@@ -160,11 +160,11 @@ internal sealed partial class InternalDynamoDbClient
                         BillingMode = snapshot.BillingMode,
                     },
                 },
-            });
+            };
         }
     }
 
-    public Task<ListBackupsResponse> ListBackupsAsync(ListBackupsRequest request, CancellationToken cancellationToken = default)
+    public ListBackupsResponse ListBackups(ListBackupsRequest request)
     {
         lock (Store.Gate)
         {
@@ -185,7 +185,7 @@ internal sealed partial class InternalDynamoDbClient
             var limit = request.Limit ?? 100;
             var page = backups.Take(limit).ToList();
             Record("ListBackups");
-            return Task.FromResult(new ListBackupsResponse
+            return new ListBackupsResponse
             {
                 BackupSummaries = page.Select(b => new BackupSummary
                 {
@@ -200,11 +200,11 @@ internal sealed partial class InternalDynamoDbClient
                     BackupSizeBytes = b.SizeBytes,
                 }).ToList(),
                 LastEvaluatedBackupArn = backups.Count > limit ? page[^1].Arn : null,
-            });
+            };
         }
     }
 
-    public Task<DeleteBackupResponse> DeleteBackupAsync(DeleteBackupRequest request, CancellationToken cancellationToken = default)
+    public DeleteBackupResponse DeleteBackup(DeleteBackupRequest request)
     {
         lock (Store.Gate)
         {
@@ -217,14 +217,14 @@ internal sealed partial class InternalDynamoDbClient
             Store.Backups.Remove(backup.Arn);
             backup.Status = "DELETED";
             Record("DeleteBackup", backup.Arn);
-            return Task.FromResult(new DeleteBackupResponse
+            return new DeleteBackupResponse
             {
                 BackupDescription = new BackupDescription { BackupDetails = Details(backup) },
-            });
+            };
         }
     }
 
-    public Task<RestoreTableFromBackupResponse> RestoreTableFromBackupAsync(RestoreTableFromBackupRequest request, CancellationToken cancellationToken = default)
+    public RestoreTableFromBackupResponse RestoreTableFromBackup(RestoreTableFromBackupRequest request)
     {
         var name = request.TargetTableName!;
         CheckTableName(name, "targetTableName");
@@ -254,7 +254,7 @@ internal sealed partial class InternalDynamoDbClient
 
             Store.Tables[name] = table;
             Record("RestoreTableFromBackup", table.Arn);
-            return Task.FromResult(new RestoreTableFromBackupResponse { TableDescription = Describe(table) });
+            return new RestoreTableFromBackupResponse { TableDescription = Describe(table) };
         }
     }
 
@@ -287,7 +287,7 @@ internal sealed partial class InternalDynamoDbClient
         return EarliestRestorableDateTime(table) is { } earliest && latest < earliest ? earliest : latest;
     }
 
-    public Task<RestoreTableToPointInTimeResponse> RestoreTableToPointInTimeAsync(RestoreTableToPointInTimeRequest request, CancellationToken cancellationToken = default)
+    public RestoreTableToPointInTimeResponse RestoreTableToPointInTime(RestoreTableToPointInTimeRequest request)
     {
         var name = request.TargetTableName!;
         CheckTableName(name, "targetTableName");
@@ -347,7 +347,7 @@ internal sealed partial class InternalDynamoDbClient
 
             Store.Tables[name] = table;
             Record("RestoreTableToPointInTime", table.Arn);
-            return Task.FromResult(new RestoreTableToPointInTimeResponse { TableDescription = Describe(table) });
+            return new RestoreTableToPointInTimeResponse { TableDescription = Describe(table) };
         }
     }
 
@@ -591,7 +591,7 @@ internal sealed partial class InternalDynamoDbClient
         return (table.Name, stream ? table.LatestStream!.ResourcePolicy : table.ResourcePolicy);
     }
 
-    public Task<PutResourcePolicyResponse> PutResourcePolicyAsync(PutResourcePolicyRequest request, CancellationToken cancellationToken = default)
+    public PutResourcePolicyResponse PutResourcePolicy(PutResourcePolicyRequest request)
     {
         lock (Store.Gate)
         {
@@ -612,11 +612,11 @@ internal sealed partial class InternalDynamoDbClient
 
             resourcePolicy.Put(policy, _cloud.TimeProvider, TransitionEnd);
             Record("PutResourcePolicy", request.ResourceArn);
-            return Task.FromResult(new PutResourcePolicyResponse { RevisionId = resourcePolicy.Revision });
+            return new PutResourcePolicyResponse { RevisionId = resourcePolicy.Revision };
         }
     }
 
-    public Task<GetResourcePolicyResponse> GetResourcePolicyAsync(GetResourcePolicyRequest request, CancellationToken cancellationToken = default)
+    public GetResourcePolicyResponse GetResourcePolicy(GetResourcePolicyRequest request)
     {
         lock (Store.Gate)
         {
@@ -630,11 +630,11 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             Record("GetResourcePolicy", request.ResourceArn);
-            return Task.FromResult(new GetResourcePolicyResponse { Policy = policy, RevisionId = revision });
+            return new GetResourcePolicyResponse { Policy = policy, RevisionId = revision };
         }
     }
 
-    public Task<DeleteResourcePolicyResponse> DeleteResourcePolicyAsync(DeleteResourcePolicyRequest request, CancellationToken cancellationToken = default)
+    public DeleteResourcePolicyResponse DeleteResourcePolicy(DeleteResourcePolicyRequest request)
     {
         lock (Store.Gate)
         {
@@ -646,7 +646,7 @@ internal sealed partial class InternalDynamoDbClient
             var revision = resourcePolicy.Revision;
             resourcePolicy.Set(null, _cloud.TimeProvider);
             Record("DeleteResourcePolicy", request.ResourceArn);
-            return Task.FromResult(new DeleteResourcePolicyResponse { RevisionId = revision });
+            return new DeleteResourcePolicyResponse { RevisionId = revision };
         }
     }
 
@@ -717,7 +717,7 @@ internal sealed partial class InternalDynamoDbClient
 
     // Contributor insights: a setting the table remembers; no metrics are collected.
 
-    public Task<DescribeContributorInsightsResponse> DescribeContributorInsightsAsync(DescribeContributorInsightsRequest request, CancellationToken cancellationToken = default)
+    public DescribeContributorInsightsResponse DescribeContributorInsights(DescribeContributorInsightsRequest request)
     {
         lock (Store.Gate)
         {
@@ -725,7 +725,7 @@ internal sealed partial class InternalDynamoDbClient
             Authorize(table, "DescribeContributorInsights", IndexArn(table, request.IndexName));
             var setting = ContributorInsights(table, request.IndexName);
             Record("DescribeContributorInsights", table.Arn);
-            return Task.FromResult(new DescribeContributorInsightsResponse
+            return new DescribeContributorInsightsResponse
             {
                 TableName = table.Name,
                 IndexName = request.IndexName,
@@ -733,11 +733,11 @@ internal sealed partial class InternalDynamoDbClient
                 ContributorInsightsMode = setting.Status == "ENABLED" ? setting.Mode : null,
                 ContributorInsightsRuleList = setting.Status == "ENABLED" ? [$"DynamoDBContributorInsights-PKC-{table.Name}-{table.CreationDateTime.Ticks}"] : null,
                 LastUpdateDateTime = setting.LastUpdate,
-            });
+            };
         }
     }
 
-    public Task<UpdateContributorInsightsResponse> UpdateContributorInsightsAsync(UpdateContributorInsightsRequest request, CancellationToken cancellationToken = default)
+    public UpdateContributorInsightsResponse UpdateContributorInsights(UpdateContributorInsightsRequest request)
     {
         lock (Store.Gate)
         {
@@ -753,17 +753,17 @@ internal sealed partial class InternalDynamoDbClient
             setting.Start(enable, request.ContributorInsightsMode ?? "ACCESSED_AND_THROTTLED_KEYS", TransitionEnd);
             setting.LastUpdate = Now;
             Record("UpdateContributorInsights", table.Arn);
-            return Task.FromResult(new UpdateContributorInsightsResponse
+            return new UpdateContributorInsightsResponse
             {
                 TableName = table.Name,
                 IndexName = request.IndexName,
                 ContributorInsightsStatus = enable ? "ENABLING" : "DISABLING",
                 ContributorInsightsMode = setting.Mode,
-            });
+            };
         }
     }
 
-    public Task<ListContributorInsightsResponse> ListContributorInsightsAsync(ListContributorInsightsRequest request, CancellationToken cancellationToken = default)
+    public ListContributorInsightsResponse ListContributorInsights(ListContributorInsightsRequest request)
     {
         lock (Store.Gate)
         {
@@ -789,11 +789,11 @@ internal sealed partial class InternalDynamoDbClient
             var page = summaries.Skip(start).Take(request.MaxResults is > 0 and var max ? max : int.MaxValue).ToList();
             var end = start + page.Count;
             Record("ListContributorInsights");
-            return Task.FromResult(new ListContributorInsightsResponse
+            return new ListContributorInsightsResponse
             {
                 ContributorInsightsSummaries = page,
                 NextToken = end < summaries.Count ? ContributorInsightsToken(end) : null,
-            });
+            };
         }
     }
 
@@ -855,26 +855,26 @@ internal sealed partial class InternalDynamoDbClient
 
     // Features of other services, answered as a table that uses none of them.
 
-    public Task<DescribeKinesisStreamingDestinationResponse> DescribeKinesisStreamingDestinationAsync(DescribeKinesisStreamingDestinationRequest request, CancellationToken cancellationToken = default)
+    public DescribeKinesisStreamingDestinationResponse DescribeKinesisStreamingDestination(DescribeKinesisStreamingDestinationRequest request)
     {
         lock (Store.Gate)
         {
             var table = ExistingTable(request.TableName!);
             Authorize(table, "DescribeKinesisStreamingDestination");
-            return Task.FromResult(new DescribeKinesisStreamingDestinationResponse { TableName = table.Name, KinesisDataStreamDestinations = [] });
+            return new DescribeKinesisStreamingDestinationResponse { TableName = table.Name, KinesisDataStreamDestinations = [] };
         }
     }
 
-    public Task<ListExportsResponse> ListExportsAsync(ListExportsRequest request, CancellationToken cancellationToken = default) =>
-        Task.FromResult(new ListExportsResponse { ExportSummaries = [] });
+    public ListExportsResponse ListExports(ListExportsRequest request) =>
+        new ListExportsResponse { ExportSummaries = [] };
 
-    public Task<ListImportsResponse> ListImportsAsync(ListImportsRequest request, CancellationToken cancellationToken = default) =>
-        Task.FromResult(new ListImportsResponse { ImportSummaryList = [] });
+    public ListImportsResponse ListImports(ListImportsRequest request) =>
+        new ListImportsResponse { ImportSummaryList = [] };
 
-    public Task<DescribeExportResponse> DescribeExportAsync(DescribeExportRequest request, CancellationToken cancellationToken = default) =>
+    public DescribeExportResponse DescribeExport(DescribeExportRequest request) =>
         throw new DynamoDbException("ExportNotFoundException", $"Export not found: {request.ExportArn}");
 
-    public Task<DescribeImportResponse> DescribeImportAsync(DescribeImportRequest request, CancellationToken cancellationToken = default) =>
+    public DescribeImportResponse DescribeImport(DescribeImportRequest request) =>
         throw new DynamoDbException("ImportNotFoundException", $"Import not found: Import with arn: {request.ImportArn} doesn't exist");
 }
 

@@ -20,27 +20,27 @@ internal sealed partial class InternalDynamoDbClient
         "One or more parameter values were invalid: DynamoDB global tables version 2017.11.29 is not supported. "
         + "We recommend using DynamoDB global tables version 2019.11.21, instead of version 2017.11.29 (Legacy).";
 
-    public Task<CreateGlobalTableResponse> CreateGlobalTableAsync(CreateGlobalTableRequest request, CancellationToken cancellationToken = default) =>
+    public CreateGlobalTableResponse CreateGlobalTable(CreateGlobalTableRequest request) =>
         throw DynamoDbErrors.Validation(LegacyGlobalTablesVersion);
 
-    public Task<UpdateGlobalTableResponse> UpdateGlobalTableAsync(UpdateGlobalTableRequest request, CancellationToken cancellationToken = default) =>
+    public UpdateGlobalTableResponse UpdateGlobalTable(UpdateGlobalTableRequest request) =>
         request.ReplicaUpdates?.Any(update => update.Create is not null) == true
             ? throw DynamoDbErrors.Validation(LegacyGlobalTablesVersion)
             : throw GlobalTableNotFound(request.GlobalTableName!);
 
-    public Task<DescribeGlobalTableResponse> DescribeGlobalTableAsync(DescribeGlobalTableRequest request, CancellationToken cancellationToken = default) =>
+    public DescribeGlobalTableResponse DescribeGlobalTable(DescribeGlobalTableRequest request) =>
         throw GlobalTableNotFound(request.GlobalTableName!);
 
-    public Task<ListGlobalTablesResponse> ListGlobalTablesAsync(ListGlobalTablesRequest request, CancellationToken cancellationToken = default) =>
-        Task.FromResult(new ListGlobalTablesResponse { GlobalTables = [] });
+    public ListGlobalTablesResponse ListGlobalTables(ListGlobalTablesRequest request) =>
+        new ListGlobalTablesResponse { GlobalTables = [] };
 
-    public Task<DescribeGlobalTableSettingsResponse> DescribeGlobalTableSettingsAsync(DescribeGlobalTableSettingsRequest request, CancellationToken cancellationToken = default) =>
+    public DescribeGlobalTableSettingsResponse DescribeGlobalTableSettings(DescribeGlobalTableSettingsRequest request) =>
         throw GlobalTableSettingsNotFound(request.GlobalTableName!);
 
-    public Task<UpdateGlobalTableSettingsResponse> UpdateGlobalTableSettingsAsync(UpdateGlobalTableSettingsRequest request, CancellationToken cancellationToken = default) =>
+    public UpdateGlobalTableSettingsResponse UpdateGlobalTableSettings(UpdateGlobalTableSettingsRequest request) =>
         throw GlobalTableSettingsNotFound(request.GlobalTableName!);
 
-    public Task<DescribeTableReplicaAutoScalingResponse> DescribeTableReplicaAutoScalingAsync(DescribeTableReplicaAutoScalingRequest request, CancellationToken cancellationToken = default)
+    public DescribeTableReplicaAutoScalingResponse DescribeTableReplicaAutoScaling(DescribeTableReplicaAutoScalingRequest request)
     {
         lock (Store.Gate)
         {
@@ -53,7 +53,7 @@ internal sealed partial class InternalDynamoDbClient
         }
     }
 
-    public Task<UpdateTableReplicaAutoScalingResponse> UpdateTableReplicaAutoScalingAsync(UpdateTableReplicaAutoScalingRequest request, CancellationToken cancellationToken = default) =>
+    public UpdateTableReplicaAutoScalingResponse UpdateTableReplicaAutoScaling(UpdateTableReplicaAutoScalingRequest request) =>
         throw NotAGlobalTable(request.TableName!);
 
     /// <summary>DescribeGlobalTable's and UpdateGlobalTable's refusal of a name no global table has.</summary>

@@ -11,7 +11,7 @@ internal sealed partial class InternalDynamoDbClient
     private const int MaxTags = 50;
     private const int MaxAttributeNameBytes = 255;
 
-    public Task<CreateTableResponse> CreateTableAsync(CreateTableRequest request, CancellationToken cancellationToken = default)
+    public CreateTableResponse CreateTable(CreateTableRequest request)
     {
         var name = TableName(request.TableName!);
         CheckTableName(name);
@@ -259,7 +259,7 @@ internal sealed partial class InternalDynamoDbClient
 
             Store.Tables[name] = table;
             Record("CreateTable", arn);
-            return Task.FromResult(new CreateTableResponse { TableDescription = Describe(table) });
+            return new CreateTableResponse { TableDescription = Describe(table) };
         }
     }
 
@@ -569,18 +569,18 @@ internal sealed partial class InternalDynamoDbClient
         }
     }
 
-    public Task<DescribeTableResponse> DescribeTableAsync(DescribeTableRequest request, CancellationToken cancellationToken = default)
+    public DescribeTableResponse DescribeTable(DescribeTableRequest request)
     {
         lock (Store.Gate)
         {
             var table = ExistingTable(request.TableName!);
             Authorize(table, "DescribeTable");
             Record("DescribeTable", table.Arn);
-            return Task.FromResult(new DescribeTableResponse { Table = Describe(table) });
+            return new DescribeTableResponse { Table = Describe(table) };
         }
     }
 
-    public Task<ListTablesResponse> ListTablesAsync(ListTablesRequest request, CancellationToken cancellationToken = default)
+    public ListTablesResponse ListTables(ListTablesRequest request)
     {
         lock (Store.Gate)
         {
@@ -592,15 +592,15 @@ internal sealed partial class InternalDynamoDbClient
                 .ToList();
             var page = names.Take(limit).ToList();
             Record("ListTables");
-            return Task.FromResult(new ListTablesResponse
+            return new ListTablesResponse
             {
                 TableNames = page,
                 LastEvaluatedTableName = names.Count > limit ? page[^1] : null,
-            });
+            };
         }
     }
 
-    public Task<DeleteTableResponse> DeleteTableAsync(DeleteTableRequest request, CancellationToken cancellationToken = default)
+    public DeleteTableResponse DeleteTable(DeleteTableRequest request)
     {
         lock (Store.Gate)
         {
@@ -640,7 +640,7 @@ internal sealed partial class InternalDynamoDbClient
             description.GlobalSecondaryIndexes = null;
             StartDeleting(Store, table);
             Record("DeleteTable", table.Arn);
-            return Task.FromResult(new DeleteTableResponse { TableDescription = description });
+            return new DeleteTableResponse { TableDescription = description };
         }
     }
 
@@ -670,7 +670,7 @@ internal sealed partial class InternalDynamoDbClient
         }
     }
 
-    public Task<UpdateTableResponse> UpdateTableAsync(UpdateTableRequest request, CancellationToken cancellationToken = default)
+    public UpdateTableResponse UpdateTable(UpdateTableRequest request)
     {
         CheckIndexUpdates(request.GlobalSecondaryIndexUpdates);
         CheckVectorIndexUpdates(request.VectorIndexUpdates, request.GlobalSecondaryIndexUpdates);
@@ -885,7 +885,7 @@ internal sealed partial class InternalDynamoDbClient
                 description.VectorIndexes = [.. description.VectorIndexes ?? [], .. deletedVectorIndexes];
             }
 
-            return Task.FromResult(new UpdateTableResponse { TableDescription = description });
+            return new UpdateTableResponse { TableDescription = description };
         }
     }
 
@@ -1238,7 +1238,7 @@ internal sealed partial class InternalDynamoDbClient
             : throw DynamoDbErrors.ResourceNotFound($"Requested resource not found: ResourceArn: {resourceArn} not found");
     }
 
-    public Task<TagResourceResponse> TagResourceAsync(TagResourceRequest request, CancellationToken cancellationToken = default)
+    public TagResourceResponse TagResource(TagResourceRequest request)
     {
         lock (Store.Gate)
         {
@@ -1267,11 +1267,11 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             Record("TagResource", request.ResourceArn);
-            return Task.FromResult(new TagResourceResponse());
+            return new TagResourceResponse();
         }
     }
 
-    public Task<UntagResourceResponse> UntagResourceAsync(UntagResourceRequest request, CancellationToken cancellationToken = default)
+    public UntagResourceResponse UntagResource(UntagResourceRequest request)
     {
         lock (Store.Gate)
         {
@@ -1279,20 +1279,20 @@ internal sealed partial class InternalDynamoDbClient
             var keys = new HashSet<string>(request.TagKeys ?? [], StringComparer.Ordinal);
             resourceTags.RemoveAll(t => keys.Contains(t.Key));
             Record("UntagResource", request.ResourceArn);
-            return Task.FromResult(new UntagResourceResponse());
+            return new UntagResourceResponse();
         }
     }
 
-    public Task<ListTagsOfResourceResponse> ListTagsOfResourceAsync(ListTagsOfResourceRequest request, CancellationToken cancellationToken = default)
+    public ListTagsOfResourceResponse ListTagsOfResource(ListTagsOfResourceRequest request)
     {
         lock (Store.Gate)
         {
             var resourceTags = TagsOfResource(request.ResourceArn, "ListTagsOfResource");
             Record("ListTagsOfResource", request.ResourceArn);
-            return Task.FromResult(new ListTagsOfResourceResponse
+            return new ListTagsOfResourceResponse
             {
                 Tags = resourceTags.Select(t => new Tag { Key = t.Key, Value = t.Value }).ToList(),
-            });
+            };
         }
     }
 
@@ -1304,24 +1304,24 @@ internal sealed partial class InternalDynamoDbClient
     /// <summary>A table's provisioned capacity ceiling, read and write alike, as DescribeLimits reports it.</summary>
     private const long TableMaxCapacityUnits = 40000;
 
-    public Task<DescribeLimitsResponse> DescribeLimitsAsync(DescribeLimitsRequest request, CancellationToken cancellationToken = default)
+    public DescribeLimitsResponse DescribeLimits(DescribeLimitsRequest request)
     {
         Record("DescribeLimits");
-        return Task.FromResult(new DescribeLimitsResponse
+        return new DescribeLimitsResponse
         {
             AccountMaxReadCapacityUnits = AccountMaxCapacityUnits,
             AccountMaxWriteCapacityUnits = AccountMaxCapacityUnits,
             TableMaxReadCapacityUnits = TableMaxCapacityUnits,
             TableMaxWriteCapacityUnits = TableMaxCapacityUnits,
-        });
+        };
     }
 
-    public Task<DescribeEndpointsResponse> DescribeEndpointsAsync(DescribeEndpointsRequest request, CancellationToken cancellationToken = default)
+    public DescribeEndpointsResponse DescribeEndpoints(DescribeEndpointsRequest request)
     {
         Record("DescribeEndpoints");
-        return Task.FromResult(new DescribeEndpointsResponse
+        return new DescribeEndpointsResponse
         {
             Endpoints = [new Model.Endpoint { Address = $"dynamodb.{Region}.amazonaws.com", CachePeriodInMinutes = 1440 }],
-        });
+        };
     }
 }

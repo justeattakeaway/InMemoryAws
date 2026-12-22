@@ -10,7 +10,7 @@ internal sealed partial class InternalDynamoDbClient
     private const int MaxSortKeyBytes = 1024;
     private const long MaxExpressionAttributeValuesBytes = 2 * 1024 * 1024;
 
-    public Task<PutItemResponse> PutItemAsync(PutItemRequest request, CancellationToken cancellationToken = default)
+    public PutItemResponse PutItem(PutItemRequest request)
     {
         var name = TableName(request.TableName!);
         CheckReturnValuesOnConditionCheckFailure(request.ReturnValuesOnConditionCheckFailure);
@@ -58,7 +58,7 @@ internal sealed partial class InternalDynamoDbClient
             Changed(table, change);
             Record("PutItem", table.Arn);
             var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
-            return Task.FromResult(new PutItemResponse
+            return new PutItemResponse
             {
                 Attributes = request.ReturnValues == "ALL_OLD" ? old : null,
                 ConsumedCapacity = wantsCapacity
@@ -71,11 +71,11 @@ internal sealed partial class InternalDynamoDbClient
                         vectorBytes: VectorWriteBytes(table, old, item))
                     : null,
                 ItemCollectionMetrics = CollectionMetrics(request.ReturnItemCollectionMetrics, table, key),
-            });
+            };
         }
     }
 
-    public Task<GetItemResponse> GetItemAsync(GetItemRequest request, CancellationToken cancellationToken = default)
+    public GetItemResponse GetItem(GetItemRequest request)
     {
         var name = TableName(request.TableName!);
         if (request.AttributesToGet is not null && request.ProjectionExpression is not null)
@@ -106,17 +106,17 @@ internal sealed partial class InternalDynamoDbClient
             var consistent = request.ConsistentRead ?? false;
             Record("GetItem", table.Arn);
             var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
-            return Task.FromResult(new GetItemResponse
+            return new GetItemResponse
             {
                 Item = item is null ? null : Project(item, projection, request.AttributesToGet),
                 ConsumedCapacity = wantsCapacity
                     ? Consumed(request.ReturnConsumedCapacity, table, ReadUnits(table.BilledSize(item, itemSize), consistent), write: false)
                     : null,
-            });
+            };
         }
     }
 
-    public Task<DeleteItemResponse> DeleteItemAsync(DeleteItemRequest request, CancellationToken cancellationToken = default)
+    public DeleteItemResponse DeleteItem(DeleteItemRequest request)
     {
         var name = TableName(request.TableName!);
         CheckReturnValuesOnConditionCheckFailure(request.ReturnValuesOnConditionCheckFailure);
@@ -152,7 +152,7 @@ internal sealed partial class InternalDynamoDbClient
 
             Record("DeleteItem", table.Arn);
             var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
-            return Task.FromResult(new DeleteItemResponse
+            return new DeleteItemResponse
             {
                 Attributes = request.ReturnValues == "ALL_OLD" ? old : null,
                 ConsumedCapacity = wantsCapacity
@@ -165,11 +165,11 @@ internal sealed partial class InternalDynamoDbClient
                         vectorBytes: VectorWriteBytes(table, old, null))
                     : null,
                 ItemCollectionMetrics = CollectionMetrics(request.ReturnItemCollectionMetrics, table, key),
-            });
+            };
         }
     }
 
-    public Task<UpdateItemResponse> UpdateItemAsync(UpdateItemRequest request, CancellationToken cancellationToken = default)
+    public UpdateItemResponse UpdateItem(UpdateItemRequest request)
     {
         var name = TableName(request.TableName!);
         CheckReturnValuesOnConditionCheckFailure(request.ReturnValuesOnConditionCheckFailure);
@@ -298,7 +298,7 @@ internal sealed partial class InternalDynamoDbClient
             };
 
             var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
-            return Task.FromResult(new UpdateItemResponse
+            return new UpdateItemResponse
             {
                 Attributes = returned,
                 ConsumedCapacity = wantsCapacity
@@ -311,7 +311,7 @@ internal sealed partial class InternalDynamoDbClient
                         vectorBytes: VectorWriteBytes(table, old, createsNothing ? null : updated))
                     : null,
                 ItemCollectionMetrics = createsNothing ? null : CollectionMetrics(request.ReturnItemCollectionMetrics, table, key),
-            });
+            };
         }
     }
 

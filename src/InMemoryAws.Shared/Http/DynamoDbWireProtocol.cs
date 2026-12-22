@@ -96,12 +96,12 @@ internal static class DynamoDbWireProtocol
                     if (isStreams)
                     {
                         DynamoDbStreamsOperationDispatcher.Dispatch(
-                            operation, ref reader, new InternalDynamoDbStreamsClient(cloud, region), pooledWriter.Writer, cancellationToken);
+                            operation, ref reader, new InternalDynamoDbStreamsClient(cloud, region), pooledWriter.Writer);
                     }
                     else
                     {
                         DynamoDbOperationDispatcher.Dispatch(
-                            operation, ref reader, new InternalDynamoDbClient(cloud, region), pooledWriter.Writer, cancellationToken);
+                            operation, ref reader, new InternalDynamoDbClient(cloud, region), pooledWriter.Writer);
                     }
 
                     if (reader.Read())

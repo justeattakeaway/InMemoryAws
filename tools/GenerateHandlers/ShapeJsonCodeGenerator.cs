@@ -1113,7 +1113,7 @@ internal sealed class ShapeJsonCodeGenerator
         code.AppendLine("    /// Deserializes the request from <paramref name=\"reader\"/>, validates it against the model's");
         code.AppendLine("    /// constraints, runs it on <paramref name=\"client\"/> and writes the response to <paramref name=\"writer\"/>.");
         code.AppendLine("    /// </summary>");
-        code.AppendLine($"    public static void Dispatch(string operationName, ref Utf8JsonReader reader, {_clientType} client, Utf8JsonWriter writer, CancellationToken cancellationToken)");
+        code.AppendLine($"    public static void Dispatch(string operationName, ref Utf8JsonReader reader, {_clientType} client, Utf8JsonWriter writer)");
         code.AppendLine("    {");
         code.AppendLine("        switch (operationName)");
         code.AppendLine("        {");
@@ -1131,7 +1131,7 @@ internal sealed class ShapeJsonCodeGenerator
             }
 
             code.AppendLine("                AwsValidation.ThrowIfAny(violations);");
-            code.AppendLine($"                var response = client.{opName}Async(request, cancellationToken).GetAwaiter().GetResult();");
+            code.AppendLine($"                var response = client.{opName}(request);");
             if (operation.TryGetProperty("output", out var output))
             {
                 code.AppendLine($"                {_serviceName}JsonSerializers.Write_{output.GetProperty("shape").GetString()}(writer, response);");
