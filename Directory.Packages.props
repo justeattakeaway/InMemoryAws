@@ -24,6 +24,7 @@
     <PackageVersion Include="TUnit.Assertions" Version="1.95.2" />
     <PackageVersion Include="TUnit.Core" Version="1.95.2" />
     <PackageVersion Include="TUnit.OpenTelemetry" Version="1.95.2" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
   <ItemGroup Condition=" '$(IsTestProject)' == 'true' ">
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" PrivateAssets="All" />
