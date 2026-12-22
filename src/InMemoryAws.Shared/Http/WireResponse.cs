@@ -10,7 +10,9 @@ namespace InMemoryAws.Http;
 /// </summary>
 internal readonly struct WireResponse
 {
+#if !NET
     private static readonly RandomNumberGenerator Random = RandomNumberGenerator.Create();
+#endif
 
     public WireResponse(HttpStatusCode status, string contentType, string requestId, string? queryError = null, string? crc32 = null)
     {
@@ -46,6 +48,17 @@ internal readonly struct WireResponse
     {
         const string Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
         const int Length = 52;
+#if NET
+        return string.Create(Length, Alphabet, static (chars, alphabet) =>
+        {
+            Span<byte> bytes = stackalloc byte[Length];
+            RandomNumberGenerator.Fill(bytes);
+            for (var i = 0; i < Length; i++)
+            {
+                chars[i] = alphabet[bytes[i] % alphabet.Length];
+            }
+        });
+#else
         var bytes = new byte[Length];
         Random.GetBytes(bytes);
 
@@ -56,5 +69,6 @@ internal readonly struct WireResponse
         }
 
         return new string(chars);
+#endif
     }
 }

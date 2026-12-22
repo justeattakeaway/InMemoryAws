@@ -141,59 +141,84 @@ internal sealed class DynamoValue : IEquatable<DynamoValue>
             case DynamoType.S:
                 return Encoding.UTF8.GetByteCount(_text!);
             case DynamoType.N:
-                return NumberSize(_text!);
+                return DynamoNumber.BilledSize(_text!);
             case DynamoType.B:
                 return _binary!.Length;
             case DynamoType.SS:
-                return _texts!.Sum(t => (long)Encoding.UTF8.GetByteCount(t));
+            {
+                var size = 0L;
+                var texts = _texts!;
+                for (var i = 0; i < texts.Count; i++)
+                {
+                    size += Encoding.UTF8.GetByteCount(texts[i]);
+                }
+
+                return size;
+            }
+
             case DynamoType.NS:
-                return _texts!.Sum(NumberSize);
+            {
+                var size = 0L;
+                var texts = _texts!;
+                for (var i = 0; i < texts.Count; i++)
+                {
+                    size += DynamoNumber.BilledSize(texts[i]);
+                }
+
+                return size;
+            }
+
             case DynamoType.BS:
-                return _binaries!.Sum(b => (long)b.Length);
+            {
+                var size = 0L;
+                var binaries = _binaries!;
+                for (var i = 0; i < binaries.Count; i++)
+                {
+                    size += binaries[i].Length;
+                }
+
+                return size;
+            }
+
             case DynamoType.BOOL:
             case DynamoType.NULL:
                 return 1;
             case DynamoType.L:
-                var listSize = 3L + _list!.Count;
-                foreach (var element in _list)
+            {
+                var list = _list!;
+                var listSize = 3L + list.Count;
+                for (var i = 0; i < list.Count; i++)
                 {
-                    listSize += element.Size();
+                    listSize += list[i].Size();
                 }
 
                 return listSize;
+            }
+
             case DynamoType.M:
+            {
                 var mapSize = 3L;
-                foreach (var entry in _map!)
+                if (_map is Dictionary<string, DynamoValue> dict)
                 {
-                    mapSize += Encoding.UTF8.GetByteCount(entry.Key) + 1 + entry.Value.Size();
+                    foreach (var entry in dict)
+                    {
+                        mapSize += Encoding.UTF8.GetByteCount(entry.Key) + 1 + entry.Value.Size();
+                    }
+                }
+                else
+                {
+                    foreach (var entry in _map!)
+                    {
+                        mapSize += Encoding.UTF8.GetByteCount(entry.Key) + 1 + entry.Value.Size();
+                    }
                 }
 
                 return mapSize;
+            }
+
             default:
                 return 0;
         }
-    }
-
-    /// <summary>
-    /// What a number costs: a byte, a byte per pair of significant digits (paired either side of
-    /// the decimal point, as DynamoDB stores them in base 100), and a byte more when negative.
-    /// </summary>
-    private static long NumberSize(string text)
-    {
-        if (!DynamoNumber.TryParse(text, out var number))
-        {
-            return Encoding.UTF8.GetByteCount(text);
-        }
-
-        if (number.IsZero)
-        {
-            return 1;
-        }
-
-        // The digit worth 10^p falls in the pair worth 100^floor(p / 2).
-        static int Pair(int power) => power >= 0 ? power / 2 : -((1 - power) / 2);
-        var pairs = Pair(number.Point - 1) - Pair(number.Point - number.SignificantDigits) + 1;
-        return 1 + pairs + (number.Negative ? 1 : 0);
     }
 
     /// <summary>How deeply the value nests: 1 for a scalar or set, one more per enclosing list or map.</summary>
@@ -202,16 +227,27 @@ internal sealed class DynamoValue : IEquatable<DynamoValue>
         var deepest = 0;
         if (Type == DynamoType.M)
         {
-            foreach (var value in _map!.Values)
+            if (_map is Dictionary<string, DynamoValue> dict)
             {
-                deepest = Math.Max(deepest, value.Depth());
+                foreach (var entry in dict)
+                {
+                    deepest = Math.Max(deepest, entry.Value.Depth());
+                }
+            }
+            else
+            {
+                foreach (var entry in _map!)
+                {
+                    deepest = Math.Max(deepest, entry.Value.Depth());
+                }
             }
         }
         else if (Type == DynamoType.L)
         {
-            foreach (var value in _list!)
+            var list = _list!;
+            for (var i = 0; i < list.Count; i++)
             {
-                deepest = Math.Max(deepest, value.Depth());
+                deepest = Math.Max(deepest, list[i].Depth());
             }
         }
 
@@ -257,11 +293,24 @@ internal sealed class DynamoValue : IEquatable<DynamoValue>
                     return false;
                 }
 
-                foreach (var entry in _map)
+                if (_map is Dictionary<string, DynamoValue> dict)
                 {
-                    if (!other._map.TryGetValue(entry.Key, out var otherValue) || !entry.Value.Equals(otherValue))
+                    foreach (var entry in dict)
                     {
-                        return false;
+                        if (!other._map.TryGetValue(entry.Key, out var otherValue) || !entry.Value.Equals(otherValue))
+                        {
+                            return false;
+                        }
+                    }
+                }
+                else
+                {
+                    foreach (var entry in _map)
+                    {
+                        if (!other._map.TryGetValue(entry.Key, out var otherValue) || !entry.Value.Equals(otherValue))
+                        {
+                            return false;
+                        }
                     }
                 }
 
@@ -287,12 +336,11 @@ internal sealed class DynamoValue : IEquatable<DynamoValue>
     }
 
     private static bool NumbersEqual(string a, string b) =>
-        DynamoNumber.TryParse(a, out var x) && DynamoNumber.TryParse(b, out var y)
-            ? x == y
-            : string.Equals(a, b, StringComparison.Ordinal);
+        string.Equals(a, b, StringComparison.Ordinal)
+        || (DynamoNumber.TryCompare(a, b, out var order) && order == 0);
 
     private static string CanonicalNumberText(string text) =>
-        DynamoNumber.TryParse(text, out var number) ? number.ToString() : text;
+        DynamoNumber.TryCanonicalize(text, out var canonical) == DynamoNumberFault.None ? canonical : text;
 
     public override bool Equals(object? obj) => obj is DynamoValue other && Equals(other);
 

@@ -69,6 +69,9 @@ internal static class AwsRequestRegion
     }
 #endif
 
+    internal static string? FromParts(string? authorization, string? query, string? host) =>
+        From(authorization, query, host);
+
     private static string? From(string? authorization, string? query, string? host)
     {
         if (authorization is { Length: > 0 } && FromCredentialScope(authorization) is { } signedRegion)

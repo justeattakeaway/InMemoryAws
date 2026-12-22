@@ -125,7 +125,7 @@ internal static class ExpressionTokenizer
             throw ExpressionErrors.Invalid(member, "Expression size has exceeded the maximum allowed size;");
         }
 
-        var tokens = new List<ExpressionToken>();
+        var tokens = new List<ExpressionToken>(Math.Max(8, text.Length / 4));
         var at = 0;
         while (at < text.Length)
         {
@@ -255,6 +255,11 @@ internal static class ExpressionTokenizer
 /// </summary>
 internal sealed class ExpressionAttributes(Dictionary<string, string>? names, Dictionary<string, DynamoValue>? values)
 {
+    private (string Member, string Text, List<ExpressionToken> Tokens) _tok0;
+    private (string Member, string Text, List<ExpressionToken> Tokens) _tok1;
+    private (string Member, string Text, List<ExpressionToken> Tokens) _tok2;
+    private int _tokCount;
+
     public Dictionary<string, string>? Names { get; } = names;
 
     public Dictionary<string, DynamoValue>? Values { get; } = values;
@@ -271,6 +276,45 @@ internal sealed class ExpressionAttributes(Dictionary<string, string>? names, Di
         return Values is not null && Values.TryGetValue(placeholder, out value!);
     }
 
+    internal List<ExpressionToken> GetOrTokenize(string member, string text)
+    {
+        if (_tokCount >= 1 && string.Equals(_tok0.Member, member, StringComparison.Ordinal) && ReferenceEquals(_tok0.Text, text))
+        {
+            return _tok0.Tokens;
+        }
+
+        if (_tokCount >= 2 && string.Equals(_tok1.Member, member, StringComparison.Ordinal) && ReferenceEquals(_tok1.Text, text))
+        {
+            return _tok1.Tokens;
+        }
+
+        if (_tokCount >= 3 && string.Equals(_tok2.Member, member, StringComparison.Ordinal) && ReferenceEquals(_tok2.Text, text))
+        {
+            return _tok2.Tokens;
+        }
+
+        return ExpressionTokenizer.Tokenize(member, text);
+    }
+
+    private void CacheTokens(string member, string text, List<ExpressionToken> tokens)
+    {
+        switch (_tokCount)
+        {
+            case 0:
+                _tok0 = (member, text, tokens);
+                _tokCount = 1;
+                break;
+            case 1:
+                _tok1 = (member, text, tokens);
+                _tokCount = 2;
+                break;
+            case 2:
+                _tok2 = (member, text, tokens);
+                _tokCount = 3;
+                break;
+        }
+    }
+
     /// <summary>
     /// What DynamoDB checks of the names and values before it reads any expression: that they're
     /// sent only with expressions that can use them, that neither table is empty, that every
@@ -278,13 +322,64 @@ internal sealed class ExpressionAttributes(Dictionary<string, string>? names, Di
     /// </summary>
     public void CheckAllReferenced(params (string Member, string? Expression)[] expressions)
     {
-        var enveloped = expressions.Any(e => ExpressionErrors.IsEnveloped(e.Member));
-        if (Names is { Count: > 0 } && !expressions.Any(e => e.Expression is not null))
+        var hasAnyExpr = false;
+        var hasNonProjectionExpr = false;
+        var enveloped = false;
+        var enveloping = false;
+        for (var i = 0; i < expressions.Length; i++)
+        {
+            var (member, expr) = expressions[i];
+            var isEnveloped = ExpressionErrors.IsEnveloped(member);
+            if (isEnveloped)
+            {
+                enveloped = true;
+            }
+
+            if (expr is not null)
+            {
+                hasAnyExpr = true;
+                if (member != "ProjectionExpression")
+                {
+                    hasNonProjectionExpr = true;
+                }
+
+                if (isEnveloped)
+                {
+                    enveloping = true;
+                }
+            }
+        }
+
+        if (Names is null && Values is null)
+        {
+            if (!hasAnyExpr)
+            {
+                return;
+            }
+
+            // Fast path: if no expression contains '#' or ':', none can reference undefined names/values.
+            var needsTokenCheck = false;
+            for (var i = 0; i < expressions.Length; i++)
+            {
+                if (expressions[i].Expression is { } expr && (expr.Contains('#', StringComparison.Ordinal) || expr.Contains(':', StringComparison.Ordinal)))
+                {
+                    needsTokenCheck = true;
+                    break;
+                }
+            }
+
+            if (!needsTokenCheck)
+            {
+                return;
+            }
+        }
+
+        if (Names is { Count: > 0 } && !hasAnyExpr)
         {
             throw Refusal(enveloped, "ExpressionAttributeNames can only be specified when using expressions");
         }
 
-        if (Values is { Count: > 0 } && !expressions.Any(e => e.Expression is not null && e.Member != "ProjectionExpression"))
+        if (Values is { Count: > 0 } && !hasNonProjectionExpr)
         {
             throw Refusal(enveloped, "ExpressionAttributeValues can only be specified when using expressions");
         }
@@ -299,19 +394,36 @@ internal sealed class ExpressionAttributes(Dictionary<string, string>? names, Di
             throw Refusal(enveloped, "ExpressionAttributeValues must not be empty");
         }
 
-        CheckKeys("ExpressionAttributeNames", Names?.Keys, '#', enveloped);
-        CheckKeys("ExpressionAttributeValues", Values?.Keys, ':', enveloped);
+        CheckKeys("ExpressionAttributeNames", Names, '#', enveloped);
+        CheckKeys("ExpressionAttributeValues", Values, ':', enveloped);
 
-        var emptyName = Names?.Where(n => n.Value.Length == 0).Select(n => n.Key).OrderBy(k => k, StringComparer.Ordinal).FirstOrDefault();
-        if (emptyName is not null)
+        if (Names is not null)
         {
-            throw Refusal(enveloped, $"ExpressionAttributeNames contains invalid value: Empty attribute name for key {emptyName}");
+            string? emptyName = null;
+            foreach (var entry in Names)
+            {
+                if (entry.Value.Length == 0 && (emptyName is null || string.CompareOrdinal(entry.Key, emptyName) < 0))
+                {
+                    emptyName = entry.Key;
+                }
+            }
+
+            if (emptyName is not null)
+            {
+                throw Refusal(enveloped, $"ExpressionAttributeNames contains invalid value: Empty attribute name for key {emptyName}");
+            }
         }
 
-        var usedNames = new HashSet<string>(StringComparer.Ordinal);
-        var usedValues = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (member, expression) in expressions)
+#if NET
+        HashSet<string>? usedNames = Names is not null ? new HashSet<string>(Names.Count, StringComparer.Ordinal) : null;
+        HashSet<string>? usedValues = Values is not null ? new HashSet<string>(Values.Count, StringComparer.Ordinal) : null;
+#else
+        HashSet<string>? usedNames = Names is not null ? new HashSet<string>(StringComparer.Ordinal) : null;
+        HashSet<string>? usedValues = Values is not null ? new HashSet<string>(StringComparer.Ordinal) : null;
+#endif
+        for (var i = 0; i < expressions.Length; i++)
         {
+            var (member, expression) = expressions[i];
             if (expression is null)
             {
                 continue;
@@ -328,8 +440,11 @@ internal sealed class ExpressionAttributes(Dictionary<string, string>? names, Di
                 return;
             }
 
-            foreach (var token in tokens)
+            CacheTokens(member, expression, tokens);
+
+            for (var j = 0; j < tokens.Count; j++)
             {
+                var token = tokens[j];
                 if (token.Kind == TokenKind.Alias)
                 {
                     if (!TryGetName(token.Text, out _))
@@ -337,7 +452,7 @@ internal sealed class ExpressionAttributes(Dictionary<string, string>? names, Di
                         throw ExpressionErrors.UndefinedName(member, token.Text);
                     }
 
-                    usedNames.Add(token.Text);
+                    usedNames!.Add(token.Text);
                 }
                 else if (token.Kind == TokenKind.Placeholder)
                 {
@@ -346,20 +461,40 @@ internal sealed class ExpressionAttributes(Dictionary<string, string>? names, Di
                         throw ExpressionErrors.UndefinedValue(member, token.Text);
                     }
 
-                    usedValues.Add(token.Text);
+                    usedValues!.Add(token.Text);
                 }
             }
         }
 
-        var enveloping = expressions.Any(e => e.Expression is not null && ExpressionErrors.IsEnveloped(e.Member));
-        CheckUnused("ExpressionAttributeNames", Names?.Keys, usedNames, enveloping);
-        CheckUnused("ExpressionAttributeValues", Values?.Keys, usedValues, enveloping);
+        CheckUnused("ExpressionAttributeNames", Names, usedNames, enveloping);
+        CheckUnused("ExpressionAttributeValues", Values, usedValues, enveloping);
     }
 
     /// <summary>Refuses a key that is too long, or isn't its prefix followed by letters, digits and underscores.</summary>
-    private static void CheckKeys(string member, IEnumerable<string>? keys, char prefix, bool enveloped)
+    private static void CheckKeys<TValue>(string member, Dictionary<string, TValue>? map, char prefix, bool enveloped)
     {
-        foreach (var key in keys?.OrderBy(k => k, StringComparer.Ordinal) ?? Enumerable.Empty<string>())
+        if (map is null)
+        {
+            return;
+        }
+
+        var invalid = false;
+        foreach (var key in map.Keys)
+        {
+            if (IsInvalidKey(key, prefix))
+            {
+                invalid = true;
+                break;
+            }
+        }
+
+        if (!invalid)
+        {
+            return;
+        }
+
+        // Only sort on the error path so the refusal still names the lexicographically first invalid key.
+        foreach (var key in map.Keys.OrderBy(k => k, StringComparer.Ordinal))
         {
             var bytes = Encoding.UTF8.GetByteCount(key);
             if (bytes > MaxKeyBytes)
@@ -367,11 +502,33 @@ internal sealed class ExpressionAttributes(Dictionary<string, string>? names, Di
                 throw Refusal(enveloped, $"{member} contains invalid key: The expression attribute map contains a key that is too long; size of key: {bytes.ToString(CultureInfo.InvariantCulture)}");
             }
 
-            if (key.Length < 2 || key[0] != prefix || !key.Skip(1).All(c => c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_'))
+            if (IsBadSyntax(key, prefix))
             {
                 throw Refusal(enveloped, $"{member} contains invalid key: Syntax error; key: \"{key}\"");
             }
         }
+    }
+
+    private static bool IsInvalidKey(string key, char prefix) =>
+        (key.Length > MaxKeyBytes / 3 && Encoding.UTF8.GetByteCount(key) > MaxKeyBytes) || IsBadSyntax(key, prefix);
+
+    private static bool IsBadSyntax(string key, char prefix)
+    {
+        if (key.Length < 2 || key[0] != prefix)
+        {
+            return true;
+        }
+
+        for (var i = 1; i < key.Length; i++)
+        {
+            var c = key[i];
+            if (!(c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_'))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private const int MaxKeyBytes = 255;
@@ -379,10 +536,15 @@ internal sealed class ExpressionAttributes(Dictionary<string, string>? names, Di
     private static DynamoDbException Refusal(bool enveloped, string clause) =>
         enveloped ? DynamoDbErrors.ValidationClause(clause) : DynamoDbErrors.Validation(clause);
 
-    private static void CheckUnused(string member, IEnumerable<string>? defined, HashSet<string> used, bool enveloped)
+    private static void CheckUnused<TValue>(string member, Dictionary<string, TValue>? defined, HashSet<string>? used, bool enveloped)
     {
-        var unused = defined?.Where(k => !used.Contains(k)).OrderBy(k => k, StringComparer.Ordinal).ToList();
-        if (unused is { Count: > 0 })
+        if (defined is null || used is null || used.Count == defined.Count)
+        {
+            return;
+        }
+
+        var unused = defined.Keys.Where(k => !used.Contains(k)).OrderBy(k => k, StringComparer.Ordinal).ToList();
+        if (unused.Count > 0)
         {
             throw Refusal(enveloped, $"Value provided in {member} unused in expressions: keys: {{{string.Join(", ", unused)}}}");
         }
@@ -411,7 +573,7 @@ internal sealed class ExpressionParser
         _member = member;
         _text = text;
         _attributes = attributes;
-        _tokens = ExpressionTokenizer.Tokenize(member, text);
+        _tokens = attributes.GetOrTokenize(member, text);
     }
 
     public static ExpressionCondition ParseCondition(string member, string text, ExpressionAttributes attributes)
@@ -457,15 +619,71 @@ internal sealed class ExpressionParser
         parser.CheckOperatorCount();
         parser.CheckNoReservedName();
         parser.CheckNoRedundantParentheses();
-        CheckPathsDisjoint(member, actions.Select(a => a.Path).ToList());
+        if (actions.Count > 1)
+        {
+            var paths = new DocumentPath[actions.Count];
+            for (var i = 0; i < actions.Count; i++)
+            {
+                paths[i] = actions[i].Path;
+            }
+
+            CheckPathsDisjoint(member, paths);
+        }
+
         return new UpdateProgram(member, actions);
     }
 
     /// <summary>Refuses two paths of which one is, or starts with, the other.</summary>
     public static void CheckPathsDisjoint(string member, IReadOnlyList<DocumentPath> paths)
     {
+        if (paths.Count <= 1)
+        {
+            return;
+        }
+
+        if (paths.Count <= 8)
+        {
+            // Small-list fast path: zero allocations when disjoint.
+            for (var i = 0; i < paths.Count; i++)
+            {
+                var a = paths[i];
+                for (var j = i + 1; j < paths.Count; j++)
+                {
+                    if (a.Equals(paths[j]))
+                    {
+                        var rendered = a.RenderTokens();
+                        throw Overlap(member, rendered, rendered);
+                    }
+                }
+            }
+
+            for (var i = 0; i < paths.Count; i++)
+            {
+                var path = paths[i];
+                if (path.Steps.Count <= 1)
+                {
+                    continue;
+                }
+
+                for (var steps = 1; steps < path.Steps.Count; steps++)
+                {
+                    for (var j = 0; j < paths.Count; j++)
+                    {
+                        if (j != i && paths[j].Steps.Count == steps && paths[j].IsPrefixOf(path))
+                        {
+                            var whole = path.RenderTokens();
+                            var prefix = path.RenderTokens(steps);
+                            throw j < i ? Overlap(member, prefix, whole) : Overlap(member, whole, prefix);
+                        }
+                    }
+                }
+            }
+
+            return;
+        }
+
         // Compared by step, not as rendered text: an attribute named "a.b" (through an alias) is not the path a.b.
-        var stated = new Dictionary<DocumentPath, int>();
+        var stated = new Dictionary<DocumentPath, int>(paths.Count);
         for (var i = 0; i < paths.Count; i++)
         {
             if (stated.ContainsKey(paths[i]))

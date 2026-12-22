@@ -25,11 +25,14 @@ internal static class AwsValidation
             : $"{clauses.Count.ToString(CultureInfo.InvariantCulture)} validation errors detected: {string.Join("; ", clauses)}";
 
     /// <summary>One clause in its envelope.</summary>
-    public static string Envelope(string clause) => Envelope([clause]);
+    public static string Envelope(string clause) => $"1 validation error detected: {clause}";
 
-    public static void ThrowIfAny(List<string> clauses)
+    public static void AddViolation(ref List<string>? clauses, string clause) =>
+        (clauses ??= []).Add(clause);
+
+    public static void ThrowIfAny(List<string>? clauses)
     {
-        if (clauses.Count > 0)
+        if (clauses is { Count: > 0 })
         {
             throw new InternalValidationException(Envelope(clauses));
         }

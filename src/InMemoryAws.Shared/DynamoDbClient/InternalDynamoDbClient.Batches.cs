@@ -24,60 +24,89 @@ internal sealed partial class InternalDynamoDbClient
     public Task<BatchGetItemResponse> BatchGetItemAsync(BatchGetItemRequest request, CancellationToken cancellationToken = default)
     {
         var requestItems = request.RequestItems!;
-        if (requestItems.Values.Sum(k => k.Keys?.Count ?? 0) > MaxBatchGetKeys)
+        var totalKeys = 0;
+        var anyAttributesToGet = false;
+        var anyProjection = false;
+        foreach (var k in requestItems.Values)
+        {
+            totalKeys += k.Keys?.Count ?? 0;
+            if (k.AttributesToGet is not null) anyAttributesToGet = true;
+            if (k.ProjectionExpression is not null) anyProjection = true;
+        }
+
+        if (totalKeys > MaxBatchGetKeys)
         {
             throw DynamoDbErrors.Validation("Too many items requested for the BatchGetItem call");
         }
 
         // A request states its projections the legacy way or the expression way, whichever tables they're for.
-        LegacyConditions.CheckNoMix(
-            [("AttributesToGet", requestItems.Values.Any(k => k.AttributesToGet is not null))],
-            [("ProjectionExpression", requestItems.Values.Any(k => k.ProjectionExpression is not null))]);
+        if (anyAttributesToGet && anyProjection)
+        {
+            LegacyConditions.CheckNoMix([("AttributesToGet", true)], [("ProjectionExpression", true)]);
+        }
 
         // The tables are read in name order, so which keys a response too large to answer at once
         // defers doesn't depend on the order of the request's map.
-        var plans = new List<(string RequestName, string Name, KeysAndAttributes Request, IReadOnlyList<DocumentPath>? Projection)>();
-        foreach (var (tableName, keys) in requestItems.OrderBy(e => e.Key, StringComparer.Ordinal))
+        var plans = new List<(string RequestName, string Name, KeysAndAttributes Request, IReadOnlyList<DocumentPath>? Projection)>(requestItems.Count);
+        if (requestItems.Count == 1)
         {
-            var attributes = ReadAttributes(keys.ExpressionAttributeNames, null, keys.ProjectionExpression);
-            var projection = keys.ProjectionExpression is null ? null : ExpressionParser.ParseProjection(keys.ProjectionExpression, attributes);
-            CheckAttributesToGet(keys.AttributesToGet);
-            var seen = new List<Dictionary<string, DynamoValue>>();
-            foreach (var key in keys.Keys ?? [])
+            foreach (var entry in requestItems)
             {
-                CheckKeyValues(key, enveloped: false);
-
-                // The same key twice is refused before any table is looked up.
-                if (seen.Any(other => SameAttributes(other, key)))
-                {
-                    throw DynamoDbErrors.Validation("Provided list of item keys contains duplicates");
-                }
-
-                seen.Add(key);
+                plans.Add(PlanBatchGetTable(entry.Key, entry.Value));
             }
-
-            plans.Add((tableName, TableName(tableName), keys, projection));
+        }
+        else
+        {
+            foreach (var entry in requestItems.OrderBy(e => e.Key, StringComparer.Ordinal))
+            {
+                plans.Add(PlanBatchGetTable(entry.Key, entry.Value));
+            }
         }
 
         lock (Store.Gate)
         {
-            var responses = new Dictionary<string, List<Dictionary<string, DynamoValue>>>(StringComparer.Ordinal);
+            var responses = new Dictionary<string, List<Dictionary<string, DynamoValue>>>(plans.Count, StringComparer.Ordinal);
             var unprocessed = new Dictionary<string, KeysAndAttributes>(StringComparer.Ordinal);
-            var capacity = new List<ConsumedCapacity>();
-            var resolved = new List<(DynamoTable Table, string RequestName, KeysAndAttributes Request, IReadOnlyList<DocumentPath>? Projection, List<(DynamoKey Key, Dictionary<string, DynamoValue> Map)> Keys)>();
-            foreach (var (requestName, name, keys, projection) in plans)
+            var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
+            List<ConsumedCapacity>? capacity = wantsCapacity ? new List<ConsumedCapacity>(plans.Count) : null;
+            var resolved = new List<(DynamoTable Table, string RequestName, KeysAndAttributes Request, IReadOnlyList<DocumentPath>? Projection, List<(DynamoKey Key, Dictionary<string, DynamoValue> Map)> Keys)>(plans.Count);
+            for (var p = 0; p < plans.Count; p++)
             {
+                var (requestName, name, keys, projection) = plans[p];
                 var table = ActiveTable(name);
-                var tableKeys = new List<(DynamoKey Key, Dictionary<string, DynamoValue> Map)>();
-                foreach (var key in keys.Keys ?? [])
+                var keyList = keys.Keys;
+                var tableKeys = new List<(DynamoKey Key, Dictionary<string, DynamoValue> Map)>(keyList?.Count ?? 0);
+                if (keyList is not null)
                 {
-                    var tableKey = KeyFromKeyMap(table, key, enveloped: false);
-                    if (tableKeys.Any(k => k.Key.Equals(tableKey)))
+#if NET
+                    var seenKeys = keyList.Count > 4 ? new HashSet<DynamoKey>(keyList.Count) : null;
+#else
+                    var seenKeys = keyList.Count > 4 ? new HashSet<DynamoKey>() : null;
+#endif
+                    for (var i = 0; i < keyList.Count; i++)
                     {
-                        throw DynamoDbErrors.Validation("Provided list of item keys contains duplicates");
-                    }
+                        var key = keyList[i];
+                        var tableKey = KeyFromKeyMap(table, key, enveloped: false);
+                        if (seenKeys is not null)
+                        {
+                            if (!seenKeys.Add(tableKey))
+                            {
+                                throw DynamoDbErrors.Validation("Provided list of item keys contains duplicates");
+                            }
+                        }
+                        else
+                        {
+                            for (var j = 0; j < tableKeys.Count; j++)
+                            {
+                                if (tableKeys[j].Key.Equals(tableKey))
+                                {
+                                    throw DynamoDbErrors.Validation("Provided list of item keys contains duplicates");
+                                }
+                            }
+                        }
 
-                    tableKeys.Add((tableKey, key));
+                        tableKeys.Add((tableKey, key));
+                    }
                 }
 
                 resolved.Add((table, requestName, keys, projection, tableKeys));
@@ -86,27 +115,41 @@ internal sealed partial class InternalDynamoDbClient
             var bytes = 0L;
             var processed = 0;
             var full = false;
-            foreach (var (table, requestName, keys, projection, tableKeys) in resolved)
+            for (var r = 0; r < resolved.Count; r++)
             {
-                var found = new List<Dictionary<string, DynamoValue>>();
-                var withheld = new List<Dictionary<string, DynamoValue>>();
+                var (table, requestName, keys, projection, tableKeys) = resolved[r];
+                var found = new List<Dictionary<string, DynamoValue>>(tableKeys.Count);
+                List<Dictionary<string, DynamoValue>>? withheld = null;
                 var units = 0.0;
-                foreach (var (key, map) in tableKeys)
+                var consistent = keys.ConsistentRead ?? false;
+                var hasProjection = projection is not null || keys.AttributesToGet is not null;
+                for (var i = 0; i < tableKeys.Count; i++)
                 {
-                    var item = full ? null : table.Get(key);
-                    var projected = item is null ? null : Project(item, projection, keys.AttributesToGet);
-                    var size = projected is null ? 0 : DynamoValueRules.ItemSize(projected);
+                    var (key, map) = tableKeys[i];
+                    Dictionary<string, DynamoValue>? item = null;
+                    long cachedSize = 0;
+                    if (!full)
+                    {
+                        table.TryGetWithSize(key, out item, out cachedSize);
+                    }
+
+                    var projected = item is null ? null : hasProjection ? Project(item, projection, keys.AttributesToGet) : item;
+                    var size = projected is null ? 0 : hasProjection ? DynamoValueRules.ItemSize(projected) : cachedSize;
                     if (full || (processed > 0 && bytes + size > MaxBatchGetResponseBytes))
                     {
                         // Past what one response carries: the key is left for the caller to retry.
                         full = true;
-                        withheld.Add(map);
+                        (withheld ??= []).Add(map);
                         continue;
                     }
 
                     processed++;
                     bytes += size;
-                    units += ReadUnits(table.BilledSize(item), keys.ConsistentRead ?? false);
+                    if (wantsCapacity)
+                    {
+                        units += ReadUnits(table.BilledSize(item, cachedSize), consistent);
+                    }
+
                     if (projected is not null)
                     {
                         found.Add(projected);
@@ -114,7 +157,7 @@ internal sealed partial class InternalDynamoDbClient
                 }
 
                 responses[requestName] = found;
-                if (withheld.Count > 0)
+                if (withheld is { Count: > 0 })
                 {
                     unprocessed[requestName] = new KeysAndAttributes
                     {
@@ -126,9 +169,9 @@ internal sealed partial class InternalDynamoDbClient
                     };
                 }
 
-                if (Consumed(request.ReturnConsumedCapacity, table, units, write: false) is { } consumed)
+                if (wantsCapacity && Consumed(request.ReturnConsumedCapacity, table, units, write: false) is { } consumed)
                 {
-                    capacity.Add(consumed);
+                    capacity!.Add(consumed);
                 }
 
                 Record("BatchGetItem", table.Arn);
@@ -138,126 +181,300 @@ internal sealed partial class InternalDynamoDbClient
             {
                 Responses = responses,
                 UnprocessedKeys = unprocessed,
-                ConsumedCapacity = capacity.Count > 0 ? capacity : null,
+                ConsumedCapacity = capacity is { Count: > 0 } ? capacity : null,
             });
+        }
+    }
+
+    private (string RequestName, string Name, KeysAndAttributes Request, IReadOnlyList<DocumentPath>? Projection) PlanBatchGetTable(string tableName, KeysAndAttributes keys)
+    {
+        IReadOnlyList<DocumentPath>? projection = null;
+        if (keys.ExpressionAttributeNames is not null || keys.ProjectionExpression is not null)
+        {
+            var attributes = ReadAttributes(keys.ExpressionAttributeNames, null, keys.ProjectionExpression);
+            if (keys.ProjectionExpression is not null)
+            {
+                projection = ExpressionParser.ParseProjection(keys.ProjectionExpression, attributes);
+            }
+        }
+
+        CheckAttributesToGet(keys.AttributesToGet);
+        if (keys.Keys is { Count: > 0 } keyList)
+        {
+            // Fast duplicate key check: hash each key map by its attribute count and values to avoid O(N^2) scans.
+#if NET
+            var seen = keyList.Count > 4 ? new HashSet<Dictionary<string, DynamoValue>>(keyList.Count, AttributeMapComparer.Instance) : null;
+#else
+            var seen = keyList.Count > 4 ? new HashSet<Dictionary<string, DynamoValue>>(AttributeMapComparer.Instance) : null;
+#endif
+            for (var i = 0; i < keyList.Count; i++)
+            {
+                var key = keyList[i];
+                CheckKeyValues(key, enveloped: false);
+                if (seen is not null)
+                {
+                    if (!seen.Add(key))
+                    {
+                        throw DynamoDbErrors.Validation("Provided list of item keys contains duplicates");
+                    }
+                }
+                else
+                {
+                    for (var j = 0; j < i; j++)
+                    {
+                        if (SameAttributes(keyList[j], key))
+                        {
+                            throw DynamoDbErrors.Validation("Provided list of item keys contains duplicates");
+                        }
+                    }
+                }
+            }
+        }
+
+        return (tableName, TableName(tableName), keys, projection);
+    }
+
+    private sealed class AttributeMapComparer : IEqualityComparer<Dictionary<string, DynamoValue>>
+    {
+        public static readonly AttributeMapComparer Instance = new();
+
+        public bool Equals(Dictionary<string, DynamoValue>? x, Dictionary<string, DynamoValue>? y) =>
+            ReferenceEquals(x, y) || (x is not null && y is not null && SameAttributes(x, y));
+
+        public int GetHashCode(Dictionary<string, DynamoValue> obj)
+        {
+            var hash = obj.Count;
+            foreach (var entry in obj)
+            {
+                // Order-independent hash across key entries.
+                hash ^= unchecked((StringComparer.Ordinal.GetHashCode(entry.Key) * 397) ^ entry.Value.GetHashCode());
+            }
+
+            return hash;
         }
     }
 
     public Task<BatchWriteItemResponse> BatchWriteItemAsync(BatchWriteItemRequest request, CancellationToken cancellationToken = default)
     {
         var requestItems = request.RequestItems!;
-        if (requestItems.Values.Sum(r => r.Count) > MaxBatchWriteRequests)
+        var totalRequests = 0;
+        foreach (var r in requestItems.Values)
+        {
+            totalRequests += r.Count;
+        }
+
+        if (totalRequests > MaxBatchWriteRequests)
         {
             throw DynamoDbErrors.Validation("Too many items requested for the BatchWriteItem call");
         }
 
         // A table keyed twice (by its name and by its ARN) is written from one entry only, the
         // last, though both entries count toward the limit above and are validated.
-        var applied = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var tableName in requestItems.Keys)
+        Dictionary<string, string>? applied = null;
+        if (requestItems.Count > 1)
         {
-            applied[TableName(tableName)] = tableName;
+            applied = new Dictionary<string, string>(requestItems.Count, StringComparer.Ordinal);
+            foreach (var tableName in requestItems.Keys)
+            {
+                applied[TableName(tableName)] = tableName;
+            }
         }
 
-        var writes = new List<(string Name, Dictionary<string, DynamoValue>? Item, Dictionary<string, DynamoValue>? Written, Dictionary<string, DynamoValue>? Key)>();
+        var writes = new List<(string Name, Dictionary<string, DynamoValue>? Item, long ItemSize, Dictionary<string, DynamoValue>? Written, Dictionary<string, DynamoValue>? Key)>(totalRequests);
+        string? singleTableAsWritten = null;
+        string? singleTableNormalized = null;
         foreach (var (tableName, requests) in requestItems)
         {
-            var apply = string.Equals(applied[TableName(tableName)], tableName, StringComparison.Ordinal);
-            foreach (var write in requests)
+            var normalized = TableName(tableName);
+            if (requestItems.Count == 1)
             {
+                singleTableAsWritten = tableName;
+                singleTableNormalized = normalized;
+            }
+
+            var apply = applied is null || string.Equals(applied[normalized], tableName, StringComparison.Ordinal);
+            for (var i = 0; i < requests.Count; i++)
+            {
+                var write = requests[i];
                 if ((write.PutRequest is null) == (write.DeleteRequest is null))
                 {
                     throw DynamoDbErrors.Validation("Supplied AttributeValue has more than one datatypes set, must contain exactly one of the supported datatypes");
                 }
 
                 // What BatchWriteItem refuses about one request's item it states bare.
-                var item = write.PutRequest is { Item: { } putItem }
-                    ? InElement(() =>
-                    {
-                        CheckMapKeysNotEmpty(putItem);
-                        return CanonicalItem(putItem);
-                    })
-                    : null;
+                Dictionary<string, DynamoValue>? item = null;
+                long itemSize = 0;
+                if (write.PutRequest is { Item: { } putItem })
+                {
+                    (item, itemSize) = PrepareBatchPutItem(putItem);
+                }
+
                 if (apply)
                 {
-                    writes.Add((TableName(tableName), item, write.PutRequest?.Item, write.DeleteRequest?.Key));
+                    writes.Add((normalized, item, itemSize, write.PutRequest?.Item, write.DeleteRequest?.Key));
                 }
             }
         }
 
         lock (Store.Gate)
         {
-            var planned = new List<(DynamoTable Table, DynamoKey Key, Dictionary<string, DynamoValue>? Item)>();
-            foreach (var (name, canonical, written, key) in writes)
+            var planned = new List<(DynamoTable Table, DynamoKey Key, Dictionary<string, DynamoValue>? Item, long ItemSize)>(writes.Count);
+            var singleTable = requestItems.Count == 1 && writes.Count > 0 ? ActiveTable(singleTableNormalized!) : null;
+#if NET
+            var seenSingleKeys = singleTable is not null && writes.Count > 4 ? new HashSet<DynamoKey>(writes.Count) : null;
+            var seenMultiKeys = singleTable is null && writes.Count > 4 ? new HashSet<(DynamoTable, DynamoKey)>(writes.Count) : null;
+#else
+            var seenSingleKeys = singleTable is not null && writes.Count > 4 ? new HashSet<DynamoKey>() : null;
+            var seenMultiKeys = singleTable is null && writes.Count > 4 ? new HashSet<(DynamoTable, DynamoKey)>() : null;
+#endif
+
+            for (var i = 0; i < writes.Count; i++)
             {
-                var table = ActiveTable(name);
-                var item = canonical is null ? null : WithVectorsAsWritten(table, canonical, written!);
+                var (name, canonical, itemSize, written, key) = writes[i];
+                var table = singleTable ?? ActiveTable(name);
+                var item = canonical;
+                if (item is not null && table.VectorIndexes.Count > 0)
+                {
+                    item = WithVectorsAsWritten(table, item, written!);
+                    itemSize = DynamoValueRules.ItemSize(item);
+                }
+
                 DynamoKey tableKey;
                 if (item is not null)
                 {
                     CheckIndexKeys(table, item, update: false);
                     tableKey = KeyFromItem(table, item, batch: true);
-                    CheckLocalIndexEntrySizes(table, item);
+                    CheckLocalIndexEntrySizes(table, item, itemSize);
                 }
                 else
                 {
                     tableKey = KeyFromKeyMap(table, key!);
                 }
 
-                if (planned.Any(p => ReferenceEquals(p.Table, table) && p.Key.Equals(tableKey)))
+                if (seenSingleKeys is not null)
                 {
-                    throw DynamoDbErrors.Validation("Provided list of item keys contains duplicates");
+                    if (!seenSingleKeys.Add(tableKey))
+                    {
+                        throw DynamoDbErrors.Validation("Provided list of item keys contains duplicates");
+                    }
+                }
+                else if (seenMultiKeys is not null)
+                {
+                    if (!seenMultiKeys.Add((table, tableKey)))
+                    {
+                        throw DynamoDbErrors.Validation("Provided list of item keys contains duplicates");
+                    }
+                }
+                else
+                {
+                    for (var j = 0; j < planned.Count; j++)
+                    {
+                        if (ReferenceEquals(planned[j].Table, table) && planned[j].Key.Equals(tableKey))
+                        {
+                            throw DynamoDbErrors.Validation("Provided list of item keys contains duplicates");
+                        }
+                    }
                 }
 
-                planned.Add((table, tableKey, item));
+                planned.Add((table, tableKey, item, itemSize));
             }
 
-            var units = new Dictionary<DynamoTable, (double Table, Dictionary<string, double> Indexes)>();
-            var vectorBytes = new Dictionary<DynamoTable, Dictionary<string, double>>();
-            var metrics = new Dictionary<string, List<ItemCollectionMetrics>>(StringComparer.Ordinal);
-            foreach (var (table, key, item) in planned)
+            var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
+            var wantsMetrics = request.ReturnItemCollectionMetrics == "SIZE";
+            Dictionary<DynamoTable, (double Table, Dictionary<string, double>? Indexes)>? units = wantsCapacity ? new() : null;
+            Dictionary<DynamoTable, Dictionary<string, double>>? vectorBytes = wantsCapacity ? new() : null;
+            Dictionary<string, List<ItemCollectionMetrics>>? metrics = wantsMetrics ? new(StringComparer.Ordinal) : null;
+
+            for (var i = 0; i < planned.Count; i++)
             {
-                var old = table.Get(key);
-                var change = item is not null ? table.Put(key, item) : table.Delete(key);
+                var (table, key, item, itemSize) = planned[i];
+                table.TryGetWithSize(key, out var old, out var oldSize);
+                var change = item is not null ? table.Put(key, item, itemSize) : table.Delete(key);
                 if (item is not null || old is not null)
                 {
                     Changed(table, change);
                 }
 
-                var (tableUnits, indexUnits) = units.TryGetValue(table, out var sum) ? sum : (0.0, new Dictionary<string, double>(StringComparer.Ordinal));
-                tableUnits += WriteUnits(table, old, item);
-                foreach (var (index, cost) in IndexWriteUnits(table, old, item))
+                if (wantsCapacity)
                 {
-                    indexUnits[index] = indexUnits.TryGetValue(index, out var running) ? running + cost : cost;
+                    var (tableUnits, indexUnits) = units!.TryGetValue(table, out var sum) ? sum : (0.0, null);
+                    tableUnits += WriteUnits(Math.Max(table.BilledSize(old, oldSize), item is null ? 0 : table.BilledSize(item, itemSize)));
+                    if (IndexWriteUnits(table, old, item) is { Count: > 0 } perIndex)
+                    {
+                        indexUnits ??= new Dictionary<string, double>(StringComparer.Ordinal);
+                        foreach (var (index, cost) in perIndex)
+                        {
+                            indexUnits[index] = indexUnits.TryGetValue(index, out var running) ? running + cost : cost;
+                        }
+                    }
+
+                    if (table.VectorIndexes.Count > 0)
+                    {
+                        AddVectorWriteBytes(vectorBytes!, table, old, item);
+                    }
+
+                    units[table] = (tableUnits, indexUnits);
                 }
 
-                AddVectorWriteBytes(vectorBytes, table, old, item);
-
-                units[table] = (tableUnits, indexUnits);
-                if (CollectionMetrics(request.ReturnItemCollectionMetrics, table, key) is { } metric)
+                if (wantsMetrics && CollectionMetrics(request.ReturnItemCollectionMetrics, table, key) is { } metric)
                 {
-                    AddCollectionMetric(metrics, table, metric);
+                    AddCollectionMetric(metrics!, table, metric);
                 }
 
                 Record("BatchWriteItem", table.Arn);
             }
 
-            var capacity = units.Select(u => Consumed(request.ReturnConsumedCapacity, u.Key, u.Value.Table, write: true, u.Value.Indexes, vectorBytes: vectorBytes.TryGetValue(u.Key, out var vectors) ? vectors : null)).Where(c => c is not null).Select(c => c!).ToList();
-
-            // Capacity is reported under the table's key as the request wrote it (name or ARN).
-            foreach (var consumed in capacity)
+            List<ConsumedCapacity>? capacity = null;
+            if (wantsCapacity && units!.Count > 0)
             {
-                if (consumed.TableName is { } tableName && applied.TryGetValue(tableName, out var asWritten))
+                capacity = new List<ConsumedCapacity>(units.Count);
+                foreach (var u in units)
                 {
-                    consumed.TableName = asWritten;
+                    if (Consumed(request.ReturnConsumedCapacity, u.Key, u.Value.Table, write: true, u.Value.Indexes, vectorBytes: vectorBytes!.TryGetValue(u.Key, out var vectors) ? vectors : null) is { } consumed)
+                    {
+                        if (consumed.TableName is { } tableName)
+                        {
+                            if (applied is not null && applied.TryGetValue(tableName, out var asWritten))
+                            {
+                                consumed.TableName = asWritten;
+                            }
+                            else if (singleTableAsWritten is not null && string.Equals(tableName, singleTableNormalized, StringComparison.Ordinal))
+                            {
+                                consumed.TableName = singleTableAsWritten;
+                            }
+                        }
+
+                        capacity.Add(consumed);
+                    }
                 }
             }
+
             return Task.FromResult(new BatchWriteItemResponse
             {
                 UnprocessedItems = new Dictionary<string, List<WriteRequest>>(StringComparer.Ordinal),
-                ItemCollectionMetrics = request.ReturnItemCollectionMetrics == "SIZE" ? metrics : null,
-                ConsumedCapacity = capacity.Count > 0 ? capacity : null,
+                ItemCollectionMetrics = wantsMetrics ? metrics : null,
+                ConsumedCapacity = capacity is { Count: > 0 } ? capacity : null,
             });
+        }
+    }
+
+    private static (Dictionary<string, DynamoValue> Item, long Size) PrepareBatchPutItem(Dictionary<string, DynamoValue> putItem)
+    {
+        try
+        {
+            CheckMapKeysNotEmpty(putItem);
+            var item = CanonicalItem(putItem, sized: false, reuseIfUnchanged: true);
+            var size = DynamoValueRules.ItemSize(item);
+            if (size > DynamoValueRules.MaxItemBytes)
+            {
+                throw DynamoDbErrors.Validation(DynamoValueRules.ItemSizeExceeded);
+            }
+
+            return (item, size);
+        }
+        catch (DynamoDbException refusal) when (refusal.ErrorCode == "ValidationException" && refusal.Message.StartsWith(EnvelopePrefix, StringComparison.Ordinal))
+        {
+            throw DynamoDbErrors.Validation(refusal.Message[EnvelopePrefix.Length..]);
         }
     }
 
@@ -276,32 +493,54 @@ internal sealed partial class InternalDynamoDbClient
     }
 
     /// <summary>BatchWriteItem refuses a map, at any depth of an item, that holds an attribute with an empty name.</summary>
-    private static void CheckMapKeysNotEmpty(IReadOnlyDictionary<string, DynamoValue> map)
+    private static void CheckMapKeysNotEmpty(Dictionary<string, DynamoValue> map)
     {
-        foreach (var value in map.Values)
+        foreach (var entry in map)
         {
-            Check(value);
+            Check(entry.Value);
         }
 
         static void Check(DynamoValue value)
         {
             if (value.Type == DynamoType.M)
             {
-                if (value.M.Keys.Any(k => k.Length == 0))
+                if (value.M is Dictionary<string, DynamoValue> dict)
                 {
-                    throw DynamoDbErrors.Validation("Empty attribute name");
-                }
+                    foreach (var entry in dict)
+                    {
+                        if (entry.Key.Length == 0)
+                        {
+                            throw DynamoDbErrors.Validation("Empty attribute name");
+                        }
+                    }
 
-                foreach (var nested in value.M.Values)
+                    foreach (var entry in dict)
+                    {
+                        Check(entry.Value);
+                    }
+                }
+                else
                 {
-                    Check(nested);
+                    foreach (var entry in value.M)
+                    {
+                        if (entry.Key.Length == 0)
+                        {
+                            throw DynamoDbErrors.Validation("Empty attribute name");
+                        }
+                    }
+
+                    foreach (var entry in value.M)
+                    {
+                        Check(entry.Value);
+                    }
                 }
             }
             else if (value.Type == DynamoType.L)
             {
-                foreach (var nested in value.L)
+                var list = value.L;
+                for (var i = 0; i < list.Count; i++)
                 {
-                    Check(nested);
+                    Check(list[i]);
                 }
             }
         }
@@ -316,7 +555,7 @@ internal sealed partial class InternalDynamoDbClient
         }
 
         // Every element's own members are checked before any table is looked up.
-        var plans = new List<(Get Get, string Name, IReadOnlyList<DocumentPath>? Projection)>();
+        var plans = new List<(Get Get, string Name, IReadOnlyList<DocumentPath>? Projection)>(items.Count);
         for (var i = 0; i < items.Count; i++)
         {
             var get = items[i].Get!;
@@ -334,32 +573,49 @@ internal sealed partial class InternalDynamoDbClient
 
         lock (Store.Gate)
         {
-            var resolved = new List<(DynamoTable Table, DynamoKey Key, IReadOnlyList<DocumentPath>? Projection)>();
+            var resolved = new List<(DynamoTable Table, DynamoKey Key, IReadOnlyList<DocumentPath>? Projection)>(plans.Count);
             for (var i = 0; i < plans.Count; i++)
             {
                 var (get, name, projection) = plans[i];
                 var table = ActiveTable(name);
                 CheckKeyValuesNotEmpty(table, get.Key!);
                 CheckKeyNumbers(get.Key!);
-                var key = CancelledBy(i, plans.Count, () => KeyFromKeyMap(table, get.Key!, enveloped: false));
-                if (resolved.Any(r => ReferenceEquals(r.Table, table) && r.Key.Equals(key)))
+                DynamoKey key;
+                try
                 {
-                    throw DynamoDbErrors.Validation(MultipleOperationsOnOneItem);
+                    key = KeyFromKeyMap(table, get.Key!, enveloped: false);
+                }
+                catch (DynamoDbException refusal) when (refusal.ErrorCode == "ValidationException")
+                {
+                    throw CancelTransactionAt(i, plans.Count, refusal.Message);
+                }
+
+                for (var j = 0; j < resolved.Count; j++)
+                {
+                    if (ReferenceEquals(resolved[j].Table, table) && resolved[j].Key.Equals(key))
+                    {
+                        throw DynamoDbErrors.Validation(MultipleOperationsOnOneItem);
+                    }
                 }
 
                 resolved.Add((table, key, projection));
             }
 
-            var responses = new List<ItemResponse>();
-            var units = new Dictionary<DynamoTable, double>();
+            var responses = new List<ItemResponse>(resolved.Count);
+            var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
+            Dictionary<DynamoTable, double>? units = wantsCapacity ? new() : null;
             var payload = 0L;
-            foreach (var (table, key, projection) in resolved)
+            for (var i = 0; i < resolved.Count; i++)
             {
-                var item = table.Get(key);
-                var projected = item is null ? null : NonEmpty(Project(item, projection, null));
-                payload += projected is null ? 0 : DynamoValueRules.ItemSize(projected);
+                var (table, key, projection) = resolved[i];
+                table.TryGetWithSize(key, out var item, out var cachedSize);
+                var projected = item is null ? null : projection is null ? NonEmpty(item) : NonEmpty(Project(item, projection, null));
+                payload += projected is null ? 0 : projection is null ? cachedSize : DynamoValueRules.ItemSize(projected);
                 responses.Add(new ItemResponse { Item = projected });
-                units[table] = (units.TryGetValue(table, out var running) ? running : 0) + ReadUnits(table.BilledSize(item), consistent: true, transactional: true);
+                if (wantsCapacity)
+                {
+                    units![table] = (units.TryGetValue(table, out var running) ? running : 0) + ReadUnits(table.BilledSize(item, cachedSize), consistent: true, transactional: true);
+                }
             }
 
             if (payload > MaxTransactionPayloadBytes)
@@ -367,16 +623,28 @@ internal sealed partial class InternalDynamoDbClient
                 throw DynamoDbErrors.Validation("Payload in response is too large.");
             }
 
-            foreach (var (table, _, _) in resolved)
+            for (var i = 0; i < resolved.Count; i++)
             {
-                Record("TransactGetItems", table.Arn);
+                Record("TransactGetItems", resolved[i].Table.Arn);
             }
 
-            var capacity = units.Select(u => Consumed(request.ReturnConsumedCapacity, u.Key, u.Value, write: false, transactional: true)).Where(c => c is not null).Select(c => c!).ToList();
+            List<ConsumedCapacity>? capacity = null;
+            if (wantsCapacity && units!.Count > 0)
+            {
+                capacity = new List<ConsumedCapacity>(units.Count);
+                foreach (var u in units)
+                {
+                    if (Consumed(request.ReturnConsumedCapacity, u.Key, u.Value, write: false, transactional: true) is { } consumed)
+                    {
+                        capacity.Add(consumed);
+                    }
+                }
+            }
+
             return Task.FromResult(new TransactGetItemsResponse
             {
                 Responses = responses,
-                ConsumedCapacity = capacity.Count > 0 ? capacity : null,
+                ConsumedCapacity = capacity is { Count: > 0 } ? capacity : null,
             });
         }
     }
@@ -386,6 +654,7 @@ internal sealed partial class InternalDynamoDbClient
         string Name,
         Dictionary<string, DynamoValue>? Key,
         Dictionary<string, DynamoValue>? Item,
+        long ItemSize,
         ExpressionCondition? Condition,
         string? ReturnValuesOnConditionCheckFailure,
         UpdateProgram? Update,
@@ -405,8 +674,12 @@ internal sealed partial class InternalDynamoDbClient
         /// <summary>The item before the transaction.</summary>
         public Dictionary<string, DynamoValue>? Old { get; init; }
 
+        public long OldSize { get; init; }
+
         /// <summary>The item a Put or Update leaves.</summary>
         public Dictionary<string, DynamoValue>? After { get; init; }
+
+        public long AfterSize { get; init; }
 
         public bool Delete { get; init; }
 
@@ -429,13 +702,15 @@ internal sealed partial class InternalDynamoDbClient
 
         // Every element's own members are checked, in request order, before any table is looked up,
         // so which defect a malformed transaction is refused for doesn't depend on the tables.
-        var actions = new List<TransactAction>();
+        var actions = new List<TransactAction>(items.Count);
+        var payload = 0L;
         for (var i = 0; i < items.Count; i++)
         {
-            actions.Add(ParseTransactAction(items[i], i));
+            var action = ParseTransactAction(items[i], i);
+            payload += action.ItemSize;
+            actions.Add(action);
         }
 
-        var payload = actions.Sum(a => a.Item is null ? 0 : DynamoValueRules.ItemSize(a.Item));
         if (payload > MaxTransactionPayloadBytes)
         {
             throw DynamoDbErrors.Validation($"Transaction payload size cannot exceed 4MB. Payload Size: {payload.ToString(CultureInfo.InvariantCulture)}");
@@ -443,17 +718,39 @@ internal sealed partial class InternalDynamoDbClient
 
         lock (Store.Gate)
         {
-            var now = _cloud.TimeProvider.GetUtcNow();
+            var now = request.ClientRequestToken is not null ? _cloud.TimeProvider.GetUtcNow() : default;
             string? fingerprint = null;
             if (request.ClientRequestToken is { } token)
             {
-                foreach (var expired in Store.TransactionTokens.Where(t => t.Value.ExpiresAt <= now).Select(t => t.Key).ToList())
+                if (Store.TransactionTokens.Count > 0 && now >= Store.EarliestTransactionTokenExpiry)
                 {
-                    Store.TransactionTokens.Remove(expired);
+                    List<string>? expiredKeys = null;
+                    var earliest = DateTimeOffset.MaxValue;
+                    foreach (var entry in Store.TransactionTokens)
+                    {
+                        if (entry.Value.ExpiresAt <= now)
+                        {
+                            (expiredKeys ??= []).Add(entry.Key);
+                        }
+                        else if (entry.Value.ExpiresAt < earliest)
+                        {
+                            earliest = entry.Value.ExpiresAt;
+                        }
+                    }
+
+                    if (expiredKeys is not null)
+                    {
+                        for (var i = 0; i < expiredKeys.Count; i++)
+                        {
+                            Store.TransactionTokens.Remove(expiredKeys[i]);
+                        }
+                    }
+
+                    Store.EarliestTransactionTokenExpiry = earliest;
                 }
 
                 // The options that choose what the response reports are part of the request a token stands for.
-                fingerprint = string.Join("|", items.Select(i => i.ToString())) + "|" + request.ReturnConsumedCapacity + "|" + request.ReturnItemCollectionMetrics;
+                fingerprint = ComputeTransactWriteFingerprint(request);
                 if (Store.TransactionTokens.TryGetValue(token, out var remembered))
                 {
                     if (!string.Equals(remembered.RequestFingerprint, fingerprint, StringComparison.Ordinal))
@@ -467,7 +764,7 @@ internal sealed partial class InternalDynamoDbClient
                 }
             }
 
-            var writes = new List<TransactWrite>();
+            var writes = new List<TransactWrite>(actions.Count);
             for (var i = 0; i < actions.Count; i++)
             {
                 writes.Add(PrepareTransactWrite(actions[i], i, actions.Count, writes));
@@ -475,27 +772,45 @@ internal sealed partial class InternalDynamoDbClient
 
             // Every condition is read against the items as they stood before the transaction; one
             // that fails cancels the whole transaction.
-            var reasons = new List<CancellationReason>();
-            foreach (var write in writes)
+            List<CancellationReason>? reasons = null;
+            for (var i = 0; i < writes.Count; i++)
             {
-                var holds = write.Condition is null || InElement(() => write.Condition.Evaluate(write.Old));
-                reasons.Add(!holds
-                    ? new CancellationReason("ConditionalCheckFailed", DynamoDbConditionalCheckFailedException.DefaultMessage, write.ReturnValuesOnConditionCheckFailure == "ALL_OLD" ? write.Old : null)
-                    : write.UpdateFailure is { } failure
-                        ? new CancellationReason("ValidationError", failure)
-                        : CancellationReason.None);
+                var write = writes[i];
+                var holds = write.Condition is null || EvaluateConditionInElement(write.Condition, write.Old);
+                if (!holds || write.UpdateFailure is not null)
+                {
+                    if (reasons is null)
+                    {
+                        reasons = new List<CancellationReason>(writes.Count);
+                        for (var j = 0; j < i; j++)
+                        {
+                            reasons.Add(CancellationReason.None);
+                        }
+                    }
+
+                    reasons.Add(!holds
+                        ? new CancellationReason("ConditionalCheckFailed", DynamoDbConditionalCheckFailedException.DefaultMessage, write.ReturnValuesOnConditionCheckFailure == "ALL_OLD" ? write.Old : null)
+                        : new CancellationReason("ValidationError", write.UpdateFailure));
+                }
+                else if (reasons is not null)
+                {
+                    reasons.Add(CancellationReason.None);
+                }
             }
 
-            if (reasons.Any(r => r.Code != "None"))
+            if (reasons is not null)
             {
                 throw new DynamoDbTransactionCanceledException(reasons);
             }
 
-            var units = new Dictionary<DynamoTable, (double Table, Dictionary<string, double> Indexes)>();
-            var vectorBytes = new Dictionary<DynamoTable, Dictionary<string, double>>();
-            var metrics = new Dictionary<string, List<ItemCollectionMetrics>>(StringComparer.Ordinal);
-            foreach (var write in writes)
+            var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
+            var wantsMetrics = request.ReturnItemCollectionMetrics == "SIZE";
+            Dictionary<DynamoTable, (double Table, Dictionary<string, double>? Indexes)>? units = wantsCapacity ? new() : null;
+            Dictionary<DynamoTable, Dictionary<string, double>>? vectorBytes = wantsCapacity ? new() : null;
+            Dictionary<string, List<ItemCollectionMetrics>>? metrics = wantsMetrics ? new(StringComparer.Ordinal) : null;
+            for (var i = 0; i < writes.Count; i++)
             {
+                var write = writes[i];
                 if (write.Delete)
                 {
                     if (write.Old is not null)
@@ -505,43 +820,103 @@ internal sealed partial class InternalDynamoDbClient
                 }
                 else if (write.After is { } item)
                 {
-                    Changed(write.Table, write.Table.Put(write.Key, item));
+                    Changed(write.Table, write.Table.Put(write.Key, item, write.AfterSize));
                 }
 
-                var (tableUnits, indexUnits) = units.TryGetValue(write.Table, out var sum) ? sum : (0.0, new Dictionary<string, double>(StringComparer.Ordinal));
-                tableUnits += write.Check
-                    ? ReadUnits(write.Table.BilledSize(write.Old), consistent: true, transactional: true)
-                    : WriteUnits(write.Table, write.Old, write.After, transactional: true);
-                if (!write.Check)
+                if (wantsCapacity)
                 {
-                    // Index entries are written once the transaction commits, at the standard rate.
-                    foreach (var (index, cost) in IndexWriteUnits(write.Table, write.Old, write.Delete ? null : write.After))
+                    var (tableUnits, indexUnits) = units!.TryGetValue(write.Table, out var sum) ? sum : (0.0, null);
+                    tableUnits += write.Check
+                        ? ReadUnits(write.Table.BilledSize(write.Old, write.OldSize), consistent: true, transactional: true)
+                        : WriteUnits(Math.Max(write.Table.BilledSize(write.Old, write.OldSize), write.After is null ? 0 : write.Table.BilledSize(write.After, write.AfterSize)), transactional: true);
+                    if (!write.Check)
                     {
-                        indexUnits[index] = (indexUnits.TryGetValue(index, out var indexSum) ? indexSum : 0) + cost;
+                        // Index entries are written once the transaction commits, at the standard rate.
+                        if (IndexWriteUnits(write.Table, write.Old, write.Delete ? null : write.After) is { Count: > 0 } perIndex)
+                        {
+                            indexUnits ??= new Dictionary<string, double>(StringComparer.Ordinal);
+                            foreach (var (index, cost) in perIndex)
+                            {
+                                indexUnits[index] = (indexUnits.TryGetValue(index, out var indexSum) ? indexSum : 0) + cost;
+                            }
+                        }
+
+                        if (write.Table.VectorIndexes.Count > 0)
+                        {
+                            AddVectorWriteBytes(vectorBytes!, write.Table, write.Old, write.Delete ? null : write.After);
+                        }
                     }
 
-                    AddVectorWriteBytes(vectorBytes, write.Table, write.Old, write.Delete ? null : write.After);
-                    if (CollectionMetrics(request.ReturnItemCollectionMetrics, write.Table, write.Key) is { } metric)
-                    {
-                        AddCollectionMetric(metrics, write.Table, metric);
-                    }
+                    units[write.Table] = (tableUnits, indexUnits);
                 }
 
-                units[write.Table] = (tableUnits, indexUnits);
+                if (wantsMetrics && !write.Check && CollectionMetrics(request.ReturnItemCollectionMetrics, write.Table, write.Key) is { } metric)
+                {
+                    AddCollectionMetric(metrics!, write.Table, metric);
+                }
+
                 Record("TransactWriteItems", write.Table.Arn);
             }
 
             if (request.ClientRequestToken is { } requestToken)
             {
-                Store.TransactionTokens[requestToken] = new DynamoTransactionToken(fingerprint!, now + TransactionTokenLifetime);
+                var expiresAt = now + TransactionTokenLifetime;
+                Store.TransactionTokens[requestToken] = new DynamoTransactionToken(fingerprint!, expiresAt);
+                if (expiresAt < Store.EarliestTransactionTokenExpiry)
+                {
+                    Store.EarliestTransactionTokenExpiry = expiresAt;
+                }
             }
 
-            var capacity = units.Select(u => Consumed(request.ReturnConsumedCapacity, u.Key, u.Value.Table, write: true, u.Value.Indexes, transactional: true, vectorBytes.TryGetValue(u.Key, out var vectors) ? vectors : null)).Where(c => c is not null).Select(c => c!).ToList();
+            List<ConsumedCapacity>? capacity = null;
+            if (wantsCapacity && units!.Count > 0)
+            {
+                capacity = new List<ConsumedCapacity>(units.Count);
+                foreach (var u in units)
+                {
+                    if (Consumed(request.ReturnConsumedCapacity, u.Key, u.Value.Table, write: true, u.Value.Indexes, transactional: true, vectorBytes!.TryGetValue(u.Key, out var vectors) ? vectors : null) is { } consumed)
+                    {
+                        capacity.Add(consumed);
+                    }
+                }
+            }
+
             return Task.FromResult(new TransactWriteItemsResponse
             {
-                ConsumedCapacity = capacity.Count > 0 ? capacity : null,
-                ItemCollectionMetrics = metrics.Count > 0 ? metrics : null,
+                ConsumedCapacity = capacity is { Count: > 0 } ? capacity : null,
+                ItemCollectionMetrics = metrics is { Count: > 0 } ? metrics : null,
             });
+        }
+    }
+
+    private static string ComputeTransactWriteFingerprint(TransactWriteItemsRequest request)
+    {
+        using var buffer = InMemoryAws.Http.PooledArrayBufferWriter.Rent();
+        using (var pooledWriter = InMemoryAws.Http.PooledUtf8JsonWriter.RentRelaxed(buffer.Writer))
+        {
+            InMemoryAws.Http.Handlers.DynamoDbJsonSerializers.Write_TransactWriteItemsInput(pooledWriter.Writer, request);
+            pooledWriter.Writer.Flush();
+        }
+
+#if NET
+        Span<byte> hash = stackalloc byte[32];
+        System.Security.Cryptography.SHA256.HashData(buffer.Writer.WrittenSpan, hash);
+        return Convert.ToBase64String(hash);
+#else
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        return Convert.ToBase64String(sha.ComputeHash(buffer.Writer.WrittenSpan.ToArray()));
+#endif
+    }
+
+    private static bool EvaluateConditionInElement(ExpressionCondition condition, Dictionary<string, DynamoValue>? item)
+    {
+        try
+        {
+            return condition.Evaluate(item);
+        }
+        catch (DynamoDbException refusal) when (refusal.ErrorCode == "ValidationException" && refusal.Message.StartsWith(EnvelopePrefix, StringComparison.Ordinal))
+        {
+            throw DynamoDbErrors.Validation(refusal.Message[EnvelopePrefix.Length..]);
         }
     }
 
@@ -567,27 +942,47 @@ internal sealed partial class InternalDynamoDbClient
         var (member, tableName, names, values, conditionExpression, updateExpression, returnOnFailure) = element;
 
         var name = TransactTableName(tableName!, at, member);
-        return InElement(() =>
+        try
         {
             CheckReturnValuesOnConditionCheckFailure(returnOnFailure);
 
             // A transaction ignores placeholders when its element states no expression to use them in.
             var expressive = conditionExpression is not null || updateExpression is not null;
-            var attributes = Attributes(
-                expressive ? names : null,
-                expressive ? values : null,
-                ("UpdateExpression", updateExpression),
-                ("ConditionExpression", conditionExpression));
-            var update = updateExpression is null ? null : ExpressionParser.ParseUpdate(updateExpression, attributes);
-            var condition = conditionExpression is null ? null : ExpressionParser.ParseCondition("ConditionExpression", conditionExpression, attributes);
+            ExpressionAttributes? attributes = null;
+            if (expressive)
+            {
+                attributes = Attributes(
+                    names,
+                    values,
+                    ("UpdateExpression", updateExpression),
+                    ("ConditionExpression", conditionExpression));
+            }
+
+            var update = updateExpression is null ? null : ExpressionParser.ParseUpdate(updateExpression, attributes!);
+            var condition = conditionExpression is null ? null : ExpressionParser.ParseCondition("ConditionExpression", conditionExpression, attributes!);
+            if (item.Put is { } p)
+            {
+                var canonical = CanonicalItem(p.Item!, sized: false, reuseIfUnchanged: true);
+                var size = DynamoValueRules.ItemSize(canonical);
+                if (size > DynamoValueRules.MaxItemBytes)
+                {
+                    throw DynamoDbErrors.Validation(DynamoValueRules.ItemSizeExceeded);
+                }
+
+                return new TransactAction(name, null, canonical, size, condition, returnOnFailure, null, false);
+            }
+
             return item switch
             {
-                { ConditionCheck: { } c } => new TransactAction(name, c.Key, null, condition, returnOnFailure, null, false),
-                { Put: { } p } => new TransactAction(name, null, CanonicalItem(p.Item!), condition, returnOnFailure, null, false),
-                { Delete: { } d } => new TransactAction(name, d.Key, null, condition, returnOnFailure, null, true),
-                _ => new TransactAction(name, item.Update!.Key, null, condition, returnOnFailure, update, false),
+                { ConditionCheck: { } c } => new TransactAction(name, c.Key, null, 0, condition, returnOnFailure, null, false),
+                { Delete: { } d } => new TransactAction(name, d.Key, null, 0, condition, returnOnFailure, null, true),
+                _ => new TransactAction(name, item.Update!.Key, null, 0, condition, returnOnFailure, update, false),
             };
-        });
+        }
+        catch (DynamoDbException refusal) when (refusal.ErrorCode == "ValidationException" && refusal.Message.StartsWith(EnvelopePrefix, StringComparison.Ordinal))
+        {
+            throw DynamoDbErrors.Validation(refusal.Message[EnvelopePrefix.Length..]);
+        }
     }
 
     /// <summary>
@@ -599,33 +994,64 @@ internal sealed partial class InternalDynamoDbClient
     private TransactWrite PrepareTransactWrite(TransactAction action, int at, int count, List<TransactWrite> earlier)
     {
         var table = ActiveTable(action.Name);
+        var hasIndexes = table.GlobalIndexes.Count > 0 || table.LocalIndexes.Count > 0 || table.VectorIndexes.Count > 0;
         DynamoKey key;
         if (action.Item is { } put)
         {
-            CancelledBy(at, count, () => CheckIndexKeyTypes(table, put));
-            CheckIndexKeyValues(table, put, update: false);
+            if (hasIndexes)
+            {
+                try
+                {
+                    CheckIndexKeyTypes(table, put);
+                }
+                catch (DynamoDbException refusal) when (refusal.ErrorCode == "ValidationException")
+                {
+                    throw CancelTransactionAt(at, count, refusal.Message);
+                }
+
+                CheckIndexKeyValues(table, put, update: false);
+            }
+
             CheckKeyValuesNotEmpty(table, put);
-            key = CancelledBy(at, count, () => KeyFromItem(table, put));
-            CheckLocalIndexEntrySizes(table, put);
+            try
+            {
+                key = KeyFromItem(table, put);
+            }
+            catch (DynamoDbException refusal) when (refusal.ErrorCode == "ValidationException")
+            {
+                throw CancelTransactionAt(at, count, refusal.Message);
+            }
+
+            CheckLocalIndexEntrySizes(table, put, action.ItemSize);
         }
         else
         {
             CheckKeyValuesNotEmpty(table, action.Key!);
             CheckKeyNumbers(action.Key!);
-            key = CancelledBy(at, count, () => KeyFromKeyMap(table, action.Key!, enveloped: false));
+            try
+            {
+                key = KeyFromKeyMap(table, action.Key!, enveloped: false);
+            }
+            catch (DynamoDbException refusal) when (refusal.ErrorCode == "ValidationException")
+            {
+                throw CancelTransactionAt(at, count, refusal.Message);
+            }
         }
 
-        var old = table.Get(key);
+        table.TryGetWithSize(key, out var old, out var oldSize);
         var after = action.Item;
+        var afterSize = action.ItemSize;
         var createsNothing = false;
         string? updateFailure = null;
         if (action.Update is { } update)
         {
-            foreach (var change in update.Actions)
+            var updateActions = update.Actions;
+            for (var i = 0; i < updateActions.Count; i++)
             {
-                if (table.KeySchema.IsKeyAttribute(change.Path.AttributeName))
+                var attrName = updateActions[i].Path.AttributeName;
+                if (table.KeySchema.IsKeyAttribute(attrName))
                 {
-                    CancelledBy(at, count, () => throw DynamoDbErrors.InvalidParameter($"Cannot update attribute {change.Path.AttributeName}. This attribute is part of the key"));
+                    throw CancelTransactionAt(at, count, $"One or more parameter values were invalid: Cannot update attribute {attrName}. This attribute is part of the key");
                 }
             }
 
@@ -641,14 +1067,22 @@ internal sealed partial class InternalDynamoDbClient
             after = updated;
             try
             {
-                InElement(() => update.Apply(updated, itemExists: old is not null));
+                update.Apply(updated, itemExists: old is not null, immutableBefore: old);
             }
-            catch (DynamoDbException refusal) when (refusal.ErrorCode == "ValidationException" && IsStoredItemRefusal(refusal.Message))
+            catch (DynamoDbException refusal) when (refusal.ErrorCode == "ValidationException")
             {
-                // What only the stored item makes wrong (an operand of the wrong type, a path
-                // through a scalar) cancels the transaction with this element's own reason, once
-                // its condition is known to hold.
-                updateFailure = refusal.Message;
+                var message = refusal.Message.StartsWith(EnvelopePrefix, StringComparison.Ordinal) ? refusal.Message[EnvelopePrefix.Length..] : refusal.Message;
+                if (IsStoredItemRefusal(message))
+                {
+                    // What only the stored item makes wrong (an operand of the wrong type, a path
+                    // through a scalar) cancels the transaction with this element's own reason, once
+                    // its condition is known to hold.
+                    updateFailure = message;
+                }
+                else
+                {
+                    throw DynamoDbErrors.Validation(message);
+                }
             }
         }
 
@@ -660,23 +1094,70 @@ internal sealed partial class InternalDynamoDbClient
                 throw DynamoDbErrors.Validation(DynamoValueRules.NestingExceeded);
             }
 
-            CancelledBy(at, count, () => DynamoValueRules.CheckItemLimits(updated, DynamoValueRules.UpdateItemSizeExceeded));
-            InElement(() => CheckLocalIndexEntrySizes(table, updated, DynamoValueRules.UpdateItemSizeExceeded));
-            CancelledBy(at, count, () => CheckIndexKeyTypes(table, updated));
-            CheckIndexKeyValues(table, updated, update: true);
+            afterSize = DynamoValueRules.ItemSize(updated);
+            if (afterSize > DynamoValueRules.MaxItemBytes)
+            {
+                throw CancelTransactionAt(at, count, DynamoValueRules.UpdateItemSizeExceeded);
+            }
+
+            if (table.LocalIndexes.Count > 0)
+            {
+                try
+                {
+                    CheckLocalIndexEntrySizes(table, updated, afterSize, DynamoValueRules.UpdateItemSizeExceeded);
+                }
+                catch (DynamoDbException refusal) when (refusal.ErrorCode == "ValidationException" && refusal.Message.StartsWith(EnvelopePrefix, StringComparison.Ordinal))
+                {
+                    throw DynamoDbErrors.Validation(refusal.Message[EnvelopePrefix.Length..]);
+                }
+            }
+
+            if (hasIndexes)
+            {
+                try
+                {
+                    CheckIndexKeyTypes(table, updated);
+                }
+                catch (DynamoDbException refusal) when (refusal.ErrorCode == "ValidationException")
+                {
+                    throw CancelTransactionAt(at, count, refusal.Message);
+                }
+
+                CheckIndexKeyValues(table, updated, update: true);
+            }
 
             // As UpdateItem: an update whose every action only takes something away adds no item where there was none.
-            createsNothing = old is null && applied.Actions.Count > 0 && updated.Keys.All(table.KeySchema.IsKeyAttribute);
-            after = createsNothing ? null : updated;
+            if (old is null && applied.Actions.Count > 0)
+            {
+                createsNothing = true;
+                foreach (var attr in updated.Keys)
+                {
+                    if (!table.KeySchema.IsKeyAttribute(attr))
+                    {
+                        createsNothing = false;
+                        break;
+                    }
+                }
+            }
+
+            if (createsNothing)
+            {
+                after = null;
+                afterSize = 0;
+            }
         }
         else if (updateFailure is not null)
         {
             after = null;
+            afterSize = 0;
         }
 
-        if (earlier.Any(w => ReferenceEquals(w.Table, table) && w.Key.Equals(key)))
+        for (var i = 0; i < earlier.Count; i++)
         {
-            throw DynamoDbErrors.Validation(MultipleOperationsOnOneItem);
+            if (ReferenceEquals(earlier[i].Table, table) && earlier[i].Key.Equals(key))
+            {
+                throw DynamoDbErrors.Validation(MultipleOperationsOnOneItem);
+            }
         }
 
         return new TransactWrite
@@ -686,11 +1167,25 @@ internal sealed partial class InternalDynamoDbClient
             Condition = action.Condition,
             ReturnValuesOnConditionCheckFailure = action.ReturnValuesOnConditionCheckFailure,
             Old = old,
+            OldSize = oldSize,
             After = after,
+            AfterSize = afterSize,
             Delete = action.Delete,
             CreatesNothing = createsNothing,
             UpdateFailure = updateFailure,
         };
+    }
+
+    private static DynamoDbTransactionCanceledException CancelTransactionAt(int at, int count, string rawMessage)
+    {
+        var message = rawMessage.StartsWith(EnvelopePrefix, StringComparison.Ordinal) ? rawMessage[EnvelopePrefix.Length..] : rawMessage;
+        var reasons = new List<CancellationReason>(count);
+        for (var i = 0; i < count; i++)
+        {
+            reasons.Add(i == at ? new CancellationReason("ValidationError", message) : CancellationReason.None);
+        }
+
+        return new DynamoDbTransactionCanceledException(reasons);
     }
 
     /// <summary>Whether an update's refusal comes from the stored item it met rather than from the request.</summary>
@@ -732,17 +1227,42 @@ internal sealed partial class InternalDynamoDbClient
     }
 
     /// <summary>Whether two key maps name the same attributes with equal values.</summary>
-    private static bool SameAttributes(Dictionary<string, DynamoValue> a, Dictionary<string, DynamoValue> b) =>
-        a.Count == b.Count && a.All(entry => b.TryGetValue(entry.Key, out var other) && entry.Value.Equals(other));
+    private static bool SameAttributes(Dictionary<string, DynamoValue> a, Dictionary<string, DynamoValue> b)
+    {
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+
+        foreach (var entry in a)
+        {
+            if (!b.TryGetValue(entry.Key, out var other) || !entry.Value.Equals(other))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>Refuses a key whose key attribute holds an empty string or binary, before the key is matched to the schema.</summary>
     private static void CheckKeyValuesNotEmpty(DynamoTable table, Dictionary<string, DynamoValue> map)
     {
-        foreach (var attribute in table.KeySchema.Attributes)
+        var hash = table.KeySchema.Hash;
+        for (var i = 0; i < hash.Count; i++)
         {
-            if (map.TryGetValue(attribute.Name, out var value))
+            if (map.TryGetValue(hash[i].Name, out var value))
             {
-                CheckKeyValueNotEmpty(attribute.Name, value);
+                CheckKeyValueNotEmpty(hash[i].Name, value);
+            }
+        }
+
+        var range = table.KeySchema.Range;
+        for (var i = 0; i < range.Count; i++)
+        {
+            if (map.TryGetValue(range[i].Name, out var value))
+            {
+                CheckKeyValueNotEmpty(range[i].Name, value);
             }
         }
     }

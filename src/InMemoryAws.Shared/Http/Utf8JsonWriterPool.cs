@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace InMemoryAws.Http;
@@ -9,14 +10,27 @@ namespace InMemoryAws.Http;
 /// </summary>
 internal readonly struct PooledUtf8JsonWriter : IDisposable
 {
-    private static readonly JsonWriterOptions Options = new() { SkipValidation = true };
+    private static readonly JsonWriterOptions DefaultOptions = new() { SkipValidation = true };
+    private static readonly JsonWriterOptions RelaxedOptions = new()
+    {
+        SkipValidation = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     [ThreadStatic]
     private static Utf8JsonWriter? t_cached;
 
-    private readonly Utf8JsonWriter _writer;
+    [ThreadStatic]
+    private static Utf8JsonWriter? t_cachedRelaxed;
 
-    private PooledUtf8JsonWriter(Utf8JsonWriter writer) => _writer = writer;
+    private readonly Utf8JsonWriter _writer;
+    private readonly bool _relaxed;
+
+    private PooledUtf8JsonWriter(Utf8JsonWriter writer, bool relaxed)
+    {
+        _writer = writer;
+        _relaxed = relaxed;
+    }
 
     public Utf8JsonWriter Writer => _writer;
 
@@ -27,16 +41,40 @@ internal readonly struct PooledUtf8JsonWriter : IDisposable
         {
             t_cached = null;
             writer.Reset(output);
-            return new PooledUtf8JsonWriter(writer);
+            return new PooledUtf8JsonWriter(writer, relaxed: false);
         }
 
-        return new PooledUtf8JsonWriter(new Utf8JsonWriter(output, Options));
+        return new PooledUtf8JsonWriter(new Utf8JsonWriter(output, DefaultOptions), relaxed: false);
+    }
+
+    /// <summary>
+    /// Rents a writer configured with <see cref="JavaScriptEncoder.UnsafeRelaxedJsonEscaping"/>,
+    /// used by DynamoDB so strings are written as stored without unnecessary HTML escaping.
+    /// </summary>
+    public static PooledUtf8JsonWriter RentRelaxed(IBufferWriter<byte> output)
+    {
+        var writer = t_cachedRelaxed;
+        if (writer is not null)
+        {
+            t_cachedRelaxed = null;
+            writer.Reset(output);
+            return new PooledUtf8JsonWriter(writer, relaxed: true);
+        }
+
+        return new PooledUtf8JsonWriter(new Utf8JsonWriter(output, RelaxedOptions), relaxed: true);
     }
 
     public void Dispose()
     {
         _writer.Reset(NullBufferWriter.Instance);
-        t_cached ??= _writer;
+        if (_relaxed)
+        {
+            t_cachedRelaxed ??= _writer;
+        }
+        else
+        {
+            t_cached ??= _writer;
+        }
     }
 
     private sealed class NullBufferWriter : IBufferWriter<byte>

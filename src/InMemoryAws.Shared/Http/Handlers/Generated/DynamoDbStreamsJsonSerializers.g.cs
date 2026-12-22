@@ -11,13 +11,15 @@ namespace InMemoryAws.Http.Handlers;
 
 internal static partial class DynamoDbStreamsJsonSerializers
 {
-    internal static Dictionary<string, InMemoryAws.DynamoDb.DynamoValue> Read_AttributeMap(JsonElement element)
+    internal static Dictionary<string, InMemoryAws.DynamoDb.DynamoValue> Read_AttributeMap(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectMap(element);
+        AwsJsonReader.ExpectMap(ref reader);
         var map = new Dictionary<string, InMemoryAws.DynamoDb.DynamoValue>(StringComparer.Ordinal);
-        foreach (var property in element.EnumerateObject())
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            map[property.Name] = InMemoryAws.DynamoDb.DynamoValueJson.Read(property.Value);
+            var key = reader.GetString()!;
+            reader.Read();
+            map[key] = InMemoryAws.DynamoDb.DynamoValueJson.Read(ref reader);
         }
 
         return map;
@@ -34,31 +36,48 @@ internal static partial class DynamoDbStreamsJsonSerializers
         writer.WriteEndObject();
     }
 
-    internal static global::InMemoryAws.DynamoDbStreams.Model.DescribeStreamRequest Read_DescribeStreamInput(JsonElement element)
+    internal static global::InMemoryAws.DynamoDbStreams.Model.DescribeStreamRequest Read_DescribeStreamInput(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectObject(element, "DescribeStreamRequest");
+        AwsJsonReader.ExpectObject(ref reader, "DescribeStreamRequest");
         var value = new global::InMemoryAws.DynamoDbStreams.Model.DescribeStreamRequest();
-        foreach (var property in element.EnumerateObject())
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (property.Value.ValueKind == JsonValueKind.Null)
+            if (reader.ValueTextEquals("StreamArn"u8))
             {
-                continue;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.StreamArn = AwsJsonReader.ReadString(ref reader);
+                }
             }
-
-            switch (property.Name)
+            else if (reader.ValueTextEquals("Limit"u8))
             {
-                case "StreamArn":
-                    value.StreamArn = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "Limit":
-                    value.Limit = AwsJsonReader.ReadInt32(property.Value);
-                    break;
-                case "ExclusiveStartShardId":
-                    value.ExclusiveStartShardId = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "ShardFilter":
-                    value.ShardFilter = Read_ShardFilter(property.Value);
-                    break;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.Limit = AwsJsonReader.ReadInt32(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("ExclusiveStartShardId"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.ExclusiveStartShardId = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("ShardFilter"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.ShardFilter = Read_ShardFilter(ref reader);
+                }
+            }
+            else
+            {
+                reader.Read();
+                reader.Skip();
             }
         }
 
@@ -70,43 +89,45 @@ internal static partial class DynamoDbStreamsJsonSerializers
         writer.WriteStartObject();
         if (value.StreamArn is not null)
         {
-            writer.WritePropertyName("StreamArn");
+            writer.WritePropertyName("StreamArn"u8);
             writer.WriteStringValue(value.StreamArn);
         }
         if (value.Limit is not null)
         {
-            writer.WritePropertyName("Limit");
+            writer.WritePropertyName("Limit"u8);
             writer.WriteNumberValue(value.Limit.Value);
         }
         if (value.ExclusiveStartShardId is not null)
         {
-            writer.WritePropertyName("ExclusiveStartShardId");
+            writer.WritePropertyName("ExclusiveStartShardId"u8);
             writer.WriteStringValue(value.ExclusiveStartShardId);
         }
         if (value.ShardFilter is not null)
         {
-            writer.WritePropertyName("ShardFilter");
+            writer.WritePropertyName("ShardFilter"u8);
             Write_ShardFilter(writer, value.ShardFilter);
         }
         writer.WriteEndObject();
     }
 
-    internal static global::InMemoryAws.DynamoDbStreams.Model.DescribeStreamResponse Read_DescribeStreamOutput(JsonElement element)
+    internal static global::InMemoryAws.DynamoDbStreams.Model.DescribeStreamResponse Read_DescribeStreamOutput(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectObject(element, "DescribeStreamResponse");
+        AwsJsonReader.ExpectObject(ref reader, "DescribeStreamResponse");
         var value = new global::InMemoryAws.DynamoDbStreams.Model.DescribeStreamResponse();
-        foreach (var property in element.EnumerateObject())
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (property.Value.ValueKind == JsonValueKind.Null)
+            if (reader.ValueTextEquals("StreamDescription"u8))
             {
-                continue;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.StreamDescription = Read_StreamDescription(ref reader);
+                }
             }
-
-            switch (property.Name)
+            else
             {
-                case "StreamDescription":
-                    value.StreamDescription = Read_StreamDescription(property.Value);
-                    break;
+                reader.Read();
+                reader.Skip();
             }
         }
 
@@ -118,31 +139,38 @@ internal static partial class DynamoDbStreamsJsonSerializers
         writer.WriteStartObject();
         if (value.StreamDescription is not null)
         {
-            writer.WritePropertyName("StreamDescription");
+            writer.WritePropertyName("StreamDescription"u8);
             Write_StreamDescription(writer, value.StreamDescription);
         }
         writer.WriteEndObject();
     }
 
-    internal static global::InMemoryAws.DynamoDbStreams.Model.GetRecordsRequest Read_GetRecordsInput(JsonElement element)
+    internal static global::InMemoryAws.DynamoDbStreams.Model.GetRecordsRequest Read_GetRecordsInput(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectObject(element, "GetRecordsRequest");
+        AwsJsonReader.ExpectObject(ref reader, "GetRecordsRequest");
         var value = new global::InMemoryAws.DynamoDbStreams.Model.GetRecordsRequest();
-        foreach (var property in element.EnumerateObject())
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (property.Value.ValueKind == JsonValueKind.Null)
+            if (reader.ValueTextEquals("ShardIterator"u8))
             {
-                continue;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.ShardIterator = AwsJsonReader.ReadString(ref reader);
+                }
             }
-
-            switch (property.Name)
+            else if (reader.ValueTextEquals("Limit"u8))
             {
-                case "ShardIterator":
-                    value.ShardIterator = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "Limit":
-                    value.Limit = AwsJsonReader.ReadInt32(property.Value);
-                    break;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.Limit = AwsJsonReader.ReadInt32(ref reader);
+                }
+            }
+            else
+            {
+                reader.Read();
+                reader.Skip();
             }
         }
 
@@ -154,36 +182,43 @@ internal static partial class DynamoDbStreamsJsonSerializers
         writer.WriteStartObject();
         if (value.ShardIterator is not null)
         {
-            writer.WritePropertyName("ShardIterator");
+            writer.WritePropertyName("ShardIterator"u8);
             writer.WriteStringValue(value.ShardIterator);
         }
         if (value.Limit is not null)
         {
-            writer.WritePropertyName("Limit");
+            writer.WritePropertyName("Limit"u8);
             writer.WriteNumberValue(value.Limit.Value);
         }
         writer.WriteEndObject();
     }
 
-    internal static global::InMemoryAws.DynamoDbStreams.Model.GetRecordsResponse Read_GetRecordsOutput(JsonElement element)
+    internal static global::InMemoryAws.DynamoDbStreams.Model.GetRecordsResponse Read_GetRecordsOutput(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectObject(element, "GetRecordsResponse");
+        AwsJsonReader.ExpectObject(ref reader, "GetRecordsResponse");
         var value = new global::InMemoryAws.DynamoDbStreams.Model.GetRecordsResponse();
-        foreach (var property in element.EnumerateObject())
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (property.Value.ValueKind == JsonValueKind.Null)
+            if (reader.ValueTextEquals("Records"u8))
             {
-                continue;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.Records = Read_RecordList(ref reader);
+                }
             }
-
-            switch (property.Name)
+            else if (reader.ValueTextEquals("NextShardIterator"u8))
             {
-                case "Records":
-                    value.Records = Read_RecordList(property.Value);
-                    break;
-                case "NextShardIterator":
-                    value.NextShardIterator = AwsJsonReader.ReadString(property.Value);
-                    break;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.NextShardIterator = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else
+            {
+                reader.Read();
+                reader.Skip();
             }
         }
 
@@ -195,45 +230,67 @@ internal static partial class DynamoDbStreamsJsonSerializers
         writer.WriteStartObject();
         if (value.Records is not null)
         {
-            writer.WritePropertyName("Records");
+            writer.WritePropertyName("Records"u8);
             Write_RecordList(writer, value.Records);
         }
         if (value.NextShardIterator is not null)
         {
-            writer.WritePropertyName("NextShardIterator");
+            writer.WritePropertyName("NextShardIterator"u8);
             writer.WriteStringValue(value.NextShardIterator);
         }
         writer.WriteEndObject();
     }
 
-    internal static global::InMemoryAws.DynamoDbStreams.Model.GetShardIteratorRequest Read_GetShardIteratorInput(JsonElement element)
+    internal static global::InMemoryAws.DynamoDbStreams.Model.GetShardIteratorRequest Read_GetShardIteratorInput(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectObject(element, "GetShardIteratorRequest");
+        AwsJsonReader.ExpectObject(ref reader, "GetShardIteratorRequest");
         var value = new global::InMemoryAws.DynamoDbStreams.Model.GetShardIteratorRequest();
-        foreach (var property in element.EnumerateObject())
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (property.Value.ValueKind == JsonValueKind.Null)
+            if (reader.ValueTextEquals("StreamArn"u8))
             {
-                continue;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.StreamArn = AwsJsonReader.ReadString(ref reader);
+                }
             }
-
-            switch (property.Name)
+            else if (reader.ValueTextEquals("ShardId"u8))
             {
-                case "StreamArn":
-                    value.StreamArn = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "ShardId":
-                    value.ShardId = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "ShardIteratorType":
-                    value.ShardIteratorType = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "SequenceNumber":
-                    value.SequenceNumber = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "Timestamp":
-                    value.Timestamp = AwsJsonReader.ReadTimestamp(property.Value);
-                    break;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.ShardId = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("ShardIteratorType"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.ShardIteratorType = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("SequenceNumber"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.SequenceNumber = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("Timestamp"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.Timestamp = AwsJsonReader.ReadTimestamp(ref reader);
+                }
+            }
+            else
+            {
+                reader.Read();
+                reader.Skip();
             }
         }
 
@@ -245,48 +302,50 @@ internal static partial class DynamoDbStreamsJsonSerializers
         writer.WriteStartObject();
         if (value.StreamArn is not null)
         {
-            writer.WritePropertyName("StreamArn");
+            writer.WritePropertyName("StreamArn"u8);
             writer.WriteStringValue(value.StreamArn);
         }
         if (value.ShardId is not null)
         {
-            writer.WritePropertyName("ShardId");
+            writer.WritePropertyName("ShardId"u8);
             writer.WriteStringValue(value.ShardId);
         }
         if (value.ShardIteratorType is not null)
         {
-            writer.WritePropertyName("ShardIteratorType");
+            writer.WritePropertyName("ShardIteratorType"u8);
             writer.WriteStringValue(value.ShardIteratorType);
         }
         if (value.SequenceNumber is not null)
         {
-            writer.WritePropertyName("SequenceNumber");
+            writer.WritePropertyName("SequenceNumber"u8);
             writer.WriteStringValue(value.SequenceNumber);
         }
         if (value.Timestamp is not null)
         {
-            writer.WritePropertyName("Timestamp");
+            writer.WritePropertyName("Timestamp"u8);
             AwsJsonTimestamp.WriteValue(writer, value.Timestamp.Value);
         }
         writer.WriteEndObject();
     }
 
-    internal static global::InMemoryAws.DynamoDbStreams.Model.GetShardIteratorResponse Read_GetShardIteratorOutput(JsonElement element)
+    internal static global::InMemoryAws.DynamoDbStreams.Model.GetShardIteratorResponse Read_GetShardIteratorOutput(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectObject(element, "GetShardIteratorResponse");
+        AwsJsonReader.ExpectObject(ref reader, "GetShardIteratorResponse");
         var value = new global::InMemoryAws.DynamoDbStreams.Model.GetShardIteratorResponse();
-        foreach (var property in element.EnumerateObject())
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (property.Value.ValueKind == JsonValueKind.Null)
+            if (reader.ValueTextEquals("ShardIterator"u8))
             {
-                continue;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.ShardIterator = AwsJsonReader.ReadString(ref reader);
+                }
             }
-
-            switch (property.Name)
+            else
             {
-                case "ShardIterator":
-                    value.ShardIterator = AwsJsonReader.ReadString(property.Value);
-                    break;
+                reader.Read();
+                reader.Skip();
             }
         }
 
@@ -298,31 +357,38 @@ internal static partial class DynamoDbStreamsJsonSerializers
         writer.WriteStartObject();
         if (value.ShardIterator is not null)
         {
-            writer.WritePropertyName("ShardIterator");
+            writer.WritePropertyName("ShardIterator"u8);
             writer.WriteStringValue(value.ShardIterator);
         }
         writer.WriteEndObject();
     }
 
-    internal static global::InMemoryAws.DynamoDbStreams.Model.Identity Read_Identity(JsonElement element)
+    internal static global::InMemoryAws.DynamoDbStreams.Model.Identity Read_Identity(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectObject(element, "Identity");
+        AwsJsonReader.ExpectObject(ref reader, "Identity");
         var value = new global::InMemoryAws.DynamoDbStreams.Model.Identity();
-        foreach (var property in element.EnumerateObject())
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (property.Value.ValueKind == JsonValueKind.Null)
+            if (reader.ValueTextEquals("PrincipalId"u8))
             {
-                continue;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.PrincipalId = AwsJsonReader.ReadString(ref reader);
+                }
             }
-
-            switch (property.Name)
+            else if (reader.ValueTextEquals("Type"u8))
             {
-                case "PrincipalId":
-                    value.PrincipalId = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "Type":
-                    value.Type = AwsJsonReader.ReadString(property.Value);
-                    break;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.Type = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else
+            {
+                reader.Read();
+                reader.Skip();
             }
         }
 
@@ -334,24 +400,24 @@ internal static partial class DynamoDbStreamsJsonSerializers
         writer.WriteStartObject();
         if (value.PrincipalId is not null)
         {
-            writer.WritePropertyName("PrincipalId");
+            writer.WritePropertyName("PrincipalId"u8);
             writer.WriteStringValue(value.PrincipalId);
         }
         if (value.Type is not null)
         {
-            writer.WritePropertyName("Type");
+            writer.WritePropertyName("Type"u8);
             writer.WriteStringValue(value.Type);
         }
         writer.WriteEndObject();
     }
 
-    internal static List<global::InMemoryAws.DynamoDbStreams.Model.KeySchemaElement> Read_KeySchema(JsonElement element)
+    internal static List<global::InMemoryAws.DynamoDbStreams.Model.KeySchemaElement> Read_KeySchema(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectArray(element);
-        var list = new List<global::InMemoryAws.DynamoDbStreams.Model.KeySchemaElement>(element.GetArrayLength());
-        foreach (var item in element.EnumerateArray())
+        AwsJsonReader.ExpectArray(ref reader);
+        var list = new List<global::InMemoryAws.DynamoDbStreams.Model.KeySchemaElement>();
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
         {
-            list.Add(Read_KeySchemaElement(item));
+            list.Add(Read_KeySchemaElement(ref reader));
         }
 
         return list;
@@ -360,32 +426,39 @@ internal static partial class DynamoDbStreamsJsonSerializers
     internal static void Write_KeySchema(Utf8JsonWriter writer, List<global::InMemoryAws.DynamoDbStreams.Model.KeySchemaElement> value)
     {
         writer.WriteStartArray();
-        foreach (var item in value)
+        for (var i = 0; i < value.Count; i++)
         {
-            Write_KeySchemaElement(writer, item);
+            Write_KeySchemaElement(writer, value[i]);
         }
         writer.WriteEndArray();
     }
 
-    internal static global::InMemoryAws.DynamoDbStreams.Model.KeySchemaElement Read_KeySchemaElement(JsonElement element)
+    internal static global::InMemoryAws.DynamoDbStreams.Model.KeySchemaElement Read_KeySchemaElement(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectObject(element, "KeySchemaElement");
+        AwsJsonReader.ExpectObject(ref reader, "KeySchemaElement");
         var value = new global::InMemoryAws.DynamoDbStreams.Model.KeySchemaElement();
-        foreach (var property in element.EnumerateObject())
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (property.Value.ValueKind == JsonValueKind.Null)
+            if (reader.ValueTextEquals("AttributeName"u8))
             {
-                continue;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.AttributeName = AwsJsonReader.ReadString(ref reader);
+                }
             }
-
-            switch (property.Name)
+            else if (reader.ValueTextEquals("KeyType"u8))
             {
-                case "AttributeName":
-                    value.AttributeName = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "KeyType":
-                    value.KeyType = AwsJsonReader.ReadString(property.Value);
-                    break;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.KeyType = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else
+            {
+                reader.Read();
+                reader.Skip();
             }
         }
 
@@ -397,39 +470,51 @@ internal static partial class DynamoDbStreamsJsonSerializers
         writer.WriteStartObject();
         if (value.AttributeName is not null)
         {
-            writer.WritePropertyName("AttributeName");
+            writer.WritePropertyName("AttributeName"u8);
             writer.WriteStringValue(value.AttributeName);
         }
         if (value.KeyType is not null)
         {
-            writer.WritePropertyName("KeyType");
+            writer.WritePropertyName("KeyType"u8);
             writer.WriteStringValue(value.KeyType);
         }
         writer.WriteEndObject();
     }
 
-    internal static global::InMemoryAws.DynamoDbStreams.Model.ListStreamsRequest Read_ListStreamsInput(JsonElement element)
+    internal static global::InMemoryAws.DynamoDbStreams.Model.ListStreamsRequest Read_ListStreamsInput(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectObject(element, "ListStreamsRequest");
+        AwsJsonReader.ExpectObject(ref reader, "ListStreamsRequest");
         var value = new global::InMemoryAws.DynamoDbStreams.Model.ListStreamsRequest();
-        foreach (var property in element.EnumerateObject())
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (property.Value.ValueKind == JsonValueKind.Null)
+            if (reader.ValueTextEquals("TableName"u8))
             {
-                continue;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.TableName = AwsJsonReader.ReadString(ref reader);
+                }
             }
-
-            switch (property.Name)
+            else if (reader.ValueTextEquals("Limit"u8))
             {
-                case "TableName":
-                    value.TableName = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "Limit":
-                    value.Limit = AwsJsonReader.ReadInt32(property.Value);
-                    break;
-                case "ExclusiveStartStreamArn":
-                    value.ExclusiveStartStreamArn = AwsJsonReader.ReadString(property.Value);
-                    break;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.Limit = AwsJsonReader.ReadInt32(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("ExclusiveStartStreamArn"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.ExclusiveStartStreamArn = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else
+            {
+                reader.Read();
+                reader.Skip();
             }
         }
 
@@ -441,41 +526,48 @@ internal static partial class DynamoDbStreamsJsonSerializers
         writer.WriteStartObject();
         if (value.TableName is not null)
         {
-            writer.WritePropertyName("TableName");
+            writer.WritePropertyName("TableName"u8);
             writer.WriteStringValue(value.TableName);
         }
         if (value.Limit is not null)
         {
-            writer.WritePropertyName("Limit");
+            writer.WritePropertyName("Limit"u8);
             writer.WriteNumberValue(value.Limit.Value);
         }
         if (value.ExclusiveStartStreamArn is not null)
         {
-            writer.WritePropertyName("ExclusiveStartStreamArn");
+            writer.WritePropertyName("ExclusiveStartStreamArn"u8);
             writer.WriteStringValue(value.ExclusiveStartStreamArn);
         }
         writer.WriteEndObject();
     }
 
-    internal static global::InMemoryAws.DynamoDbStreams.Model.ListStreamsResponse Read_ListStreamsOutput(JsonElement element)
+    internal static global::InMemoryAws.DynamoDbStreams.Model.ListStreamsResponse Read_ListStreamsOutput(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectObject(element, "ListStreamsResponse");
+        AwsJsonReader.ExpectObject(ref reader, "ListStreamsResponse");
         var value = new global::InMemoryAws.DynamoDbStreams.Model.ListStreamsResponse();
-        foreach (var property in element.EnumerateObject())
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (property.Value.ValueKind == JsonValueKind.Null)
+            if (reader.ValueTextEquals("Streams"u8))
             {
-                continue;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.Streams = Read_StreamList(ref reader);
+                }
             }
-
-            switch (property.Name)
+            else if (reader.ValueTextEquals("LastEvaluatedStreamArn"u8))
             {
-                case "Streams":
-                    value.Streams = Read_StreamList(property.Value);
-                    break;
-                case "LastEvaluatedStreamArn":
-                    value.LastEvaluatedStreamArn = AwsJsonReader.ReadString(property.Value);
-                    break;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.LastEvaluatedStreamArn = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else
+            {
+                reader.Read();
+                reader.Skip();
             }
         }
 
@@ -487,51 +579,83 @@ internal static partial class DynamoDbStreamsJsonSerializers
         writer.WriteStartObject();
         if (value.Streams is not null)
         {
-            writer.WritePropertyName("Streams");
+            writer.WritePropertyName("Streams"u8);
             Write_StreamList(writer, value.Streams);
         }
         if (value.LastEvaluatedStreamArn is not null)
         {
-            writer.WritePropertyName("LastEvaluatedStreamArn");
+            writer.WritePropertyName("LastEvaluatedStreamArn"u8);
             writer.WriteStringValue(value.LastEvaluatedStreamArn);
         }
         writer.WriteEndObject();
     }
 
-    internal static global::InMemoryAws.DynamoDbStreams.Model.Record Read_Record(JsonElement element)
+    internal static global::InMemoryAws.DynamoDbStreams.Model.Record Read_Record(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectObject(element, "Record");
+        AwsJsonReader.ExpectObject(ref reader, "Record");
         var value = new global::InMemoryAws.DynamoDbStreams.Model.Record();
-        foreach (var property in element.EnumerateObject())
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (property.Value.ValueKind == JsonValueKind.Null)
+            if (reader.ValueTextEquals("eventID"u8))
             {
-                continue;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.EventID = AwsJsonReader.ReadString(ref reader);
+                }
             }
-
-            switch (property.Name)
+            else if (reader.ValueTextEquals("eventName"u8))
             {
-                case "eventID":
-                    value.EventID = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "eventName":
-                    value.EventName = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "eventVersion":
-                    value.EventVersion = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "eventSource":
-                    value.EventSource = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "awsRegion":
-                    value.AwsRegion = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "dynamodb":
-                    value.Dynamodb = Read_StreamRecord(property.Value);
-                    break;
-                case "userIdentity":
-                    value.UserIdentity = Read_Identity(property.Value);
-                    break;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.EventName = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("eventVersion"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.EventVersion = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("eventSource"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.EventSource = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("awsRegion"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.AwsRegion = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("dynamodb"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.Dynamodb = Read_StreamRecord(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("userIdentity"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.UserIdentity = Read_Identity(ref reader);
+                }
+            }
+            else
+            {
+                reader.Read();
+                reader.Skip();
             }
         }
 
@@ -543,49 +667,49 @@ internal static partial class DynamoDbStreamsJsonSerializers
         writer.WriteStartObject();
         if (value.EventID is not null)
         {
-            writer.WritePropertyName("eventID");
+            writer.WritePropertyName("eventID"u8);
             writer.WriteStringValue(value.EventID);
         }
         if (value.EventName is not null)
         {
-            writer.WritePropertyName("eventName");
+            writer.WritePropertyName("eventName"u8);
             writer.WriteStringValue(value.EventName);
         }
         if (value.EventVersion is not null)
         {
-            writer.WritePropertyName("eventVersion");
+            writer.WritePropertyName("eventVersion"u8);
             writer.WriteStringValue(value.EventVersion);
         }
         if (value.EventSource is not null)
         {
-            writer.WritePropertyName("eventSource");
+            writer.WritePropertyName("eventSource"u8);
             writer.WriteStringValue(value.EventSource);
         }
         if (value.AwsRegion is not null)
         {
-            writer.WritePropertyName("awsRegion");
+            writer.WritePropertyName("awsRegion"u8);
             writer.WriteStringValue(value.AwsRegion);
         }
         if (value.Dynamodb is not null)
         {
-            writer.WritePropertyName("dynamodb");
+            writer.WritePropertyName("dynamodb"u8);
             Write_StreamRecord(writer, value.Dynamodb);
         }
         if (value.UserIdentity is not null)
         {
-            writer.WritePropertyName("userIdentity");
+            writer.WritePropertyName("userIdentity"u8);
             Write_Identity(writer, value.UserIdentity);
         }
         writer.WriteEndObject();
     }
 
-    internal static List<global::InMemoryAws.DynamoDbStreams.Model.Record> Read_RecordList(JsonElement element)
+    internal static List<global::InMemoryAws.DynamoDbStreams.Model.Record> Read_RecordList(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectArray(element);
-        var list = new List<global::InMemoryAws.DynamoDbStreams.Model.Record>(element.GetArrayLength());
-        foreach (var item in element.EnumerateArray())
+        AwsJsonReader.ExpectArray(ref reader);
+        var list = new List<global::InMemoryAws.DynamoDbStreams.Model.Record>();
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
         {
-            list.Add(Read_Record(item));
+            list.Add(Read_Record(ref reader));
         }
 
         return list;
@@ -594,32 +718,39 @@ internal static partial class DynamoDbStreamsJsonSerializers
     internal static void Write_RecordList(Utf8JsonWriter writer, List<global::InMemoryAws.DynamoDbStreams.Model.Record> value)
     {
         writer.WriteStartArray();
-        foreach (var item in value)
+        for (var i = 0; i < value.Count; i++)
         {
-            Write_Record(writer, item);
+            Write_Record(writer, value[i]);
         }
         writer.WriteEndArray();
     }
 
-    internal static global::InMemoryAws.DynamoDbStreams.Model.SequenceNumberRange Read_SequenceNumberRange(JsonElement element)
+    internal static global::InMemoryAws.DynamoDbStreams.Model.SequenceNumberRange Read_SequenceNumberRange(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectObject(element, "SequenceNumberRange");
+        AwsJsonReader.ExpectObject(ref reader, "SequenceNumberRange");
         var value = new global::InMemoryAws.DynamoDbStreams.Model.SequenceNumberRange();
-        foreach (var property in element.EnumerateObject())
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (property.Value.ValueKind == JsonValueKind.Null)
+            if (reader.ValueTextEquals("StartingSequenceNumber"u8))
             {
-                continue;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.StartingSequenceNumber = AwsJsonReader.ReadString(ref reader);
+                }
             }
-
-            switch (property.Name)
+            else if (reader.ValueTextEquals("EndingSequenceNumber"u8))
             {
-                case "StartingSequenceNumber":
-                    value.StartingSequenceNumber = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "EndingSequenceNumber":
-                    value.EndingSequenceNumber = AwsJsonReader.ReadString(property.Value);
-                    break;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.EndingSequenceNumber = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else
+            {
+                reader.Read();
+                reader.Skip();
             }
         }
 
@@ -631,39 +762,51 @@ internal static partial class DynamoDbStreamsJsonSerializers
         writer.WriteStartObject();
         if (value.StartingSequenceNumber is not null)
         {
-            writer.WritePropertyName("StartingSequenceNumber");
+            writer.WritePropertyName("StartingSequenceNumber"u8);
             writer.WriteStringValue(value.StartingSequenceNumber);
         }
         if (value.EndingSequenceNumber is not null)
         {
-            writer.WritePropertyName("EndingSequenceNumber");
+            writer.WritePropertyName("EndingSequenceNumber"u8);
             writer.WriteStringValue(value.EndingSequenceNumber);
         }
         writer.WriteEndObject();
     }
 
-    internal static global::InMemoryAws.DynamoDbStreams.Model.Shard Read_Shard(JsonElement element)
+    internal static global::InMemoryAws.DynamoDbStreams.Model.Shard Read_Shard(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectObject(element, "Shard");
+        AwsJsonReader.ExpectObject(ref reader, "Shard");
         var value = new global::InMemoryAws.DynamoDbStreams.Model.Shard();
-        foreach (var property in element.EnumerateObject())
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (property.Value.ValueKind == JsonValueKind.Null)
+            if (reader.ValueTextEquals("ShardId"u8))
             {
-                continue;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.ShardId = AwsJsonReader.ReadString(ref reader);
+                }
             }
-
-            switch (property.Name)
+            else if (reader.ValueTextEquals("SequenceNumberRange"u8))
             {
-                case "ShardId":
-                    value.ShardId = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "SequenceNumberRange":
-                    value.SequenceNumberRange = Read_SequenceNumberRange(property.Value);
-                    break;
-                case "ParentShardId":
-                    value.ParentShardId = AwsJsonReader.ReadString(property.Value);
-                    break;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.SequenceNumberRange = Read_SequenceNumberRange(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("ParentShardId"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.ParentShardId = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else
+            {
+                reader.Read();
+                reader.Skip();
             }
         }
 
@@ -675,29 +818,29 @@ internal static partial class DynamoDbStreamsJsonSerializers
         writer.WriteStartObject();
         if (value.ShardId is not null)
         {
-            writer.WritePropertyName("ShardId");
+            writer.WritePropertyName("ShardId"u8);
             writer.WriteStringValue(value.ShardId);
         }
         if (value.SequenceNumberRange is not null)
         {
-            writer.WritePropertyName("SequenceNumberRange");
+            writer.WritePropertyName("SequenceNumberRange"u8);
             Write_SequenceNumberRange(writer, value.SequenceNumberRange);
         }
         if (value.ParentShardId is not null)
         {
-            writer.WritePropertyName("ParentShardId");
+            writer.WritePropertyName("ParentShardId"u8);
             writer.WriteStringValue(value.ParentShardId);
         }
         writer.WriteEndObject();
     }
 
-    internal static List<global::InMemoryAws.DynamoDbStreams.Model.Shard> Read_ShardDescriptionList(JsonElement element)
+    internal static List<global::InMemoryAws.DynamoDbStreams.Model.Shard> Read_ShardDescriptionList(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectArray(element);
-        var list = new List<global::InMemoryAws.DynamoDbStreams.Model.Shard>(element.GetArrayLength());
-        foreach (var item in element.EnumerateArray())
+        AwsJsonReader.ExpectArray(ref reader);
+        var list = new List<global::InMemoryAws.DynamoDbStreams.Model.Shard>();
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
         {
-            list.Add(Read_Shard(item));
+            list.Add(Read_Shard(ref reader));
         }
 
         return list;
@@ -706,32 +849,39 @@ internal static partial class DynamoDbStreamsJsonSerializers
     internal static void Write_ShardDescriptionList(Utf8JsonWriter writer, List<global::InMemoryAws.DynamoDbStreams.Model.Shard> value)
     {
         writer.WriteStartArray();
-        foreach (var item in value)
+        for (var i = 0; i < value.Count; i++)
         {
-            Write_Shard(writer, item);
+            Write_Shard(writer, value[i]);
         }
         writer.WriteEndArray();
     }
 
-    internal static global::InMemoryAws.DynamoDbStreams.Model.ShardFilter Read_ShardFilter(JsonElement element)
+    internal static global::InMemoryAws.DynamoDbStreams.Model.ShardFilter Read_ShardFilter(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectObject(element, "ShardFilter");
+        AwsJsonReader.ExpectObject(ref reader, "ShardFilter");
         var value = new global::InMemoryAws.DynamoDbStreams.Model.ShardFilter();
-        foreach (var property in element.EnumerateObject())
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (property.Value.ValueKind == JsonValueKind.Null)
+            if (reader.ValueTextEquals("Type"u8))
             {
-                continue;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.Type = AwsJsonReader.ReadString(ref reader);
+                }
             }
-
-            switch (property.Name)
+            else if (reader.ValueTextEquals("ShardId"u8))
             {
-                case "Type":
-                    value.Type = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "ShardId":
-                    value.ShardId = AwsJsonReader.ReadString(property.Value);
-                    break;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.ShardId = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else
+            {
+                reader.Read();
+                reader.Skip();
             }
         }
 
@@ -743,39 +893,51 @@ internal static partial class DynamoDbStreamsJsonSerializers
         writer.WriteStartObject();
         if (value.Type is not null)
         {
-            writer.WritePropertyName("Type");
+            writer.WritePropertyName("Type"u8);
             writer.WriteStringValue(value.Type);
         }
         if (value.ShardId is not null)
         {
-            writer.WritePropertyName("ShardId");
+            writer.WritePropertyName("ShardId"u8);
             writer.WriteStringValue(value.ShardId);
         }
         writer.WriteEndObject();
     }
 
-    internal static global::InMemoryAws.DynamoDbStreams.Model.Stream Read_Stream(JsonElement element)
+    internal static global::InMemoryAws.DynamoDbStreams.Model.Stream Read_Stream(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectObject(element, "Stream");
+        AwsJsonReader.ExpectObject(ref reader, "Stream");
         var value = new global::InMemoryAws.DynamoDbStreams.Model.Stream();
-        foreach (var property in element.EnumerateObject())
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (property.Value.ValueKind == JsonValueKind.Null)
+            if (reader.ValueTextEquals("StreamArn"u8))
             {
-                continue;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.StreamArn = AwsJsonReader.ReadString(ref reader);
+                }
             }
-
-            switch (property.Name)
+            else if (reader.ValueTextEquals("TableName"u8))
             {
-                case "StreamArn":
-                    value.StreamArn = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "TableName":
-                    value.TableName = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "StreamLabel":
-                    value.StreamLabel = AwsJsonReader.ReadString(property.Value);
-                    break;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.TableName = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("StreamLabel"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.StreamLabel = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else
+            {
+                reader.Read();
+                reader.Skip();
             }
         }
 
@@ -787,62 +949,104 @@ internal static partial class DynamoDbStreamsJsonSerializers
         writer.WriteStartObject();
         if (value.StreamArn is not null)
         {
-            writer.WritePropertyName("StreamArn");
+            writer.WritePropertyName("StreamArn"u8);
             writer.WriteStringValue(value.StreamArn);
         }
         if (value.TableName is not null)
         {
-            writer.WritePropertyName("TableName");
+            writer.WritePropertyName("TableName"u8);
             writer.WriteStringValue(value.TableName);
         }
         if (value.StreamLabel is not null)
         {
-            writer.WritePropertyName("StreamLabel");
+            writer.WritePropertyName("StreamLabel"u8);
             writer.WriteStringValue(value.StreamLabel);
         }
         writer.WriteEndObject();
     }
 
-    internal static global::InMemoryAws.DynamoDbStreams.Model.StreamDescription Read_StreamDescription(JsonElement element)
+    internal static global::InMemoryAws.DynamoDbStreams.Model.StreamDescription Read_StreamDescription(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectObject(element, "StreamDescription");
+        AwsJsonReader.ExpectObject(ref reader, "StreamDescription");
         var value = new global::InMemoryAws.DynamoDbStreams.Model.StreamDescription();
-        foreach (var property in element.EnumerateObject())
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (property.Value.ValueKind == JsonValueKind.Null)
+            if (reader.ValueTextEquals("StreamArn"u8))
             {
-                continue;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.StreamArn = AwsJsonReader.ReadString(ref reader);
+                }
             }
-
-            switch (property.Name)
+            else if (reader.ValueTextEquals("StreamLabel"u8))
             {
-                case "StreamArn":
-                    value.StreamArn = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "StreamLabel":
-                    value.StreamLabel = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "StreamStatus":
-                    value.StreamStatus = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "StreamViewType":
-                    value.StreamViewType = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "CreationRequestDateTime":
-                    value.CreationRequestDateTime = AwsJsonReader.ReadTimestamp(property.Value);
-                    break;
-                case "TableName":
-                    value.TableName = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "KeySchema":
-                    value.KeySchema = Read_KeySchema(property.Value);
-                    break;
-                case "Shards":
-                    value.Shards = Read_ShardDescriptionList(property.Value);
-                    break;
-                case "LastEvaluatedShardId":
-                    value.LastEvaluatedShardId = AwsJsonReader.ReadString(property.Value);
-                    break;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.StreamLabel = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("StreamStatus"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.StreamStatus = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("StreamViewType"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.StreamViewType = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("CreationRequestDateTime"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.CreationRequestDateTime = AwsJsonReader.ReadTimestamp(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("TableName"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.TableName = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("KeySchema"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.KeySchema = Read_KeySchema(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("Shards"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.Shards = Read_ShardDescriptionList(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("LastEvaluatedShardId"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.LastEvaluatedShardId = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else
+            {
+                reader.Read();
+                reader.Skip();
             }
         }
 
@@ -854,59 +1058,59 @@ internal static partial class DynamoDbStreamsJsonSerializers
         writer.WriteStartObject();
         if (value.StreamArn is not null)
         {
-            writer.WritePropertyName("StreamArn");
+            writer.WritePropertyName("StreamArn"u8);
             writer.WriteStringValue(value.StreamArn);
         }
         if (value.StreamLabel is not null)
         {
-            writer.WritePropertyName("StreamLabel");
+            writer.WritePropertyName("StreamLabel"u8);
             writer.WriteStringValue(value.StreamLabel);
         }
         if (value.StreamStatus is not null)
         {
-            writer.WritePropertyName("StreamStatus");
+            writer.WritePropertyName("StreamStatus"u8);
             writer.WriteStringValue(value.StreamStatus);
         }
         if (value.StreamViewType is not null)
         {
-            writer.WritePropertyName("StreamViewType");
+            writer.WritePropertyName("StreamViewType"u8);
             writer.WriteStringValue(value.StreamViewType);
         }
         if (value.CreationRequestDateTime is not null)
         {
-            writer.WritePropertyName("CreationRequestDateTime");
+            writer.WritePropertyName("CreationRequestDateTime"u8);
             AwsJsonTimestamp.WriteValue(writer, value.CreationRequestDateTime.Value);
         }
         if (value.TableName is not null)
         {
-            writer.WritePropertyName("TableName");
+            writer.WritePropertyName("TableName"u8);
             writer.WriteStringValue(value.TableName);
         }
         if (value.KeySchema is not null)
         {
-            writer.WritePropertyName("KeySchema");
+            writer.WritePropertyName("KeySchema"u8);
             Write_KeySchema(writer, value.KeySchema);
         }
         if (value.Shards is not null)
         {
-            writer.WritePropertyName("Shards");
+            writer.WritePropertyName("Shards"u8);
             Write_ShardDescriptionList(writer, value.Shards);
         }
         if (value.LastEvaluatedShardId is not null)
         {
-            writer.WritePropertyName("LastEvaluatedShardId");
+            writer.WritePropertyName("LastEvaluatedShardId"u8);
             writer.WriteStringValue(value.LastEvaluatedShardId);
         }
         writer.WriteEndObject();
     }
 
-    internal static List<global::InMemoryAws.DynamoDbStreams.Model.Stream> Read_StreamList(JsonElement element)
+    internal static List<global::InMemoryAws.DynamoDbStreams.Model.Stream> Read_StreamList(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectArray(element);
-        var list = new List<global::InMemoryAws.DynamoDbStreams.Model.Stream>(element.GetArrayLength());
-        foreach (var item in element.EnumerateArray())
+        AwsJsonReader.ExpectArray(ref reader);
+        var list = new List<global::InMemoryAws.DynamoDbStreams.Model.Stream>();
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
         {
-            list.Add(Read_Stream(item));
+            list.Add(Read_Stream(ref reader));
         }
 
         return list;
@@ -915,47 +1119,79 @@ internal static partial class DynamoDbStreamsJsonSerializers
     internal static void Write_StreamList(Utf8JsonWriter writer, List<global::InMemoryAws.DynamoDbStreams.Model.Stream> value)
     {
         writer.WriteStartArray();
-        foreach (var item in value)
+        for (var i = 0; i < value.Count; i++)
         {
-            Write_Stream(writer, item);
+            Write_Stream(writer, value[i]);
         }
         writer.WriteEndArray();
     }
 
-    internal static global::InMemoryAws.DynamoDbStreams.Model.StreamRecord Read_StreamRecord(JsonElement element)
+    internal static global::InMemoryAws.DynamoDbStreams.Model.StreamRecord Read_StreamRecord(ref Utf8JsonReader reader)
     {
-        AwsJsonReader.ExpectObject(element, "StreamRecord");
+        AwsJsonReader.ExpectObject(ref reader, "StreamRecord");
         var value = new global::InMemoryAws.DynamoDbStreams.Model.StreamRecord();
-        foreach (var property in element.EnumerateObject())
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (property.Value.ValueKind == JsonValueKind.Null)
+            if (reader.ValueTextEquals("ApproximateCreationDateTime"u8))
             {
-                continue;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.ApproximateCreationDateTime = AwsJsonReader.ReadTimestamp(ref reader);
+                }
             }
-
-            switch (property.Name)
+            else if (reader.ValueTextEquals("Keys"u8))
             {
-                case "ApproximateCreationDateTime":
-                    value.ApproximateCreationDateTime = AwsJsonReader.ReadTimestamp(property.Value);
-                    break;
-                case "Keys":
-                    value.Keys = Read_AttributeMap(property.Value);
-                    break;
-                case "NewImage":
-                    value.NewImage = Read_AttributeMap(property.Value);
-                    break;
-                case "OldImage":
-                    value.OldImage = Read_AttributeMap(property.Value);
-                    break;
-                case "SequenceNumber":
-                    value.SequenceNumber = AwsJsonReader.ReadString(property.Value);
-                    break;
-                case "SizeBytes":
-                    value.SizeBytes = AwsJsonReader.ReadInt64(property.Value);
-                    break;
-                case "StreamViewType":
-                    value.StreamViewType = AwsJsonReader.ReadString(property.Value);
-                    break;
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.Keys = Read_AttributeMap(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("NewImage"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.NewImage = Read_AttributeMap(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("OldImage"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.OldImage = Read_AttributeMap(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("SequenceNumber"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.SequenceNumber = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("SizeBytes"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.SizeBytes = AwsJsonReader.ReadInt64(ref reader);
+                }
+            }
+            else if (reader.ValueTextEquals("StreamViewType"u8))
+            {
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    value.StreamViewType = AwsJsonReader.ReadString(ref reader);
+                }
+            }
+            else
+            {
+                reader.Read();
+                reader.Skip();
             }
         }
 
@@ -967,221 +1203,277 @@ internal static partial class DynamoDbStreamsJsonSerializers
         writer.WriteStartObject();
         if (value.ApproximateCreationDateTime is not null)
         {
-            writer.WritePropertyName("ApproximateCreationDateTime");
+            writer.WritePropertyName("ApproximateCreationDateTime"u8);
             AwsJsonTimestamp.WriteValue(writer, value.ApproximateCreationDateTime.Value);
         }
         if (value.Keys is not null)
         {
-            writer.WritePropertyName("Keys");
+            writer.WritePropertyName("Keys"u8);
             Write_AttributeMap(writer, value.Keys);
         }
         if (value.NewImage is not null)
         {
-            writer.WritePropertyName("NewImage");
+            writer.WritePropertyName("NewImage"u8);
             Write_AttributeMap(writer, value.NewImage);
         }
         if (value.OldImage is not null)
         {
-            writer.WritePropertyName("OldImage");
+            writer.WritePropertyName("OldImage"u8);
             Write_AttributeMap(writer, value.OldImage);
         }
         if (value.SequenceNumber is not null)
         {
-            writer.WritePropertyName("SequenceNumber");
+            writer.WritePropertyName("SequenceNumber"u8);
             writer.WriteStringValue(value.SequenceNumber);
         }
         if (value.SizeBytes is not null)
         {
-            writer.WritePropertyName("SizeBytes");
+            writer.WritePropertyName("SizeBytes"u8);
             writer.WriteNumberValue(value.SizeBytes.Value);
         }
         if (value.StreamViewType is not null)
         {
-            writer.WritePropertyName("StreamViewType");
+            writer.WritePropertyName("StreamViewType"u8);
             writer.WriteStringValue(value.StreamViewType);
         }
         writer.WriteEndObject();
     }
 
-    internal static void Validate_DescribeStreamInput(global::InMemoryAws.DynamoDbStreams.Model.DescribeStreamRequest value, string path, List<string> violations)
+    internal static void Validate_DescribeStreamInput(global::InMemoryAws.DynamoDbStreams.Model.DescribeStreamRequest value, string path, ref List<string>? violations)
     {
+        if (value.StreamArn is null)
         {
-            var memberPath = (path.Length == 0 ? "streamArn" : path + "." + "streamArn");
-            if (value.StreamArn is null)
-            {
-                violations.Add(AwsValidation.Missing(memberPath));
-            }
-            if (value.StreamArn is not null)
-            {
-                if (value.StreamArn.Length < 37)
-                    violations.Add(AwsValidation.Clause(value.StreamArn, memberPath, "Member must have length greater than or equal to 37"));
-                if (value.StreamArn.Length > 1024)
-                    violations.Add(AwsValidation.Clause(value.StreamArn, memberPath, "Member must have length less than or equal to 1024"));
-            }
+            AwsValidation.AddViolation(ref violations, AwsValidation.Missing((path.Length == 0 ? "streamArn" : path + "." + "streamArn")));
         }
+        if (value.StreamArn is not null)
         {
-            var memberPath = (path.Length == 0 ? "exclusiveStartShardId" : path + "." + "exclusiveStartShardId");
-            if (value.ExclusiveStartShardId is not null)
-            {
-                if (value.ExclusiveStartShardId.Length < 28)
-                    violations.Add(AwsValidation.Clause(value.ExclusiveStartShardId, memberPath, "Member must have length greater than or equal to 28"));
-                if (value.ExclusiveStartShardId.Length > 65)
-                    violations.Add(AwsValidation.Clause(value.ExclusiveStartShardId, memberPath, "Member must have length less than or equal to 65"));
-            }
+            if (value.StreamArn.Length < 37)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.StreamArn, (path.Length == 0 ? "streamArn" : path + "." + "streamArn"), "Member must have length greater than or equal to 37"));
+            if (value.StreamArn.Length > 1024)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.StreamArn, (path.Length == 0 ? "streamArn" : path + "." + "streamArn"), "Member must have length less than or equal to 1024"));
         }
+        if (value.ExclusiveStartShardId is not null)
         {
-            var memberPath = (path.Length == 0 ? "shardFilter" : path + "." + "shardFilter");
-            if (value.ShardFilter is not null)
-            {
-                Validate_ShardFilter(value.ShardFilter, memberPath, violations);
-            }
+            if (value.ExclusiveStartShardId.Length < 28)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.ExclusiveStartShardId, (path.Length == 0 ? "exclusiveStartShardId" : path + "." + "exclusiveStartShardId"), "Member must have length greater than or equal to 28"));
+            if (value.ExclusiveStartShardId.Length > 65)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.ExclusiveStartShardId, (path.Length == 0 ? "exclusiveStartShardId" : path + "." + "exclusiveStartShardId"), "Member must have length less than or equal to 65"));
         }
+        if (value.ShardFilter is not null)
         {
-            var memberPath = (path.Length == 0 ? "limit" : path + "." + "limit");
-            if (value.Limit is not null)
-            {
-                if (value.Limit.Value < 1)
-                    violations.Add(AwsValidation.Clause(JavaRendering.Number(value.Limit.Value), memberPath, "Member must have value greater than or equal to 1"));
-            }
+            if (!IsValid_ShardFilter(value.ShardFilter))
+                Validate_ShardFilter(value.ShardFilter, (path.Length == 0 ? "shardFilter" : path + "." + "shardFilter"), ref violations);
+        }
+        if (value.Limit is not null)
+        {
+            if (value.Limit.Value < 1)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(JavaRendering.Number(value.Limit.Value), (path.Length == 0 ? "limit" : path + "." + "limit"), "Member must have value greater than or equal to 1"));
         }
     }
 
-    internal static void Validate_GetRecordsInput(global::InMemoryAws.DynamoDbStreams.Model.GetRecordsRequest value, string path, List<string> violations)
+    internal static bool IsValid_DescribeStreamInput(global::InMemoryAws.DynamoDbStreams.Model.DescribeStreamRequest value)
     {
+        if (value.StreamArn is null) return false;
+        if (value.StreamArn is not null)
         {
-            var memberPath = (path.Length == 0 ? "shardIterator" : path + "." + "shardIterator");
-            if (value.ShardIterator is null)
-            {
-                violations.Add(AwsValidation.Missing(memberPath));
-            }
-            if (value.ShardIterator is not null)
-            {
-                if (value.ShardIterator.Length < 1)
-                    violations.Add(AwsValidation.Clause(value.ShardIterator, memberPath, "Member must have length greater than or equal to 1"));
-                if (value.ShardIterator.Length > 2048)
-                    violations.Add(AwsValidation.Clause(value.ShardIterator, memberPath, "Member must have length less than or equal to 2048"));
-            }
+            if (value.StreamArn.Length < 37) return false;
+            if (value.StreamArn.Length > 1024) return false;
         }
+        if (value.ExclusiveStartShardId is not null)
         {
-            var memberPath = (path.Length == 0 ? "limit" : path + "." + "limit");
-            if (value.Limit is not null)
-            {
-                if (value.Limit.Value < 1)
-                    violations.Add(AwsValidation.Clause(JavaRendering.Number(value.Limit.Value), memberPath, "Member must have value greater than or equal to 1"));
-            }
+            if (value.ExclusiveStartShardId.Length < 28) return false;
+            if (value.ExclusiveStartShardId.Length > 65) return false;
+        }
+        if (value.ShardFilter is not null)
+        {
+            if (!IsValid_ShardFilter(value.ShardFilter)) return false;
+        }
+        if (value.Limit is not null)
+        {
+            if (value.Limit.Value < 1) return false;
+        }
+        return true;
+    }
+
+    internal static void Validate_GetRecordsInput(global::InMemoryAws.DynamoDbStreams.Model.GetRecordsRequest value, string path, ref List<string>? violations)
+    {
+        if (value.ShardIterator is null)
+        {
+            AwsValidation.AddViolation(ref violations, AwsValidation.Missing((path.Length == 0 ? "shardIterator" : path + "." + "shardIterator")));
+        }
+        if (value.ShardIterator is not null)
+        {
+            if (value.ShardIterator.Length < 1)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.ShardIterator, (path.Length == 0 ? "shardIterator" : path + "." + "shardIterator"), "Member must have length greater than or equal to 1"));
+            if (value.ShardIterator.Length > 2048)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.ShardIterator, (path.Length == 0 ? "shardIterator" : path + "." + "shardIterator"), "Member must have length less than or equal to 2048"));
+        }
+        if (value.Limit is not null)
+        {
+            if (value.Limit.Value < 1)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(JavaRendering.Number(value.Limit.Value), (path.Length == 0 ? "limit" : path + "." + "limit"), "Member must have value greater than or equal to 1"));
         }
     }
 
-    internal static void Validate_GetShardIteratorInput(global::InMemoryAws.DynamoDbStreams.Model.GetShardIteratorRequest value, string path, List<string> violations)
+    internal static bool IsValid_GetRecordsInput(global::InMemoryAws.DynamoDbStreams.Model.GetRecordsRequest value)
     {
+        if (value.ShardIterator is null) return false;
+        if (value.ShardIterator is not null)
         {
-            var memberPath = (path.Length == 0 ? "sequenceNumber" : path + "." + "sequenceNumber");
-            if (value.SequenceNumber is not null)
-            {
-                if (value.SequenceNumber.Length < 21)
-                    violations.Add(AwsValidation.Clause(value.SequenceNumber, memberPath, "Member must have length greater than or equal to 21"));
-                if (value.SequenceNumber.Length > 40)
-                    violations.Add(AwsValidation.Clause(value.SequenceNumber, memberPath, "Member must have length less than or equal to 40"));
-            }
+            if (value.ShardIterator.Length < 1) return false;
+            if (value.ShardIterator.Length > 2048) return false;
         }
+        if (value.Limit is not null)
         {
-            var memberPath = (path.Length == 0 ? "streamArn" : path + "." + "streamArn");
-            if (value.StreamArn is null)
-            {
-                violations.Add(AwsValidation.Missing(memberPath));
-            }
-            if (value.StreamArn is not null)
-            {
-                if (value.StreamArn.Length < 37)
-                    violations.Add(AwsValidation.Clause(value.StreamArn, memberPath, "Member must have length greater than or equal to 37"));
-                if (value.StreamArn.Length > 1024)
-                    violations.Add(AwsValidation.Clause(value.StreamArn, memberPath, "Member must have length less than or equal to 1024"));
-            }
+            if (value.Limit.Value < 1) return false;
         }
+        return true;
+    }
+
+    internal static void Validate_GetShardIteratorInput(global::InMemoryAws.DynamoDbStreams.Model.GetShardIteratorRequest value, string path, ref List<string>? violations)
+    {
+        if (value.SequenceNumber is not null)
         {
-            var memberPath = (path.Length == 0 ? "shardId" : path + "." + "shardId");
-            if (value.ShardId is null)
-            {
-                violations.Add(AwsValidation.Missing(memberPath));
-            }
-            if (value.ShardId is not null)
-            {
-                if (value.ShardId.Length < 28)
-                    violations.Add(AwsValidation.Clause(value.ShardId, memberPath, "Member must have length greater than or equal to 28"));
-                if (value.ShardId.Length > 65)
-                    violations.Add(AwsValidation.Clause(value.ShardId, memberPath, "Member must have length less than or equal to 65"));
-            }
+            if (value.SequenceNumber.Length < 21)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.SequenceNumber, (path.Length == 0 ? "sequenceNumber" : path + "." + "sequenceNumber"), "Member must have length greater than or equal to 21"));
+            if (value.SequenceNumber.Length > 40)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.SequenceNumber, (path.Length == 0 ? "sequenceNumber" : path + "." + "sequenceNumber"), "Member must have length less than or equal to 40"));
         }
+        if (value.StreamArn is null)
         {
-            var memberPath = (path.Length == 0 ? "shardIteratorType" : path + "." + "shardIteratorType");
-            if (value.ShardIteratorType is null)
-            {
-                violations.Add(AwsValidation.Missing(memberPath));
-            }
-            if (value.ShardIteratorType is not null)
-            {
-                if (!string.Equals(value.ShardIteratorType, "TRIM_HORIZON", StringComparison.Ordinal) && !string.Equals(value.ShardIteratorType, "LATEST", StringComparison.Ordinal) && !string.Equals(value.ShardIteratorType, "AT_SEQUENCE_NUMBER", StringComparison.Ordinal) && !string.Equals(value.ShardIteratorType, "AFTER_SEQUENCE_NUMBER", StringComparison.Ordinal) && !string.Equals(value.ShardIteratorType, "AT_TIMESTAMP", StringComparison.Ordinal))
-                    violations.Add(AwsValidation.Clause(value.ShardIteratorType, memberPath, "Member must satisfy enum value set: [TRIM_HORIZON, LATEST, AT_SEQUENCE_NUMBER, AFTER_SEQUENCE_NUMBER, AT_TIMESTAMP]"));
-            }
+            AwsValidation.AddViolation(ref violations, AwsValidation.Missing((path.Length == 0 ? "streamArn" : path + "." + "streamArn")));
+        }
+        if (value.StreamArn is not null)
+        {
+            if (value.StreamArn.Length < 37)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.StreamArn, (path.Length == 0 ? "streamArn" : path + "." + "streamArn"), "Member must have length greater than or equal to 37"));
+            if (value.StreamArn.Length > 1024)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.StreamArn, (path.Length == 0 ? "streamArn" : path + "." + "streamArn"), "Member must have length less than or equal to 1024"));
+        }
+        if (value.ShardId is null)
+        {
+            AwsValidation.AddViolation(ref violations, AwsValidation.Missing((path.Length == 0 ? "shardId" : path + "." + "shardId")));
+        }
+        if (value.ShardId is not null)
+        {
+            if (value.ShardId.Length < 28)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.ShardId, (path.Length == 0 ? "shardId" : path + "." + "shardId"), "Member must have length greater than or equal to 28"));
+            if (value.ShardId.Length > 65)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.ShardId, (path.Length == 0 ? "shardId" : path + "." + "shardId"), "Member must have length less than or equal to 65"));
+        }
+        if (value.ShardIteratorType is null)
+        {
+            AwsValidation.AddViolation(ref violations, AwsValidation.Missing((path.Length == 0 ? "shardIteratorType" : path + "." + "shardIteratorType")));
+        }
+        if (value.ShardIteratorType is not null)
+        {
+            if (!string.Equals(value.ShardIteratorType, "TRIM_HORIZON", StringComparison.Ordinal) && !string.Equals(value.ShardIteratorType, "LATEST", StringComparison.Ordinal) && !string.Equals(value.ShardIteratorType, "AT_SEQUENCE_NUMBER", StringComparison.Ordinal) && !string.Equals(value.ShardIteratorType, "AFTER_SEQUENCE_NUMBER", StringComparison.Ordinal) && !string.Equals(value.ShardIteratorType, "AT_TIMESTAMP", StringComparison.Ordinal))
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.ShardIteratorType, (path.Length == 0 ? "shardIteratorType" : path + "." + "shardIteratorType"), "Member must satisfy enum value set: [TRIM_HORIZON, LATEST, AT_SEQUENCE_NUMBER, AFTER_SEQUENCE_NUMBER, AT_TIMESTAMP]"));
         }
     }
 
-    internal static void Validate_ListStreamsInput(global::InMemoryAws.DynamoDbStreams.Model.ListStreamsRequest value, string path, List<string> violations)
+    internal static bool IsValid_GetShardIteratorInput(global::InMemoryAws.DynamoDbStreams.Model.GetShardIteratorRequest value)
     {
+        if (value.SequenceNumber is not null)
         {
-            var memberPath = (path.Length == 0 ? "limit" : path + "." + "limit");
-            if (value.Limit is not null)
-            {
-                if (value.Limit.Value < 1)
-                    violations.Add(AwsValidation.Clause(JavaRendering.Number(value.Limit.Value), memberPath, "Member must have value greater than or equal to 1"));
-            }
+            if (value.SequenceNumber.Length < 21) return false;
+            if (value.SequenceNumber.Length > 40) return false;
         }
+        if (value.StreamArn is null) return false;
+        if (value.StreamArn is not null)
         {
-            var memberPath = (path.Length == 0 ? "tableName" : path + "." + "tableName");
-            if (value.TableName is not null)
-            {
-                if (value.TableName.Length < 3)
-                    violations.Add(AwsValidation.Clause(value.TableName, memberPath, "Member must have length greater than or equal to 3"));
-                if (value.TableName.Length > 255)
-                    violations.Add(AwsValidation.Clause(value.TableName, memberPath, "Member must have length less than or equal to 255"));
-                if (!Pattern0.IsMatch(value.TableName))
-                    violations.Add(AwsValidation.Clause(value.TableName, memberPath, "Member must satisfy regular expression pattern: [a-zA-Z0-9_.-]+"));
-            }
+            if (value.StreamArn.Length < 37) return false;
+            if (value.StreamArn.Length > 1024) return false;
         }
+        if (value.ShardId is null) return false;
+        if (value.ShardId is not null)
         {
-            var memberPath = (path.Length == 0 ? "exclusiveStartStreamArn" : path + "." + "exclusiveStartStreamArn");
-            if (value.ExclusiveStartStreamArn is not null)
-            {
-                if (value.ExclusiveStartStreamArn.Length < 37)
-                    violations.Add(AwsValidation.Clause(value.ExclusiveStartStreamArn, memberPath, "Member must have length greater than or equal to 37"));
-                if (value.ExclusiveStartStreamArn.Length > 1024)
-                    violations.Add(AwsValidation.Clause(value.ExclusiveStartStreamArn, memberPath, "Member must have length less than or equal to 1024"));
-            }
+            if (value.ShardId.Length < 28) return false;
+            if (value.ShardId.Length > 65) return false;
+        }
+        if (value.ShardIteratorType is null) return false;
+        if (value.ShardIteratorType is not null)
+        {
+            if (!string.Equals(value.ShardIteratorType, "TRIM_HORIZON", StringComparison.Ordinal) && !string.Equals(value.ShardIteratorType, "LATEST", StringComparison.Ordinal) && !string.Equals(value.ShardIteratorType, "AT_SEQUENCE_NUMBER", StringComparison.Ordinal) && !string.Equals(value.ShardIteratorType, "AFTER_SEQUENCE_NUMBER", StringComparison.Ordinal) && !string.Equals(value.ShardIteratorType, "AT_TIMESTAMP", StringComparison.Ordinal)) return false;
+        }
+        return true;
+    }
+
+    internal static void Validate_ListStreamsInput(global::InMemoryAws.DynamoDbStreams.Model.ListStreamsRequest value, string path, ref List<string>? violations)
+    {
+        if (value.Limit is not null)
+        {
+            if (value.Limit.Value < 1)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(JavaRendering.Number(value.Limit.Value), (path.Length == 0 ? "limit" : path + "." + "limit"), "Member must have value greater than or equal to 1"));
+        }
+        if (value.TableName is not null)
+        {
+            if (value.TableName.Length < 3)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.TableName, (path.Length == 0 ? "tableName" : path + "." + "tableName"), "Member must have length greater than or equal to 3"));
+            if (value.TableName.Length > 255)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.TableName, (path.Length == 0 ? "tableName" : path + "." + "tableName"), "Member must have length less than or equal to 255"));
+            if (!Pattern0.IsMatch(value.TableName))
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.TableName, (path.Length == 0 ? "tableName" : path + "." + "tableName"), "Member must satisfy regular expression pattern: [a-zA-Z0-9_.-]+"));
+        }
+        if (value.ExclusiveStartStreamArn is not null)
+        {
+            if (value.ExclusiveStartStreamArn.Length < 37)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.ExclusiveStartStreamArn, (path.Length == 0 ? "exclusiveStartStreamArn" : path + "." + "exclusiveStartStreamArn"), "Member must have length greater than or equal to 37"));
+            if (value.ExclusiveStartStreamArn.Length > 1024)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.ExclusiveStartStreamArn, (path.Length == 0 ? "exclusiveStartStreamArn" : path + "." + "exclusiveStartStreamArn"), "Member must have length less than or equal to 1024"));
         }
     }
 
-    internal static void Validate_ShardFilter(global::InMemoryAws.DynamoDbStreams.Model.ShardFilter value, string path, List<string> violations)
+    internal static bool IsValid_ListStreamsInput(global::InMemoryAws.DynamoDbStreams.Model.ListStreamsRequest value)
     {
+        if (value.Limit is not null)
         {
-            var memberPath = (path.Length == 0 ? "shardId" : path + "." + "shardId");
-            if (value.ShardId is not null)
-            {
-                if (value.ShardId.Length < 28)
-                    violations.Add(AwsValidation.Clause(value.ShardId, memberPath, "Member must have length greater than or equal to 28"));
-                if (value.ShardId.Length > 65)
-                    violations.Add(AwsValidation.Clause(value.ShardId, memberPath, "Member must have length less than or equal to 65"));
-            }
+            if (value.Limit.Value < 1) return false;
         }
+        if (value.TableName is not null)
         {
-            var memberPath = (path.Length == 0 ? "type" : path + "." + "type");
-            if (value.Type is not null)
-            {
-                if (!string.Equals(value.Type, "CHILD_SHARDS", StringComparison.Ordinal))
-                    violations.Add(AwsValidation.Clause(value.Type, memberPath, "Member must satisfy enum value set: [CHILD_SHARDS]"));
-            }
+            if (value.TableName.Length < 3) return false;
+            if (value.TableName.Length > 255) return false;
+            if (!Pattern0.IsMatch(value.TableName)) return false;
         }
+        if (value.ExclusiveStartStreamArn is not null)
+        {
+            if (value.ExclusiveStartStreamArn.Length < 37) return false;
+            if (value.ExclusiveStartStreamArn.Length > 1024) return false;
+        }
+        return true;
+    }
+
+    internal static void Validate_ShardFilter(global::InMemoryAws.DynamoDbStreams.Model.ShardFilter value, string path, ref List<string>? violations)
+    {
+        if (value.ShardId is not null)
+        {
+            if (value.ShardId.Length < 28)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.ShardId, (path.Length == 0 ? "shardId" : path + "." + "shardId"), "Member must have length greater than or equal to 28"));
+            if (value.ShardId.Length > 65)
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.ShardId, (path.Length == 0 ? "shardId" : path + "." + "shardId"), "Member must have length less than or equal to 65"));
+        }
+        if (value.Type is not null)
+        {
+            if (!string.Equals(value.Type, "CHILD_SHARDS", StringComparison.Ordinal))
+                AwsValidation.AddViolation(ref violations, AwsValidation.Clause(value.Type, (path.Length == 0 ? "type" : path + "." + "type"), "Member must satisfy enum value set: [CHILD_SHARDS]"));
+        }
+    }
+
+    internal static bool IsValid_ShardFilter(global::InMemoryAws.DynamoDbStreams.Model.ShardFilter value)
+    {
+        if (value.ShardId is not null)
+        {
+            if (value.ShardId.Length < 28) return false;
+            if (value.ShardId.Length > 65) return false;
+        }
+        if (value.Type is not null)
+        {
+            if (!string.Equals(value.Type, "CHILD_SHARDS", StringComparison.Ordinal)) return false;
+        }
+        return true;
     }
 
     private static System.Text.RegularExpressions.Regex? _pattern0;
-    private static System.Text.RegularExpressions.Regex Pattern0 => _pattern0 ??= new("^(?:[a-zA-Z0-9_.-]+)\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static System.Text.RegularExpressions.Regex Pattern0 => _pattern0 ??= new("^(?:[a-zA-Z0-9_.-]+)\\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Compiled);
 }

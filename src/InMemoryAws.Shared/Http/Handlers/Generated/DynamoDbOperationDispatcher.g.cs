@@ -33,692 +33,692 @@ internal static partial class DynamoDbOperationDispatcher
     };
 
     /// <summary>
-    /// Deserializes the request in <paramref name="root"/>, validates it against the model's
+    /// Deserializes the request from <paramref name="reader"/>, validates it against the model's
     /// constraints, runs it on <paramref name="client"/> and writes the response to <paramref name="writer"/>.
     /// </summary>
-    public static async Task DispatchAsync(string operationName, JsonElement root, InMemoryAws.DynamoDb.InternalDynamoDbClient client, Utf8JsonWriter writer, CancellationToken cancellationToken)
+    public static void Dispatch(string operationName, ref Utf8JsonReader reader, InMemoryAws.DynamoDb.InternalDynamoDbClient client, Utf8JsonWriter writer, CancellationToken cancellationToken)
     {
         switch (operationName)
         {
             case "BatchExecuteStatement":
             {
-                var request = DynamoDbJsonSerializers.Read_BatchExecuteStatementInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_BatchExecuteStatementInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_BatchExecuteStatementInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_BatchExecuteStatementInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.BatchExecuteStatementAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.BatchExecuteStatementAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_BatchExecuteStatementOutput(writer, response);
                 return;
             }
             case "BatchGetItem":
             {
-                var request = DynamoDbJsonSerializers.Read_BatchGetItemInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_BatchGetItemInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_BatchGetItemInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_BatchGetItemInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.BatchGetItemAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.BatchGetItemAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_BatchGetItemOutput(writer, response);
                 return;
             }
             case "BatchWriteItem":
             {
-                var request = DynamoDbJsonSerializers.Read_BatchWriteItemInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_BatchWriteItemInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_BatchWriteItemInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_BatchWriteItemInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.BatchWriteItemAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.BatchWriteItemAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_BatchWriteItemOutput(writer, response);
                 return;
             }
             case "CancelBulkOperation":
             {
-                var request = DynamoDbJsonSerializers.Read_CancelBulkOperationInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_CancelBulkOperationInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_CancelBulkOperationInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_CancelBulkOperationInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.CancelBulkOperationAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.CancelBulkOperationAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_CancelBulkOperationOutput(writer, response);
                 return;
             }
             case "CreateBackup":
             {
-                var request = DynamoDbJsonSerializers.Read_CreateBackupInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_CreateBackupInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_CreateBackupInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_CreateBackupInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.CreateBackupAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.CreateBackupAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_CreateBackupOutput(writer, response);
                 return;
             }
             case "CreateGlobalTable":
             {
-                var request = DynamoDbJsonSerializers.Read_CreateGlobalTableInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_CreateGlobalTableInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_CreateGlobalTableInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_CreateGlobalTableInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.CreateGlobalTableAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.CreateGlobalTableAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_CreateGlobalTableOutput(writer, response);
                 return;
             }
             case "CreateTable":
             {
-                var request = DynamoDbJsonSerializers.Read_CreateTableInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_CreateTableInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_CreateTableInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_CreateTableInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.CreateTableAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.CreateTableAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_CreateTableOutput(writer, response);
                 return;
             }
             case "DeleteBackup":
             {
-                var request = DynamoDbJsonSerializers.Read_DeleteBackupInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_DeleteBackupInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_DeleteBackupInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_DeleteBackupInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DeleteBackupAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DeleteBackupAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_DeleteBackupOutput(writer, response);
                 return;
             }
             case "DeleteItem":
             {
-                var request = DynamoDbJsonSerializers.Read_DeleteItemInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_DeleteItemInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_DeleteItemInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_DeleteItemInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DeleteItemAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DeleteItemAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_DeleteItemOutput(writer, response);
                 return;
             }
             case "DeleteResourcePolicy":
             {
-                var request = DynamoDbJsonSerializers.Read_DeleteResourcePolicyInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_DeleteResourcePolicyInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_DeleteResourcePolicyInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_DeleteResourcePolicyInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DeleteResourcePolicyAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DeleteResourcePolicyAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_DeleteResourcePolicyOutput(writer, response);
                 return;
             }
             case "DeleteTable":
             {
-                var request = DynamoDbJsonSerializers.Read_DeleteTableInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_DeleteTableInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_DeleteTableInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_DeleteTableInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DeleteTableAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DeleteTableAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_DeleteTableOutput(writer, response);
                 return;
             }
             case "DescribeBackup":
             {
-                var request = DynamoDbJsonSerializers.Read_DescribeBackupInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_DescribeBackupInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_DescribeBackupInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_DescribeBackupInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DescribeBackupAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DescribeBackupAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_DescribeBackupOutput(writer, response);
                 return;
             }
             case "DescribeBulkOperation":
             {
-                var request = DynamoDbJsonSerializers.Read_DescribeBulkOperationInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_DescribeBulkOperationInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_DescribeBulkOperationInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_DescribeBulkOperationInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DescribeBulkOperationAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DescribeBulkOperationAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_DescribeBulkOperationOutput(writer, response);
                 return;
             }
             case "DescribeContinuousBackups":
             {
-                var request = DynamoDbJsonSerializers.Read_DescribeContinuousBackupsInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_DescribeContinuousBackupsInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_DescribeContinuousBackupsInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_DescribeContinuousBackupsInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DescribeContinuousBackupsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DescribeContinuousBackupsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_DescribeContinuousBackupsOutput(writer, response);
                 return;
             }
             case "DescribeContributorInsights":
             {
-                var request = DynamoDbJsonSerializers.Read_DescribeContributorInsightsInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_DescribeContributorInsightsInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_DescribeContributorInsightsInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_DescribeContributorInsightsInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DescribeContributorInsightsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DescribeContributorInsightsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_DescribeContributorInsightsOutput(writer, response);
                 return;
             }
             case "DescribeEndpoints":
             {
-                var request = DynamoDbJsonSerializers.Read_DescribeEndpointsRequest(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_DescribeEndpointsRequest(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_DescribeEndpointsRequest(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_DescribeEndpointsRequest(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DescribeEndpointsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DescribeEndpointsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_DescribeEndpointsResponse(writer, response);
                 return;
             }
             case "DescribeExport":
             {
-                var request = DynamoDbJsonSerializers.Read_DescribeExportInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_DescribeExportInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_DescribeExportInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_DescribeExportInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DescribeExportAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DescribeExportAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_DescribeExportOutput(writer, response);
                 return;
             }
             case "DescribeGlobalTable":
             {
-                var request = DynamoDbJsonSerializers.Read_DescribeGlobalTableInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_DescribeGlobalTableInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_DescribeGlobalTableInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_DescribeGlobalTableInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DescribeGlobalTableAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DescribeGlobalTableAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_DescribeGlobalTableOutput(writer, response);
                 return;
             }
             case "DescribeGlobalTableSettings":
             {
-                var request = DynamoDbJsonSerializers.Read_DescribeGlobalTableSettingsInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_DescribeGlobalTableSettingsInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_DescribeGlobalTableSettingsInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_DescribeGlobalTableSettingsInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DescribeGlobalTableSettingsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DescribeGlobalTableSettingsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_DescribeGlobalTableSettingsOutput(writer, response);
                 return;
             }
             case "DescribeImport":
             {
-                var request = DynamoDbJsonSerializers.Read_DescribeImportInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_DescribeImportInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_DescribeImportInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_DescribeImportInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DescribeImportAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DescribeImportAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_DescribeImportOutput(writer, response);
                 return;
             }
             case "DescribeKinesisStreamingDestination":
             {
-                var request = DynamoDbJsonSerializers.Read_DescribeKinesisStreamingDestinationInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_DescribeKinesisStreamingDestinationInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_DescribeKinesisStreamingDestinationInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_DescribeKinesisStreamingDestinationInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DescribeKinesisStreamingDestinationAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DescribeKinesisStreamingDestinationAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_DescribeKinesisStreamingDestinationOutput(writer, response);
                 return;
             }
             case "DescribeLimits":
             {
-                var request = DynamoDbJsonSerializers.Read_DescribeLimitsInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_DescribeLimitsInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_DescribeLimitsInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_DescribeLimitsInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DescribeLimitsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DescribeLimitsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_DescribeLimitsOutput(writer, response);
                 return;
             }
             case "DescribeTable":
             {
-                var request = DynamoDbJsonSerializers.Read_DescribeTableInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_DescribeTableInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_DescribeTableInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_DescribeTableInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DescribeTableAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DescribeTableAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_DescribeTableOutput(writer, response);
                 return;
             }
             case "DescribeTableReplicaAutoScaling":
             {
-                var request = DynamoDbJsonSerializers.Read_DescribeTableReplicaAutoScalingInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_DescribeTableReplicaAutoScalingInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_DescribeTableReplicaAutoScalingInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_DescribeTableReplicaAutoScalingInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DescribeTableReplicaAutoScalingAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DescribeTableReplicaAutoScalingAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_DescribeTableReplicaAutoScalingOutput(writer, response);
                 return;
             }
             case "DescribeTimeToLive":
             {
-                var request = DynamoDbJsonSerializers.Read_DescribeTimeToLiveInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_DescribeTimeToLiveInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_DescribeTimeToLiveInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_DescribeTimeToLiveInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DescribeTimeToLiveAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DescribeTimeToLiveAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_DescribeTimeToLiveOutput(writer, response);
                 return;
             }
             case "DisableKinesisStreamingDestination":
             {
-                var request = DynamoDbJsonSerializers.Read_KinesisStreamingDestinationInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_KinesisStreamingDestinationInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_KinesisStreamingDestinationInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_KinesisStreamingDestinationInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.DisableKinesisStreamingDestinationAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.DisableKinesisStreamingDestinationAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_KinesisStreamingDestinationOutput(writer, response);
                 return;
             }
             case "EnableKinesisStreamingDestination":
             {
-                var request = DynamoDbJsonSerializers.Read_KinesisStreamingDestinationInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_KinesisStreamingDestinationInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_KinesisStreamingDestinationInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_KinesisStreamingDestinationInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.EnableKinesisStreamingDestinationAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.EnableKinesisStreamingDestinationAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_KinesisStreamingDestinationOutput(writer, response);
                 return;
             }
             case "ExecuteStatement":
             {
-                var request = DynamoDbJsonSerializers.Read_ExecuteStatementInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_ExecuteStatementInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_ExecuteStatementInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_ExecuteStatementInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.ExecuteStatementAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ExecuteStatementAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_ExecuteStatementOutput(writer, response);
                 return;
             }
             case "ExecuteTransaction":
             {
-                var request = DynamoDbJsonSerializers.Read_ExecuteTransactionInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_ExecuteTransactionInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_ExecuteTransactionInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_ExecuteTransactionInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.ExecuteTransactionAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ExecuteTransactionAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_ExecuteTransactionOutput(writer, response);
                 return;
             }
             case "ExportTableToPointInTime":
             {
-                var request = DynamoDbJsonSerializers.Read_ExportTableToPointInTimeInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_ExportTableToPointInTimeInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_ExportTableToPointInTimeInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_ExportTableToPointInTimeInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.ExportTableToPointInTimeAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ExportTableToPointInTimeAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_ExportTableToPointInTimeOutput(writer, response);
                 return;
             }
             case "GetItem":
             {
-                var request = DynamoDbJsonSerializers.Read_GetItemInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_GetItemInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_GetItemInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_GetItemInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.GetItemAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.GetItemAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_GetItemOutput(writer, response);
                 return;
             }
             case "GetResourcePolicy":
             {
-                var request = DynamoDbJsonSerializers.Read_GetResourcePolicyInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_GetResourcePolicyInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_GetResourcePolicyInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_GetResourcePolicyInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.GetResourcePolicyAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.GetResourcePolicyAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_GetResourcePolicyOutput(writer, response);
                 return;
             }
             case "ImportTable":
             {
-                var request = DynamoDbJsonSerializers.Read_ImportTableInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_ImportTableInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_ImportTableInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_ImportTableInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.ImportTableAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ImportTableAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_ImportTableOutput(writer, response);
                 return;
             }
             case "ListBackups":
             {
-                var request = DynamoDbJsonSerializers.Read_ListBackupsInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_ListBackupsInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_ListBackupsInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_ListBackupsInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.ListBackupsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ListBackupsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_ListBackupsOutput(writer, response);
                 return;
             }
             case "ListBulkOperations":
             {
-                var request = DynamoDbJsonSerializers.Read_ListBulkOperationsInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_ListBulkOperationsInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_ListBulkOperationsInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_ListBulkOperationsInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.ListBulkOperationsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ListBulkOperationsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_ListBulkOperationsOutput(writer, response);
                 return;
             }
             case "ListContributorInsights":
             {
-                var request = DynamoDbJsonSerializers.Read_ListContributorInsightsInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_ListContributorInsightsInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_ListContributorInsightsInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_ListContributorInsightsInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.ListContributorInsightsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ListContributorInsightsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_ListContributorInsightsOutput(writer, response);
                 return;
             }
             case "ListExports":
             {
-                var request = DynamoDbJsonSerializers.Read_ListExportsInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_ListExportsInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_ListExportsInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_ListExportsInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.ListExportsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ListExportsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_ListExportsOutput(writer, response);
                 return;
             }
             case "ListGlobalTables":
             {
-                var request = DynamoDbJsonSerializers.Read_ListGlobalTablesInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_ListGlobalTablesInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_ListGlobalTablesInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_ListGlobalTablesInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.ListGlobalTablesAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ListGlobalTablesAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_ListGlobalTablesOutput(writer, response);
                 return;
             }
             case "ListImports":
             {
-                var request = DynamoDbJsonSerializers.Read_ListImportsInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_ListImportsInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_ListImportsInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_ListImportsInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.ListImportsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ListImportsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_ListImportsOutput(writer, response);
                 return;
             }
             case "ListTables":
             {
-                var request = DynamoDbJsonSerializers.Read_ListTablesInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_ListTablesInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_ListTablesInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_ListTablesInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.ListTablesAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ListTablesAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_ListTablesOutput(writer, response);
                 return;
             }
             case "ListTagsOfResource":
             {
-                var request = DynamoDbJsonSerializers.Read_ListTagsOfResourceInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_ListTagsOfResourceInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_ListTagsOfResourceInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_ListTagsOfResourceInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.ListTagsOfResourceAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ListTagsOfResourceAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_ListTagsOfResourceOutput(writer, response);
                 return;
             }
             case "PutItem":
             {
-                var request = DynamoDbJsonSerializers.Read_PutItemInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_PutItemInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_PutItemInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_PutItemInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.PutItemAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.PutItemAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_PutItemOutput(writer, response);
                 return;
             }
             case "PutResourcePolicy":
             {
-                var request = DynamoDbJsonSerializers.Read_PutResourcePolicyInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_PutResourcePolicyInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_PutResourcePolicyInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_PutResourcePolicyInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.PutResourcePolicyAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.PutResourcePolicyAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_PutResourcePolicyOutput(writer, response);
                 return;
             }
             case "Query":
             {
-                var request = DynamoDbJsonSerializers.Read_QueryInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_QueryInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_QueryInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_QueryInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.QueryAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.QueryAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_QueryOutput(writer, response);
                 return;
             }
             case "RestoreTableFromBackup":
             {
-                var request = DynamoDbJsonSerializers.Read_RestoreTableFromBackupInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_RestoreTableFromBackupInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_RestoreTableFromBackupInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_RestoreTableFromBackupInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.RestoreTableFromBackupAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.RestoreTableFromBackupAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_RestoreTableFromBackupOutput(writer, response);
                 return;
             }
             case "RestoreTableToPointInTime":
             {
-                var request = DynamoDbJsonSerializers.Read_RestoreTableToPointInTimeInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_RestoreTableToPointInTimeInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_RestoreTableToPointInTimeInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_RestoreTableToPointInTimeInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.RestoreTableToPointInTimeAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.RestoreTableToPointInTimeAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_RestoreTableToPointInTimeOutput(writer, response);
                 return;
             }
             case "Scan":
             {
-                var request = DynamoDbJsonSerializers.Read_ScanInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_ScanInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_ScanInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_ScanInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.ScanAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.ScanAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_ScanOutput(writer, response);
                 return;
             }
             case "SearchVectors":
             {
-                var request = DynamoDbJsonSerializers.Read_SearchVectorsInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_SearchVectorsInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_SearchVectorsInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_SearchVectorsInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.SearchVectorsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.SearchVectorsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_SearchVectorsOutput(writer, response);
                 return;
             }
             case "StartBulkPutItems":
             {
-                var request = DynamoDbJsonSerializers.Read_StartBulkPutItemsInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_StartBulkPutItemsInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_StartBulkPutItemsInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_StartBulkPutItemsInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.StartBulkPutItemsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.StartBulkPutItemsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_StartBulkPutItemsOutput(writer, response);
                 return;
             }
             case "TagResource":
             {
-                var request = DynamoDbJsonSerializers.Read_TagResourceInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_TagResourceInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_TagResourceInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_TagResourceInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.TagResourceAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.TagResourceAsync(request, cancellationToken).GetAwaiter().GetResult();
                 _ = response;
                 return;
             }
             case "TransactGetItems":
             {
-                var request = DynamoDbJsonSerializers.Read_TransactGetItemsInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_TransactGetItemsInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_TransactGetItemsInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_TransactGetItemsInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.TransactGetItemsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.TransactGetItemsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_TransactGetItemsOutput(writer, response);
                 return;
             }
             case "TransactWriteItems":
             {
-                var request = DynamoDbJsonSerializers.Read_TransactWriteItemsInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_TransactWriteItemsInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_TransactWriteItemsInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_TransactWriteItemsInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.TransactWriteItemsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.TransactWriteItemsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_TransactWriteItemsOutput(writer, response);
                 return;
             }
             case "UntagResource":
             {
-                var request = DynamoDbJsonSerializers.Read_UntagResourceInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_UntagResourceInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_UntagResourceInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_UntagResourceInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.UntagResourceAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.UntagResourceAsync(request, cancellationToken).GetAwaiter().GetResult();
                 _ = response;
                 return;
             }
             case "UpdateContinuousBackups":
             {
-                var request = DynamoDbJsonSerializers.Read_UpdateContinuousBackupsInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_UpdateContinuousBackupsInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_UpdateContinuousBackupsInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_UpdateContinuousBackupsInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.UpdateContinuousBackupsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.UpdateContinuousBackupsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_UpdateContinuousBackupsOutput(writer, response);
                 return;
             }
             case "UpdateContributorInsights":
             {
-                var request = DynamoDbJsonSerializers.Read_UpdateContributorInsightsInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_UpdateContributorInsightsInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_UpdateContributorInsightsInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_UpdateContributorInsightsInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.UpdateContributorInsightsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.UpdateContributorInsightsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_UpdateContributorInsightsOutput(writer, response);
                 return;
             }
             case "UpdateGlobalTable":
             {
-                var request = DynamoDbJsonSerializers.Read_UpdateGlobalTableInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_UpdateGlobalTableInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_UpdateGlobalTableInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_UpdateGlobalTableInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.UpdateGlobalTableAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.UpdateGlobalTableAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_UpdateGlobalTableOutput(writer, response);
                 return;
             }
             case "UpdateGlobalTableSettings":
             {
-                var request = DynamoDbJsonSerializers.Read_UpdateGlobalTableSettingsInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_UpdateGlobalTableSettingsInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_UpdateGlobalTableSettingsInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_UpdateGlobalTableSettingsInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.UpdateGlobalTableSettingsAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.UpdateGlobalTableSettingsAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_UpdateGlobalTableSettingsOutput(writer, response);
                 return;
             }
             case "UpdateItem":
             {
-                var request = DynamoDbJsonSerializers.Read_UpdateItemInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_UpdateItemInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_UpdateItemInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_UpdateItemInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.UpdateItemAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.UpdateItemAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_UpdateItemOutput(writer, response);
                 return;
             }
             case "UpdateKinesisStreamingDestination":
             {
-                var request = DynamoDbJsonSerializers.Read_UpdateKinesisStreamingDestinationInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_UpdateKinesisStreamingDestinationInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_UpdateKinesisStreamingDestinationInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_UpdateKinesisStreamingDestinationInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.UpdateKinesisStreamingDestinationAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.UpdateKinesisStreamingDestinationAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_UpdateKinesisStreamingDestinationOutput(writer, response);
                 return;
             }
             case "UpdateTable":
             {
-                var request = DynamoDbJsonSerializers.Read_UpdateTableInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_UpdateTableInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_UpdateTableInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_UpdateTableInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.UpdateTableAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.UpdateTableAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_UpdateTableOutput(writer, response);
                 return;
             }
             case "UpdateTableReplicaAutoScaling":
             {
-                var request = DynamoDbJsonSerializers.Read_UpdateTableReplicaAutoScalingInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_UpdateTableReplicaAutoScalingInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_UpdateTableReplicaAutoScalingInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_UpdateTableReplicaAutoScalingInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.UpdateTableReplicaAutoScalingAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.UpdateTableReplicaAutoScalingAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_UpdateTableReplicaAutoScalingOutput(writer, response);
                 return;
             }
             case "UpdateTimeToLive":
             {
-                var request = DynamoDbJsonSerializers.Read_UpdateTimeToLiveInput(root);
-                var violations = new List<string>();
-                DynamoDbJsonSerializers.Validate_UpdateTimeToLiveInput(request, string.Empty, violations);
-                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, violations);
+                var request = DynamoDbJsonSerializers.Read_UpdateTimeToLiveInput(ref reader);
+                List<string>? violations = null;
+                DynamoDbJsonSerializers.Validate_UpdateTimeToLiveInput(request, string.Empty, ref violations);
+                global::InMemoryAws.DynamoDb.DynamoDbRequestChecks.Check(request, ref violations);
                 AwsValidation.ThrowIfAny(violations);
-                var response = await client.UpdateTimeToLiveAsync(request, cancellationToken).ConfigureAwait(false);
+                var response = client.UpdateTimeToLiveAsync(request, cancellationToken).GetAwaiter().GetResult();
                 DynamoDbJsonSerializers.Write_UpdateTimeToLiveOutput(writer, response);
                 return;
             }

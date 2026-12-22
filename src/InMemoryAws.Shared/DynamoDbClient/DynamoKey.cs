@@ -118,9 +118,11 @@ internal static class DynamoKeyOrder
         return x.Type switch
         {
             DynamoType.S => CompareUtf8(x.S, y.S),
-            DynamoType.N => DynamoNumber.TryParse(x.N, out var a) && DynamoNumber.TryParse(y.N, out var b)
-                ? a.CompareTo(b)
-                : string.CompareOrdinal(x.N, y.N),
+            DynamoType.N => string.Equals(x.N, y.N, StringComparison.Ordinal)
+                ? 0
+                : DynamoNumber.TryCompare(x.N, y.N, out var order)
+                    ? order
+                    : string.CompareOrdinal(x.N, y.N),
             DynamoType.B => CompareBytes(x.B, y.B),
             DynamoType.L => CompareLists(x.L, y.L),
             _ => 0,

@@ -37,23 +37,34 @@ internal sealed partial class InternalDynamoDbClient
     public Task<QueryResponse> QueryAsync(QueryRequest request, CancellationToken cancellationToken = default)
     {
         var name = TableName(request.TableName!);
-        LegacyConditions.CheckNoMix(
-            [
-                ("AttributesToGet", request.AttributesToGet is not null),
-                ("QueryFilter", request.QueryFilter is { Count: > 0 }),
-                ("ConditionalOperator", request.ConditionalOperator is not null),
+        if ((request.AttributesToGet is not null
+             || request.QueryFilter is { Count: > 0 }
+             || request.ConditionalOperator is not null
+             || (request.KeyConditions is { Count: > 0 } && request.KeyConditionExpression is not null))
+            && (request.ProjectionExpression is not null
+                || request.FilterExpression is not null
+                || request.KeyConditionExpression is not null))
+        {
+            LegacyConditions.CheckNoMix(
+                [
+                    ("AttributesToGet", request.AttributesToGet is not null),
+                    ("QueryFilter", request.QueryFilter is { Count: > 0 }),
+                    ("ConditionalOperator", request.ConditionalOperator is not null),
 
-                // KeyConditions is replaced only by KeyConditionExpression: it may go with a filter or projection expression.
-                ("KeyConditions", request.KeyConditions is { Count: > 0 } && request.KeyConditionExpression is not null),
-            ],
-            [
-                ("ProjectionExpression", request.ProjectionExpression is not null),
-                ("FilterExpression", request.FilterExpression is not null),
-                ("KeyConditionExpression", request.KeyConditionExpression is not null),
-            ]);
+                    // KeyConditions is replaced only by KeyConditionExpression: it may go with a filter or projection expression.
+                    ("KeyConditions", request.KeyConditions is { Count: > 0 } && request.KeyConditionExpression is not null),
+                ],
+                [
+                    ("ProjectionExpression", request.ProjectionExpression is not null),
+                    ("FilterExpression", request.FilterExpression is not null),
+                    ("KeyConditionExpression", request.KeyConditionExpression is not null),
+                ]);
+        }
+
+        List<KeyComparison>? preParsed = null;
         if (request.KeyConditionExpression is not null)
         {
-            KeyCondition.CheckOperandsBeforeUndefined(request.KeyConditionExpression, new ExpressionAttributes(request.ExpressionAttributeNames, request.ExpressionAttributeValues));
+            preParsed = KeyCondition.CheckOperandsBeforeUndefined(request.KeyConditionExpression, new ExpressionAttributes(request.ExpressionAttributeNames, request.ExpressionAttributeValues));
         }
 
         var attributes = ReadAttributes(
@@ -72,7 +83,7 @@ internal sealed partial class InternalDynamoDbClient
         List<KeyComparison> comparisons;
         if (request.KeyConditionExpression is not null)
         {
-            comparisons = KeyCondition.Parse(request.KeyConditionExpression, attributes);
+            comparisons = preParsed ?? KeyCondition.Parse(request.KeyConditionExpression, attributes);
         }
         else if (request.KeyConditions is { Count: > 0 } keyConditions)
         {
@@ -105,9 +116,7 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             var forward = request.ScanIndexForward ?? true;
-            var candidates = Partition(plan, keyCondition, forward, start)
-                .Where(c => keyCondition.MatchesSort(plan.OrderSchema.Sort is null ? null : c.OrderKey.Sort));
-            var result = Read(plan, candidates);
+            var result = ReadQuery(plan, keyCondition, forward, start);
             Record("Query", plan.Table.Arn);
             return Task.FromResult(new QueryResponse
             {
@@ -138,23 +147,35 @@ internal sealed partial class InternalDynamoDbClient
             throw DynamoDbErrors.Validation("The Segment parameter is zero-based and must be less than parameter TotalSegments");
         }
 
-        LegacyConditions.CheckNoMix(
-            [
-                ("AttributesToGet", request.AttributesToGet is not null),
-                ("ScanFilter", request.ScanFilter is { Count: > 0 }),
-                ("ConditionalOperator", request.ConditionalOperator is not null),
-            ],
-            [
-                ("ProjectionExpression", request.ProjectionExpression is not null),
-                ("FilterExpression", request.FilterExpression is not null),
-            ]);
-        var attributes = ReadAttributes(
-            request.ExpressionAttributeNames,
-            request.ExpressionAttributeValues,
-            request.ProjectionExpression,
-            ("FilterExpression", request.FilterExpression));
+        if ((request.AttributesToGet is not null
+             || request.ScanFilter is { Count: > 0 }
+             || request.ConditionalOperator is not null)
+            && (request.ProjectionExpression is not null || request.FilterExpression is not null))
+        {
+            LegacyConditions.CheckNoMix(
+                [
+                    ("AttributesToGet", request.AttributesToGet is not null),
+                    ("ScanFilter", request.ScanFilter is { Count: > 0 }),
+                    ("ConditionalOperator", request.ConditionalOperator is not null),
+                ],
+                [
+                    ("ProjectionExpression", request.ProjectionExpression is not null),
+                    ("FilterExpression", request.FilterExpression is not null),
+                ]);
+        }
+
+        var attributes = request.ExpressionAttributeNames is not null
+            || request.ExpressionAttributeValues is not null
+            || request.ProjectionExpression is not null
+            || request.FilterExpression is not null
+            ? ReadAttributes(
+                request.ExpressionAttributeNames,
+                request.ExpressionAttributeValues,
+                request.ProjectionExpression,
+                ("FilterExpression", request.FilterExpression))
+            : null;
         var filter = ReadFilter("FilterExpression", request.FilterExpression, "ScanFilter", request.ScanFilter, request.ConditionalOperator, attributes);
-        var projection = request.ProjectionExpression is null ? null : ExpressionParser.ParseProjection(request.ProjectionExpression, attributes);
+        var projection = request.ProjectionExpression is null ? null : ExpressionParser.ParseProjection(request.ProjectionExpression, attributes!);
         CheckAttributesToGet(request.AttributesToGet);
 
         lock (Store.Gate)
@@ -162,7 +183,6 @@ internal sealed partial class InternalDynamoDbClient
             var plan = Plan("Scan", name, request.IndexName, request.Select, projection, request.AttributesToGet, filter, request.Limit, request.ConsistentRead, request.ReturnConsumedCapacity, request.FilterExpression ?? (request.ScanFilter is { Count: > 0 } ? "ScanFilter" : null));
             CheckFilterKeyPathsScalar(plan, filter);
             var start = StartKey(plan, request.ExclusiveStartKey, scan: true);
-            var candidates = All(plan, start);
             if (request.Segment is { } wanted)
             {
                 var total = request.TotalSegments!.Value;
@@ -170,11 +190,9 @@ internal sealed partial class InternalDynamoDbClient
                 {
                     throw DynamoDbErrors.Validation($"The provided starting key is invalid: Invalid ExclusiveStartKey. Please use ExclusiveStartKey with correct Segment. TotalSegments: {total} Segment: {wanted}");
                 }
-
-                candidates = candidates.Where(c => SegmentOf(c.TableKey.Partition, total) == wanted);
             }
 
-            var result = Read(plan, candidates);
+            var result = ReadScan(plan, start, request.Segment, request.TotalSegments);
             Record("Scan", plan.Table.Arn);
             return Task.FromResult(new ScanResponse
             {
@@ -211,11 +229,11 @@ internal sealed partial class InternalDynamoDbClient
         string legacyMember,
         Dictionary<string, Model.Condition>? legacy,
         string? conditionalOperator,
-        ExpressionAttributes attributes)
+        ExpressionAttributes? attributes)
     {
         if (expression is not null)
         {
-            return ExpressionParser.ParseCondition(expressionMember, expression, attributes);
+            return ExpressionParser.ParseCondition(expressionMember, expression, attributes!);
         }
 
         if (legacy is { Count: > 0 })
@@ -375,10 +393,13 @@ internal sealed partial class InternalDynamoDbClient
             return;
         }
 
-        var keys = plan.Table.KeySchema.Attributes.Select(a => a.Name).ToList();
-        if (FilterPaths(filter).FirstOrDefault(p => !p.IsTopLevel && keys.Contains(p.AttributeName, StringComparer.Ordinal)) is { } nested)
+        var schema = plan.Table.KeySchema;
+        foreach (var path in FilterPaths(filter))
         {
-            throw DynamoDbErrors.Validation($"Key attributes must be scalars; list random access '[]' and map lookup '.' are not allowed: Key: {nested.AttributeName}");
+            if (!path.IsTopLevel && schema.IsKeyAttribute(path.AttributeName))
+            {
+                throw DynamoDbErrors.Validation($"Key attributes must be scalars; list random access '[]' and map lookup '.' are not allowed: Key: {path.AttributeName}");
+            }
         }
     }
 
@@ -408,18 +429,18 @@ internal sealed partial class InternalDynamoDbClient
             return;
         }
 
-        var keys = plan.OrderSchema.Attributes.Select(a => a.Name).ToList();
+        var schema = plan.OrderSchema;
         foreach (var attribute in FilterAttributes(filter))
         {
-            if (keys.Contains(attribute, StringComparer.Ordinal))
+            if (schema.IsKeyAttribute(attribute))
             {
                 throw DynamoDbErrors.Validation($"Filter Expression can only contain non-primary key attributes: Primary key attribute: {attribute}");
             }
         }
     }
 
-    /// <summary>One item a read considers: its key in the read's order, its table key, and the item.</summary>
-    private readonly record struct Candidate(DynamoKey OrderKey, DynamoKey TableKey, Dictionary<string, DynamoValue> Item);
+    /// <summary>One item a read considers: its key in the read's order, its table key, the item, and its cached size.</summary>
+    private readonly record struct Candidate(DynamoKey OrderKey, DynamoKey TableKey, Dictionary<string, DynamoValue> Item, long CachedSize);
 
     /// <summary>Where an ExclusiveStartKey resumes: the read-order key and table key it names.</summary>
     private sealed record ResumePoint(DynamoKey Order, DynamoKey Table);
@@ -438,7 +459,9 @@ internal sealed partial class InternalDynamoDbClient
         }
 
         // An empty key value: a Scan of a table with secondary indexes words it as an index key's.
-        var firstIndex = plan.Table.GlobalIndexes.Concat(plan.Table.LocalIndexes).FirstOrDefault();
+        var firstIndex = plan.Table.GlobalIndexes.Count > 0 ? plan.Table.GlobalIndexes[0]
+            : plan.Table.LocalIndexes.Count > 0 ? plan.Table.LocalIndexes[0]
+            : null;
         foreach (var name in expected)
         {
             var value = start[name];
@@ -466,158 +489,285 @@ internal sealed partial class InternalDynamoDbClient
         return new ResumePoint(order, table);
     }
 
-    private static IEnumerable<Candidate> All(ReadPlan plan, ResumePoint? start)
+    private sealed record ReadResult(List<Dictionary<string, DynamoValue>>? Items, int Count, int ScannedCount, Dictionary<string, DynamoValue>? LastEvaluatedKey, ConsumedCapacity? ConsumedCapacity);
+
+    private static ReadResult ReadScan(ReadPlan plan, ResumePoint? start, int? segment, int? totalSegments)
     {
+        var state = new ReadAccumulator(plan);
         if (plan.Index is null)
         {
-            var keys = start is null ? plan.Table.Keys : plan.Table.Keys.Count == 0 || DynamoKey.Comparer.Compare(start.Table, plan.Table.Keys.Max!) >= 0
-                ? Enumerable.Empty<DynamoKey>()
-                : plan.Table.Keys.GetViewBetween(start.Table, plan.Table.Keys.Max!).Where(k => !k.Equals(start.Table));
-            return keys.ToList().Select(k => new Candidate(k, k, plan.Table.Get(k)!));
-        }
+            var table = plan.Table;
+            if (table.Keys.Count > 0)
+            {
+                IEnumerable<DynamoKey> keys;
+                if (start is null)
+                {
+                    keys = table.Keys;
+                }
+                else if (DynamoKey.Comparer.Compare(start.Table, table.Keys.Max!) >= 0)
+                {
+                    keys = [];
+                }
+                else
+                {
+                    keys = table.Keys.GetViewBetween(start.Table, table.Keys.Max!);
+                }
 
-        IEnumerable<DynamoIndexEntry> entries = plan.Index.Entries;
-        if (start is not null)
-        {
-            var from = new DynamoIndexEntry(start.Order, start.Table);
-            entries = entries.Where(e => DynamoIndexEntry.Comparer.Compare(e, from) > 0);
-        }
+                if (keys is SortedSet<DynamoKey> set)
+                {
+                    foreach (var k in set)
+                    {
+                        if (start is not null && k.Equals(start.Table))
+                        {
+                            continue;
+                        }
 
-        return entries.ToList().Select(e => new Candidate(e.IndexKey, e.TableKey, plan.Table.Get(e.TableKey)!));
-    }
+                        if (segment is { } wanted && SegmentOf(k.Partition, totalSegments!.Value) != wanted)
+                        {
+                            continue;
+                        }
 
-    private static List<Candidate> Partition(ReadPlan plan, KeyCondition condition, bool forward, ResumePoint? start)
-    {
-        List<Candidate> candidates;
-        if (plan.Index is null)
-        {
-            var keys = plan.Table.Keys.GetViewBetween(DynamoKey.PartitionStart(condition.Partition), DynamoKey.PartitionEnd(condition.Partition));
-            candidates = keys.Select(k => new Candidate(k, k, plan.Table.Get(k)!)).ToList();
+                        table.TryGetWithSize(k, out var item, out var size);
+                        if (!state.TryAccept(new Candidate(k, k, item!, size)))
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
         }
         else
         {
-            var entries = plan.Index.Entries.GetViewBetween(
-                DynamoIndexEntry.Bound(DynamoKey.PartitionStart(condition.Partition)),
-                DynamoIndexEntry.Bound(DynamoKey.PartitionEnd(condition.Partition)));
-            candidates = entries.Select(e => new Candidate(e.IndexKey, e.TableKey, plan.Table.Get(e.TableKey)!)).ToList();
-        }
-
-        if (!forward)
-        {
-            candidates.Reverse();
-        }
-
-        if (start is not null)
-        {
-            var from = new DynamoIndexEntry(start.Order, start.Table);
-            candidates = candidates
-                .Where(c =>
+            var table = plan.Table;
+            var from = start is null ? null : new DynamoIndexEntry(start.Order, start.Table);
+            foreach (var entry in plan.Index.Entries)
+            {
+                if (from is not null && DynamoIndexEntry.Comparer.Compare(entry, from) <= 0)
                 {
-                    var order = DynamoIndexEntry.Comparer.Compare(new DynamoIndexEntry(c.OrderKey, c.TableKey), from);
-                    return forward ? order > 0 : order < 0;
-                })
-                .ToList();
-        }
+                    continue;
+                }
 
-        return candidates;
-    }
-
-    private sealed record ReadResult(List<Dictionary<string, DynamoValue>>? Items, int Count, int ScannedCount, Dictionary<string, DynamoValue>? LastEvaluatedKey, ConsumedCapacity? ConsumedCapacity);
-
-    /// <summary>
-    /// Reads candidates as DynamoDB does: up to <c>Limit</c> items (before the filter) or 1 MB,
-    /// whichever comes first; then filters and projects what it read.
-    /// </summary>
-    private static ReadResult Read(ReadPlan plan, IEnumerable<Candidate> candidates)
-    {
-        var items = new List<Dictionary<string, DynamoValue>>();
-        var scanned = 0;
-        var bytes = 0L;
-        var fetchedUnits = 0.0;
-        var fetches = FetchesFromTable(plan);
-        Candidate? last = null;
-        var stopped = false;
-        foreach (var candidate in candidates)
-        {
-            if (plan.Limit is { } limit && scanned >= limit)
-            {
-                stopped = true;
-                break;
-            }
-
-            if (bytes >= MaxPageBytes)
-            {
-                stopped = true;
-                break;
-            }
-
-            var source = plan.Index is null || !plan.Index.IsGlobal || plan.Index.Projection.Type == "ALL"
-                ? candidate.Item
-                : ProjectForIndex(plan.Table, plan.Index, candidate.Item);
-            var indexView = plan.Index is null ? source : ProjectForIndex(plan.Table, plan.Index, candidate.Item);
-            scanned++;
-            bytes += plan.Table.BilledSize(indexView);
-            if (fetches)
-            {
-                fetchedUnits += ReadUnits(plan.Table.BilledSize(candidate.Item), plan.Consistent);
-            }
-
-            last = candidate;
-            if (plan.Filter is not null && !plan.Filter.Evaluate(source))
-            {
-                continue;
-            }
-
-            if (plan.Select == "COUNT")
-            {
-                items.Add(source);
-                continue;
-            }
-
-            items.Add(plan.Projection is not null ? ItemProjection.Apply(source, plan.Projection)
-                : plan.AttributesToGet is not null ? ItemProjection.Attributes(source, plan.AttributesToGet)
-                : plan.Select == "ALL_PROJECTED_ATTRIBUTES" ? indexView
-                : source);
-        }
-
-        if (!stopped && plan.Limit is { } exact && scanned == exact && last is not null)
-        {
-            // DynamoDB stops at the limit without looking ahead, so it answers with the key it stopped at.
-            stopped = true;
-        }
-
-        if (!stopped && bytes >= MaxPageBytes && last is not null)
-        {
-            // Likewise for the 1 MB budget: the item that crosses it ends the page, even when it is the last one.
-            stopped = true;
-        }
-
-        Dictionary<string, DynamoValue>? lastEvaluatedKey = null;
-        if (stopped && last is { } at)
-        {
-            lastEvaluatedKey = plan.Table.KeySchema.ToAttributes(at.TableKey);
-            if (plan.Index is not null)
-            {
-                foreach (var entry in plan.Index.KeySchema.ToAttributes(at.OrderKey))
+                if (segment is { } wanted && SegmentOf(entry.TableKey.Partition, totalSegments!.Value) != wanted)
                 {
-                    lastEvaluatedKey[entry.Key] = entry.Value;
+                    continue;
+                }
+
+                table.TryGetWithSize(entry.TableKey, out var item, out var size);
+                if (!state.TryAccept(new Candidate(entry.IndexKey, entry.TableKey, item!, size)))
+                {
+                    break;
                 }
             }
         }
 
-        var units = ReadUnits(bytes, plan.Consistent);
-        ConsumedCapacity? consumed;
+        return state.Finish();
+    }
+
+    private static ReadResult ReadQuery(ReadPlan plan, KeyCondition condition, bool forward, ResumePoint? start)
+    {
+        var state = new ReadAccumulator(plan);
+        var hasSort = plan.OrderSchema.Sort is not null;
+        var table = plan.Table;
+        var from = start is null ? null : new DynamoIndexEntry(start.Order, start.Table);
+
         if (plan.Index is null)
         {
-            consumed = Consumed(plan.ReturnConsumedCapacity, plan.Table, units, write: false);
+            var view = table.Keys.GetViewBetween(DynamoKey.PartitionStart(condition.Partition), DynamoKey.PartitionEnd(condition.Partition));
+            if (forward)
+            {
+                foreach (var k in view)
+                {
+                    if (from is not null && DynamoKey.Comparer.Compare(k, start!.Table) <= 0)
+                    {
+                        continue;
+                    }
+
+                    if (!condition.MatchesSort(hasSort ? k.Sort : null))
+                    {
+                        continue;
+                    }
+
+                    table.TryGetWithSize(k, out var item, out var size);
+                    if (!state.TryAccept(new Candidate(k, k, item!, size)))
+                    {
+                        break;
+                    }
+                }
+            }
+            else
+            {
+                foreach (var k in view.Reverse())
+                {
+                    if (from is not null && DynamoKey.Comparer.Compare(k, start!.Table) >= 0)
+                    {
+                        continue;
+                    }
+
+                    if (!condition.MatchesSort(hasSort ? k.Sort : null))
+                    {
+                        continue;
+                    }
+
+                    table.TryGetWithSize(k, out var item, out var size);
+                    if (!state.TryAccept(new Candidate(k, k, item!, size)))
+                    {
+                        break;
+                    }
+                }
+            }
         }
         else
         {
-            // The read went to the index; the table is charged only for the items a local index
-            // fetched from it.
-            consumed = Consumed(plan.ReturnConsumedCapacity, plan.Table, fetchedUnits, write: false, new Dictionary<string, double>(StringComparer.Ordinal) { [plan.Index.Name] = units });
+            var view = plan.Index.Entries.GetViewBetween(
+                DynamoIndexEntry.Bound(DynamoKey.PartitionStart(condition.Partition)),
+                DynamoIndexEntry.Bound(DynamoKey.PartitionEnd(condition.Partition)));
+            var entries = forward ? (IEnumerable<DynamoIndexEntry>)view : view.Reverse();
+            foreach (var e in entries)
+            {
+                if (from is not null)
+                {
+                    var order = DynamoIndexEntry.Comparer.Compare(e, from);
+                    if (forward ? order <= 0 : order >= 0)
+                    {
+                        continue;
+                    }
+                }
+
+                if (!condition.MatchesSort(hasSort ? e.IndexKey.Sort : null))
+                {
+                    continue;
+                }
+
+                table.TryGetWithSize(e.TableKey, out var item, out var size);
+                if (!state.TryAccept(new Candidate(e.IndexKey, e.TableKey, item!, size)))
+                {
+                    break;
+                }
+            }
         }
 
-        return new ReadResult(plan.Select == "COUNT" ? null : items, items.Count, scanned, lastEvaluatedKey, consumed);
+        return state.Finish();
+    }
+
+    /// <summary>
+    /// Accumulates candidates as DynamoDB does: up to <c>Limit</c> items (before the filter) or 1 MB,
+    /// whichever comes first; then filters and projects what it read.
+    /// </summary>
+    private struct ReadAccumulator
+    {
+        private readonly ReadPlan _plan;
+        private readonly bool _fetches;
+        private readonly bool _isCount;
+        private readonly List<Dictionary<string, DynamoValue>>? _items;
+        private int _count;
+        private int _scanned;
+        private long _bytes;
+        private double _fetchedUnits;
+        private Candidate _last;
+        private bool _hasLast;
+        private bool _stopped;
+
+        public ReadAccumulator(ReadPlan plan)
+        {
+            _plan = plan;
+            _fetches = FetchesFromTable(plan);
+            _isCount = plan.Select == "COUNT";
+            _items = _isCount ? null : new List<Dictionary<string, DynamoValue>>();
+            _count = 0;
+            _scanned = 0;
+            _bytes = 0;
+            _fetchedUnits = 0;
+            _last = default;
+            _hasLast = false;
+            _stopped = false;
+        }
+
+        public bool TryAccept(in Candidate candidate)
+        {
+            if (_plan.Limit is { } limit && _scanned >= limit)
+            {
+                _stopped = true;
+                return false;
+            }
+
+            if (_bytes >= MaxPageBytes)
+            {
+                _stopped = true;
+                return false;
+            }
+
+            var isTableRead = _plan.Index is null;
+            var source = isTableRead || !_plan.Index!.IsGlobal || _plan.Index.Projection.Type == "ALL"
+                ? candidate.Item
+                : ProjectForIndex(_plan.Table, _plan.Index, candidate.Item);
+            var indexView = isTableRead ? source : ProjectForIndex(_plan.Table, _plan.Index!, candidate.Item);
+            _scanned++;
+            _bytes += isTableRead
+                ? _plan.Table.BilledSize(source, candidate.CachedSize)
+                : _plan.Table.BilledSize(indexView);
+            if (_fetches)
+            {
+                _fetchedUnits += ReadUnits(_plan.Table.BilledSize(candidate.Item, candidate.CachedSize), _plan.Consistent);
+            }
+
+            _last = candidate;
+            _hasLast = true;
+            if (_plan.Filter is not null && !_plan.Filter.Evaluate(source))
+            {
+                return true;
+            }
+
+            _count++;
+            if (_isCount)
+            {
+                return true;
+            }
+
+            _items!.Add(_plan.Projection is not null ? ItemProjection.Apply(source, _plan.Projection)
+                : _plan.AttributesToGet is not null ? ItemProjection.Attributes(source, _plan.AttributesToGet)
+                : _plan.Select == "ALL_PROJECTED_ATTRIBUTES" ? indexView
+                : source);
+            return true;
+        }
+
+        public readonly ReadResult Finish()
+        {
+            var stopped = _stopped;
+            if (!stopped && _plan.Limit is { } exact && _scanned == exact && _hasLast)
+            {
+                // DynamoDB stops at the limit without looking ahead, so it answers with the key it stopped at.
+                stopped = true;
+            }
+
+            if (!stopped && _bytes >= MaxPageBytes && _hasLast)
+            {
+                // Likewise for the 1 MB budget: the item that crosses it ends the page, even when it is the last one.
+                stopped = true;
+            }
+
+            Dictionary<string, DynamoValue>? lastEvaluatedKey = null;
+            if (stopped && _hasLast)
+            {
+                lastEvaluatedKey = _plan.Table.KeySchema.ToAttributes(_last.TableKey);
+                if (_plan.Index is not null)
+                {
+                    foreach (var entry in _plan.Index.KeySchema.ToAttributes(_last.OrderKey))
+                    {
+                        lastEvaluatedKey[entry.Key] = entry.Value;
+                    }
+                }
+            }
+
+            ConsumedCapacity? consumed = null;
+            if (_plan.ReturnConsumedCapacity is not (null or "NONE"))
+            {
+                var units = ReadUnits(_bytes, _plan.Consistent);
+                consumed = _plan.Index is null
+                    ? Consumed(_plan.ReturnConsumedCapacity, _plan.Table, units, write: false)
+                    : Consumed(_plan.ReturnConsumedCapacity, _plan.Table, _fetchedUnits, write: false, new Dictionary<string, double>(StringComparer.Ordinal) { [_plan.Index.Name] = units });
+            }
+
+            return new ReadResult(_items, _count, _scanned, lastEvaluatedKey, consumed);
+        }
     }
 }

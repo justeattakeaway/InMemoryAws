@@ -9,9 +9,49 @@ internal static class ItemProjection
 {
     public static Dictionary<string, DynamoValue> Apply(IReadOnlyDictionary<string, DynamoValue> item, IReadOnlyList<DocumentPath> paths)
     {
-        var root = new Node();
-        foreach (var path in paths)
+        var allTopLevel = true;
+        for (var i = 0; i < paths.Count; i++)
         {
+            if (!paths[i].IsTopLevel)
+            {
+                allTopLevel = false;
+                break;
+            }
+        }
+
+        if (allTopLevel)
+        {
+            var fast = new Dictionary<string, DynamoValue>(paths.Count, StringComparer.Ordinal);
+            if (item is Dictionary<string, DynamoValue> dict)
+            {
+                for (var i = 0; i < paths.Count; i++)
+                {
+                    var name = paths[i].AttributeName;
+                    if (dict.TryGetValue(name, out var value))
+                    {
+                        fast[name] = value;
+                    }
+                }
+            }
+            else
+            {
+                for (var i = 0; i < paths.Count; i++)
+                {
+                    var name = paths[i].AttributeName;
+                    if (item.TryGetValue(name, out var value))
+                    {
+                        fast[name] = value;
+                    }
+                }
+            }
+
+            return fast;
+        }
+
+        var root = new Node();
+        for (var i = 0; i < paths.Count; i++)
+        {
+            var path = paths[i];
             var value = path.Get(item);
             if (value is null)
             {
@@ -19,20 +59,22 @@ internal static class ItemProjection
             }
 
             var node = root;
-            foreach (var step in path.Steps)
+            var steps = path.Steps;
+            for (var j = 0; j < steps.Count; j++)
             {
+                var step = steps[j];
                 node = step.IsIndex ? node.Element(step.Index) : node.Child(step.Name!);
             }
 
             node.Value = value;
         }
 
-        var result = new Dictionary<string, DynamoValue>(StringComparer.Ordinal);
+        var result = new Dictionary<string, DynamoValue>(root.Children?.Count ?? 0, StringComparer.Ordinal);
         if (root.Children is not null)
         {
-            foreach (var (name, child) in root.Children)
+            foreach (var entry in root.Children)
             {
-                result[name] = child.Build();
+                result[entry.Key] = entry.Value.Build();
             }
         }
 
@@ -40,14 +82,29 @@ internal static class ItemProjection
     }
 
     /// <summary>Only the named top-level attributes of <paramref name="item"/>.</summary>
-    public static Dictionary<string, DynamoValue> Attributes(IReadOnlyDictionary<string, DynamoValue> item, IEnumerable<string> names)
+    public static Dictionary<string, DynamoValue> Attributes(IReadOnlyDictionary<string, DynamoValue> item, IReadOnlyList<string> names)
     {
-        var result = new Dictionary<string, DynamoValue>(StringComparer.Ordinal);
-        foreach (var name in names)
+        var result = new Dictionary<string, DynamoValue>(names.Count, StringComparer.Ordinal);
+        if (item is Dictionary<string, DynamoValue> dict)
         {
-            if (item.TryGetValue(name, out var value))
+            for (var i = 0; i < names.Count; i++)
             {
-                result[name] = value;
+                var name = names[i];
+                if (dict.TryGetValue(name, out var value))
+                {
+                    result[name] = value;
+                }
+            }
+        }
+        else
+        {
+            for (var i = 0; i < names.Count; i++)
+            {
+                var name = names[i];
+                if (item.TryGetValue(name, out var value))
+                {
+                    result[name] = value;
+                }
             }
         }
 
@@ -95,21 +152,66 @@ internal static class ItemProjection
 
             if (Elements is not null)
             {
-                return DynamoValue.FromList(Elements.Values.Where(e => e.HasValue).Select(e => e.Build()).ToList());
+                var list = new List<DynamoValue>(Elements.Count);
+                foreach (var element in Elements.Values)
+                {
+                    if (element.HasValue)
+                    {
+                        list.Add(element.Build());
+                    }
+                }
+
+                return DynamoValue.FromList(list);
             }
 
-            var map = new Dictionary<string, DynamoValue>(StringComparer.Ordinal);
-            foreach (var (name, child) in Children ?? [])
+            var map = new Dictionary<string, DynamoValue>(Children?.Count ?? 0, StringComparer.Ordinal);
+            if (Children is not null)
             {
-                if (child.HasValue)
+                foreach (var entry in Children)
                 {
-                    map[name] = child.Build();
+                    if (entry.Value.HasValue)
+                    {
+                        map[entry.Key] = entry.Value.Build();
+                    }
                 }
             }
 
             return DynamoValue.FromMap(map);
         }
 
-        private bool HasValue => Value is not null || (Children?.Values.Any(c => c.HasValue) ?? false) || (Elements?.Values.Any(e => e.HasValue) ?? false);
+        private bool HasValue
+        {
+            get
+            {
+                if (Value is not null)
+                {
+                    return true;
+                }
+
+                if (Children is not null)
+                {
+                    foreach (var c in Children.Values)
+                    {
+                        if (c.HasValue)
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                if (Elements is not null)
+                {
+                    foreach (var e in Elements.Values)
+                    {
+                        if (e.HasValue)
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            }
+        }
     }
 }

@@ -76,14 +76,18 @@ internal sealed class UpdateProgram(string member, IReadOnlyList<UpdateAction> a
     /// Applies the actions to <paramref name="item"/> in place, returning the paths that changed.
     /// <paramref name="itemExists"/> is false when the update creates the item: a <c>REMOVE</c> or
     /// <c>DELETE</c> through a missing parent is then a no-op, as there is nothing to check the path against.
+    /// When <paramref name="immutableBefore"/> is provided, it is read as the pre-update snapshot
+    /// without cloning <paramref name="item"/>.
     /// </summary>
-    public List<DocumentPath> Apply(Dictionary<string, DynamoValue> item, bool itemExists = true)
+    public List<DocumentPath> Apply(Dictionary<string, DynamoValue> item, bool itemExists = true, Dictionary<string, DynamoValue>? immutableBefore = null)
     {
-        var before = new Dictionary<string, DynamoValue>(item, StringComparer.Ordinal);
-        var changed = new List<DocumentPath>();
-        var removals = new List<DocumentPath>();
-        foreach (var action in InApplyOrder(Actions))
+        var before = immutableBefore ?? new Dictionary<string, DynamoValue>(item, StringComparer.Ordinal);
+        var changed = new List<DocumentPath>(Actions.Count);
+        List<DocumentPath>? removals = null;
+        var ordered = InApplyOrder(Actions);
+        for (var i = 0; i < ordered.Count; i++)
         {
+            var action = ordered[i];
             switch (action)
             {
                 case SetAction set:
@@ -101,7 +105,7 @@ internal sealed class UpdateProgram(string member, IReadOnlyList<UpdateAction> a
                         throw DynamoDbErrors.Validation(DocumentPath.InvalidForUpdate);
                     }
 
-                    removals.Add(remove.Path);
+                    (removals ??= []).Add(remove.Path);
                     break;
                 case AddAction add:
                 {
@@ -122,12 +126,20 @@ internal sealed class UpdateProgram(string member, IReadOnlyList<UpdateAction> a
             }
         }
 
-        removals.Sort(DocumentPath.CompareForRemoval);
-        foreach (var path in removals)
+        if (removals is not null)
         {
-            if (path.Remove(item))
+            if (removals.Count > 1)
             {
-                changed.Add(path);
+                removals.Sort(DocumentPath.CompareForRemoval);
+            }
+
+            for (var i = 0; i < removals.Count; i++)
+            {
+                var path = removals[i];
+                if (path.Remove(item))
+                {
+                    changed.Add(path);
+                }
             }
         }
 
@@ -139,8 +151,26 @@ internal sealed class UpdateProgram(string member, IReadOnlyList<UpdateAction> a
     /// same list apply in ascending index order, so several past the list's end append in index
     /// order, whatever order the clauses name them in.
     /// </summary>
-    private static UpdateAction[] InApplyOrder(IReadOnlyList<UpdateAction> actions)
+    private static IReadOnlyList<UpdateAction> InApplyOrder(IReadOnlyList<UpdateAction> actions)
     {
+        var listSets = 0;
+        for (var i = 0; i < actions.Count; i++)
+        {
+            if (actions[i] is SetAction { Path.Steps: { Count: > 1 } steps } && steps[^1].IsIndex)
+            {
+                listSets++;
+                if (listSets >= 2)
+                {
+                    break;
+                }
+            }
+        }
+
+        if (listSets < 2)
+        {
+            return actions;
+        }
+
         static string? ListOf(UpdateAction action) =>
             action is SetAction { Path: { Steps: { Count: > 1 } steps } path } && steps[^1].IsIndex
                 ? path.RenderPrefix(steps.Count - 1)

@@ -394,7 +394,17 @@ internal sealed class DocumentPath : IEquatable<DocumentPath>
 
     public override bool Equals(object? obj) => obj is DocumentPath other && Equals(other);
 
-    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Render());
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        for (var i = 0; i < Steps.Count; i++)
+        {
+            var step = Steps[i];
+            hash = unchecked((hash * 31) + (step.IsIndex ? step.Index : StringComparer.Ordinal.GetHashCode(step.Name!)));
+        }
+
+        return hash;
+    }
 
     public override string ToString() => Render();
 

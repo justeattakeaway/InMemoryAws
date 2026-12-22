@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text.Json;
 
 namespace InMemoryAws.Http.Serialization;
@@ -9,9 +10,9 @@ namespace InMemoryAws.Http.Serialization;
 /// </summary>
 internal static class AwsJsonReader
 {
-    public static void ExpectObject(JsonElement element, string shape)
+    public static void ExpectObject(ref Utf8JsonReader reader, string shape)
     {
-        if (element.ValueKind != JsonValueKind.Object)
+        if (reader.TokenType != JsonTokenType.StartObject)
         {
             throw new InternalSerializationException($"Unexpected value type in payload: expected {shape}");
         }
@@ -21,22 +22,22 @@ internal static class AwsJsonReader
     /// A map member, as DynamoDB's service framework reads one: a scalar is an "Unexpected field
     /// type", and an array is refused with no message at all.
     /// </summary>
-    public static void ExpectMap(JsonElement element)
+    public static void ExpectMap(ref Utf8JsonReader reader)
     {
-        switch (element.ValueKind)
+        switch (reader.TokenType)
         {
-            case JsonValueKind.Object:
+            case JsonTokenType.StartObject:
                 return;
-            case JsonValueKind.Array:
+            case JsonTokenType.StartArray:
                 throw new InternalSerializationException(string.Empty);
             default:
                 throw new InternalSerializationException("Unexpected field type");
         }
     }
 
-    public static void ExpectArray(JsonElement element)
+    public static void ExpectArray(ref Utf8JsonReader reader)
     {
-        if (element.ValueKind != JsonValueKind.Array)
+        if (reader.TokenType != JsonTokenType.StartArray)
         {
             throw new InternalSerializationException("Unexpected value type in payload: expected a list");
         }
@@ -46,49 +47,53 @@ internal static class AwsJsonReader
     /// A string member. Any other JSON value is refused as DynamoDB's Jackson-based reader words it,
     /// naming the token it found; an array gets no message at all.
     /// </summary>
-    public static string ReadString(JsonElement element) => element.ValueKind switch
+    public static string ReadString(ref Utf8JsonReader reader) => reader.TokenType switch
     {
-        JsonValueKind.String => element.GetString()!,
-        JsonValueKind.Number => throw new InternalSerializationException(
-            IsInteger(element) ? "NUMBER_VALUE cannot be converted to String" : "DECIMAL_VALUE cannot be converted to String"),
-        JsonValueKind.True => throw new InternalSerializationException("TRUE_VALUE cannot be converted to String"),
-        JsonValueKind.False => throw new InternalSerializationException("FALSE_VALUE cannot be converted to String"),
-        JsonValueKind.Object => throw new InternalSerializationException("Start of structure or map found where not expected"),
+        JsonTokenType.String => reader.GetString()!,
+        JsonTokenType.Number => throw new InternalSerializationException(
+            IsInteger(ref reader) ? "NUMBER_VALUE cannot be converted to String" : "DECIMAL_VALUE cannot be converted to String"),
+        JsonTokenType.True => throw new InternalSerializationException("TRUE_VALUE cannot be converted to String"),
+        JsonTokenType.False => throw new InternalSerializationException("FALSE_VALUE cannot be converted to String"),
+        JsonTokenType.StartObject => throw new InternalSerializationException("Start of structure or map found where not expected"),
         _ => throw new InternalSerializationException(string.Empty),
     };
 
     /// <summary>A number written without a fraction or exponent: Jackson's <c>VALUE_NUMBER_INT</c>.</summary>
-    private static bool IsInteger(JsonElement element) => element.GetRawText().IndexOfAny(['.', 'e', 'E']) < 0;
+    private static bool IsInteger(ref Utf8JsonReader reader)
+    {
+        var span = reader.HasValueSequence ? reader.ValueSequence.ToArray().AsSpan() : reader.ValueSpan;
+        return span.IndexOfAny((byte)'.', (byte)'e', (byte)'E') < 0;
+    }
 
-    public static int ReadInt32(JsonElement element) =>
-        element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out var value)
+    public static int ReadInt32(ref Utf8JsonReader reader) =>
+        reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var value)
             ? value
             : throw new InternalSerializationException("Unexpected value type in payload: expected an integer");
 
-    public static long ReadInt64(JsonElement element) =>
-        element.ValueKind == JsonValueKind.Number && element.TryGetInt64(out var value)
+    public static long ReadInt64(ref Utf8JsonReader reader) =>
+        reader.TokenType == JsonTokenType.Number && reader.TryGetInt64(out var value)
             ? value
             : throw new InternalSerializationException("Unexpected value type in payload: expected a long");
 
-    public static double ReadDouble(JsonElement element) =>
-        element.ValueKind == JsonValueKind.Number && element.TryGetDouble(out var value)
+    public static double ReadDouble(ref Utf8JsonReader reader) =>
+        reader.TokenType == JsonTokenType.Number && reader.TryGetDouble(out var value)
             ? value
             : throw new InternalSerializationException("Unexpected value type in payload: expected a number");
 
-    public static bool ReadBoolean(JsonElement element) => element.ValueKind switch
+    public static bool ReadBoolean(ref Utf8JsonReader reader) => reader.TokenType switch
     {
-        JsonValueKind.True => true,
-        JsonValueKind.False => false,
+        JsonTokenType.True => true,
+        JsonTokenType.False => false,
         _ => throw new InternalSerializationException("Unexpected value type in payload: expected a boolean"),
     };
 
-    public static DateTime ReadTimestamp(JsonElement element) =>
-        AwsJsonTimestamp.TryRead(element, out var value)
+    public static DateTime ReadTimestamp(ref Utf8JsonReader reader) =>
+        AwsJsonTimestamp.TryRead(ref reader, out var value)
             ? value
             : throw new InternalSerializationException("Unexpected value type in payload: expected a timestamp");
 
-    public static byte[] ReadBlob(JsonElement element) =>
-        element.ValueKind == JsonValueKind.String && element.TryGetBytesFromBase64(out var bytes)
+    public static byte[] ReadBlob(ref Utf8JsonReader reader) =>
+        reader.TokenType == JsonTokenType.String && reader.TryGetBytesFromBase64(out var bytes)
             ? bytes
             : throw new InternalSerializationException("Base64 encoded value is invalid");
 }

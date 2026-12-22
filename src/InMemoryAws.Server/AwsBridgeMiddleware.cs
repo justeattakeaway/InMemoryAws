@@ -195,13 +195,13 @@ internal sealed class AwsBridgeMiddleware
     {
         using var output = PooledArrayBufferWriter.Rent();
         var wire = DynamoDbWireProtocol.ConflictingSignatures(context.Request.Headers.ContainsKey("Authorization"), context.Request.Query.ContainsKey("X-Amz-Algorithm"), output.Writer)
-            ?? await DynamoDbWireProtocol.HandleAsync(
+            ?? DynamoDbWireProtocol.Handle(
                 context.Request.Headers["x-amz-target"].ToString(),
                 body,
                 cloud,
                 AwsRequestRegion.FromHttpContext(context),
                 output.Writer,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken);
         await WriteAsync(context, wire, output.Writer, cancellationToken).ConfigureAwait(false);
     }
 

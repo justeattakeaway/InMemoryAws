@@ -21,22 +21,30 @@ public sealed class InMemoryAwsCloud
     /// <value>The TimeProvider instance, defaulting to TimeProvider.System.</value>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 
-    private readonly ConcurrentDictionary<object, DateTimeOffset> _waitingReceives = new();
+    private ConcurrentDictionary<object, DateTimeOffset>? _waitingReceives;
+
+    private ConcurrentDictionary<object, DateTimeOffset> WaitingReceives =>
+        LazyInitializer.EnsureInitialized(ref _waitingReceives, static () => new ConcurrentDictionary<object, DateTimeOffset>())!;
 
     /// <summary>
     /// The number of <c>ReceiveMessage</c> calls currently blocked in a long poll, waiting for a
     /// message to arrive or for their wait time to run out. Under a fake <see cref="TimeProvider"/>,
     /// these only finish once time is advanced.
     /// </summary>
-    internal int WaitingReceiveCount => _waitingReceives.Count;
+    internal int WaitingReceiveCount => _waitingReceives?.Count ?? 0;
 
     /// <summary>When the soonest of the blocked long polls runs out of wait time, if any is blocked.</summary>
     internal DateTimeOffset? EarliestWaitingReceiveDeadline
     {
         get
         {
+            if (_waitingReceives is not { } waitingReceives)
+            {
+                return null;
+            }
+
             DateTimeOffset? earliest = null;
-            foreach (var deadline in _waitingReceives.Values)
+            foreach (var deadline in waitingReceives.Values)
             {
                 if (earliest is null || deadline < earliest)
                 {
@@ -51,8 +59,8 @@ public sealed class InMemoryAwsCloud
     /// <summary>Notified whenever a long poll enters or leaves the waiting state (used by virtual-time tests).</summary>
     internal Action? OnWaitingReceiveChanged { get; set; }
 
-    private readonly ConcurrentQueue<(int Target, TaskCompletionSource<bool> Tcs)> _waitingReceiveWaiters = new();
-    private readonly ConcurrentQueue<TaskCompletionSource<bool>> _backgroundIdleWaiters = new();
+    private ConcurrentQueue<(int Target, TaskCompletionSource<bool> Tcs)>? _waitingReceiveWaiters;
+    private ConcurrentQueue<TaskCompletionSource<bool>>? _backgroundIdleWaiters;
 
     /// <summary>
     /// Completes once at least <paramref name="expectedCount"/> long polls are parked waiting on this cloud.
@@ -65,8 +73,9 @@ public sealed class InMemoryAwsCloud
             return;
         }
 
+        var waiters = LazyInitializer.EnsureInitialized(ref _waitingReceiveWaiters, static () => new ConcurrentQueue<(int, TaskCompletionSource<bool>)>())!;
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _waitingReceiveWaiters.Enqueue((expectedCount, tcs));
+        waiters.Enqueue((expectedCount, tcs));
         NotifyWaitingReceiveWaiters();
         using var reg = cancellationToken.Register(static s => ((TaskCompletionSource<bool>)s!).TrySetCanceled(), tcs);
         await tcs.Task.ConfigureAwait(false);
@@ -83,8 +92,9 @@ public sealed class InMemoryAwsCloud
             return;
         }
 
+        var waiters = LazyInitializer.EnsureInitialized(ref _backgroundIdleWaiters, static () => new ConcurrentQueue<TaskCompletionSource<bool>>())!;
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _backgroundIdleWaiters.Enqueue(tcs);
+        waiters.Enqueue(tcs);
         NotifyBackgroundIdleWaiters();
         using var reg = cancellationToken.Register(static s => ((TaskCompletionSource<bool>)s!).TrySetCanceled(), tcs);
         await tcs.Task.ConfigureAwait(false);
@@ -92,14 +102,14 @@ public sealed class InMemoryAwsCloud
 
     private void NotifyWaitingReceiveWaiters()
     {
-        if (_waitingReceiveWaiters.IsEmpty)
+        if (_waitingReceiveWaiters is not { } waiters || waiters.IsEmpty)
         {
             return;
         }
 
         var count = WaitingReceiveCount;
         List<(int Target, TaskCompletionSource<bool> Tcs)>? requeue = null;
-        while (_waitingReceiveWaiters.TryDequeue(out var waiter))
+        while (waiters.TryDequeue(out var waiter))
         {
             if (count >= waiter.Target)
             {
@@ -116,19 +126,19 @@ public sealed class InMemoryAwsCloud
         {
             foreach (var waiter in requeue)
             {
-                _waitingReceiveWaiters.Enqueue(waiter);
+                waiters.Enqueue(waiter);
             }
         }
     }
 
     private void NotifyBackgroundIdleWaiters()
     {
-        if (ActiveBackgroundWorkCount != 0)
+        if (ActiveBackgroundWorkCount != 0 || _backgroundIdleWaiters is not { } waiters)
         {
             return;
         }
 
-        while (_backgroundIdleWaiters.TryDequeue(out var tcs))
+        while (waiters.TryDequeue(out var tcs))
         {
             tcs.TrySetResult(true);
         }
@@ -247,7 +257,7 @@ public sealed class InMemoryAwsCloud
     internal WaitingReceiveScope EnterWaitingReceive(DateTimeOffset deadline)
     {
         var token = new object();
-        _waitingReceives[token] = deadline;
+        WaitingReceives[token] = deadline;
         NotifyWaitingReceiveWaiters();
         OnWaitingReceiveChanged?.Invoke();
         return new WaitingReceiveScope(this, token);
@@ -257,7 +267,7 @@ public sealed class InMemoryAwsCloud
     {
         public void Dispose()
         {
-            if (cloud._waitingReceives.TryRemove(token, out _))
+            if (cloud._waitingReceives is { } waitingReceives && waitingReceives.TryRemove(token, out _))
             {
                 cloud.OnWaitingReceiveChanged?.Invoke();
             }
@@ -399,20 +409,69 @@ public sealed class InMemoryAwsCloud
     /// <value>True if usage tracking is enabled; otherwise, false.</value>
     public bool UsageTrackingEnabled { get; set; }
 
+    private ApiUsageTracker? _usageTracker;
+
     /// <summary>
     /// Gets the API usage tracker that records all operations performed against this cloud.
     /// Use this to query which actions and resources have been used, and to generate IAM policies.
     /// </summary>
-    public ApiUsageTracker UsageTracker { get; } = new();
+    public ApiUsageTracker UsageTracker =>
+        LazyInitializer.EnsureInitialized(ref _usageTracker, static () => new ApiUsageTracker())!;
 
-    private readonly ConcurrentDictionary<string, AwsRegionResources> _regions = new(StringComparer.Ordinal);
+    private AwsRegionResources? _firstRegion;
+    private ConcurrentDictionary<string, AwsRegionResources>? _regions;
 
     /// <summary>
     /// The resources of <paramref name="region"/>, created on first use; <see langword="null"/> or
     /// empty for <see cref="CurrentRegion"/>.
     /// </summary>
-    internal AwsRegionResources Region(string? region) =>
-        _regions.GetOrAdd(string.IsNullOrEmpty(region) ? CurrentRegion : region!, static (name, gate) => new AwsRegionResources(name, gate), _dynamoDbGate);
+    internal AwsRegionResources Region(string? region)
+    {
+        var name = string.IsNullOrEmpty(region) ? CurrentRegion : region!;
+        var first = Volatile.Read(ref _firstRegion);
+        if (first is not null && string.Equals(first.Region, name, StringComparison.Ordinal))
+        {
+            return first;
+        }
+
+        return RegionSlow(name);
+    }
+
+    private AwsRegionResources RegionSlow(string name)
+    {
+        if (Volatile.Read(ref _regions) is { } existingMap)
+        {
+            return existingMap.GetOrAdd(name, static (n, gate) => new AwsRegionResources(n, gate), _dynamoDbGate);
+        }
+
+        if (Volatile.Read(ref _firstRegion) is null)
+        {
+            var created = new AwsRegionResources(name, _dynamoDbGate);
+            var existing = Interlocked.CompareExchange(ref _firstRegion, created, null);
+            if (existing is null)
+            {
+                return created;
+            }
+
+            if (string.Equals(existing.Region, name, StringComparison.Ordinal))
+            {
+                return existing;
+            }
+        }
+
+        var regions = LazyInitializer.EnsureInitialized(ref _regions, () =>
+        {
+            var dict = new ConcurrentDictionary<string, AwsRegionResources>(StringComparer.Ordinal);
+            if (Volatile.Read(ref _firstRegion) is { } initial)
+            {
+                dict.TryAdd(initial.Region, initial);
+            }
+
+            return dict;
+        })!;
+
+        return regions.GetOrAdd(name, static (n, gate) => new AwsRegionResources(n, gate), _dynamoDbGate);
+    }
 
     /// <summary>
     /// The lock every region's DynamoDB requests hold (<see cref="DynamoDb.DynamoDbStore.Gate"/>): one
@@ -421,7 +480,10 @@ public sealed class InMemoryAwsCloud
     private readonly object _dynamoDbGate = new();
 
     /// <summary>Every region a resource has been looked up or created in.</summary>
-    internal IEnumerable<AwsRegionResources> Regions => _regions.Values;
+    internal IEnumerable<AwsRegionResources> Regions =>
+        Volatile.Read(ref _regions) is { } regions ? regions.Values
+        : Volatile.Read(ref _firstRegion) is { } first ? [first]
+        : [];
 
     /// <summary>Gets the SQS queues in <see cref="CurrentRegion"/>, keyed by queue name.</summary>
     internal ConcurrentDictionary<string, SqsQueueResource> Queues => Region(CurrentRegion).Queues;
@@ -433,7 +495,18 @@ public sealed class InMemoryAwsCloud
     internal bool TryGetRegion(string? region, [NotNullWhen(true)] out AwsRegionResources? resources)
     {
         resources = null;
-        return !string.IsNullOrEmpty(region) && _regions.TryGetValue(region!, out resources);
+        if (string.IsNullOrEmpty(region))
+        {
+            return false;
+        }
+
+        if (Volatile.Read(ref _firstRegion) is { } first && string.Equals(first.Region, region, StringComparison.Ordinal))
+        {
+            resources = first;
+            return true;
+        }
+
+        return Volatile.Read(ref _regions) is { } regions && regions.TryGetValue(region!, out resources);
     }
 
     /// <summary>
@@ -494,17 +567,22 @@ public sealed class InMemoryAwsCloud
         return true;
     }
 
+    private ConcurrentDictionary<string, SqsMoveTask>? _moveTasks;
+    private S3.S3Store? _s3;
+
     /// <summary>
     /// Gets the collection of SQS move tasks.
     /// </summary>
     /// <value>A thread-safe dictionary of SQS move tasks, keyed by task identifier.</value>
-    internal ConcurrentDictionary<string, SqsMoveTask> MoveTasks { get; } = [];
+    internal ConcurrentDictionary<string, SqsMoveTask> MoveTasks =>
+        LazyInitializer.EnsureInitialized(ref _moveTasks, static () => new ConcurrentDictionary<string, SqsMoveTask>())!;
 
     /// <summary>
     /// The cloud's S3 buckets. Bucket names are global, so the store is cloud-wide; each bucket
     /// records the region it was created in.
     /// </summary>
-    internal S3.S3Store S3 { get; } = new();
+    internal S3.S3Store S3 =>
+        LazyInitializer.EnsureInitialized(ref _s3, static () => new S3.S3Store())!;
 
     /// <summary>
     /// Records an API operation if usage tracking is enabled.
