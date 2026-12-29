@@ -4,7 +4,7 @@ Every check in the tracked directories of AWS's [emulator evaluation suite](http
 and what became of it here. `tools/SyncEvaluationSuite` writes this file from upstream and the
 ports' headers; see [README.md](README.md#keeping-up-with-upstream) for how to update the suite.
 
-Pinned commit: [`f50b34c`](https://github.com/aws/aws-emulator-evaluation-suite/tree/f50b34c641b6bf6672ece25e44e6ac269475d276) (`f50b34c641b6bf6672ece25e44e6ac269475d276`)
+Pinned commit: [`8105249`](https://github.com/aws/aws-emulator-evaluation-suite/tree/8105249defdbe2bc58a38aabfe5ac240df3eb4e3) (`8105249defdbe2bc58a38aabfe5ac240df3eb4e3`)
 
 Edit by hand only:
 
@@ -23,37 +23,38 @@ the port). The *Last changed* column is the last upstream commit to change the c
 
 | Directory | Checks | Ported | Known gaps | Not ported | To do |
 |---|---:|---:|---:|---:|---:|
-| [`dynamodb`](#behavioraldynamodb) | 1824 | 1713 | 34 | 111 | 0 |
+| [`dynamodb`](#behavioraldynamodb) | 1928 | 1808 | 42 | 120 | 0 |
 | [`dynamodbstreams`](#behavioraldynamodbstreams) | 27 | 27 | 0 | 0 | 0 |
 | [`dynamodb__dynamodbstreams`](#behavioraldynamodb__dynamodbstreams) | 3 | 1 | 0 | 2 | 0 |
 | [`eventbridgev2`](#behavioraleventbridgev2) | 21 | 0 | 0 | 21 | 0 |
 | [`eventbridgev2__iam__sns__sqs`](#behavioraleventbridgev2__iam__sns__sqs) | 2 | 0 | 0 | 2 | 0 |
-| [`eventbridgev2__iam__sqs`](#behavioraleventbridgev2__iam__sqs) | 22 | 0 | 0 | 22 | 0 |
-| [`events`](#behavioralevents) | 310 | 287 | 9 | 23 | 0 |
+| [`eventbridgev2__iam__sqs`](#behavioraleventbridgev2__iam__sqs) | 23 | 0 | 0 | 23 | 0 |
+| [`events`](#behavioralevents) | 331 | 308 | 9 | 23 | 0 |
 | [`events__iam__lambda__sqs`](#behavioralevents__iam__lambda__sqs) | 1 | 0 | 0 | 1 | 0 |
 | [`events__iam__sns__sqs__sts`](#behavioralevents__iam__sns__sqs__sts) | 1 | 0 | 0 | 1 | 0 |
 | [`events__iam__sqs__stepfunctions`](#behavioralevents__iam__sqs__stepfunctions) | 3 | 0 | 0 | 3 | 0 |
 | [`events__iam__sts`](#behavioralevents__iam__sts) | 3 | 0 | 0 | 3 | 0 |
-| [`events__sqs`](#behavioralevents__sqs) | 122 | 121 | 2 | 1 | 0 |
-| [`sns`](#behavioralsns) | 298 | 259 | 1 | 39 | 0 |
-| [`sns__sqs`](#behavioralsns__sqs) | 108 | 107 | 2 | 1 | 0 |
-| [`sqs`](#behavioralsqs) | 483 | 443 | 8 | 40 | 0 |
-| [`s3`](#behaviorals3) | 1646 | 1557 | 13 | 89 | 0 |
+| [`events__sqs`](#behavioralevents__sqs) | 124 | 123 | 2 | 1 | 0 |
+| [`sns`](#behavioralsns) | 346 | 307 | 1 | 39 | 0 |
+| [`sns__sqs`](#behavioralsns__sqs) | 123 | 121 | 4 | 2 | 0 |
+| [`sqs`](#behavioralsqs) | 527 | 483 | 9 | 44 | 0 |
+| [`s3`](#behaviorals3) | 1747 | 1649 | 13 | 98 | 0 |
 | [`s3__sqs`](#behaviorals3__sqs) | 29 | 26 | 0 | 3 | 0 |
 | [`s3__sns__sqs`](#behaviorals3__sns__sqs) | 6 | 6 | 0 | 0 | 0 |
 | [`events__s3__sqs`](#behavioralevents__s3__sqs) | 43 | 42 | 2 | 1 | 0 |
+| [`events__s3`](#behavioralevents__s3) | 1 | 1 | 0 | 0 | 0 |
 | [`events__sns__sqs`](#behavioralevents__sns__sqs) | 2 | 2 | 0 | 0 | 0 |
-| **Total** | **4954** | **4591** | **71** | **363** | **0** |
+| **Total** | **5291** | **4904** | **82** | **387** | **0** |
 
 ### Not ported, by reason
 
 | Reason | Checks |
 |---|---:|
-| S3 (exports and imports) | 66 |
+| S3 (exports and imports) | 75 |
+| KMS keys | 66 |
 | CloudFormation stacks | 65 |
-| KMS keys | 62 |
-| EventBridge v2 | 45 |
-| IAM roles, users and identity policies | 30 |
+| EventBridge v2 | 46 |
+| IAM roles, users and identity policies | 39 |
 | HTTP/S or Lambda endpoints, which these checks build from Lambda functions and IAM roles | 13 |
 | IAM role and identity-policy enforcement | 13 |
 | IAM roles and role assumption | 12 |
@@ -66,8 +67,8 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | IAM roles, role assumption and Lambda | 4 |
 | Lambda targets | 4 |
 | Step Functions targets | 4 |
+| Lambda functions, with IAM roles | 3 |
 | CloudWatch metrics | 2 |
-| Lambda functions, with IAM roles | 2 |
 | CloudWatch Logs targets | 1 |
 | CloudWatch alarms | 1 |
 | Kinesis targets | 1 |
@@ -76,16 +77,18 @@ the port). The *Last changed* column is the last upstream commit to change the c
 
 | `FidelityGap` | Checks |
 |---|---:|
-| `EmulatorBudget` | 25 |
-| `DynamoDbThroughput` | 16 |
+| `EmulatorBudget` | 27 |
+| `DynamoDbThroughput` | 20 |
 | `Validation` | 7 |
 | `EventBridgeUngrantedTargets` | 6 |
 | `DynamoDbAuthentication` | 5 |
+| `DynamoDbTransactionConflicts` | 5 |
 | `Other` | 3 |
 | `SecureTransport` | 3 |
-| `DynamoDbTransactionConflicts` | 2 |
 | `S3ObjectSize` | 2 |
 | `SnsUngrantedQueues` | 2 |
+| `DynamoDbDetail` | 1 |
+| `SourceVpce` | 1 |
 
 ## behavioral/dynamodb
 
@@ -114,13 +117,16 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.backup-create-describe-list-delete-404` | `4df2823` | ported | `DynamoDb/BackupCreateDescribeListDelete404.cs` |
 | `dynamodb.backup-lifecycle-create-describe-delete-404` | `4df2823` | ported | `DynamoDb/BackupLifecycleCreateDescribeDelete404.cs` |
 | `dynamodb.backup-not-found` | `4df2823` | ported | `DynamoDb/BackupNotFound.cs` |
+| `dynamodb.backup-outlives-its-deleted-table-and-restores-its-items-under-the-freed-name` | `8105249` | ported | `DynamoDb/BackupOutlivesItsDeletedTableAndRestoresItsItemsUnderTheFreedName.cs` |
 | `dynamodb.batch-execute-statement-25-conditional-updates-answer-in-statement-order` | `763441b` | ported | `DynamoDb/BatchExecuteStatement25ConditionalUpdatesAnswerInStatementOrder.cs` |
 | `dynamodb.batch-execute-statement-26-selects-rejected-25-answer-in-order` | `763441b` | ported | `DynamoDb/BatchExecuteStatement26SelectsRejected25AnswerInOrder.cs` |
 | `dynamodb.batch-execute-statement-26-updates-rejected-and-none-applied` | `763441b` | ported | `DynamoDb/BatchExecuteStatement26UpdatesRejectedAndNoneApplied.cs` |
 | `dynamodb.batch-execute-statement-absent-table-per-slot-resource-not-found` | `4df2823` | ported | `DynamoDb/BatchExecuteStatementAbsentTablePerSlotResourceNotFound.cs` |
+| `dynamodb.batch-execute-statement-begins-with-binary-set-parameter-fails-only-its-statement` | `8105249` | ported | `DynamoDb/BatchExecuteStatementBeginsWithBinarySetParameterFailsOnlyItsStatement.cs` |
 | `dynamodb.batch-execute-statement-condition-and-duplicate-failures-echo-table-name` | `4df2823` | ported | `DynamoDb/BatchExecuteStatementConditionAndDuplicateFailuresEchoTableName.cs` |
 | `dynamodb.batch-execute-statement-condition-failure-returns-item-in-error` | `4df2823` | ported | `DynamoDb/BatchExecuteStatementConditionFailureReturnsItemInError.cs` |
 | `dynamodb.batch-execute-statement-consistent-read-is-billed-per-member` | `4df2823` | ported | `DynamoDb/BatchExecuteStatementConsistentReadIsBilledPerMember.cs` |
+| `dynamodb.batch-execute-statement-contains-on-string-set-fails-only-the-nonmember-slot-rejected` | `8105249` | ported | `DynamoDb/BatchExecuteStatementContainsOnStringSetFailsOnlyTheNonmemberSlotRejected.cs` |
 | `dynamodb.batch-execute-statement-count-outside-one-to-25-rejected` | `5861b92` | ported | `DynamoDb/BatchExecuteStatementCountOutsideOneTo25Rejected.cs` |
 | `dynamodb.batch-execute-statement-empty-parameters-list-rejected` | `5861b92` | ported | `DynamoDb/BatchExecuteStatementEmptyParametersListRejected.cs` |
 | `dynamodb.batch-execute-statement-explicit-none-return-values-omits-item` | `abd0811` | ported | `DynamoDb/BatchExecuteStatementExplicitNoneReturnValuesOmitsItem.cs` |
@@ -166,6 +172,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.batch-return-options-invalid-enum-rejected` | `4df2823` | ported | `DynamoDb/BatchReturnOptionsInvalidEnumRejected.cs` |
 | `dynamodb.batch-write-attribute-name-over-65535-bytes-rejected` | `f50b34c` | ported | `DynamoDb/BatchWriteAttributeNameOver65535BytesRejected.cs` |
 | `dynamodb.batch-write-duplicate-key-rejected` | `4df2823` | ported | `DynamoDb/BatchWriteDuplicateKeyRejected.cs` |
+| `dynamodb.batch-write-identical-put-and-absent-delete-stream-no-record` | `8105249` | ported | `DynamoDb/BatchWriteIdenticalPutAndAbsentDeleteStreamNoRecord.cs` |
 | `dynamodb.batch-write-item-aggregate-25-item-limit-spans-every-table-in-the-call` | `abd0811` | ported | `DynamoDb/BatchWriteItemAggregate25ItemLimitSpansEveryTableInTheCall.cs` |
 | `dynamodb.batch-write-item-and-delete-item-index-capacity-arms-follow-item-estate` | `4df2823` | known gap: EmulatorBudget | `DynamoDb/BatchWriteItemAndDeleteItemIndexCapacityArmsFollowItemEstate.cs` |
 | `dynamodb.batch-write-item-capacity-per-table-entries-include-delete-requests` | `abd0811` | known gap: EmulatorBudget | `DynamoDb/BatchWriteItemCapacityPerTableEntriesIncludeDeleteRequests.cs` |
@@ -192,12 +199,16 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.batch-write-item-size-boundary-missing-table` | `abd0811` | ported | `DynamoDb/BatchWriteItemSizeBoundaryMissingTable.cs` |
 | `dynamodb.batch-write-item-throttle-accounting-loses-no-key` | `4df2823` | known gap: DynamoDbThroughput | `DynamoDb/BatchWriteItemThrottleAccountingLosesNoKey.cs` |
 | `dynamodb.batch-write-item-two-number-attributes-byte-cost-sum-pinned-at-400kb-boundary` | `abd0811` | ported | `DynamoDb/BatchWriteItemTwoNumberAttributesByteCostSumPinnedAt400kbBoundary.cs` |
+| `dynamodb.batch-write-item-unprocessed-entries-echo-only-the-throttled-table-rejected` | `8105249` | known gap: DynamoDbThroughput | `DynamoDb/BatchWriteItemUnprocessedEntriesEchoOnlyTheThrottledTableRejected.cs` |
 | `dynamodb.batch-write-item-update-request-entry-rejected` | `763441b` | ported | `DynamoDb/BatchWriteItemUpdateRequestEntryRejected.cs` |
+| `dynamodb.batch-write-item-vector-of-wrong-dimension-returned-unprocessed` | `8105249` | ported | `DynamoDb/BatchWriteItemVectorOfWrongDimensionReturnedUnprocessed.cs` |
 | `dynamodb.batch-write-item-with-no-capacity-left-for-any-item-rejected` | `5861b92` | known gap: DynamoDbThroughput | `DynamoDb/BatchWriteItemWithNoCapacityLeftForAnyItemRejected.cs` |
 | `dynamodb.batch-write-over-25-rejected` | `4df2823` | ported | `DynamoDb/BatchWriteOver25Rejected.cs` |
 | `dynamodb.batch-write-put-25` | `4df2823` | ported | `DynamoDb/BatchWritePut25.cs` |
 | `dynamodb.batch-write-put-request-condition-is-not-honoured-and-item-is-replaced` | `763441b` | ported | `DynamoDb/BatchWritePutRequestConditionIsNotHonouredAndItemIsReplaced.cs` |
 | `dynamodb.batch-write-update-request-entry-rejected-and-batch-writes-nothing` | `763441b` | ported | `DynamoDb/BatchWriteUpdateRequestEntryRejectedAndBatchWritesNothing.cs` |
+| `dynamodb.batch-writer-flush-with-oversized-put-rejected-earlier-flush-kept` | `8105249` | ported | `DynamoDb/BatchWriterFlushWithOversizedPutRejectedEarlierFlushKept.cs` |
+| `dynamodb.batch-writer-overwrite-by-pkeys-applies-last-request-per-named-key` | `8105249` | ported | `DynamoDb/BatchWriterOverwriteByPkeysAppliesLastRequestPerNamedKey.cs` |
 | `dynamodb.batch-writer-repeated-key-in-one-flush-rejected-unless-deduplicated` | `f50b34c` | ported | `DynamoDb/BatchWriterRepeatedKeyInOneFlushRejectedUnlessDeduplicated.cs` |
 | `dynamodb.batchwriteitem-request-over-16mib-rejected-413-before-auth` | `4df2823` | known gap: DynamoDbAuthentication | `DynamoDb/BatchwriteitemRequestOver16mibRejected413BeforeAuth.cs` |
 | `dynamodb.batchwriteitem-requestitems-wrong-json-type-rejected` | `abd0811` | ported | `DynamoDb/BatchwriteitemRequestitemsWrongJsonTypeRejected.cs` |
@@ -221,23 +232,32 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.bulk-put-items-ion-records-land-as-mapped-attribute-types` | `f50b34c` | not ported | S3 (exports and imports) |
 | `dynamodb.bulk-put-items-ion-records-land-as-typed-attributes` | `f50b34c` | not ported | S3 (exports and imports) |
 | `dynamodb.bulk-put-items-ion-text-input-maps-ion-types-to-attributes` | `f50b34c` | not ported | S3 (exports and imports) |
+| `dynamodb.bulk-put-items-keeps-local-and-global-indexes-in-step` | `8105249` | not ported | S3 (exports and imports) |
 | `dynamodb.bulk-put-items-lowercase-compression-type-rejected` | `f50b34c` | not ported | S3 (exports and imports) |
 | `dynamodb.bulk-put-items-max-write-request-units-below-minimum-rejected` | `f50b34c` | not ported | S3 (exports and imports) |
+| `dynamodb.bulk-put-items-on-a-table-with-a-replica-rejected` | `8105249` | not ported | S3 (exports and imports) |
 | `dynamodb.bulk-put-items-output-key-id-with-aes256-rejected` | `f50b34c` | not ported | S3 (exports and imports) |
 | `dynamodb.bulk-put-items-per-record-conditions-skip-without-counting-a-failure` | `f50b34c` | not ported | S3 (exports and imports) |
 | `dynamodb.bulk-put-items-reaches-completed-and-completed-with-errors` | `763441b` | not ported | S3 (exports and imports) |
 | `dynamodb.bulk-put-items-record-with-undefined-condition-value-rejected` | `f50b34c` | not ported | S3 (exports and imports) |
+| `dynamodb.bulk-put-items-uncompressed-object-under-gzip-declaration-rejected` | `8105249` | not ported | S3 (exports and imports) |
+| `dynamodb.bulk-put-items-unconditional-record-replaces-the-whole-item` | `8105249` | not ported | S3 (exports and imports) |
 | `dynamodb.bulk-put-items-undefined-condition-token-record-rejected` | `f50b34c` | not ported | S3 (exports and imports) |
+| `dynamodb.bulk-put-items-under-table-policy-deny-rejected` | `8105249` | not ported | S3 (exports and imports) |
 | `dynamodb.bulk-put-items-unknown-output-type-rejected` | `f50b34c` | not ported | S3 (exports and imports) |
 | `dynamodb.bulk-put-items-unknown-performance-tier-rejected` | `f50b34c` | not ported | S3 (exports and imports) |
 | `dynamodb.bulk-put-items-unknown-record-field-stops-its-object-rejected` | `f50b34c` | not ported | S3 (exports and imports) |
 | `dynamodb.bulk-put-items-unmet-record-condition-skips-the-write-rejected` | `f50b34c` | not ported | S3 (exports and imports) |
+| `dynamodb.bulk-put-items-while-index-backfills-rejected` | `8105249` | not ported | S3 (exports and imports) |
 | `dynamodb.bulk-put-items-without-performance-tier-runs-at-standard` | `f50b34c` | not ported | S3 (exports and imports) |
+| `dynamodb.bulk-put-items-without-table-bulk-put-grant-rejected` | `8105249` | not ported | S3 (exports and imports) |
 | `dynamodb.bulk-put-items-wrong-index-key-type-record-rejected` | `f50b34c` | not ported | S3 (exports and imports) |
 | `dynamodb.bulk-put-items-wrong-key-type-record-rejected` | `763441b` | not ported | S3 (exports and imports) |
 | `dynamodb.bulk-put-items-zstd-framed-input-loads-every-record` | `f50b34c` | not ported | S3 (exports and imports) |
 | `dynamodb.cancel-bulk-operation-in-terminal-state-is-refused` | `763441b` | not ported | S3 (exports and imports) |
+| `dynamodb.cancel-bulk-put-items-keeps-rows-written-before-the-cancel` | `8105249` | not ported | S3 (exports and imports) |
 | `dynamodb.cancel-bulk-put-items-reaches-cancelled` | `763441b` | not ported | S3 (exports and imports) |
+| `dynamodb.cancelled-transaction-rejected-and-streams-no-record-for-its-put` | `8105249` | ported | `DynamoDb/CancelledTransactionRejectedAndStreamsNoRecordForItsPut.cs` |
 | `dynamodb.capacity-mode-switches-both-ways` | `4df2823` | ported | `DynamoDb/CapacityModeSwitchesBothWays.cs` |
 | `dynamodb.cli-create-sdk-read-dynamodb` | `4df2823` | ported | `DynamoDb/CliCreateSdkReadDynamodb.cs` |
 | `dynamodb.cli-dynamodb-get-nonexistent-table-error` | `4df2823` | ported | `DynamoDb/CliDynamodbGetNonexistentTableError.cs` |
@@ -260,6 +280,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.concurrent-delete-backup-single-winner` | `4df2823` | ported | `DynamoDb/ConcurrentDeleteBackupSingleWinner.cs` |
 | `dynamodb.concurrent-disjoint-nested-map-sets-all-land` | `4df2823` | ported | `DynamoDb/ConcurrentDisjointNestedMapSetsAllLand.cs` |
 | `dynamodb.concurrent-global-table-replica-update-consistency` | `4df2823` | ported | `DynamoDb/ConcurrentGlobalTableReplicaUpdateConsistency.cs` |
+| `dynamodb.concurrent-if-not-exists-counter-seeds-an-absent-item-once` | `8105249` | ported | `DynamoDb/ConcurrentIfNotExistsCounterSeedsAnAbsentItemOnce.cs` |
 | `dynamodb.concurrent-put-item-last-writer-wins-without-condition` | `4df2823` | ported | `DynamoDb/ConcurrentPutItemLastWriterWinsWithoutCondition.cs` |
 | `dynamodb.concurrent-table-replica-auto-scaling-race-no-corruption` | `4df2823` | not ported | Application Auto Scaling |
 | `dynamodb.concurrent-tag-resource-no-lost-tags` | `4df2823` | ported | `DynamoDb/ConcurrentTagResourceNoLostTags.cs` |
@@ -287,7 +308,9 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.condition-size-counts-string-length-not-bytes` | `4df2823` | ported | `DynamoDb/ConditionSizeCountsStringLengthNotBytes.cs` |
 | `dynamodb.condition-size-of-multibyte-string-counts-utf16-units` | `5861b92` | ported | `DynamoDb/ConditionSizeOfMultibyteStringCountsUtf16Units.cs` |
 | `dynamodb.conditional-check-failed-requests-metric-counts-only-the-failures` | `4df2823` | not ported | CloudWatch metrics |
+| `dynamodb.conditional-put-of-numerically-equal-key-rejected` | `8105249` | ported | `DynamoDb/ConditionalPutOfNumericallyEqualKeyRejected.cs` |
 | `dynamodb.conditionaloperator-enum-error-precedes-nesting-depth-in-legacy-expected` | `4df2823` | ported | `DynamoDb/ConditionaloperatorEnumErrorPrecedesNestingDepthInLegacyExpected.cs` |
+| `dynamodb.confirmed-self-lockout-policy-refuses-the-callers-next-policy-put-rejected` | `8105249` | ported | `DynamoDb/ConfirmedSelfLockoutPolicyRefusesTheCallersNextPolicyPutRejected.cs` |
 | `dynamodb.consistent-scan-pages-hold-writes-just-made-and-omit-a-refused-conditional-write` | `5861b92` | ported | `DynamoDb/ConsistentScanPagesHoldWritesJustMadeAndOmitARefusedConditionalWrite.cs` |
 | `dynamodb.consistent-scan-resumed-after-writes-between-pages-reflects-them-and-not-a-refused-one` | `f50b34c` | ported | `DynamoDb/ConsistentScanResumedAfterWritesBetweenPagesReflectsThemAndNotARefusedOne.cs` |
 | `dynamodb.consumed-capacity-binary-attribute-counts-raw-bytes-not-base64` | `4df2823` | ported | `DynamoDb/ConsumedCapacityBinaryAttributeCountsRawBytesNotBase64.cs` |
@@ -318,6 +341,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.create-table-gsi-key-schema-hash-after-range-rejected` | `4df2823` | ported | `DynamoDb/CreateTableGsiKeySchemaHashAfterRangeRejected.cs` |
 | `dynamodb.create-table-gsi-key-type-outside-enum-rejected` | `5861b92` | ported | `DynamoDb/CreateTableGsiKeyTypeOutsideEnumRejected.cs` |
 | `dynamodb.create-table-gsi-read-capacity-zero-rejected` | `5861b92` | ported | `DynamoDb/CreateTableGsiReadCapacityZeroRejected.cs` |
+| `dynamodb.create-table-index-warm-throughput-below-initial-rejected` | `8105249` | ported | `DynamoDb/CreateTableIndexWarmThroughputBelowInitialRejected.cs` |
 | `dynamodb.create-table-invalid-key-schema-fails` | `4df2823` | ported | `DynamoDb/CreateTableInvalidKeySchemaFails.cs` |
 | `dynamodb.create-table-key-type-outside-enum-rejected` | `5861b92` | ported | `DynamoDb/CreateTableKeyTypeOutsideEnumRejected.cs` |
 | `dynamodb.create-table-keys-only-gsi-with-non-key-attributes-rejected` | `4df2823` | ported | `DynamoDb/CreateTableKeysOnlyGsiWithNonKeyAttributesRejected.cs` |
@@ -332,6 +356,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.create-table-rejects-invalid-table-class-value` | `4df2823` | ported | `DynamoDb/CreateTableRejectsInvalidTableClassValue.cs` |
 | `dynamodb.create-table-rejects-malformed-requests` | `4df2823` | ported | `DynamoDb/CreateTableRejectsMalformedRequests.cs` |
 | `dynamodb.create-table-rejects-provisioned-throughput-above-the-per-table-quota` | `abd0811` | ported | `DynamoDb/CreateTableRejectsProvisionedThroughputAboveThePerTableQuota.cs` |
+| `dynamodb.create-table-settings-replication-enabled-reads-back-until-update-disables-it` | `8105249` | ported | `DynamoDb/CreateTableSettingsReplicationEnabledReadsBackUntilUpdateDisablesIt.cs` |
 | `dynamodb.create-table-sse-enabled-without-kms-key-uses-aws-managed-key` | `4df2823` | not ported | KMS keys |
 | `dynamodb.create-table-sse-type-outside-enum-rejected` | `5861b92` | ported | `DynamoDb/CreateTableSseTypeOutsideEnumRejected.cs` |
 | `dynamodb.create-table-stream-enabled-without-a-view-type-rejected` | `abd0811` | ported | `DynamoDb/CreateTableStreamEnabledWithoutAViewTypeRejected.cs` |
@@ -549,7 +574,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.deep-dynamodb-1-ddbvec-hash-schema-search-without-condition-rejected` | `4df2823` | ported | `DynamoDb/DeepDynamodb1DdbvecHashSchemaSearchWithoutConditionRejected.cs` |
 | `dynamodb.deep-dynamodb-1-ddbvec-include-projection-hides-unprojected-attributes` | `4df2823` | ported | `DynamoDb/DeepDynamodb1DdbvecIncludeProjectionHidesUnprojectedAttributes.cs` |
 | `dynamodb.deep-dynamodb-1-ddbvec-index-tracks-update-and-delete-item` | `4df2823` | ported | `DynamoDb/DeepDynamodb1DdbvecIndexTracksUpdateAndDeleteItem.cs` |
-| `dynamodb.deep-dynamodb-1-ddbvec-inline-filter-range-comparator-rejected` | `4df2823` | ported | `DynamoDb/DeepDynamodb1DdbvecInlineFilterRangeComparatorRejected.cs` |
+| `dynamodb.deep-dynamodb-1-ddbvec-inline-filter-range-comparator-rejected` | `4df2823` | known gap: DynamoDbDetail | `DynamoDb/DeepDynamodb1DdbvecInlineFilterRangeComparatorRejected.cs` |
 | `dynamodb.deep-dynamodb-1-ddbvec-search-condition-filters-below-topk-with-projection` | `4df2823` | ported | `DynamoDb/DeepDynamodb1DdbvecSearchConditionFiltersBelowTopkWithProjection.cs` |
 | `dynamodb.deep-dynamodb-1-ddbvec-search-vector-dimension-mismatch-rejected` | `4df2823` | ported | `DynamoDb/DeepDynamodb1DdbvecSearchVectorDimensionMismatchRejected.cs` |
 | `dynamodb.deep-dynamodb-1-ddbvec-topk-above-100-rejected` | `4df2823` | ported | `DynamoDb/DeepDynamodb1DdbvecTopkAbove100Rejected.cs` |
@@ -575,6 +600,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.delete-backup-not-found-rejected` | `4df2823` | ported | `DynamoDb/DeleteBackupNotFoundRejected.cs` |
 | `dynamodb.delete-item` | `4df2823` | ported | `DynamoDb/DeleteItem.cs` |
 | `dynamodb.delete-item-condition-attribute-type-with-an-unknown-type-name-rejected` | `abd0811` | ported | `DynamoDb/DeleteItemConditionAttributeTypeWithAnUnknownTypeNameRejected.cs` |
+| `dynamodb.delete-item-condition-begins-with-binary-set-operand-rejected` | `8105249` | ported | `DynamoDb/DeleteItemConditionBeginsWithBinarySetOperandRejected.cs` |
 | `dynamodb.delete-item-condition-between-bounds-validated` | `4df2823` | ported | `DynamoDb/DeleteItemConditionBetweenBoundsValidated.cs` |
 | `dynamodb.delete-item-condition-contains-list-of-maps-partial-operand-false` | `abd0811` | ported | `DynamoDb/DeleteItemConditionContainsListOfMapsPartialOperandFalse.cs` |
 | `dynamodb.delete-item-condition-expression-attribute-not-exists` | `4df2823` | ported | `DynamoDb/DeleteItemConditionExpressionAttributeNotExists.cs` |
@@ -601,10 +627,14 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.delete-item-of-large-item-on-drained-one-wcu-table-rejected` | `5861b92` | known gap: DynamoDbThroughput | `DynamoDb/DeleteItemOfLargeItemOnDrainedOneWcuTableRejected.cs` |
 | `dynamodb.delete-item-of-large-item-on-drained-table-rejected` | `5861b92` | known gap: DynamoDbThroughput | `DynamoDb/DeleteItemOfLargeItemOnDrainedTableRejected.cs` |
 | `dynamodb.delete-item-on-a-missing-item-still-consumes-a-write-unit` | `4df2823` | ported | `DynamoDb/DeleteItemOnAMissingItemStillConsumesAWriteUnit.cs` |
+| `dynamodb.delete-item-on-a-partition-a-resource-policy-denies-rejected` | `8105249` | ported | `DynamoDb/DeleteItemOnAPartitionAResourcePolicyDeniesRejected.cs` |
+| `dynamodb.delete-item-on-an-item-a-transaction-writes-rejected` | `8105249` | known gap: DynamoDbTransactionConflicts | `DynamoDb/DeleteItemOnAnItemATransactionWritesRejected.cs` |
+| `dynamodb.delete-item-racing-write-transaction-never-leaves-a-torn-pair` | `8105249` | ported | `DynamoDb/DeleteItemRacingWriteTransactionNeverLeavesATornPair.cs` |
 | `dynamodb.delete-item-return-values-on-condition-check-failure-all-new-rejected` | `5861b92` | ported | `DynamoDb/DeleteItemReturnValuesOnConditionCheckFailureAllNewRejected.cs` |
 | `dynamodb.delete-item-three-term-condition-expression-and-gates-the-delete` | `abd0811` | ported | `DynamoDb/DeleteItemThreeTermConditionExpressionAndGatesTheDelete.cs` |
 | `dynamodb.delete-item-write-capacity-billed-on-deleted-item-size` | `4df2823` | ported | `DynamoDb/DeleteItemWriteCapacityBilledOnDeletedItemSize.cs` |
 | `dynamodb.delete-item-write-capacity-billed-on-mixed-number-binary-set-item-size` | `abd0811` | ported | `DynamoDb/DeleteItemWriteCapacityBilledOnMixedNumberBinarySetItemSize.cs` |
+| `dynamodb.delete-of-absent-key-and-remove-of-absent-attribute-stream-no-record` | `8105249` | ported | `DynamoDb/DeleteOfAbsentKeyAndRemoveOfAbsentAttributeStreamNoRecord.cs` |
 | `dynamodb.delete-resource-policy-idempotent` | `4df2823` | ported | `DynamoDb/DeleteResourcePolicyIdempotent.cs` |
 | `dynamodb.delete-resource-policy-nonexistent-idempotent-or-rejected` | `4df2823` | ported | `DynamoDb/DeleteResourcePolicyNonexistentIdempotentOrRejected.cs` |
 | `dynamodb.delete-resource-policy-right-after-put-refused-until-the-hold-lapses` | `763441b` | ported | `DynamoDb/DeleteResourcePolicyRightAfterPutRefusedUntilTheHoldLapses.cs` |
@@ -645,6 +675,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.describe-kinesis-streaming-destination-resource-not-found-rejected` | `4df2823` | ported | `DynamoDb/DescribeKinesisStreamingDestinationResourceNotFoundRejected.cs` |
 | `dynamodb.describe-limits` | `4df2823` | ported | `DynamoDb/DescribeLimits.cs` |
 | `dynamodb.describe-limits-returns-account-capacity` | `4df2823` | ported | `DynamoDb/DescribeLimitsReturnsAccountCapacity.cs` |
+| `dynamodb.describe-table-after-create-table-converges-to-the-created-table` | `8105249` | ported | `DynamoDb/DescribeTableAfterCreateTableConvergesToTheCreatedTable.cs` |
 | `dynamodb.describe-table-after-delete-table-reads-deleting-until-not-found` | `abd0811` | ported | `DynamoDb/DescribeTableAfterDeleteTableReadsDeletingUntilNotFound.cs` |
 | `dynamodb.describe-table-lists-every-gsi-and-queries-honour-its-projection` | `763441b` | ported | `DynamoDb/DescribeTableListsEveryGsiAndQueriesHonourItsProjection.cs` |
 | `dynamodb.describe-table-not-found-before-create-and-after-delete-active-schema-between` | `763441b` | ported | `DynamoDb/DescribeTableNotFoundBeforeCreateAndAfterDeleteActiveSchemaBetween.cs` |
@@ -700,12 +731,14 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.execute-statement-index-select-past-gsi-read-capacity-names-index-rejected` | `f50b34c` | known gap: DynamoDbThroughput | `DynamoDb/ExecuteStatementIndexSelectPastGsiReadCapacityNamesIndexRejected.cs` |
 | `dynamodb.execute-statement-insert-parameter-nesting-depth-32-levels-accepted-33-rejected` | `abd0811` | ported | `DynamoDb/ExecuteStatementInsertParameterNestingDepth32LevelsAccepted33Rejected.cs` |
 | `dynamodb.execute-statement-invalid-partiql-rejected` | `4df2823` | ported | `DynamoDb/ExecuteStatementInvalidPartiqlRejected.cs` |
+| `dynamodb.execute-statement-is-not-missing-holds-for-a-false-boolean` | `8105249` | ported | `DynamoDb/ExecuteStatementIsNotMissingHoldsForAFalseBoolean.cs` |
 | `dynamodb.execute-statement-limit-clause-rejected` | `4df2823` | ported | `DynamoDb/ExecuteStatementLimitClauseRejected.cs` |
 | `dynamodb.execute-statement-literal-leading-dot-with-no-mantissa-digit-rejected` | `4df2823` | ported | `DynamoDb/ExecuteStatementLiteralLeadingDotWithNoMantissaDigitRejected.cs` |
 | `dynamodb.execute-statement-malformed-literal-rejected` | `4df2823` | ported | `DynamoDb/ExecuteStatementMalformedLiteralRejected.cs` |
 | `dynamodb.execute-statement-missing-clause-rejected` | `4df2823` | ported | `DynamoDb/ExecuteStatementMissingClauseRejected.cs` |
 | `dynamodb.execute-statement-missing-literal-comparison-operators-rejected` | `4df2823` | ported | `DynamoDb/ExecuteStatementMissingLiteralComparisonOperatorsRejected.cs` |
 | `dynamodb.execute-statement-next-token-over-32768-rejected` | `5861b92` | ported | `DynamoDb/ExecuteStatementNextTokenOver32768Rejected.cs` |
+| `dynamodb.execute-statement-next-token-resent-with-other-parameters-rejected` | `8105249` | ported | `DynamoDb/ExecuteStatementNextTokenResentWithOtherParametersRejected.cs` |
 | `dynamodb.execute-statement-number-literal-exponent-and-leading-dot-forms` | `4df2823` | ported | `DynamoDb/ExecuteStatementNumberLiteralExponentAndLeadingDotForms.cs` |
 | `dynamodb.execute-statement-number-precision-in-update-set-and-key-equality` | `4df2823` | ported | `DynamoDb/ExecuteStatementNumberPrecisionInUpdateSetAndKeyEquality.cs` |
 | `dynamodb.execute-statement-ordering-comparison-rejects-parameterized-boolean-operand` | `4df2823` | ported | `DynamoDb/ExecuteStatementOrderingComparisonRejectsParameterizedBooleanOperand.cs` |
@@ -723,6 +756,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.execute-statement-update-condition-failure-returns-old-item-rejected` | `4df2823` | ported | `DynamoDb/ExecuteStatementUpdateConditionFailureReturnsOldItemRejected.cs` |
 | `dynamodb.execute-statement-update-missing-sort-key-rejected` | `4df2823` | ported | `DynamoDb/ExecuteStatementUpdateMissingSortKeyRejected.cs` |
 | `dynamodb.execute-statement-vector-index-qualified-select-rejected` | `4df2823` | ported | `DynamoDb/ExecuteStatementVectorIndexQualifiedSelectRejected.cs` |
+| `dynamodb.execute-transaction-attribute-type-mismatch-on-number-set-cancels-both-rejected` | `8105249` | ported | `DynamoDb/ExecuteTransactionAttributeTypeMismatchOnNumberSetCancelsBothRejected.cs` |
 | `dynamodb.execute-transaction-client-token-idempotent-mismatch-rejected` | `4df2823` | ported | `DynamoDb/ExecuteTransactionClientTokenIdempotentMismatchRejected.cs` |
 | `dynamodb.execute-transaction-condition-failure-cancels-and-bills-nothing` | `4df2823` | ported | `DynamoDb/ExecuteTransactionConditionFailureCancelsAndBillsNothing.cs` |
 | `dynamodb.execute-transaction-duplicate-insert-rolls-back-sibling-insert` | `4df2823` | ported | `DynamoDb/ExecuteTransactionDuplicateInsertRollsBackSiblingInsert.cs` |
@@ -730,6 +764,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.execute-transaction-empty-statement-list-rejected` | `5861b92` | ported | `DynamoDb/ExecuteTransactionEmptyStatementListRejected.cs` |
 | `dynamodb.execute-transaction-exceeds-100-statements-rejected` | `4df2823` | ported | `DynamoDb/ExecuteTransactionExceeds100StatementsRejected.cs` |
 | `dynamodb.execute-transaction-exists-condition-statement-commits-or-cancels` | `4df2823` | ported | `DynamoDb/ExecuteTransactionExistsConditionStatementCommitsOrCancels.cs` |
+| `dynamodb.execute-transaction-exists-contains-on-string-set-gates-the-sibling-update` | `8105249` | ported | `DynamoDb/ExecuteTransactionExistsContainsOnStringSetGatesTheSiblingUpdate.cs` |
 | `dynamodb.execute-transaction-idempotency` | `4df2823` | ported | `DynamoDb/ExecuteTransactionIdempotency.cs` |
 | `dynamodb.execute-transaction-index-select-top-level-validation-not-cancellation` | `4df2823` | ported | `DynamoDb/ExecuteTransactionIndexSelectTopLevelValidationNotCancellation.cs` |
 | `dynamodb.execute-transaction-losing-to-a-concurrent-transaction-writes-none-of-its-statements` | `f50b34c` | known gap: DynamoDbTransactionConflicts | `DynamoDb/ExecuteTransactionLosingToAConcurrentTransactionWritesNoneOfItsStatements.cs` |
@@ -771,6 +806,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.get-item-missing-range-key-rejected` | `4df2823` | ported | `DynamoDb/GetItemMissingRangeKeyRejected.cs` |
 | `dynamodb.get-item-past-read-capacity-names-table-read-reason-rejected` | `5861b92` | known gap: DynamoDbThroughput | `DynamoDb/GetItemPastReadCapacityNamesTableReadReasonRejected.cs` |
 | `dynamodb.get-item-projection-expression-alias-substitution-exceeds-4kb-accepted` | `4df2823` | ported | `DynamoDb/GetItemProjectionExpressionAliasSubstitutionExceeds4kbAccepted.cs` |
+| `dynamodb.get-item-projection-name-substitute-length-bound-rejected` | `8105249` | ported | `DynamoDb/GetItemProjectionNameSubstituteLengthBoundRejected.cs` |
 | `dynamodb.get-item-projection-through-set-index-or-scalar-member-selects-nothing` | `f50b34c` | ported | `DynamoDb/GetItemProjectionThroughSetIndexOrScalarMemberSelectsNothing.cs` |
 | `dynamodb.get-item-query-unaliased-dotted-name-is-a-nested-path` | `4df2823` | ported | `DynamoDb/GetItemQueryUnaliasedDottedNameIsANestedPath.cs` |
 | `dynamodb.get-item-unaliased-reserved-word-in-a-projection-path-segment-rejected` | `4df2823` | ported | `DynamoDb/GetItemUnaliasedReservedWordInAProjectionPathSegmentRejected.cs` |
@@ -831,6 +867,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.gsi-scan-unused-filter-expression-value-rejected` | `4df2823` | ported | `DynamoDb/GsiScanUnusedFilterExpressionValueRejected.cs` |
 | `dynamodb.gsi-still-creating-refuses-query-and-scan` | `5861b92` | ported | `DynamoDb/GsiStillCreatingRefusesQueryAndScan.cs` |
 | `dynamodb.gsi-write-capacity-update-below-one-rejected` | `5861b92` | ported | `DynamoDb/GsiWriteCapacityUpdateBelowOneRejected.cs` |
+| `dynamodb.gzip-accepted-query-answer-crc32-covers-the-compressed-bytes` | `8105249` | ported | `DynamoDb/GzipAcceptedQueryAnswerCrc32CoversTheCompressedBytes.cs` |
 | `dynamodb.hot-partition-key-throttled-while-distributed-keys-at-same-rate-rejected` | `4df2823` | known gap: DynamoDbThroughput | `DynamoDb/HotPartitionKeyThrottledWhileDistributedKeysAtSameRateRejected.cs` |
 | `dynamodb.import-client-token-reused-with-other-parameters-rejected` | `5861b92` | not ported | S3 (exports and imports) |
 | `dynamodb.import-gsi-index-name-outside-charset-rejected` | `5861b92` | not ported | S3 (exports and imports) |
@@ -940,6 +977,8 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.malformed-n-in-expression-value-rejected-before-evaluation` | `4df2823` | ported | `DynamoDb/MalformedNInExpressionValueRejectedBeforeEvaluation.cs` |
 | `dynamodb.malformed-n-in-key-is-top-level-validation-not-cancellation` | `4df2823` | ported | `DynamoDb/MalformedNInKeyIsTopLevelValidationNotCancellation.cs` |
 | `dynamodb.mid-flight-socket-kill-recovery-probe-proves-exactly-once` | `4df2823` | ported | `DynamoDb/MidFlightSocketKillRecoveryProbeProvesExactlyOnce.cs` |
+| `dynamodb.multi-attribute-gsi-empty-string-key-component-rejected` | `8105249` | ported | `DynamoDb/MultiAttributeGsiEmptyStringKeyComponentRejected.cs` |
+| `dynamodb.multi-attribute-gsi-membership-follows-updates-to-one-key-attribute` | `8105249` | ported | `DynamoDb/MultiAttributeGsiMembershipFollowsUpdatesToOneKeyAttribute.cs` |
 | `dynamodb.multiple-simultaneous-constraint-violations-rejected` | `4df2823` | ported | `DynamoDb/MultipleSimultaneousConstraintViolationsRejected.cs` |
 | `dynamodb.nested-placeholder-path-missing-segment-rejected` | `abd0811` | ported | `DynamoDb/NestedPlaceholderPathMissingSegmentRejected.cs` |
 | `dynamodb.nesting-depth-error-precedence-across-malformed-requests` | `4df2823` | ported | `DynamoDb/NestingDepthErrorPrecedenceAcrossMalformedRequests.cs` |
@@ -959,8 +998,10 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.number-set-add-type-mismatch-rejected` | `4df2823` | ported | `DynamoDb/NumberSetAddTypeMismatchRejected.cs` |
 | `dynamodb.numeric-key-is-canonicalized-on-every-path` | `4df2823` | ported | `DynamoDb/NumericKeyIsCanonicalizedOnEveryPath.cs` |
 | `dynamodb.numeric-sort-key-orders-numerically` | `4df2823` | ported | `DynamoDb/NumericSortKeyOrdersNumerically.cs` |
+| `dynamodb.on-demand-read-ceiling-throttles-consistent-gets-rejected` | `8105249` | known gap: DynamoDbThroughput | `DynamoDb/OnDemandReadCeilingThrottlesConsistentGetsRejected.cs` |
 | `dynamodb.on-demand-table-accepts-a-new-index-with-no-throughput` | `4df2823` | ported | `DynamoDb/OnDemandTableAcceptsANewIndexWithNoThroughput.cs` |
 | `dynamodb.on-demand-throughput-round-trips-at-create-then-update-changes-both-ceilings` | `4df2823` | ported | `DynamoDb/OnDemandThroughputRoundTripsAtCreateThenUpdateChangesBothCeilings.cs` |
+| `dynamodb.on-demand-write-ceiling-throttles-large-puts-rejected` | `8105249` | known gap: DynamoDbThroughput | `DynamoDb/OnDemandWriteCeilingThrottlesLargePutsRejected.cs` |
 | `dynamodb.online-gsi-add-echoes-include-projection-with-composite-key` | `abd0811` | ported | `DynamoDb/OnlineGsiAddEchoesIncludeProjectionWithCompositeKey.cs` |
 | `dynamodb.oversized-item-to-a-missing-table-not-found-on-put-rejected-on-batch-write` | `4df2823` | ported | `DynamoDb/OversizedItemToAMissingTableNotFoundOnPutRejectedOnBatchWrite.cs` |
 | `dynamodb.parallel-scan-segment-co-locates-every-sort-key-under-one-partition-key` | `4df2823` | ported | `DynamoDb/ParallelScanSegmentCoLocatesEverySortKeyUnderOnePartitionKey.cs` |
@@ -1015,6 +1056,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.partiql-single-quote-literal-escaping` | `4df2823` | ported | `DynamoDb/PartiqlSingleQuoteLiteralEscaping.cs` |
 | `dynamodb.partiql-size-and-attribute-type-select-exact-sets-and-reject-incompatible-size` | `4df2823` | ported | `DynamoDb/PartiqlSizeAndAttributeTypeSelectExactSetsAndRejectIncompatibleSize.cs` |
 | `dynamodb.partiql-statement-index-key-type-mismatch-rejected` | `abd0811` | ported | `DynamoDb/PartiqlStatementIndexKeyTypeMismatchRejected.cs` |
+| `dynamodb.partiql-transaction-failing-its-where-rejected-and-streams-no-insert` | `8105249` | ported | `DynamoDb/PartiqlTransactionFailingItsWhereRejectedAndStreamsNoInsert.cs` |
 | `dynamodb.partiql-true-false-null-literals-are-case-insensitive` | `4df2823` | ported | `DynamoDb/PartiqlTrueFalseNullLiteralsAreCaseInsensitive.cs` |
 | `dynamodb.partiql-typed-item-insert-update-select-then-deleted-table-refuses-statements` | `4df2823` | ported | `DynamoDb/PartiqlTypedItemInsertUpdateSelectThenDeletedTableRefusesStatements.cs` |
 | `dynamodb.partiql-unicode-string-round-trip` | `4df2823` | ported | `DynamoDb/PartiqlUnicodeStringRoundTrip.cs` |
@@ -1044,9 +1086,18 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.partiql-update-where-and-updateitem-condition-expression-agree-on-equal-and-not-equal-for-list-and-map` | `abd0811` | ported | `DynamoDb/PartiqlUpdateWhereAndUpdateitemConditionExpressionAgreeOnEqualAndNotEqualForListAndMap.cs` |
 | `dynamodb.partiql-update-where-and-updateitem-condition-expression-agree-on-equal-and-not-equal-for-sets-and-null` | `abd0811` | ported | `DynamoDb/PartiqlUpdateWhereAndUpdateitemConditionExpressionAgreeOnEqualAndNotEqualForSetsAndNull.cs` |
 | `dynamodb.partiql-update-where-and-updateitem-condition-expression-agree-on-set-and-map-equality` | `4df2823` | ported | `DynamoDb/PartiqlUpdateWhereAndUpdateitemConditionExpressionAgreeOnSetAndMapEquality.cs` |
+| `dynamodb.partiql-update-where-attribute-type-binary-and-binary-set-gate-the-write` | `8105249` | ported | `DynamoDb/PartiqlUpdateWhereAttributeTypeBinaryAndBinarySetGateTheWrite.cs` |
 | `dynamodb.partiql-update-where-attribute-type-number-set-gates-the-write` | `f50b34c` | ported | `DynamoDb/PartiqlUpdateWhereAttributeTypeNumberSetGatesTheWrite.cs` |
+| `dynamodb.partiql-update-where-begins-with-binary-prefix-gates-the-write` | `8105249` | ported | `DynamoDb/PartiqlUpdateWhereBeginsWithBinaryPrefixGatesTheWrite.cs` |
+| `dynamodb.partiql-update-where-begins-with-map-parameter-rejected` | `8105249` | ported | `DynamoDb/PartiqlUpdateWhereBeginsWithMapParameterRejected.cs` |
+| `dynamodb.partiql-update-where-begins-with-number-parameter-rejected` | `8105249` | ported | `DynamoDb/PartiqlUpdateWhereBeginsWithNumberParameterRejected.cs` |
+| `dynamodb.partiql-update-where-begins-with-number-set-parameter-rejected` | `8105249` | ported | `DynamoDb/PartiqlUpdateWhereBeginsWithNumberSetParameterRejected.cs` |
+| `dynamodb.partiql-update-where-begins-with-on-stored-string-set-rejected` | `8105249` | ported | `DynamoDb/PartiqlUpdateWhereBeginsWithOnStoredStringSetRejected.cs` |
+| `dynamodb.partiql-update-where-contains-on-binary-attribute-matches-byte-run` | `8105249` | ported | `DynamoDb/PartiqlUpdateWhereContainsOnBinaryAttributeMatchesByteRun.cs` |
 | `dynamodb.partiql-update-where-contains-string-set-substring-rejected` | `f50b34c` | ported | `DynamoDb/PartiqlUpdateWhereContainsStringSetSubstringRejected.cs` |
+| `dynamodb.partiql-update-where-is-missing-is-false-on-stored-map-and-empty-string` | `8105249` | ported | `DynamoDb/PartiqlUpdateWhereIsMissingIsFalseOnStoredMapAndEmptyString.cs` |
 | `dynamodb.partiql-update-where-ors-bare-partition-branch-with-negated-sort-key-branch-rejected` | `abd0811` | ported | `DynamoDb/PartiqlUpdateWhereOrsBarePartitionBranchWithNegatedSortKeyBranchRejected.cs` |
+| `dynamodb.partiql-vector-of-wrong-dimension-rejected` | `8105249` | ported | `DynamoDb/PartiqlVectorOfWrongDimensionRejected.cs` |
 | `dynamodb.partiql-write-and-transaction-condition-function-ccf` | `4df2823` | ported | `DynamoDb/PartiqlWriteAndTransactionConditionFunctionCcf.cs` |
 | `dynamodb.partiql-write-through-index-qualifier-rejected` | `4df2823` | ported | `DynamoDb/PartiqlWriteThroughIndexQualifierRejected.cs` |
 | `dynamodb.pitr-disable-naming-a-recovery-period-rejected-and-pitr-stays-enabled` | `763441b` | ported | `DynamoDb/PitrDisableNamingARecoveryPeriodRejectedAndPitrStaysEnabled.cs` |
@@ -1089,9 +1140,12 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.put-item-before-a-new-table-is-active-rejected` | `763441b` | ported | `DynamoDb/PutItemBeforeANewTableIsActiveRejected.cs` |
 | `dynamodb.put-item-binary-set-zero-length-member-round-trips` | `4df2823` | ported | `DynamoDb/PutItemBinarySetZeroLengthMemberRoundTrips.cs` |
 | `dynamodb.put-item-condition-attribute-exists-and-contains-set-member` | `abd0811` | ported | `DynamoDb/PutItemConditionAttributeExistsAndContainsSetMember.cs` |
+| `dynamodb.put-item-condition-begins-with-list-prefix-rejected` | `8105249` | ported | `DynamoDb/PutItemConditionBeginsWithListPrefixRejected.cs` |
+| `dynamodb.put-item-condition-begins-with-number-operand-rejected` | `8105249` | ported | `DynamoDb/PutItemConditionBeginsWithNumberOperandRejected.cs` |
 | `dynamodb.put-item-condition-expression-between-true-and-false` | `abd0811` | ported | `DynamoDb/PutItemConditionExpressionBetweenTrueAndFalse.cs` |
 | `dynamodb.put-item-condition-expression-equality-n-attribute-vs-s-value-evaluates-false` | `abd0811` | ported | `DynamoDb/PutItemConditionExpressionEqualityNAttributeVsSValueEvaluatesFalse.cs` |
 | `dynamodb.put-item-condition-in-operator-number-list-and-map-structural-equality` | `abd0811` | ported | `DynamoDb/PutItemConditionInOperatorNumberListAndMapStructuralEquality.cs` |
+| `dynamodb.put-item-condition-name-substitute-over-65535-characters-rejected` | `8105249` | ported | `DynamoDb/PutItemConditionNameSubstituteOver65535CharactersRejected.cs` |
 | `dynamodb.put-item-condition-nested-document-paths-and-functions-rejected` | `4df2823` | ported | `DynamoDb/PutItemConditionNestedDocumentPathsAndFunctionsRejected.cs` |
 | `dynamodb.put-item-condition-nested-document-paths-and-functions-that-hold` | `4df2823` | ported | `DynamoDb/PutItemConditionNestedDocumentPathsAndFunctionsThatHold.cs` |
 | `dynamodb.put-item-condition-three-level-path-list-index-and-nested-comparison-hold` | `abd0811` | ported | `DynamoDb/PutItemConditionThreeLevelPathListIndexAndNestedComparisonHold.cs` |
@@ -1178,6 +1232,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.query-filter-legacy-ands-by-default-ors-under-conditional-operator` | `4df2823` | ported | `DynamoDb/QueryFilterLegacyAndsByDefaultOrsUnderConditionalOperator.cs` |
 | `dynamodb.query-filter-legacy-comparison-operators-beyond-eq` | `4df2823` | ported | `DynamoDb/QueryFilterLegacyComparisonOperatorsBeyondEq.cs` |
 | `dynamodb.query-filter-legacy-not-null-with-value-list-rejected` | `4df2823` | ported | `DynamoDb/QueryFilterLegacyNotNullWithValueListRejected.cs` |
+| `dynamodb.query-filter-name-substitute-over-65535-characters-rejected` | `8105249` | ported | `DynamoDb/QueryFilterNameSubstituteOver65535CharactersRejected.cs` |
 | `dynamodb.query-filter-nested-map-list-paths-and-number-index` | `abd0811` | ported | `DynamoDb/QueryFilterNestedMapListPathsAndNumberIndex.cs` |
 | `dynamodb.query-filter-not-begins-with-or-precedence` | `abd0811` | ported | `DynamoDb/QueryFilterNotBeginsWithOrPrecedence.cs` |
 | `dynamodb.query-filter-not-over-missing-attribute-equality` | `abd0811` | ported | `DynamoDb/QueryFilterNotOverMissingAttributeEquality.cs` |
@@ -1282,6 +1337,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.scan-exclusive-start-key-naming-an-attribute-outside-the-key-schema-rejected` | `4df2823` | ported | `DynamoDb/ScanExclusiveStartKeyNamingAnAttributeOutsideTheKeySchemaRejected.cs` |
 | `dynamodb.scan-filter-attribute-type-matches-collection-and-set-types` | `abd0811` | ported | `DynamoDb/ScanFilterAttributeTypeMatchesCollectionAndSetTypes.cs` |
 | `dynamodb.scan-filter-begins-with-non-string-operand-rejected` | `4df2823` | ported | `DynamoDb/ScanFilterBeginsWithNonStringOperandRejected.cs` |
+| `dynamodb.scan-filter-begins-with-selects-only-string-values-over-document-types` | `8105249` | ported | `DynamoDb/ScanFilterBeginsWithSelectsOnlyStringValuesOverDocumentTypes.cs` |
 | `dynamodb.scan-filter-between-binary-attribute-reversed-bounds-rejected` | `4df2823` | ported | `DynamoDb/ScanFilterBetweenBinaryAttributeReversedBoundsRejected.cs` |
 | `dynamodb.scan-filter-between-binary-attribute-unsigned-byte-order-inclusive` | `4df2823` | ported | `DynamoDb/ScanFilterBetweenBinaryAttributeUnsignedByteOrderInclusive.cs` |
 | `dynamodb.scan-filter-between-dangling-and-conjunct-rejected` | `abd0811` | ported | `DynamoDb/ScanFilterBetweenDanglingAndConjunctRejected.cs` |
@@ -1343,20 +1399,29 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.scan-totalsegments-above-the-model-maximum-rejected` | `abd0811` | ported | `DynamoDb/ScanTotalsegmentsAboveTheModelMaximumRejected.cs` |
 | `dynamodb.scan-with-filter` | `4df2823` | ported | `DynamoDb/ScanWithFilter.cs` |
 | `dynamodb.sdk-retry-replays-the-wire-and-only-the-token-stops-the-duplicate` | `4df2823` | ported | `DynamoDb/SdkRetryReplaysTheWireAndOnlyTheTokenStopsTheDuplicate.cs` |
+| `dynamodb.search-vectors-between-reversed-bounds-rejected` | `8105249` | ported | `DynamoDb/SearchVectorsBetweenReversedBoundsRejected.cs` |
 | `dynamodb.search-vectors-consumed-capacity-is-vector-bytes-only-floored-and-scales` | `4df2823` | ported | `DynamoDb/SearchVectorsConsumedCapacityIsVectorBytesOnlyFlooredAndScales.cs` |
 | `dynamodb.search-vectors-dimension-mismatch-rejected` | `4df2823` | ported | `DynamoDb/SearchVectorsDimensionMismatchRejected.cs` |
 | `dynamodb.search-vectors-dot-product-order-and-score-precision` | `4df2823` | ported | `DynamoDb/SearchVectorsDotProductOrderAndScorePrecision.cs` |
 | `dynamodb.search-vectors-dot-product-score-rounds-integer-above-2-24-to-float32` | `abd0811` | ported | `DynamoDb/SearchVectorsDotProductScoreRoundsIntegerAbove224ToFloat32.cs` |
 | `dynamodb.search-vectors-expression-attribute-name-mismatch-rejected` | `abd0811` | ported | `DynamoDb/SearchVectorsExpressionAttributeNameMismatchRejected.cs` |
 | `dynamodb.search-vectors-expression-attribute-value-mismatch-rejected` | `4df2823` | ported | `DynamoDb/SearchVectorsExpressionAttributeValueMismatchRejected.cs` |
+| `dynamodb.search-vectors-in-list-of-101-values-rejected` | `8105249` | ported | `DynamoDb/SearchVectorsInListOf101ValuesRejected.cs` |
+| `dynamodb.search-vectors-inline-filter-boolean-combinations-under-partition-key` | `8105249` | ported | `DynamoDb/SearchVectorsInlineFilterBooleanCombinationsUnderPartitionKey.cs` |
+| `dynamodb.search-vectors-inline-filter-missing-attribute-matches-inequality-and-not` | `8105249` | ported | `DynamoDb/SearchVectorsInlineFilterMissingAttributeMatchesInequalityAndNot.cs` |
+| `dynamodb.search-vectors-inline-filter-operators-select-the-documented-items` | `8105249` | ported | `DynamoDb/SearchVectorsInlineFilterOperatorsSelectTheDocumentedItems.cs` |
 | `dynamodb.search-vectors-map-element-rejected-as-non-number-at-any-key-length` | `5861b92` | ported | `DynamoDb/SearchVectorsMapElementRejectedAsNonNumberAtAnyKeyLength.cs` |
 | `dynamodb.search-vectors-non-numeric-search-vector-element-rejected` | `4df2823` | ported | `DynamoDb/SearchVectorsNonNumericSearchVectorElementRejected.cs` |
 | `dynamodb.search-vectors-not-found` | `4df2823` | ported | `DynamoDb/SearchVectorsNotFound.cs` |
+| `dynamodb.search-vectors-number-inline-filter-range-and-between-inclusive` | `8105249` | ported | `DynamoDb/SearchVectorsNumberInlineFilterRangeAndBetweenInclusive.cs` |
 | `dynamodb.search-vectors-orders-by-cosine-distance` | `4df2823` | ported | `DynamoDb/SearchVectorsOrdersByCosineDistance.cs` |
+| `dynamodb.search-vectors-partition-key-condition-outside-top-level-equality-rejected` | `8105249` | ported | `DynamoDb/SearchVectorsPartitionKeyConditionOutsideTopLevelEqualityRejected.cs` |
 | `dynamodb.search-vectors-query-workflow` | `4df2823` | ported | `DynamoDb/SearchVectorsQueryWorkflow.cs` |
+| `dynamodb.search-vectors-range-operators-number-inline-filter-only` | `8105249` | ported | `DynamoDb/SearchVectorsRangeOperatorsNumberInlineFilterOnly.cs` |
 | `dynamodb.search-vectors-resource-not-found-rejected` | `4df2823` | ported | `DynamoDb/SearchVectorsResourceNotFoundRejected.cs` |
 | `dynamodb.search-vectors-unknown-index-rejected` | `4df2823` | ported | `DynamoDb/SearchVectorsUnknownIndexRejected.cs` |
 | `dynamodb.second-put-resource-policy-inside-update-window-rejected` | `763441b` | ported | `DynamoDb/SecondPutResourcePolicyInsideUpdateWindowRejected.cs` |
+| `dynamodb.second-restore-onto-a-target-a-restore-is-creating-rejected` | `8105249` | ported | `DynamoDb/SecondRestoreOntoATargetARestoreIsCreatingRejected.cs` |
 | `dynamodb.select-all-projected-attributes-requires-an-index-rejected` | `4df2823` | ported | `DynamoDb/SelectAllProjectedAttributesRequiresAnIndexRejected.cs` |
 | `dynamodb.select-non-specific-values-reject-projection-expression` | `4df2823` | ported | `DynamoDb/SelectNonSpecificValuesRejectProjectionExpression.cs` |
 | `dynamodb.server-side-point-in-time-recovery-enforced-after-enable` | `4df2823` | ported | `DynamoDb/ServerSidePointInTimeRecoveryEnforcedAfterEnable.cs` |
@@ -1372,6 +1437,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.sse-with-a-kms-alias-reports-the-resolved-key-arn` | `4df2823` | not ported | KMS keys |
 | `dynamodb.stale-condition-update-rejected-leaves-counter-and-audit-trail-intact` | `4df2823` | ported | `DynamoDb/StaleConditionUpdateRejectedLeavesCounterAndAuditTrailIntact.cs` |
 | `dynamodb.start-bulk-put-items-input-without-bucket-or-format-rejected` | `f50b34c` | not ported | S3 (exports and imports) |
+| `dynamodb.start-bulk-put-items-while-a-load-runs-on-the-table-rejected` | `8105249` | not ported | S3 (exports and imports) |
 | `dynamodb.start-bulk-put-items-without-tier-runs-standard` | `f50b34c` | not ported | S3 (exports and imports) |
 | `dynamodb.stream-arn-tag-list-untag-independent-of-table` | `4df2823` | ported | `DynamoDb/StreamArnTagListUntagIndependentOfTable.cs` |
 | `dynamodb.stream-iterator-at-and-after-sequence-number-resume-exactly` | `4df2823` | ported | `DynamoDb/StreamIteratorAtAndAfterSequenceNumberResumeExactly.cs` |
@@ -1389,6 +1455,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.table-name-charset-and-length-validated-before-existence-rejected` | `4df2823` | ported | `DynamoDb/TableNameCharsetAndLengthValidatedBeforeExistenceRejected.cs` |
 | `dynamodb.table-name-is-scoped-to-its-region` | `4df2823` | ported | `DynamoDb/TableNameIsScopedToItsRegion.cs` |
 | `dynamodb.table-name-validation-precedes-existence-on-data-plane` | `4df2823` | ported | `DynamoDb/TableNameValidationPrecedesExistenceOnDataPlane.cs` |
+| `dynamodb.table-policy-deny-on-table-arn-leaves-index-query-served-rejected` | `8105249` | ported | `DynamoDb/TablePolicyDenyOnTableArnLeavesIndexQueryServedRejected.cs` |
 | `dynamodb.table-recreated-under-a-deleted-name-starts-with-no-items` | `763441b` | ported | `DynamoDb/TableRecreatedUnderADeletedNameStartsWithNoItems.cs` |
 | `dynamodb.table-replica-auto-scaling-update-reflected` | `4df2823` | not ported | Application Auto Scaling |
 | `dynamodb.table-with-sort-key` | `4df2823` | ported | `DynamoDb/TableWithSortKey.cs` |
@@ -1397,6 +1464,8 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.tag-resource-exceeds-tag-limit-rejected` | `4df2823` | ported | `DynamoDb/TagResourceExceedsTagLimitRejected.cs` |
 | `dynamodb.tag-resource-nonexistent-stream-arn-rejected` | `4df2823` | ported | `DynamoDb/TagResourceNonexistentStreamArnRejected.cs` |
 | `dynamodb.tag-resource-second-call-adds-keys-and-retagging-replaces-the-value` | `abd0811` | ported | `DynamoDb/TagResourceSecondCallAddsKeysAndRetaggingReplacesTheValue.cs` |
+| `dynamodb.transact-condition-check-begins-with-binary-set-operand-rejected` | `8105249` | ported | `DynamoDb/TransactConditionCheckBeginsWithBinarySetOperandRejected.cs` |
+| `dynamodb.transact-condition-check-begins-with-map-prefix-rejected` | `8105249` | ported | `DynamoDb/TransactConditionCheckBeginsWithMapPrefixRejected.cs` |
 | `dynamodb.transact-condition-check-in-over-string-set-matches-by-set-equality` | `f50b34c` | ported | `DynamoDb/TransactConditionCheckInOverStringSetMatchesBySetEquality.cs` |
 | `dynamodb.transact-condition-check-name-substitute-length-bounds-rejected` | `5861b92` | ported | `DynamoDb/TransactConditionCheckNameSubstituteLengthBoundsRejected.cs` |
 | `dynamodb.transact-condition-check-on-a-just-deleted-item-rejected` | `763441b` | ported | `DynamoDb/TransactConditionCheckOnAJustDeletedItemRejected.cs` |
@@ -1413,6 +1482,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.transact-get-items-bills-missing-items-and-reports-indexes-capacity` | `4df2823` | ported | `DynamoDb/TransactGetItemsBillsMissingItemsAndReportsIndexesCapacity.cs` |
 | `dynamodb.transact-get-items-consumes-twice-a-strongly-consistent-read` | `4df2823` | ported | `DynamoDb/TransactGetItemsConsumesTwiceAStronglyConsistentRead.cs` |
 | `dynamodb.transact-get-items-empty-list-rejected-hundred-served-in-order` | `5861b92` | ported | `DynamoDb/TransactGetItemsEmptyListRejectedHundredServedInOrder.cs` |
+| `dynamodb.transact-get-items-meeting-an-in-flight-write-rejected` | `8105249` | known gap: DynamoDbTransactionConflicts | `DynamoDb/TransactGetItemsMeetingAnInFlightWriteRejected.cs` |
 | `dynamodb.transact-get-items-multi-table` | `4df2823` | ported | `DynamoDb/TransactGetItemsMultiTable.cs` |
 | `dynamodb.transact-get-items-never-observes-a-torn-transfer` | `4df2823` | ported | `DynamoDb/TransactGetItemsNeverObservesATornTransfer.cs` |
 | `dynamodb.transact-get-items-over-the-item-cap-rejected` | `4df2823` | ported | `DynamoDb/TransactGetItemsOverTheItemCapRejected.cs` |
@@ -1441,8 +1511,10 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.transact-write-all-or-nothing` | `4df2823` | ported | `DynamoDb/TransactWriteAllOrNothing.cs` |
 | `dynamodb.transact-write-cancellation-omits-capacity-and-collection-metrics` | `abd0811` | ported | `DynamoDb/TransactWriteCancellationOmitsCapacityAndCollectionMetrics.cs` |
 | `dynamodb.transact-write-condition-check-and-conditional-put-billing` | `4df2823` | ported | `DynamoDb/TransactWriteConditionCheckAndConditionalPutBilling.cs` |
+| `dynamodb.transact-write-condition-check-begins-with-string-set-operand-rejected` | `8105249` | ported | `DynamoDb/TransactWriteConditionCheckBeginsWithStringSetOperandRejected.cs` |
 | `dynamodb.transact-write-condition-check-failure-returns-item-rejected` | `4df2823` | ported | `DynamoDb/TransactWriteConditionCheckFailureReturnsItemRejected.cs` |
 | `dynamodb.transact-write-condition-check-unknown-return-values-rejected` | `5861b92` | ported | `DynamoDb/TransactWriteConditionCheckUnknownReturnValuesRejected.cs` |
+| `dynamodb.transact-write-condition-failure-gzip-answer-carries-every-stored-item-rejected` | `8105249` | ported | `DynamoDb/TransactWriteConditionFailureGzipAnswerCarriesEveryStoredItemRejected.cs` |
 | `dynamodb.transact-write-condition-function-type-mismatch-and-list-exact-match` | `abd0811` | ported | `DynamoDb/TransactWriteConditionFunctionTypeMismatchAndListExactMatch.cs` |
 | `dynamodb.transact-write-condition-non-orderable-literal-rejected` | `4df2823` | ported | `DynamoDb/TransactWriteConditionNonOrderableLiteralRejected.cs` |
 | `dynamodb.transact-write-conflict-reason-is-transaction-conflict` | `4df2823` | ported | `DynamoDb/TransactWriteConflictReasonIsTransactionConflict.cs` |
@@ -1453,6 +1525,10 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.transact-write-idempotency-mismatch` | `4df2823` | ported | `DynamoDb/TransactWriteIdempotencyMismatch.cs` |
 | `dynamodb.transact-write-idempotency-token` | `4df2823` | ported | `DynamoDb/TransactWriteIdempotencyToken.cs` |
 | `dynamodb.transact-write-items-action-cap-outranks-a-missing-table` | `f50b34c` | ported | `DynamoDb/TransactWriteItemsActionCapOutranksAMissingTable.cs` |
+| `dynamodb.transact-write-items-action-cap-outranks-an-oversized-item-rejected` | `8105249` | ported | `DynamoDb/TransactWriteItemsActionCapOutranksAnOversizedItemRejected.cs` |
+| `dynamodb.transact-write-items-action-cap-outranks-two-actions-on-one-item-rejected` | `8105249` | ported | `DynamoDb/TransactWriteItemsActionCapOutranksTwoActionsOnOneItemRejected.cs` |
+| `dynamodb.transact-write-items-attribute-type-bs-on-binary-cancels-the-transaction` | `8105249` | ported | `DynamoDb/TransactWriteItemsAttributeTypeBsOnBinaryCancelsTheTransaction.cs` |
+| `dynamodb.transact-write-items-begins-with-number-set-operand-rejected` | `8105249` | ported | `DynamoDb/TransactWriteItemsBeginsWithNumberSetOperandRejected.cs` |
 | `dynamodb.transact-write-items-cancelled-by-condition-failure-reports-no-consumed-capacity` | `4df2823` | ported | `DynamoDb/TransactWriteItemsCancelledByConditionFailureReportsNoConsumedCapacity.cs` |
 | `dynamodb.transact-write-items-client-token-idempotent-mismatch-rejected` | `4df2823` | ported | `DynamoDb/TransactWriteItemsClientTokenIdempotentMismatchRejected.cs` |
 | `dynamodb.transact-write-items-collection-metrics-name-each-written-lsi-collection` | `f50b34c` | ported | `DynamoDb/TransactWriteItemsCollectionMetricsNameEachWrittenLsiCollection.cs` |
@@ -1494,6 +1570,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.transact-write-items-put-string-set-with-zero-members-rejected` | `4df2823` | ported | `DynamoDb/TransactWriteItemsPutStringSetWithZeroMembersRejected.cs` |
 | `dynamodb.transact-write-items-remove-list-indexes-shift-the-list` | `f50b34c` | ported | `DynamoDb/TransactWriteItemsRemoveListIndexesShiftTheList.cs` |
 | `dynamodb.transact-write-items-several-deletes-of-distinct-items-all-apply` | `4df2823` | ported | `DynamoDb/TransactWriteItemsSeveralDeletesOfDistinctItemsAllApply.cs` |
+| `dynamodb.transact-write-items-spanning-a-creating-table-rejected-until-active` | `8105249` | ported | `DynamoDb/TransactWriteItemsSpanningACreatingTableRejectedUntilActive.cs` |
 | `dynamodb.transact-write-items-token-replay-bills-exact-capacity-for-item-size` | `4df2823` | ported | `DynamoDb/TransactWriteItemsTokenReplayBillsExactCapacityForItemSize.cs` |
 | `dynamodb.transact-write-items-unused-expression-attribute-value-on-second-action-rejected` | `4df2823` | ported | `DynamoDb/TransactWriteItemsUnusedExpressionAttributeValueOnSecondActionRejected.cs` |
 | `dynamodb.transact-write-items-update-add-onto-stored-null-cancels-rejected` | `f50b34c` | ported | `DynamoDb/TransactWriteItemsUpdateAddOntoStoredNullCancelsRejected.cs` |
@@ -1505,6 +1582,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.transact-write-items-update-runtime-arithmetic-error-reports-validation-error-reason` | `abd0811` | ported | `DynamoDb/TransactWriteItemsUpdateRuntimeArithmeticErrorReportsValidationErrorReason.cs` |
 | `dynamodb.transact-write-items-update-shares-update-items-floor-bound-ceiling-at-a-short-key` | `abd0811` | ported | `DynamoDb/TransactWriteItemsUpdateSharesUpdateItemsFloorBoundCeilingAtAShortKey.cs` |
 | `dynamodb.transact-write-items-update-table-name-over-1024-rejected` | `5861b92` | ported | `DynamoDb/TransactWriteItemsUpdateTableNameOver1024Rejected.cs` |
+| `dynamodb.transact-write-items-vector-of-wrong-dimension-rejected` | `8105249` | ported | `DynamoDb/TransactWriteItemsVectorOfWrongDimensionRejected.cs` |
 | `dynamodb.transact-write-multi-table-atomicity` | `4df2823` | ported | `DynamoDb/TransactWriteMultiTableAtomicity.cs` |
 | `dynamodb.transact-write-null-arithmetic-and-number-delete-cancel-whole-transaction` | `5861b92` | ported | `DynamoDb/TransactWriteNullArithmeticAndNumberDeleteCancelWholeTransaction.cs` |
 | `dynamodb.transact-write-on-drained-one-wcu-table-rejected` | `5861b92` | known gap: DynamoDbThroughput | `DynamoDb/TransactWriteOnDrainedOneWcuTableRejected.cs` |
@@ -1513,6 +1591,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.transact-write-stale-version-update-cancels-its-companion-put` | `4df2823` | ported | `DynamoDb/TransactWriteStaleVersionUpdateCancelsItsCompanionPut.cs` |
 | `dynamodb.transact-write-token-dedupes-under-concurrent-submission` | `4df2823` | ported | `DynamoDb/TransactWriteTokenDedupesUnderConcurrentSubmission.cs` |
 | `dynamodb.transact-write-token-replay-does-not-reapply` | `4df2823` | ported | `DynamoDb/TransactWriteTokenReplayDoesNotReapply.cs` |
+| `dynamodb.transact-write-under-on-demand-ceiling-throttled-atomically-rejected` | `8105249` | known gap: DynamoDbThroughput | `DynamoDb/TransactWriteUnderOnDemandCeilingThrottledAtomicallyRejected.cs` |
 | `dynamodb.transact-write-update-set-name-placeholder-over-65535-rejected` | `5861b92` | ported | `DynamoDb/TransactWriteUpdateSetNamePlaceholderOver65535Rejected.cs` |
 | `dynamodb.transact-wrong-typed-key-cancels-and-empty-put-key-validates` | `4df2823` | ported | `DynamoDb/TransactWrongTypedKeyCancelsAndEmptyPutKeyValidates.cs` |
 | `dynamodb.transactional-read-costs-double-a-strongly-consistent-read` | `4df2823` | ported | `DynamoDb/TransactionalReadCostsDoubleAStronglyConsistentRead.cs` |
@@ -1580,6 +1659,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.update-item-add-onto-stored-binary-attribute-rejected` | `5861b92` | ported | `DynamoDb/UpdateItemAddOntoStoredBinaryAttributeRejected.cs` |
 | `dynamodb.update-item-add-onto-stored-null-attribute-rejected` | `f50b34c` | ported | `DynamoDb/UpdateItemAddOntoStoredNullAttributeRejected.cs` |
 | `dynamodb.update-item-add-onto-stored-string-attribute-rejected` | `5861b92` | ported | `DynamoDb/UpdateItemAddOntoStoredStringAttributeRejected.cs` |
+| `dynamodb.update-item-add-onto-string-rejected-and-streams-no-record` | `8105249` | ported | `DynamoDb/UpdateItemAddOntoStringRejectedAndStreamsNoRecord.cs` |
 | `dynamodb.update-item-add-refuses-stored-boolean-attribute` | `5861b92` | ported | `DynamoDb/UpdateItemAddRefusesStoredBooleanAttribute.cs` |
 | `dynamodb.update-item-add-string-set-onto-scalar-string-rejected` | `abd0811` | ported | `DynamoDb/UpdateItemAddStringSetOntoScalarStringRejected.cs` |
 | `dynamodb.update-item-add-string-set-unions-with-stored-set` | `5861b92` | ported | `DynamoDb/UpdateItemAddStringSetUnionsWithStoredSet.cs` |
@@ -1587,6 +1667,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.update-item-addition-and-if-not-exists-overhead-ignores-growth-and-path-absence` | `abd0811` | ported | `DynamoDb/UpdateItemAdditionAndIfNotExistsOverheadIgnoresGrowthAndPathAbsence.cs` |
 | `dynamodb.update-item-aliased-bracketed-name-in-two-clauses-overlap-rejected` | `f50b34c` | ported | `DynamoDb/UpdateItemAliasedBracketedNameInTwoClausesOverlapRejected.cs` |
 | `dynamodb.update-item-aliased-bracketed-name-is-a-literal-top-level-attribute` | `f50b34c` | ported | `DynamoDb/UpdateItemAliasedBracketedNameIsALiteralTopLevelAttribute.cs` |
+| `dynamodb.update-item-all-old-reflects-the-write-each-api-just-made` | `8105249` | ported | `DynamoDb/UpdateItemAllOldReflectsTheWriteEachApiJustMade.cs` |
 | `dynamodb.update-item-and-transact-update-empty-gsi-and-lsi-keys-rejected` | `4df2823` | ported | `DynamoDb/UpdateItemAndTransactUpdateEmptyGsiAndLsiKeysRejected.cs` |
 | `dynamodb.update-item-arithmetic-clause-overhead-ignores-operand-name-length-and-alias` | `abd0811` | ported | `DynamoDb/UpdateItemArithmeticClauseOverheadIgnoresOperandNameLengthAndAlias.cs` |
 | `dynamodb.update-item-attribute-exists-and-comparison-condition-on-absent-key` | `abd0811` | ported | `DynamoDb/UpdateItemAttributeExistsAndComparisonConditionOnAbsentKey.cs` |
@@ -1594,17 +1675,22 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.update-item-attribute-exists-holds-on-binary-attribute-top-level-and-nested` | `5861b92` | ported | `DynamoDb/UpdateItemAttributeExistsHoldsOnBinaryAttributeTopLevelAndNested.cs` |
 | `dynamodb.update-item-attribute-exists-holds-on-binary-set-in-map-and-list` | `f50b34c` | ported | `DynamoDb/UpdateItemAttributeExistsHoldsOnBinarySetInMapAndList.cs` |
 | `dynamodb.update-item-attribute-exists-holds-on-empty-binary-and-binary-list-element` | `f50b34c` | ported | `DynamoDb/UpdateItemAttributeExistsHoldsOnEmptyBinaryAndBinaryListElement.cs` |
+| `dynamodb.update-item-attribute-exists-holds-on-nested-list-and-null-element` | `8105249` | ported | `DynamoDb/UpdateItemAttributeExistsHoldsOnNestedListAndNullElement.cs` |
 | `dynamodb.update-item-attribute-exists-holds-on-string-attribute-even-when-empty` | `5861b92` | ported | `DynamoDb/UpdateItemAttributeExistsHoldsOnStringAttributeEvenWhenEmpty.cs` |
 | `dynamodb.update-item-attribute-exists-holds-on-string-set-attribute` | `5861b92` | ported | `DynamoDb/UpdateItemAttributeExistsHoldsOnStringSetAttribute.cs` |
 | `dynamodb.update-item-attribute-exists-number-set-until-last-element-deleted` | `5861b92` | ported | `DynamoDb/UpdateItemAttributeExistsNumberSetUntilLastElementDeleted.cs` |
 | `dynamodb.update-item-attribute-exists-on-binary-set-until-last-element-deleted` | `5861b92` | ported | `DynamoDb/UpdateItemAttributeExistsOnBinarySetUntilLastElementDeleted.cs` |
 | `dynamodb.update-item-attribute-exists-on-empty-list-and-list-index` | `5861b92` | ported | `DynamoDb/UpdateItemAttributeExistsOnEmptyListAndListIndex.cs` |
+| `dynamodb.update-item-attribute-exists-on-string-set-fails-once-delete-empties-it` | `8105249` | ported | `DynamoDb/UpdateItemAttributeExistsOnStringSetFailsOnceDeleteEmptiesIt.cs` |
 | `dynamodb.update-item-attribute-exists-on-zero-number-gates-the-increment` | `5861b92` | ported | `DynamoDb/UpdateItemAttributeExistsOnZeroNumberGatesTheIncrement.cs` |
 | `dynamodb.update-item-attribute-not-exists-accepts-stored-map-operand` | `5861b92` | ported | `DynamoDb/UpdateItemAttributeNotExistsAcceptsStoredMapOperand.cs` |
 | `dynamodb.update-item-attribute-not-exists-accepts-stored-number-operand` | `5861b92` | ported | `DynamoDb/UpdateItemAttributeNotExistsAcceptsStoredNumberOperand.cs` |
 | `dynamodb.update-item-attribute-not-exists-accepts-stored-string-operand` | `5861b92` | ported | `DynamoDb/UpdateItemAttributeNotExistsAcceptsStoredStringOperand.cs` |
+| `dynamodb.update-item-attribute-not-exists-guards-string-set-creation-once` | `8105249` | ported | `DynamoDb/UpdateItemAttributeNotExistsGuardsStringSetCreationOnce.cs` |
 | `dynamodb.update-item-attribute-not-exists-on-a-present-list-rejected` | `5861b92` | ported | `DynamoDb/UpdateItemAttributeNotExistsOnAPresentListRejected.cs` |
 | `dynamodb.update-item-attribute-not-exists-on-an-empty-list-rejected` | `f50b34c` | ported | `DynamoDb/UpdateItemAttributeNotExistsOnAnEmptyListRejected.cs` |
+| `dynamodb.update-item-attribute-not-exists-on-binary-list-element-and-map-member` | `8105249` | ported | `DynamoDb/UpdateItemAttributeNotExistsOnBinaryListElementAndMapMember.cs` |
+| `dynamodb.update-item-attribute-not-exists-on-binary-set-in-map-rejected` | `8105249` | ported | `DynamoDb/UpdateItemAttributeNotExistsOnBinarySetInMapRejected.cs` |
 | `dynamodb.update-item-attribute-not-exists-on-binary-set-rejected-until-emptied` | `5861b92` | ported | `DynamoDb/UpdateItemAttributeNotExistsOnBinarySetRejectedUntilEmptied.cs` |
 | `dynamodb.update-item-attribute-not-exists-on-false-bool-set-once-rejected` | `5861b92` | ported | `DynamoDb/UpdateItemAttributeNotExistsOnFalseBoolSetOnceRejected.cs` |
 | `dynamodb.update-item-attribute-not-exists-on-null-typed-attribute-rejected` | `5861b92` | ported | `DynamoDb/UpdateItemAttributeNotExistsOnNullTypedAttributeRejected.cs` |
@@ -1619,6 +1705,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.update-item-attribute-type-map-holds-for-empty-and-nested-maps` | `f50b34c` | ported | `DynamoDb/UpdateItemAttributeTypeMapHoldsForEmptyAndNestedMaps.cs` |
 | `dynamodb.update-item-attribute-type-non-string-type-operand-rejected` | `f50b34c` | ported | `DynamoDb/UpdateItemAttributeTypeNonStringTypeOperandRejected.cs` |
 | `dynamodb.update-item-attribute-type-number-guard-skips-a-number-set` | `5861b92` | ported | `DynamoDb/UpdateItemAttributeTypeNumberGuardSkipsANumberSet.cs` |
+| `dynamodb.update-item-attribute-type-number-holds-on-precise-and-nested-numbers` | `8105249` | ported | `DynamoDb/UpdateItemAttributeTypeNumberHoldsOnPreciseAndNestedNumbers.cs` |
 | `dynamodb.update-item-attribute-type-number-set-condition-guards-add-and-refuses-n` | `5861b92` | ported | `DynamoDb/UpdateItemAttributeTypeNumberSetConditionGuardsAddAndRefusesN.cs` |
 | `dynamodb.update-item-attribute-type-number-type-operand-rejected` | `f50b34c` | ported | `DynamoDb/UpdateItemAttributeTypeNumberTypeOperandRejected.cs` |
 | `dynamodb.update-item-attribute-type-string-condition-holds-for-empty-and-numeric-text` | `5861b92` | ported | `DynamoDb/UpdateItemAttributeTypeStringConditionHoldsForEmptyAndNumericText.cs` |
@@ -1628,6 +1715,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.update-item-begins-with-bool-operand-rejected` | `5861b92` | ported | `DynamoDb/UpdateItemBeginsWithBoolOperandRejected.cs` |
 | `dynamodb.update-item-begins-with-list-element-path-and-index-past-end` | `f50b34c` | ported | `DynamoDb/UpdateItemBeginsWithListElementPathAndIndexPastEnd.cs` |
 | `dynamodb.update-item-begins-with-number-set-operand-rejected` | `5861b92` | ported | `DynamoDb/UpdateItemBeginsWithNumberSetOperandRejected.cs` |
+| `dynamodb.update-item-begins-with-on-list-path-is-false-and-list-prefix-rejected` | `8105249` | ported | `DynamoDb/UpdateItemBeginsWithOnListPathIsFalseAndListPrefixRejected.cs` |
 | `dynamodb.update-item-begins-with-on-number-attribute-rejected` | `5861b92` | ported | `DynamoDb/UpdateItemBeginsWithOnNumberAttributeRejected.cs` |
 | `dynamodb.update-item-begins-with-on-stored-list-map-set-and-bool-is-false` | `f50b34c` | ported | `DynamoDb/UpdateItemBeginsWithOnStoredListMapSetAndBoolIsFalse.cs` |
 | `dynamodb.update-item-begins-with-on-stored-list-rejected-while-its-first-element-applies` | `f50b34c` | ported | `DynamoDb/UpdateItemBeginsWithOnStoredListRejectedWhileItsFirstElementApplies.cs` |
@@ -1646,6 +1734,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.update-item-condition-attribute-exists-on-map-and-its-keys` | `5861b92` | ported | `DynamoDb/UpdateItemConditionAttributeExistsOnMapAndItsKeys.cs` |
 | `dynamodb.update-item-condition-attribute-exists-on-string-set-value-placeholder-rejected` | `f50b34c` | ported | `DynamoDb/UpdateItemConditionAttributeExistsOnStringSetValuePlaceholderRejected.cs` |
 | `dynamodb.update-item-condition-attribute-not-exists-on-binary-value-placeholder-rejected` | `f50b34c` | ported | `DynamoDb/UpdateItemConditionAttributeNotExistsOnBinaryValuePlaceholderRejected.cs` |
+| `dynamodb.update-item-condition-attribute-type-on-list-element-index-paths` | `8105249` | ported | `DynamoDb/UpdateItemConditionAttributeTypeOnListElementIndexPaths.cs` |
 | `dynamodb.update-item-condition-begins-with-binary-byte-prefix` | `abd0811` | ported | `DynamoDb/UpdateItemConditionBeginsWithBinaryBytePrefix.cs` |
 | `dynamodb.update-item-condition-begins-with-binary-set-operand-rejected` | `5861b92` | ported | `DynamoDb/UpdateItemConditionBeginsWithBinarySetOperandRejected.cs` |
 | `dynamodb.update-item-condition-begins-with-list-operand-rejected` | `5861b92` | ported | `DynamoDb/UpdateItemConditionBeginsWithListOperandRejected.cs` |
@@ -1662,9 +1751,11 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.update-item-condition-between-string-set-operands-rejected` | `5861b92` | ported | `DynamoDb/UpdateItemConditionBetweenStringSetOperandsRejected.cs` |
 | `dynamodb.update-item-condition-compares-size-of-two-attributes` | `f50b34c` | ported | `DynamoDb/UpdateItemConditionComparesSizeOfTwoAttributes.cs` |
 | `dynamodb.update-item-condition-contains-binary-set-whole-member-only` | `5861b92` | ported | `DynamoDb/UpdateItemConditionContainsBinarySetWholeMemberOnly.cs` |
+| `dynamodb.update-item-condition-contains-null-operand-matches-null-list-element` | `8105249` | ported | `DynamoDb/UpdateItemConditionContainsNullOperandMatchesNullListElement.cs` |
 | `dynamodb.update-item-condition-contains-number-set-member-by-value` | `5861b92` | ported | `DynamoDb/UpdateItemConditionContainsNumberSetMemberByValue.cs` |
 | `dynamodb.update-item-condition-contains-on-binary-attribute-matches-contiguous-bytes` | `5861b92` | ported | `DynamoDb/UpdateItemConditionContainsOnBinaryAttributeMatchesContiguousBytes.cs` |
 | `dynamodb.update-item-condition-contains-on-bool-attribute-fails-the-condition` | `5861b92` | ported | `DynamoDb/UpdateItemConditionContainsOnBoolAttributeFailsTheCondition.cs` |
+| `dynamodb.update-item-condition-contains-on-list-element-paths` | `8105249` | ported | `DynamoDb/UpdateItemConditionContainsOnListElementPaths.cs` |
 | `dynamodb.update-item-condition-contains-on-literal-list-operand-matches-whole-elements` | `f50b34c` | ported | `DynamoDb/UpdateItemConditionContainsOnLiteralListOperandMatchesWholeElements.cs` |
 | `dynamodb.update-item-condition-contains-on-literal-map-operand-fails-the-write` | `f50b34c` | ported | `DynamoDb/UpdateItemConditionContainsOnLiteralMapOperandFailsTheWrite.cs` |
 | `dynamodb.update-item-condition-contains-on-literal-number-operand-fails-the-write` | `f50b34c` | ported | `DynamoDb/UpdateItemConditionContainsOnLiteralNumberOperandFailsTheWrite.cs` |
@@ -1689,9 +1780,13 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.update-item-condition-size-counts-binary-set-members-and-rejects-byte-count` | `5861b92` | ported | `DynamoDb/UpdateItemConditionSizeCountsBinarySetMembersAndRejectsByteCount.cs` |
 | `dynamodb.update-item-condition-size-of-binary-counts-bytes` | `5861b92` | ported | `DynamoDb/UpdateItemConditionSizeOfBinaryCountsBytes.cs` |
 | `dynamodb.update-item-condition-size-of-map-counts-direct-children` | `5861b92` | ported | `DynamoDb/UpdateItemConditionSizeOfMapCountsDirectChildren.cs` |
+| `dynamodb.update-item-condition-size-of-number-bool-null-attribute-fails-the-write` | `8105249` | ported | `DynamoDb/UpdateItemConditionSizeOfNumberBoolNullAttributeFailsTheWrite.cs` |
 | `dynamodb.update-item-condition-string-lexicographic-comparison` | `abd0811` | ported | `DynamoDb/UpdateItemConditionStringLexicographicComparison.cs` |
 | `dynamodb.update-item-condition-through-number-set-index-fails-rejected` | `f50b34c` | ported | `DynamoDb/UpdateItemConditionThroughNumberSetIndexFailsRejected.cs` |
 | `dynamodb.update-item-condition-type-mismatch-and-missing-attribute-evaluate-false` | `abd0811` | ported | `DynamoDb/UpdateItemConditionTypeMismatchAndMissingAttributeEvaluateFalse.cs` |
+| `dynamodb.update-item-contains-on-list-of-lists-matches-whole-inner-list` | `8105249` | ported | `DynamoDb/UpdateItemContainsOnListOfListsMatchesWholeInnerList.cs` |
+| `dynamodb.update-item-contains-on-nested-map-attribute-fails-while-list-holding-it-applies` | `8105249` | ported | `DynamoDb/UpdateItemContainsOnNestedMapAttributeFailsWhileListHoldingItApplies.cs` |
+| `dynamodb.update-item-contains-on-nested-number-fails-while-number-list-contains-it` | `8105249` | ported | `DynamoDb/UpdateItemContainsOnNestedNumberFailsWhileNumberListContainsIt.cs` |
 | `dynamodb.update-item-contains-on-stored-map-rejected-for-its-key-and-its-value` | `f50b34c` | ported | `DynamoDb/UpdateItemContainsOnStoredMapRejectedForItsKeyAndItsValue.cs` |
 | `dynamodb.update-item-contains-on-stored-number-rejected-while-string-twin-applies` | `f50b34c` | ported | `DynamoDb/UpdateItemContainsOnStoredNumberRejectedWhileStringTwinApplies.cs` |
 | `dynamodb.update-item-contains-set-operand-against-set-path-is-false` | `f50b34c` | ported | `DynamoDb/UpdateItemContainsSetOperandAgainstSetPathIsFalse.cs` |
@@ -1706,6 +1801,8 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.update-item-delete-string-operand-on-absent-item` | `abd0811` | ported | `DynamoDb/UpdateItemDeleteStringOperandOnAbsentItem.cs` |
 | `dynamodb.update-item-delete-subset-from-stored-string-attribute-rejected` | `5861b92` | ported | `DynamoDb/UpdateItemDeleteSubsetFromStoredStringAttributeRejected.cs` |
 | `dynamodb.update-item-expression-substitution-total-size-over-2mb-rejected` | `4df2823` | ported | `DynamoDb/UpdateItemExpressionSubstitutionTotalSizeOver2mbRejected.cs` |
+| `dynamodb.update-item-false-condition-with-total-capacity-rejected` | `8105249` | ported | `DynamoDb/UpdateItemFalseConditionWithTotalCapacityRejected.cs` |
+| `dynamodb.update-item-floor-guarded-decrement-below-zero-rejected` | `8105249` | ported | `DynamoDb/UpdateItemFloorGuardedDecrementBelowZeroRejected.cs` |
 | `dynamodb.update-item-growth-over-size-limit-with-all-projected-lsi-entry` | `4df2823` | ported | `DynamoDb/UpdateItemGrowthOverSizeLimitWithAllProjectedLsiEntry.cs` |
 | `dynamodb.update-item-gsi-key-move-recharges-an-all-projected-lsi` | `abd0811` | known gap: EmulatorBudget | `DynamoDb/UpdateItemGsiKeyMoveRechargesAnAllProjectedLsi.cs` |
 | `dynamodb.update-item-gsi-partition-key-value-over-2048-bytes-rejected` | `abd0811` | known gap: EmulatorBudget | `DynamoDb/UpdateItemGsiPartitionKeyValueOver2048BytesRejected.cs` |
@@ -1750,6 +1847,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.update-item-lsi-sort-key-over-1024-bytes-rejected` | `f50b34c` | ported | `DynamoDb/UpdateItemLsiSortKeyOver1024BytesRejected.cs` |
 | `dynamodb.update-item-malformed-or-overflowing-number-rejected` | `4df2823` | ported | `DynamoDb/UpdateItemMalformedOrOverflowingNumberRejected.cs` |
 | `dynamodb.update-item-many-clause-combo-updated-new-omits-out-of-bounds-list-append` | `abd0811` | ported | `DynamoDb/UpdateItemManyClauseComboUpdatedNewOmitsOutOfBoundsListAppend.cs` |
+| `dynamodb.update-item-meters-vector-bytes-only-when-indexed-data-changes` | `8105249` | ported | `DynamoDb/UpdateItemMetersVectorBytesOnlyWhenIndexedDataChanges.cs` |
 | `dynamodb.update-item-missing-sort-key-with-partition-key-set-precedence-rejected` | `763441b` | ported | `DynamoDb/UpdateItemMissingSortKeyWithPartitionKeySetPrecedenceRejected.cs` |
 | `dynamodb.update-item-mixing-attribute-updates-and-expression-rejected` | `4df2823` | ported | `DynamoDb/UpdateItemMixingAttributeUpdatesAndExpressionRejected.cs` |
 | `dynamodb.update-item-multiple-simultaneous-key-violations-reports-one` | `abd0811` | ported | `DynamoDb/UpdateItemMultipleSimultaneousKeyViolationsReportsOne.cs` |
@@ -1762,6 +1860,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.update-item-number-set-condition-exact-at-full-precision` | `4df2823` | ported | `DynamoDb/UpdateItemNumberSetConditionExactAtFullPrecision.cs` |
 | `dynamodb.update-item-numeric-set-precision-preserved` | `4df2823` | ported | `DynamoDb/UpdateItemNumericSetPrecisionPreserved.cs` |
 | `dynamodb.update-item-on-an-absent-key-streams-an-insert-then-a-modify` | `5861b92` | ported | `DynamoDb/UpdateItemOnAnAbsentKeyStreamsAnInsertThenAModify.cs` |
+| `dynamodb.update-item-on-an-item-a-transaction-holds-rejected` | `8105249` | known gap: DynamoDbTransactionConflicts | `DynamoDb/UpdateItemOnAnItemATransactionHoldsRejected.cs` |
 | `dynamodb.update-item-ordering-between-two-stored-number-set-paths` | `f50b34c` | ported | `DynamoDb/UpdateItemOrderingBetweenTwoStoredNumberSetPaths.cs` |
 | `dynamodb.update-item-ordering-comparison-against-binary-set-operand-rejected` | `5861b92` | ported | `DynamoDb/UpdateItemOrderingComparisonAgainstBinarySetOperandRejected.cs` |
 | `dynamodb.update-item-ordering-comparison-with-null-operand-rejected` | `5861b92` | ported | `DynamoDb/UpdateItemOrderingComparisonWithNullOperandRejected.cs` |
@@ -1773,11 +1872,13 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.update-item-remove-list-index-on-stored-number-rejected` | `5861b92` | ported | `DynamoDb/UpdateItemRemoveListIndexOnStoredNumberRejected.cs` |
 | `dynamodb.update-item-remove-list-index-on-string-set-rejected` | `5861b92` | ported | `DynamoDb/UpdateItemRemoveListIndexOnStringSetRejected.cs` |
 | `dynamodb.update-item-remove-missing-map-key-noop-and-set-empty-list-index` | `4df2823` | ported | `DynamoDb/UpdateItemRemoveMissingMapKeyNoopAndSetEmptyListIndex.cs` |
+| `dynamodb.update-item-reports-consumed-capacity-only-when-requested` | `8105249` | ported | `DynamoDb/UpdateItemReportsConsumedCapacityOnlyWhenRequested.cs` |
 | `dynamodb.update-item-request-shape-byte-charges-by-clause-kind` | `4df2823` | ported | `DynamoDb/UpdateItemRequestShapeByteChargesByClauseKind.cs` |
 | `dynamodb.update-item-return-values-distinguishes-all-five-arms` | `4df2823` | ported | `DynamoDb/UpdateItemReturnValuesDistinguishesAllFiveArms.cs` |
 | `dynamodb.update-item-return-values-omit-attributes-when-no-value-qualifies` | `4df2823` | ported | `DynamoDb/UpdateItemReturnValuesOmitAttributesWhenNoValueQualifies.cs` |
 | `dynamodb.update-item-return-values-pin-deep-nested-leaf-updates` | `abd0811` | ported | `DynamoDb/UpdateItemReturnValuesPinDeepNestedLeafUpdates.cs` |
 | `dynamodb.update-item-reused-document-value-and-add-to-set-bill-exactly-their-real-growth` | `abd0811` | ported | `DynamoDb/UpdateItemReusedDocumentValueAndAddToSetBillExactlyTheirRealGrowth.cs` |
+| `dynamodb.update-item-set-adds-new-list-and-map-attributes` | `8105249` | ported | `DynamoDb/UpdateItemSetAddsNewListAndMapAttributes.cs` |
 | `dynamodb.update-item-set-arithmetic-into-a-different-target-attribute` | `abd0811` | ported | `DynamoDb/UpdateItemSetArithmeticIntoADifferentTargetAttribute.cs` |
 | `dynamodb.update-item-set-arithmetic-on-stored-binary-attribute-rejected` | `5861b92` | ported | `DynamoDb/UpdateItemSetArithmeticOnStoredBinaryAttributeRejected.cs` |
 | `dynamodb.update-item-set-arithmetic-on-string-set-rejected` | `5861b92` | ported | `DynamoDb/UpdateItemSetArithmeticOnStringSetRejected.cs` |
@@ -1787,6 +1888,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.update-item-set-arithmetic-wrong-type-source-into-different-target-rejected` | `abd0811` | ported | `DynamoDb/UpdateItemSetArithmeticWrongTypeSourceIntoDifferentTargetRejected.cs` |
 | `dynamodb.update-item-set-decimal-arithmetic-updated-old-new` | `abd0811` | ported | `DynamoDb/UpdateItemSetDecimalArithmeticUpdatedOldNew.cs` |
 | `dynamodb.update-item-set-empty-string-set-rejected-top-and-nested` | `4df2823` | ported | `DynamoDb/UpdateItemSetEmptyStringSetRejectedTopAndNested.cs` |
+| `dynamodb.update-item-set-expression-name-over-65535-characters-rejected` | `8105249` | ported | `DynamoDb/UpdateItemSetExpressionNameOver65535CharactersRejected.cs` |
 | `dynamodb.update-item-set-list-append-add-exceeding-400kb-rejected` | `4df2823` | ported | `DynamoDb/UpdateItemSetListAppendAddExceeding400kbRejected.cs` |
 | `dynamodb.update-item-set-list-index-on-missing-item-rejected` | `4df2823` | ported | `DynamoDb/UpdateItemSetListIndexOnMissingItemRejected.cs` |
 | `dynamodb.update-item-set-list-preserves-element-order` | `4df2823` | ported | `DynamoDb/UpdateItemSetListPreservesElementOrder.cs` |
@@ -1812,6 +1914,8 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.update-item-updated-new-includes-unchanged-set-value-and-upsert` | `4df2823` | ported | `DynamoDb/UpdateItemUpdatedNewIncludesUnchangedSetValueAndUpsert.cs` |
 | `dynamodb.update-item-updated-new-old-rebuild-nested-leaves-only` | `4df2823` | ported | `DynamoDb/UpdateItemUpdatedNewOldRebuildNestedLeavesOnly.cs` |
 | `dynamodb.update-item-upsert-refused-until-new-table-is-active-rejected` | `763441b` | ported | `DynamoDb/UpdateItemUpsertRefusedUntilNewTableIsActiveRejected.cs` |
+| `dynamodb.update-item-vector-breaking-index-dimensions-rejected` | `8105249` | ported | `DynamoDb/UpdateItemVectorBreakingIndexDimensionsRejected.cs` |
+| `dynamodb.update-item-vector-of-wrong-dimension-count-rejected` | `8105249` | ported | `DynamoDb/UpdateItemVectorOfWrongDimensionCountRejected.cs` |
 | `dynamodb.update-item-without-actions-upserts-key-only-item` | `4df2823` | ported | `DynamoDb/UpdateItemWithoutActionsUpsertsKeyOnlyItem.cs` |
 | `dynamodb.update-kinesis-destination-on-deleted-table-rejected` | `763441b` | not ported | Kinesis streaming destinations |
 | `dynamodb.update-list-append-number-set-as-second-operand-rejected` | `5861b92` | ported | `DynamoDb/UpdateListAppendNumberSetAsSecondOperandRejected.cs` |
@@ -1852,6 +1956,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.update-table-decrease-after-increase-records-number-of-decreases-today` | `4df2823` | ported | `DynamoDb/UpdateTableDecreaseAfterIncreaseRecordsNumberOfDecreasesToday.cs` |
 | `dynamodb.update-table-delete-of-an-absent-gsi-rejected` | `4df2823` | ported | `DynamoDb/UpdateTableDeleteOfAnAbsentGsiRejected.cs` |
 | `dynamodb.update-table-duplicate-and-bulk-gsi-delete-rejected` | `4df2823` | ported | `DynamoDb/UpdateTableDuplicateAndBulkGsiDeleteRejected.cs` |
+| `dynamodb.update-table-enabled-with-overrides-on-regional-table-rejected` | `8105249` | ported | `DynamoDb/UpdateTableEnabledWithOverridesOnRegionalTableRejected.cs` |
 | `dynamodb.update-table-exceeds-limit-rejected` | `4df2823` | ported | `DynamoDb/UpdateTableExceedsLimitRejected.cs` |
 | `dynamodb.update-table-gsi-add-drops-unused-attribute-definition-in-the-response` | `abd0811` | ported | `DynamoDb/UpdateTableGsiAddDropsUnusedAttributeDefinitionInTheResponse.cs` |
 | `dynamodb.update-table-gsi-add-duplicate-attribute-name-in-attribute-definitions-rejected` | `abd0811` | ported | `DynamoDb/UpdateTableGsiAddDuplicateAttributeNameInAttributeDefinitionsRejected.cs` |
@@ -1869,6 +1974,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.update-table-misspelled-stream-view-type-rejected-and-enables-no-stream` | `5861b92` | ported | `DynamoDb/UpdateTableMisspelledStreamViewTypeRejectedAndEnablesNoStream.cs` |
 | `dynamodb.update-table-new-gsi-name-length-bounds-rejected` | `5861b92` | ported | `DynamoDb/UpdateTableNewGsiNameLengthBoundsRejected.cs` |
 | `dynamodb.update-table-on-a-missing-table-is-resource-not-found` | `4df2823` | ported | `DynamoDb/UpdateTableOnAMissingTableIsResourceNotFound.cs` |
+| `dynamodb.update-table-on-demand-ceiling-below-minus-one-rejected` | `8105249` | ported | `DynamoDb/UpdateTableOnDemandCeilingBelowMinusOneRejected.cs` |
 | `dynamodb.update-table-refuses-to-enable-a-stream-without-a-view-type` | `5861b92` | ported | `DynamoDb/UpdateTableRefusesToEnableAStreamWithoutAViewType.cs` |
 | `dynamodb.update-table-rejected-while-a-prior-throughput-change-is-still-applying` | `4df2823` | ported | `DynamoDb/UpdateTableRejectedWhileAPriorThroughputChangeIsStillApplying.cs` |
 | `dynamodb.update-table-rejects-a-duplicate-index-name` | `4df2823` | ported | `DynamoDb/UpdateTableRejectsADuplicateIndexName.cs` |
@@ -1896,6 +2002,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.vector-index-4096-dimensions-and-hash-inline-filter-search-schema-described-back` | `4df2823` | ported | `DynamoDb/VectorIndex4096DimensionsAndHashInlineFilterSearchSchemaDescribedBack.cs` |
 | `dynamodb.vector-index-creating-blocks-other-index-but-accepts-self-delete` | `4df2823` | ported | `DynamoDb/VectorIndexCreatingBlocksOtherIndexButAcceptsSelfDelete.cs` |
 | `dynamodb.vector-index-creating-blocks-table-and-index-delete` | `4df2823` | ported | `DynamoDb/VectorIndexCreatingBlocksTableAndIndexDelete.cs` |
+| `dynamodb.vector-index-inline-filter-limit-eighteen-served-nineteen-rejected` | `8105249` | ported | `DynamoDb/VectorIndexInlineFilterLimitEighteenServedNineteenRejected.cs` |
 | `dynamodb.vector-index-query-and-scan-rejected` | `4df2823` | ported | `DynamoDb/VectorIndexQueryAndScanRejected.cs` |
 | `dynamodb.vector-index-unlisted-distance-function-rejected` | `5861b92` | ported | `DynamoDb/VectorIndexUnlistedDistanceFunctionRejected.cs` |
 | `dynamodb.vector-item-size-gate-counts-stored-number-bytes` | `4df2823` | ported | `DynamoDb/VectorItemSizeGateCountsStoredNumberBytes.cs` |
@@ -2004,6 +2111,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `eventbridgev2__iam__sqs.put-events-content-based-deduplication-suppresses-resend` | `4df2823` | not ported | EventBridge v2 |
 | `eventbridgev2__iam__sqs.put-events-envelope-carries-resources-time-and-region` | `4df2823` | not ported | EventBridge v2 |
 | `eventbridgev2__iam__sqs.put-events-explicit-deduplication-id-suppresses-repeat` | `4df2823` | not ported | EventBridge v2 |
+| `eventbridgev2__iam__sqs.put-events-one-entry-failing-source-condition-denies-whole-request-rejected` | `8105249` | not ported | EventBridge v2 |
 | `eventbridgev2__iam__sqs.put-events-reserved-aws-source-refused-and-never-delivered` | `4df2823` | not ported | EventBridge v2 |
 | `eventbridgev2__iam__sqs.put-raw-events-invalid-json-and-open-format-refused-per-entry` | `4df2823` | not ported | EventBridge v2 |
 | `eventbridgev2__iam__sqs.raw-transformer-delivers-payload-as-sent-and-bytes-as-base64` | `4df2823` | not ported | EventBridge v2 |
@@ -2025,11 +2133,13 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.anything-but-excludes-only-values-of-its-operand-type` | `5861b92` | known gap: EmulatorBudget | `Events/AnythingButExcludesOnlyValuesOfItsOperandType.cs` |
 | `events.anything-but-list-rule-withholds-excluded-values-all-excluded-arrays-and-absent-fields` | `5861b92` | ported | `Events/AnythingButListRuleWithholdsExcludedValuesAllExcludedArraysAndAbsentFields.cs` |
 | `events.anything-but-prefix-list-withholds-every-value-under-a-listed-prefix` | `f50b34c` | ported | `Events/AnythingButPrefixListWithholdsEveryValueUnderAListedPrefix.cs` |
+| `events.anything-but-prefix-never-compares-number-digits-with-the-operand` | `8105249` | ported | `Events/AnythingButPrefixNeverComparesNumberDigitsWithTheOperand.cs` |
 | `events.anything-but-prefix-rule-delivers-each-value-that-escapes-the-prefix` | `f50b34c` | ported | `Events/AnythingButPrefixRuleDeliversEachValueThatEscapesThePrefix.cs` |
 | `events.anything-but-prefix-suffix-and-wildcard-lists-withhold-values-any-listed-operand-covers` | `f50b34c` | ported | `Events/AnythingButPrefixSuffixAndWildcardListsWithholdValuesAnyListedOperandCovers.cs` |
 | `events.anything-but-prefix-withholds-prefixed-values-fully-prefixed-arrays-empty-arrays-and-absence` | `f50b34c` | ported | `Events/AnythingButPrefixWithholdsPrefixedValuesFullyPrefixedArraysEmptyArraysAndAbsence.cs` |
 | `events.anything-but-suffix-admits-numbers-null-and-booleans-but-not-empty-arrays-objects-or-absence` | `f50b34c` | ported | `Events/AnythingButSuffixAdmitsNumbersNullAndBooleansButNotEmptyArraysObjectsOrAbsence.cs` |
 | `events.anything-but-suffix-list-rule-withholds-values-ending-in-any-listed-suffix` | `f50b34c` | ported | `Events/AnythingButSuffixListRuleWithholdsValuesEndingInAnyListedSuffix.cs` |
+| `events.anything-but-suffix-never-compares-number-digits-with-the-operand` | `8105249` | ported | `Events/AnythingButSuffixNeverComparesNumberDigitsWithTheOperand.cs` |
 | `events.anything-but-suffix-rule-delivers-strings-not-ending-in-the-suffix-and-withholds-those-that-do` | `f50b34c` | ported | `Events/AnythingButSuffixRuleDeliversStringsNotEndingInTheSuffixAndWithholdsThoseThatDo.cs` |
 | `events.anything-but-wildcard-list-delivers-each-value-no-glob-spans` | `f50b34c` | ported | `Events/AnythingButWildcardListDeliversEachValueNoGlobSpans.cs` |
 | `events.anything-but-wildcard-rule-withholds-events-whose-path-every-glob-spans` | `f50b34c` | ported | `Events/AnythingButWildcardRuleWithholdsEventsWhosePathEveryGlobSpans.cs` |
@@ -2081,6 +2191,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.deactivate-event-source-nonexistent-not-found` | `4df2823` | ported | `Events/DeactivateEventSourceNonexistentNotFound.cs` |
 | `events.deauthorize-connection-on-a-name-never-created-is-rejected` | `abd0811` | ported | `Events/DeauthorizeConnectionOnANameNeverCreatedIsRejected.cs` |
 | `events.deauthorize-connection-state-transition` | `4df2823` | ported | `Events/DeauthorizeConnectionStateTransition.cs` |
+| `events.default-bus-takes-put-events-by-omitted-name-by-name-and-by-arn` | `8105249` | ported | `Events/DefaultBusTakesPutEventsByOmittedNameByNameAndByArn.cs` |
 | `events.default-event-bus-listed` | `4df2823` | ported | `Events/DefaultEventBusListed.cs` |
 | `events.delete-archive-not-blocked-by-in-flight-replay-and-start-replay-on-it-refused` | `4df2823` | ported | `Events/DeleteArchiveNotBlockedByInFlightReplayAndStartReplayOnItRefused.cs` |
 | `events.delete-archive-removes-it` | `4df2823` | ported | `Events/DeleteArchiveRemovesIt.cs` |
@@ -2141,6 +2252,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.events-create-archive-with-an-invalid-event-pattern-rejected` | `4df2823` | ported | `Events/EventsCreateArchiveWithAnInvalidEventPatternRejected.cs` |
 | `events.exists-matches-on-the-resources-field-inside-or-and-beside-a-value-alternative` | `5861b92` | known gap: EmulatorBudget | `Events/ExistsMatchesOnTheResourcesFieldInsideOrAndBesideAValueAlternative.cs` |
 | `events.exists-operand-that-is-not-a-boolean-rejected-and-no-rule-created` | `f50b34c` | ported | `Events/ExistsOperandThatIsNotABooleanRejectedAndNoRuleCreated.cs` |
+| `events.exists-reads-a-dotted-key-as-a-path-and-withholds-case-variant-keys` | `8105249` | ported | `Events/ExistsReadsADottedKeyAsAPathAndWithholdsCaseVariantKeys.cs` |
 | `events.exists-true-rule-withholds-events-whose-leaf-sits-under-a-scalar-or-keyless-parent` | `5861b92` | ported | `Events/ExistsTrueRuleWithholdsEventsWhoseLeafSitsUnderAScalarOrKeylessParent.cs` |
 | `events.exists-verdicts-are-complementary-across-scalar-and-array-element-types` | `5861b92` | known gap: EmulatorBudget | `Events/ExistsVerdictsAreComplementaryAcrossScalarAndArrayElementTypes.cs` |
 | `events.express-and-standard-state-machine-targets-start-with-the-envelope-as-input-named-after-the-event-id` | `4df2823` | not ported | Step Functions targets |
@@ -2163,6 +2275,8 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.list-partner-event-source-accounts-unknown-source-not-found` | `4df2823` | ported | `Events/ListPartnerEventSourceAccountsUnknownSourceNotFound.cs` |
 | `events.list-partner-event-sources-disabled-account-denied` | `4df2823` | ported | `Events/ListPartnerEventSourcesDisabledAccountDenied.cs` |
 | `events.list-replays-combined-filters-rejected` | `4df2823` | ported | `Events/ListReplaysCombinedFiltersRejected.cs` |
+| `events.list-replays-source-filter-naming-an-event-bus-rejected` | `8105249` | ported | `Events/ListReplaysSourceFilterNamingAnEventBusRejected.cs` |
+| `events.list-replays-source-filter-partitions-by-archive-and-outlives-archive-deletion` | `8105249` | ported | `Events/ListReplaysSourceFilterPartitionsByArchiveAndOutlivesArchiveDeletion.cs` |
 | `events.list-rule-names-by-target` | `4df2823` | ported | `Events/ListRuleNamesByTarget.cs` |
 | `events.list-rule-names-by-target-limit-above-one-hundred-rejected` | `5861b92` | ported | `Events/ListRuleNamesByTargetLimitAboveOneHundredRejected.cs` |
 | `events.list-rule-names-by-target-paginates-with-limit-and-next-token` | `4df2823` | ported | `Events/ListRuleNamesByTargetPaginatesWithLimitAndNextToken.cs` |
@@ -2177,6 +2291,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.null-pattern-withholds-empty-string-null-text-and-arrays-without-null` | `f50b34c` | ported | `Events/NullPatternWithholdsEmptyStringNullTextAndArraysWithoutNull.cs` |
 | `events.null-rule-withholds-string-number-boolean-and-empty-forms-and-delivers-null-and-arrays-holding-it` | `f50b34c` | ported | `Events/NullRuleWithholdsStringNumberBooleanAndEmptyFormsAndDeliversNullAndArraysHoldingIt.cs` |
 | `events.numeric-band-rule-delivers-every-in-band-number-form-and-array-with-an-in-band-element` | `5861b92` | ported | `Events/NumericBandRuleDeliversEveryInBandNumberFormAndArrayWithAnInBandElement.cs` |
+| `events.numeric-equality-folds-negative-zero-and-separates-doubles-past-the-sixth-decimal` | `8105249` | ported | `Events/NumericEqualityFoldsNegativeZeroAndSeparatesDoublesPastTheSixthDecimal.cs` |
 | `events.numeric-equals-never-delivers-a-string-null-or-boolean-and-spans-every-number-spelling` | `5861b92` | ported | `Events/NumericEqualsNeverDeliversAStringNullOrBooleanAndSpansEveryNumberSpelling.cs` |
 | `events.numeric-range-rule-delivers-events-with-an-in-band-element-of-an-object-array` | `f50b34c` | ported | `Events/NumericRangeRuleDeliversEventsWithAnInBandElementOfAnObjectArray.cs` |
 | `events.oauth-connection-non-https-authorization-endpoint-rejected` | `4df2823` | ported | `Events/OauthConnectionNonHttpsAuthorizationEndpointRejected.cs` |
@@ -2188,15 +2303,24 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.partner-event-source-lifecycle-create-rejected-non-partner` | `4df2823` | ported | `Events/PartnerEventSourceLifecycleCreateRejectedNonPartner.cs` |
 | `events.policy-scoped-to-one-bus-rules-denies-put-targets-on-the-same-rule-name-on-another-bus` | `4df2823` | not ported | IAM role and identity-policy enforcement |
 | `events.prefix-ignore-case-archive-withholds-values-that-only-resemble-the-operand` | `f50b34c` | ported | `Events/PrefixIgnoreCaseArchiveWithholdsValuesThatOnlyResembleTheOperand.cs` |
+| `events.prefix-on-the-envelope-time-withholds-events-stamped-outside-the-named-hours` | `8105249` | ported | `Events/PrefixOnTheEnvelopeTimeWithholdsEventsStampedOutsideTheNamedHours.cs` |
 | `events.prefix-operand-that-is-not-a-string-rejected-and-no-rule-created` | `f50b34c` | ported | `Events/PrefixOperandThatIsNotAStringRejectedAndNoRuleCreated.cs` |
 | `events.put-and-remove-permission-conflicting-parameters-rejected` | `4df2823` | ported | `Events/PutAndRemovePermissionConflictingParametersRejected.cs` |
+| `events.put-events-blank-source-and-detail-type-route-verbatim-and-a-padded-detail-arrives-parsed` | `8105249` | ported | `Events/PutEventsBlankSourceAndDetailTypeRouteVerbatimAndAPaddedDetailArrivesParsed.cs` |
+| `events.put-events-detail-integer-one-past-int64-range-rejected` | `8105249` | ported | `Events/PutEventsDetailIntegerOnePastInt64RangeRejected.cs` |
 | `events.put-events-detail-json-nesting-depth-limit` | `4df2823` | ported | `Events/PutEventsDetailJsonNestingDepthLimit.cs` |
 | `events.put-events-detail-nested-one-thousand-levels-fails-only-that-entry-rejected` | `5861b92` | ported | `Events/PutEventsDetailNestedOneThousandLevelsFailsOnlyThatEntryRejected.cs` |
 | `events.put-events-detail-that-is-json-but-not-an-object-rejected` | `4df2823` | ported | `Events/PutEventsDetailThatIsJsonButNotAnObjectRejected.cs` |
+| `events.put-events-empty-and-hundred-entry-requests-rejected-whole-while-one-entry-delivers` | `8105249` | ported | `Events/PutEventsEmptyAndHundredEntryRequestsRejectedWholeWhileOneEntryDelivers.cs` |
+| `events.put-events-empty-string-members-fail-as-missing-and-a-blank-detail-as-malformed-rejected` | `8105249` | ported | `Events/PutEventsEmptyStringMembersFailAsMissingAndABlankDetailAsMalformedRejected.cs` |
 | `events.put-events-endpoint-id-delivers-to-primary-and-replicates-to-secondary` | `4df2823` | ported | `Events/PutEventsEndpointIdDeliversToPrimaryAndReplicatesToSecondary.cs` |
 | `events.put-events-endpoint-id-with-unrelated-event-bus-name-rejected` | `4df2823` | ported | `Events/PutEventsEndpointIdWithUnrelatedEventBusNameRejected.cs` |
 | `events.put-events-entries-over-ten-rejected-whole-and-exactly-ten-delivers` | `abd0811` | ported | `Events/PutEventsEntriesOverTenRejectedWholeAndExactlyTenDelivers.cs` |
+| `events.put-events-entries-without-source-detail-type-or-detail-fail-each-entry-not-the-request-rejected` | `8105249` | ported | `Events/PutEventsEntriesWithoutSourceDetailTypeOrDetailFailEachEntryNotTheRequestRejected.cs` |
+| `events.put-events-failed-entries-resubmitted-unchanged-rejected-again-until-corrected` | `8105249` | ported | `Events/PutEventsFailedEntriesResubmittedUnchangedRejectedAgainUntilCorrected.cs` |
+| `events.put-events-identical-entries-each-get-their-own-event-id-and-each-is-delivered` | `8105249` | ported | `Events/PutEventsIdenticalEntriesEachGetTheirOwnEventIdAndEachIsDelivered.cs` |
 | `events.put-events-malformed-detail-entry-fails` | `4df2823` | ported | `Events/PutEventsMalformedDetailEntryFails.cs` |
+| `events.put-events-missing-members-report-source-then-detail-type-then-detail-ahead-of-malformed-detail-rejected` | `8105249` | ported | `Events/PutEventsMissingMembersReportSourceThenDetailTypeThenDetailAheadOfMalformedDetailRejected.cs` |
 | `events.put-events-missing-source-entry-fails` | `4df2823` | ported | `Events/PutEventsMissingSourceEntryFails.cs` |
 | `events.put-events-nonexistent-bus-silently-dropped` | `4df2823` | ported | `Events/PutEventsNonexistentBusSilentlyDropped.cs` |
 | `events.put-events-numeric-precision-preserved` | `4df2823` | ported | `Events/PutEventsNumericPrecisionPreserved.cs` |
@@ -2204,9 +2328,11 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.put-events-partial-failure-invalid-entry` | `4df2823` | ported | `Events/PutEventsPartialFailureInvalidEntry.cs` |
 | `events.put-events-partial-failure-positional-alignment` | `4df2823` | ported | `Events/PutEventsPartialFailurePositionalAlignment.cs` |
 | `events.put-events-request-one-byte-over-one-mib-rejected-and-at-one-mib-accepted` | `5861b92` | ported | `Events/PutEventsRequestOneByteOverOneMibRejectedAndAtOneMibAccepted.cs` |
+| `events.put-events-resources-are-delivered-verbatim-and-an-empty-string-resource-routes-its-own-rule` | `8105249` | ported | `Events/PutEventsResourcesAreDeliveredVerbatimAndAnEmptyStringResourceRoutesItsOwnRule.cs` |
 | `events.put-events-size-limit-counts-utf8-bytes-not-characters-rejected` | `5861b92` | ported | `Events/PutEventsSizeLimitCountsUtf8BytesNotCharactersRejected.cs` |
 | `events.put-events-target-without-resource-policy-blocks-delivery` | `4df2823` | known gap: EventBridgeUngrantedTargets | `Events/PutEventsTargetWithoutResourcePolicyBlocksDelivery.cs` |
 | `events.put-events-time-member-counts-fourteen-bytes-toward-the-size-limit-rejected` | `5861b92` | ported | `Events/PutEventsTimeMemberCountsFourteenBytesTowardTheSizeLimitRejected.cs` |
+| `events.put-events-time-member-truncates-to-the-second-and-routes-a-time-prefix-rule` | `8105249` | ported | `Events/PutEventsTimeMemberTruncatesToTheSecondAndRoutesATimePrefixRule.cs` |
 | `events.put-events-trace-header-reaches-sqs-targets-as-aws-trace-header` | `4df2823` | ported | `Events/PutEventsTraceHeaderReachesSqsTargetsAsAwsTraceHeader.cs` |
 | `events.put-events-triggers-matched-target-delivery` | `4df2823` | ported | `Events/PutEventsTriggersMatchedTargetDelivery.cs` |
 | `events.put-events-unicode-detail-round-trip` | `4df2823` | ported | `Events/PutEventsUnicodeDetailRoundTrip.cs` |
@@ -2216,8 +2342,10 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.put-permission-malformed-principal-action-and-statement-id-rejected` | `abd0811` | ported | `Events/PutPermissionMalformedPrincipalActionAndStatementIdRejected.cs` |
 | `events.put-permission-same-statement-id-replaces-and-remove-all-clears-policy` | `4df2823` | ported | `Events/PutPermissionSameStatementIdReplacesAndRemoveAllClearsPolicy.cs` |
 | `events.put-remove-permission-roundtrip` | `4df2823` | ported | `Events/PutRemovePermissionRoundtrip.cs` |
+| `events.put-rule-and-create-archive-or-patterns-over-one-thousand-combinations-rejected` | `8105249` | ported | `Events/PutRuleAndCreateArchiveOrPatternsOverOneThousandCombinationsRejected.cs` |
 | `events.put-rule-anything-but-ignore-case-list-with-a-number-rejected-and-no-rule-created` | `abd0811` | ported | `Events/PutRuleAnythingButIgnoreCaseListWithANumberRejectedAndNoRuleCreated.cs` |
 | `events.put-rule-anything-but-suffix-or-wildcard-number-operand-rejected-and-no-rule-stored` | `f50b34c` | ported | `Events/PutRuleAnythingButSuffixOrWildcardNumberOperandRejectedAndNoRuleStored.cs` |
+| `events.put-rule-anything-but-wildcard-list-holding-a-number-rejected-while-an-all-string-list-is-stored` | `8105249` | ported | `Events/PutRuleAnythingButWildcardListHoldingANumberRejectedWhileAnAllStringListIsStored.cs` |
 | `events.put-rule-default-state-enabled` | `4df2823` | ported | `Events/PutRuleDefaultStateEnabled.cs` |
 | `events.put-rule-invalid-pattern-fails` | `4df2823` | ported | `Events/PutRuleInvalidPatternFails.cs` |
 | `events.put-rule-invalid-schedule-expression-rejected` | `4df2823` | ported | `Events/PutRuleInvalidScheduleExpressionRejected.cs` |
@@ -2256,6 +2384,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.remove-targets-leaves-exactly-the-untouched-target-before-emptying-and-deleting-rule` | `abd0811` | ported | `Events/RemoveTargetsLeavesExactlyTheUntouchedTargetBeforeEmptyingAndDeletingRule.cs` |
 | `events.remove-targets-removes-them` | `4df2823` | ported | `Events/RemoveTargetsRemovesThem.cs` |
 | `events.remove-targets-unknown-id-is-lenient` | `4df2823` | ported | `Events/RemoveTargetsUnknownIdIsLenient.cs` |
+| `events.repeated-pattern-key-is-judged-by-its-last-occurrence-on-test-and-live-rules` | `8105249` | ported | `Events/RepeatedPatternKeyIsJudgedByItsLastOccurrenceOnTestAndLiveRules.cs` |
 | `events.replay-completion-populates-timestamps-and-list-state-filter-discriminates` | `4df2823` | ported | `Events/ReplayCompletionPopulatesTimestampsAndListStateFilterDiscriminates.cs` |
 | `events.replay-reaches-completed` | `4df2823` | ported | `Events/ReplayReachesCompleted.cs` |
 | `events.resource-tag-condition-scopes-disable-rule-to-rules-carrying-the-tag` | `4df2823` | not ported | IAM role and identity-policy enforcement |
@@ -2451,6 +2580,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events__sqs.list-rule-names-by-target-arn-over-1600-characters-rejected` | `5861b92` | ported | `EventsSqs/ListRuleNamesByTargetArnOver1600CharactersRejected.cs` |
 | `events__sqs.new-queue-has-no-policy-until-a-rule-scoped-one-admits-delivery` | `5861b92` | ported | `EventsSqs/NewQueueHasNoPolicyUntilARuleScopedOneAdmitsDelivery.cs` |
 | `events__sqs.non-matching-event-pattern-delivers-nothing-to-its-target` | `4df2823` | ported | `EventsSqs/NonMatchingEventPatternDeliversNothingToItsTarget.cs` |
+| `events__sqs.or-of-anything-but-branches-withholds-only-events-every-branch-excludes` | `8105249` | ported | `EventsSqs/OrOfAnythingButBranchesWithholdsOnlyEventsEveryBranchExcludes.cs` |
 | `events__sqs.or-pattern-withholds-events-matching-no-branch` | `5861b92` | ported | `EventsSqs/OrPatternWithholdsEventsMatchingNoBranch.cs` |
 | `events__sqs.put-events-batch-entries-route-each-to-its-own-bus` | `4df2823` | ported | `EventsSqs/PutEventsBatchEntriesRouteEachToItsOwnBus.cs` |
 | `events__sqs.put-events-batch-whose-every-entry-fails-still-returns-http-200` | `5861b92` | ported | `EventsSqs/PutEventsBatchWhoseEveryEntryFailsStillReturnsHttp200.cs` |
@@ -2464,6 +2594,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events__sqs.put-events-size-limit-counts-utf8-bytes-so-one-more-accented-char-is-rejected` | `5861b92` | ported | `EventsSqs/PutEventsSizeLimitCountsUtf8BytesSoOneMoreAccentedCharIsRejected.cs` |
 | `events__sqs.put-events-time-resources-and-event-id-carried-into-the-delivered-envelope` | `4df2823` | ported | `EventsSqs/PutEventsTimeResourcesAndEventIdCarriedIntoTheDeliveredEnvelope.cs` |
 | `events__sqs.put-events-trace-header-into-archived-bus-absent-on-replay` | `4df2823` | ported | `EventsSqs/PutEventsTraceHeaderIntoArchivedBusAbsentOnReplay.cs` |
+| `events__sqs.put-rule-or-given-an-object-rejected-while-the-array-form-delivers` | `8105249` | ported | `EventsSqs/PutRuleOrGivenAnObjectRejectedWhileTheArrayFormDelivers.cs` |
 | `events__sqs.put-rule-pattern-update-reroutes-delivery-and-keeps-targets` | `4df2823` | ported | `EventsSqs/PutRulePatternUpdateReroutesDeliveryAndKeepsTargets.cs` |
 | `events__sqs.put-rule-update-omitting-state-re-enables-a-disabled-rule` | `4df2823` | ported | `EventsSqs/PutRuleUpdateOmittingStateReEnablesADisabledRule.cs` |
 | `events__sqs.put-targets-fifo-queue-without-message-group-id-rejected` | `5861b92` | ported | `EventsSqs/PutTargetsFifoQueueWithoutMessageGroupIdRejected.cs` |
@@ -2495,9 +2626,14 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.add-permission-malformed-account-id-rejected` | `4df2823` | ported | `Sns/AddPermissionMalformedAccountIdRejected.cs` |
 | `sns.add-permission-merges-into-custom-policy` | `4df2823` | ported | `Sns/AddPermissionMergesIntoCustomPolicy.cs` |
 | `sns.add-permission-nonexistent-topic-fails` | `4df2823` | ported | `Sns/AddPermissionNonexistentTopicFails.cs` |
+| `sns.anything-but-equals-ignore-case-filter-withholds-every-casing-of-the-listed-values` | `8105249` | ported | `Sns/AnythingButEqualsIgnoreCaseFilterWithholdsEveryCasingOfTheListedValues.cs` |
 | `sns.anything-but-list-mixing-numbers-and-strings-or-empty-rejected` | `f50b34c` | ported | `Sns/AnythingButListMixingNumbersAndStringsOrEmptyRejected.cs` |
 | `sns.anything-but-wildcard-filter-withholds-matching-values-and-messages-without-the-attribute` | `f50b34c` | ported | `Sns/AnythingButWildcardFilterWithholdsMatchingValuesAndMessagesWithoutTheAttribute.cs` |
 | `sns.archive-policy-on-a-standard-topic-rejected` | `f50b34c` | ported | `Sns/ArchivePolicyOnAStandardTopicRejected.cs` |
+| `sns.archive-policy-with-a-key-beside-message-retention-period-rejected` | `8105249` | ported | `Sns/ArchivePolicyWithAKeyBesideMessageRetentionPeriodRejected.cs` |
+| `sns.attribute-filter-json-literals-against-string-and-number-attributes` | `8105249` | ported | `Sns/AttributeFilterJsonLiteralsAgainstStringAndNumberAttributes.cs` |
+| `sns.attribute-filter-matches-a-quoted-value-only-when-the-publisher-escapes-the-quote` | `8105249` | ported | `Sns/AttributeFilterMatchesAQuotedValueOnlyWhenThePublisherEscapesTheQuote.cs` |
+| `sns.attribute-filter-policy-with-six-keys-rejected-while-five-keys-keep-filtering` | `8105249` | ported | `Sns/AttributeFilterPolicyWithSixKeysRejectedWhileFiveKeysKeepFiltering.cs` |
 | `sns.authenticate-on-unsubscribe-refuses-the-anonymous-unsubscribe-url` | `4df2823` | not ported | HTTP/S or Lambda endpoints, which these checks build from Lambda functions and IAM roles |
 | `sns.authorization-error-explicit-deny-returns-correct-code` | `4df2823` | not ported | IAM roles and role assumption |
 | `sns.beginning-archive-time-marks-the-moment-archiving-was-enabled` | `f50b34c` | ported | `Sns/BeginningArchiveTimeMarksTheMomentArchivingWasEnabled.cs` |
@@ -2509,20 +2645,26 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.confirm-subscription-token-confirms-only-its-own-subscription-whatever-the-topic-arn` | `4df2823` | not ported | HTTP/S or Lambda endpoints, which these checks build from Lambda functions and IAM roles |
 | `sns.confirm-subscription-token-is-reusable-until-unsubscribe-then-not-found` | `4df2823` | not ported | HTTP/S or Lambda endpoints, which these checks build from Lambda functions and IAM roles |
 | `sns.confirmed-sqs-subscription-attributes-and-listing-agree-field-for-field` | `4df2823` | ported | `Sns/ConfirmedSqsSubscriptionAttributesAndListingAgreeFieldForField.cs` |
+| `sns.content-based-deduplication-on-a-standard-topic-rejected` | `8105249` | ported | `Sns/ContentBasedDeduplicationOnAStandardTopicRejected.cs` |
 | `sns.create-platform-application-unknown-platform-fails` | `4df2823` | ported | `Sns/CreatePlatformApplicationUnknownPlatformFails.cs` |
 | `sns.create-platform-endpoint-nonexistent-app-fails` | `4df2823` | ported | `Sns/CreatePlatformEndpointNonexistentAppFails.cs` |
+| `sns.create-platform-endpoint-same-token-with-other-custom-user-data-rejected` | `8105249` | ported | `Sns/CreatePlatformEndpointSameTokenWithOtherCustomUserDataRejected.cs` |
 | `sns.create-sms-sandbox-invalid-number-rejected` | `4df2823` | ported | `Sns/CreateSmsSandboxInvalidNumberRejected.cs` |
 | `sns.create-sms-sandbox-unsupported-country-code-rejected` | `4df2823` | ported | `Sns/CreateSmsSandboxUnsupportedCountryCodeRejected.cs` |
 | `sns.create-topic-attributes-read-back-as-given` | `5861b92` | ported | `Sns/CreateTopicAttributesReadBackAsGiven.cs` |
+| `sns.create-topic-content-based-deduplication-value-other-than-true-or-false-rejected` | `8105249` | ported | `Sns/CreateTopicContentBasedDeduplicationValueOtherThanTrueOrFalseRejected.cs` |
 | `sns.create-topic-idempotent-and-conflict` | `4df2823` | ported | `Sns/CreateTopicIdempotentAndConflict.cs` |
 | `sns.create-topic-invalid-attribute-creates-nothing` | `4df2823` | ported | `Sns/CreateTopicInvalidAttributeCreatesNothing.cs` |
 | `sns.create-topic-maximum-message-size-outside-range-rejected` | `5861b92` | ported | `Sns/CreateTopicMaximumMessageSizeOutsideRangeRejected.cs` |
+| `sns.create-topic-omitting-content-based-deduplication-returns-the-existing-fifo-topic-unchanged` | `8105249` | ported | `Sns/CreateTopicOmittingContentBasedDeduplicationReturnsTheExistingFifoTopicUnchanged.cs` |
+| `sns.create-topic-with-a-delivery-policy-over-3600-seconds-of-retries-rejected-and-creates-nothing` | `8105249` | ported | `Sns/CreateTopicWithADeliveryPolicyOver3600SecondsOfRetriesRejectedAndCreatesNothing.cs` |
 | `sns.create-topic-with-a-policy-over-30-kib-rejected-and-creates-nothing` | `f50b34c` | ported | `Sns/CreateTopicWithAPolicyOver30KibRejectedAndCreatesNothing.cs` |
 | `sns.create-topic-with-an-unheld-attribute-is-refused-and-leaves-the-topic-unchanged` | `5861b92` | ported | `Sns/CreateTopicWithAnUnheldAttributeIsRefusedAndLeavesTheTopicUnchanged.cs` |
 | `sns.create-topic-with-different-tags-rejected` | `4df2823` | ported | `Sns/CreateTopicWithDifferentTagsRejected.cs` |
 | `sns.cross-region-lambda-subscription-invokes-the-function-in-its-own-region` | `4df2823` | not ported | HTTP/S or Lambda endpoints, which these checks build from Lambda functions and IAM roles |
 | `sns.cross-region-sqs-subscription-delivers-with-the-topic-region-envelope` | `4df2823` | ported | `Sns/CrossRegionSqsSubscriptionDeliversWithTheTopicRegionEnvelope.cs` |
 | `sns.custom-attribute-type-labels-and-string-array-survive-both-delivery-modes` | `4df2823` | ported | `Sns/CustomAttributeTypeLabelsAndStringArraySurviveBothDeliveryModes.cs` |
+| `sns.delete-endpoint-malformed-arn-rejected` | `8105249` | ported | `Sns/DeleteEndpointMalformedArnRejected.cs` |
 | `sns.delete-endpoint-nonexistent-idempotent` | `4df2823` | ported | `Sns/DeleteEndpointNonexistentIdempotent.cs` |
 | `sns.delete-platform-application-forecloses-new-endpoints` | `abd0811` | ported | `Sns/DeletePlatformApplicationForeclosesNewEndpoints.cs` |
 | `sns.delete-platform-application-nonexistent-idempotent` | `4df2823` | ported | `Sns/DeletePlatformApplicationNonexistentIdempotent.cs` |
@@ -2541,8 +2683,12 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.display-name-over-100-characters-rejected` | `4df2823` | ported | `Sns/DisplayNameOver100CharactersRejected.cs` |
 | `sns.e2e-topic-fanout-filter-teardown-flow` | `4df2823` | ported | `Sns/E2eTopicFanoutFilterTeardownFlow.cs` |
 | `sns.email-subscription-confirmation-state-attributes` | `4df2823` | ported | `Sns/EmailSubscriptionConfirmationStateAttributes.cs` |
+| `sns.email-subscription-with-raw-message-delivery-rejected` | `8105249` | ported | `Sns/EmailSubscriptionWithRawMessageDeliveryRejected.cs` |
 | `sns.empty-vs-absent-message-attribute-rejected` | `4df2823` | ported | `Sns/EmptyVsAbsentMessageAttributeRejected.cs` |
 | `sns.encrypted-topic-whose-key-policy-withholds-usage-refuses-publish` | `abd0811` | not ported | KMS keys |
+| `sns.endpoint-custom-user-data-over-the-size-limit-rejected` | `8105249` | ported | `Sns/EndpointCustomUserDataOverTheSizeLimitRejected.cs` |
+| `sns.endpoint-deleted-event-reaches-the-application-event-topic` | `8105249` | ported | `Sns/EndpointDeletedEventReachesTheApplicationEventTopic.cs` |
+| `sns.endpoint-updated-event-names-the-changed-endpoint-only` | `8105249` | ported | `Sns/EndpointUpdatedEventNamesTheChangedEndpointOnly.cs` |
 | `sns.explicit-maximum-message-size-262144-bounds-publish-like-the-unset-default-rejected` | `f50b34c` | ported | `Sns/ExplicitMaximumMessageSize262144BoundsPublishLikeTheUnsetDefaultRejected.cs` |
 | `sns.feedback-role-without-logs-permission-still-delivers-and-writes-no-log-record` | `4df2823` | not ported | CloudWatch Logs delivery-status logging (IAM, Logs) |
 | `sns.fifo-archive-replay-redelivers-archived-messages-to-a-new-subscription` | `4df2823` | ported | `Sns/FifoArchiveReplayRedeliversArchivedMessagesToANewSubscription.cs` |
@@ -2551,6 +2697,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.fifo-content-based-dedup-hashes-only-the-body-and-an-explicit-id-overrides-it` | `f50b34c` | ported | `Sns/FifoContentBasedDedupHashesOnlyTheBodyAndAnExplicitIdOverridesIt.cs` |
 | `sns.fifo-content-based-dedup-id-is-the-sha256-of-the-body` | `f50b34c` | ported | `Sns/FifoContentBasedDedupIdIsTheSha256OfTheBody.cs` |
 | `sns.fifo-content-based-dedup-ignores-message-attributes` | `f50b34c` | ported | `Sns/FifoContentBasedDedupIgnoresMessageAttributes.cs` |
+| `sns.fifo-content-based-deduplication-toggle-gates-publishes-without-a-deduplication-id` | `8105249` | ported | `Sns/FifoContentBasedDeduplicationToggleGatesPublishesWithoutADeduplicationId.cs` |
 | `sns.fifo-content-hash-ignores-message-attributes` | `f50b34c` | ported | `Sns/FifoContentHashIgnoresMessageAttributes.cs` |
 | `sns.fifo-dedup-id-equal-to-the-body-sha256-collides-with-a-content-deduplicated-publish` | `f50b34c` | ported | `Sns/FifoDedupIdEqualToTheBodySha256CollidesWithAContentDeduplicatedPublish.cs` |
 | `sns.fifo-dedup-id-with-a-space-rejected` | `f50b34c` | ported | `Sns/FifoDedupIdWithASpaceRejected.cs` |
@@ -2576,6 +2723,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.fifo-topic-ordering-delivery` | `4df2823` | ported | `Sns/FifoTopicOrderingDelivery.cs` |
 | `sns.fifo-topic-preserves-publish-order-and-deduplicates-by-id` | `4df2823` | ported | `Sns/FifoTopicPreservesPublishOrderAndDeduplicatesById.cs` |
 | `sns.fifo-topic-rejects-email-protocol` | `4df2823` | ported | `Sns/FifoTopicRejectsEmailProtocol.cs` |
+| `sns.filter-policy-attribute-name-is-case-sensitive-and-withholds-a-differently-cased-key` | `8105249` | ported | `Sns/FilterPolicyAttributeNameIsCaseSensitiveAndWithholdsADifferentlyCasedKey.cs` |
 | `sns.filter-policy-cidr-matches-ip-address-attributes` | `4df2823` | ported | `Sns/FilterPolicyCidrMatchesIpAddressAttributes.cs` |
 | `sns.filter-policy-exists-false-and-anything-but-decide-delivery` | `4df2823` | ported | `Sns/FilterPolicyExistsFalseAndAnythingButDecideDelivery.cs` |
 | `sns.filter-policy-message-body-scope-cidr-and-or-conjunction-decide-delivery` | `4df2823` | ported | `Sns/FilterPolicyMessageBodyScopeCidrAndOrConjunctionDecideDelivery.cs` |
@@ -2584,6 +2732,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.filter-policy-message-body-scope-numeric-exists-and-anything-but-decide-delivery` | `4df2823` | ported | `Sns/FilterPolicyMessageBodyScopeNumericExistsAndAnythingButDecideDelivery.cs` |
 | `sns.filter-policy-numeric-operator-boundary-decides-delivery` | `4df2823` | ported | `Sns/FilterPolicyNumericOperatorBoundaryDecidesDelivery.cs` |
 | `sns.filter-policy-numeric-operator-ignores-a-string-typed-attribute` | `4df2823` | ported | `Sns/FilterPolicyNumericOperatorIgnoresAStringTypedAttribute.cs` |
+| `sns.filter-policy-one-byte-over-256-kib-rejected-and-the-stored-policy-kept` | `8105249` | ported | `Sns/FilterPolicyOneByteOver256KibRejectedAndTheStoredPolicyKept.cs` |
 | `sns.filter-policy-operator-vocabulary-round-trip` | `4df2823` | ported | `Sns/FilterPolicyOperatorVocabularyRoundTrip.cs` |
 | `sns.filter-policy-or-and-cross-key-conjunction-decide-delivery` | `4df2823` | ported | `Sns/FilterPolicyOrAndCrossKeyConjunctionDecideDelivery.cs` |
 | `sns.filter-policy-over-150-value-combinations-rejected` | `4df2823` | ported | `Sns/FilterPolicyOver150ValueCombinationsRejected.cs` |
@@ -2630,11 +2779,16 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.message-attribute-name-length-and-period-rules-rejected` | `4df2823` | ported | `Sns/MessageAttributeNameLengthAndPeriodRulesRejected.cs` |
 | `sns.message-attribute-value-in-the-wrong-field-for-its-data-type-rejected` | `4df2823` | ported | `Sns/MessageAttributeValueInTheWrongFieldForItsDataTypeRejected.cs` |
 | `sns.message-attributes-survive-delivery-byte-for-byte` | `4df2823` | ported | `Sns/MessageAttributesSurviveDeliveryByteForByte.cs` |
+| `sns.message-body-filter-literals-match-only-their-own-json-type` | `8105249` | ported | `Sns/MessageBodyFilterLiteralsMatchOnlyTheirOwnJsonType.cs` |
+| `sns.message-body-filter-matches-a-property-only-by-its-json-type` | `8105249` | ported | `Sns/MessageBodyFilterMatchesAPropertyOnlyByItsJsonType.cs` |
 | `sns.message-body-filter-nesting-level-multiplies-combinations-past-150-rejected` | `f50b34c` | ported | `Sns/MessageBodyFilterNestingLevelMultipliesCombinationsPast150Rejected.cs` |
+| `sns.message-structure-is-honoured-only-as-lowercase-json` | `8105249` | ported | `Sns/MessageStructureIsHonouredOnlyAsLowercaseJson.cs` |
+| `sns.message-structure-json-repeated-key-delivers-its-last-value` | `8105249` | ported | `Sns/MessageStructureJsonRepeatedKeyDeliversItsLastValue.cs` |
 | `sns.message-structure-json-selects-the-protocol-body-and-falls-back-to-default` | `4df2823` | ported | `Sns/MessageStructureJsonSelectsTheProtocolBodyAndFallsBackToDefault.cs` |
 | `sns.message-structure-json-stringifies-scalar-branches-and-ignores-object-branches` | `4df2823` | ported | `Sns/MessageStructureJsonStringifiesScalarBranchesAndIgnoresObjectBranches.cs` |
 | `sns.notification-signature-verifies-against-the-signing-certificate` | `4df2823` | ported | `Sns/NotificationSignatureVerifiesAgainstTheSigningCertificate.cs` |
 | `sns.number-attribute-beyond-the-precision-or-scale-bounds-rejected` | `4df2823` | ported | `Sns/NumberAttributeBeyondThePrecisionOrScaleBoundsRejected.cs` |
+| `sns.number-attribute-that-does-not-parse-as-a-number-rejected` | `8105249` | ported | `Sns/NumberAttributeThatDoesNotParseAsANumberRejected.cs` |
 | `sns.numeric-anything-but-on-a-number-attribute-withholds-only-the-listed-values` | `f50b34c` | ported | `Sns/NumericAnythingButOnANumberAttributeWithholdsOnlyTheListedValues.cs` |
 | `sns.numeric-filter-matches-a-number-element-of-a-string-array-attribute` | `f50b34c` | ported | `Sns/NumericFilterMatchesANumberElementOfAStringArrayAttribute.cs` |
 | `sns.numeric-range-filter-with-inverted-or-repeated-bounds-rejected` | `f50b34c` | ported | `Sns/NumericRangeFilterWithInvertedOrRepeatedBoundsRejected.cs` |
@@ -2672,16 +2826,20 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.publish-batch-too-many-entries-rejected` | `4df2823` | ported | `Sns/PublishBatchTooManyEntriesRejected.cs` |
 | `sns.publish-batch-validation-is-request-level` | `4df2823` | ported | `Sns/PublishBatchValidationIsRequestLevel.cs` |
 | `sns.publish-binary-message-attribute-byte-preserved` | `4df2823` | ported | `Sns/PublishBinaryMessageAttributeBytePreserved.cs` |
+| `sns.publish-by-a-target-arn-that-is-not-an-arn-rejected` | `8105249` | ported | `Sns/PublishByATargetArnThatIsNotAnArnRejected.cs` |
+| `sns.publish-by-target-arn-naming-a-queue-rejected-and-the-queue-receives-nothing` | `8105249` | ported | `Sns/PublishByTargetArnNamingAQueueRejectedAndTheQueueReceivesNothing.cs` |
 | `sns.publish-by-target-arn-naming-a-topic-delivers-like-topic-arn` | `4df2823` | ported | `Sns/PublishByTargetArnNamingATopicDeliversLikeTopicArn.cs` |
 | `sns.publish-delivers-json-envelope-to-sqs` | `4df2823` | ported | `Sns/PublishDeliversJsonEnvelopeToSqs.cs` |
 | `sns.publish-empty-message-fails` | `4df2823` | ported | `Sns/PublishEmptyMessageFails.cs` |
 | `sns.publish-message-size-limit-enforced` | `4df2823` | ported | `Sns/PublishMessageSizeLimitEnforced.cs` |
 | `sns.publish-message-structure-json-semantics` | `4df2823` | ported | `Sns/PublishMessageStructureJsonSemantics.cs` |
+| `sns.publish-naming-a-subscription-arn-rejected-and-never-delivered` | `8105249` | ported | `Sns/PublishNamingASubscriptionArnRejectedAndNeverDelivered.cs` |
 | `sns.publish-non-bmp-message-attribute-value-rejected` | `4df2823` | ported | `Sns/PublishNonBmpMessageAttributeValueRejected.cs` |
 | `sns.publish-of-exactly-256-kib-delivered-intact-and-one-byte-more-rejected` | `4df2823` | ported | `Sns/PublishOfExactly256KibDeliveredIntactAndOneByteMoreRejected.cs` |
 | `sns.publish-size-counts-attribute-name-type-and-value-but-not-the-subject` | `4df2823` | ported | `Sns/PublishSizeCountsAttributeNameTypeAndValueButNotTheSubject.cs` |
 | `sns.publish-size-limit-counts-message-attributes` | `4df2823` | ported | `Sns/PublishSizeLimitCountsMessageAttributes.cs` |
 | `sns.publish-still-delivers-to-siblings-when-a-subscribed-queue-is-deleted` | `4df2823` | ported | `Sns/PublishStillDeliversToSiblingsWhenASubscribedQueueIsDeleted.cs` |
+| `sns.publish-to-a-phone-number-outside-e164-rejected` | `8105249` | ported | `Sns/PublishToAPhoneNumberOutsideE164Rejected.cs` |
 | `sns.publish-to-a-topic-and-a-phone-number-refused-and-never-delivered` | `f50b34c` | ported | `Sns/PublishToATopicAndAPhoneNumberRefusedAndNeverDelivered.cs` |
 | `sns.publish-to-deleted-topic-not-found` | `4df2823` | ported | `Sns/PublishToDeletedTopicNotFound.cs` |
 | `sns.publish-to-topic-whose-key-is-pending-deletion-fails-kms-invalid-state` | `abd0811` | not ported | KMS keys |
@@ -2697,8 +2855,13 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.raw-message-delivery-flag-is-case-insensitive-and-reads-back-lowercase` | `4df2823` | ported | `Sns/RawMessageDeliveryFlagIsCaseInsensitiveAndReadsBackLowercase.cs` |
 | `sns.raw-message-delivery-strips-the-envelope-for-only-that-subscription` | `4df2823` | ported | `Sns/RawMessageDeliveryStripsTheEnvelopeForOnlyThatSubscription.cs` |
 | `sns.recreated-queue-with-the-same-name-resumes-delivery-on-the-old-subscription` | `4df2823` | ported | `Sns/RecreatedQueueWithTheSameNameResumesDeliveryOnTheOldSubscription.cs` |
+| `sns.recreating-a-fifo-topic-with-another-content-based-deduplication-rejected` | `8105249` | ported | `Sns/RecreatingAFifoTopicWithAnotherContentBasedDeduplicationRejected.cs` |
 | `sns.remove-permission-nonexistent-topic-fails` | `abd0811` | ported | `Sns/RemovePermissionNonexistentTopicFails.cs` |
 | `sns.remove-permission-unknown-label-is-idempotent` | `4df2823` | ported | `Sns/RemovePermissionUnknownLabelIsIdempotent.cs` |
+| `sns.repeat-create-of-an-existing-fifo-topic-without-the-fifo-attribute-rejected` | `8105249` | ported | `Sns/RepeatCreateOfAnExistingFifoTopicWithoutTheFifoAttributeRejected.cs` |
+| `sns.repeat-create-topic-with-fifo-topic-false-returns-the-standard-topic` | `8105249` | ported | `Sns/RepeatCreateTopicWithFifoTopicFalseReturnsTheStandardTopic.cs` |
+| `sns.replay-delivers-only-archived-messages-the-subscription-filter-policy-admits` | `8105249` | ported | `Sns/ReplayDeliversOnlyArchivedMessagesTheSubscriptionFilterPolicyAdmits.cs` |
+| `sns.replay-ending-point-withholds-messages-archived-after-it` | `8105249` | ported | `Sns/ReplayEndingPointWithholdsMessagesArchivedAfterIt.cs` |
 | `sns.replay-policy-on-a-topic-without-an-archive-policy-rejected` | `4df2823` | ported | `Sns/ReplayPolicyOnATopicWithoutAnArchivePolicyRejected.cs` |
 | `sns.resubscribe-after-unsubscribe-mints-a-new-arn` | `4df2823` | ported | `Sns/ResubscribeAfterUnsubscribeMintsANewArn.cs` |
 | `sns.same-topic-name-in-two-regions-is-two-independent-topics` | `4df2823` | ported | `Sns/SameTopicNameInTwoRegionsIsTwoIndependentTopics.cs` |
@@ -2723,19 +2886,25 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.sqs-success-feedback-role-writes-the-delivery-record-to-cloudwatch-logs` | `4df2823` | not ported | CloudWatch Logs delivery-status logging (IAM, Logs) |
 | `sns.standard-topic-message-group-id-reaches-the-queue-as-its-message-group-id` | `4df2823` | ported | `Sns/StandardTopicMessageGroupIdReachesTheQueueAsItsMessageGroupId.cs` |
 | `sns.standard-topic-rejects-fifo-dedup-id` | `4df2823` | ported | `Sns/StandardTopicRejectsFifoDedupId.cs` |
+| `sns.string-array-attribute-that-is-not-a-json-array-matches-no-filter-policy` | `8105249` | ported | `Sns/StringArrayAttributeThatIsNotAJsonArrayMatchesNoFilterPolicy.cs` |
 | `sns.string-array-message-attribute-matches-a-member-and-binary-is-ignored` | `4df2823` | ported | `Sns/StringArrayMessageAttributeMatchesAMemberAndBinaryIsIgnored.cs` |
+| `sns.string-array-value-outside-its-grammar-is-delivered-verbatim-but-never-filter-matched` | `8105249` | ported | `Sns/StringArrayValueOutsideItsGrammarIsDeliveredVerbatimButNeverFilterMatched.cs` |
 | `sns.subject-over-100-characters-rejected-and-the-limit-counts-characters` | `4df2823` | ported | `Sns/SubjectOver100CharactersRejectedAndTheLimitCountsCharacters.cs` |
 | `sns.subject-with-a-line-break-or-control-character-rejected` | `4df2823` | ported | `Sns/SubjectWithALineBreakOrControlCharacterRejected.cs` |
 | `sns.subscribe-email-pending-confirmation` | `4df2823` | ported | `Sns/SubscribeEmailPendingConfirmation.cs` |
+| `sns.subscribe-email-with-a-malformed-address-rejected-and-creates-nothing` | `8105249` | ported | `Sns/SubscribeEmailWithAMalformedAddressRejectedAndCreatesNothing.cs` |
 | `sns.subscribe-fifo-queue-to-standard-topic-rejected` | `4df2823` | ported | `Sns/SubscribeFifoQueueToStandardTopicRejected.cs` |
 | `sns.subscribe-invalid-endpoint-rejected` | `4df2823` | ported | `Sns/SubscribeInvalidEndpointRejected.cs` |
 | `sns.subscribe-invalid-filter-policy-fails` | `4df2823` | ported | `Sns/SubscribeInvalidFilterPolicyFails.cs` |
 | `sns.subscribe-raw-message-delivery-end-to-end` | `4df2823` | ported | `Sns/SubscribeRawMessageDeliveryEndToEnd.cs` |
 | `sns.subscribe-same-endpoint-is-idempotent` | `4df2823` | ported | `Sns/SubscribeSameEndpointIsIdempotent.cs` |
+| `sns.subscribe-sms-to-a-number-outside-e164-rejected-and-creates-nothing` | `8105249` | ported | `Sns/SubscribeSmsToANumberOutsideE164RejectedAndCreatesNothing.cs` |
 | `sns.subscribe-sqs-auto-confirms` | `4df2823` | ported | `Sns/SubscribeSqsAutoConfirms.cs` |
 | `sns.subscribe-to-nonexistent-topic-fails` | `4df2823` | ported | `Sns/SubscribeToNonexistentTopicFails.cs` |
 | `sns.subscribe-unknown-protocol-rejected` | `4df2823` | ported | `Sns/SubscribeUnknownProtocolRejected.cs` |
+| `sns.subscribe-with-a-filter-policy-over-256-kib-rejected-and-creates-no-subscription` | `8105249` | ported | `Sns/SubscribeWithAFilterPolicyOver256KibRejectedAndCreatesNoSubscription.cs` |
 | `sns.subscribe-with-an-unknown-attribute-rejected-and-creates-nothing` | `4df2823` | ported | `Sns/SubscribeWithAnUnknownAttributeRejectedAndCreatesNothing.cs` |
+| `sns.subscription-calls-given-the-topic-arn-rejected-and-the-subscription-keeps-its-format` | `8105249` | ported | `Sns/SubscriptionCallsGivenTheTopicArnRejectedAndTheSubscriptionKeepsItsFormat.cs` |
 | `sns.subscription-created-with-attributes-roundtrip` | `4df2823` | ported | `Sns/SubscriptionCreatedWithAttributesRoundtrip.cs` |
 | `sns.subscription-delivery-policy-backoff-function-outside-the-four-models-rejected` | `f50b34c` | ported | `Sns/SubscriptionDeliveryPolicyBackoffFunctionOutsideTheFourModelsRejected.cs` |
 | `sns.subscription-delivery-policy-reads-back-normalized-on-an-sqs-subscription` | `4df2823` | ported | `Sns/SubscriptionDeliveryPolicyReadsBackNormalizedOnAnSqsSubscription.cs` |
@@ -2745,6 +2914,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.subscription-redrive-policy-non-sqs-target-rejected` | `4df2823` | ported | `Sns/SubscriptionRedrivePolicyNonSqsTargetRejected.cs` |
 | `sns.subscription-redrive-policy-round-trip-and-replace` | `4df2823` | ported | `Sns/SubscriptionRedrivePolicyRoundTripAndReplace.cs` |
 | `sns.success-feedback-sample-rate-zero-writes-no-log-while-full-rate-logs-every-delivery` | `4df2823` | not ported | CloudWatch Logs delivery-status logging (IAM, Logs) |
+| `sns.suffix-equals-ignore-case-filter-admits-any-casing-of-the-ending-only` | `8105249` | ported | `Sns/SuffixEqualsIgnoreCaseFilterAdmitsAnyCasingOfTheEndingOnly.cs` |
 | `sns.tag-key-over-128-characters-rejected` | `4df2823` | ported | `Sns/TagKeyOver128CharactersRejected.cs` |
 | `sns.tag-resource-lifecycle` | `4df2823` | ported | `Sns/TagResourceLifecycle.cs` |
 | `sns.tag-resource-lifecycle-and-limit` | `4df2823` | ported | `Sns/TagResourceLifecycleAndLimit.cs` |
@@ -2756,6 +2926,11 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.topic-create-idempotent-by-name` | `4df2823` | ported | `Sns/TopicCreateIdempotentByName.cs` |
 | `sns.topic-delete-lifecycle-and-idempotent-delete` | `4df2823` | ported | `Sns/TopicDeleteLifecycleAndIdempotentDelete.cs` |
 | `sns.topic-delivery-policy-computes-effective-policy` | `4df2823` | ported | `Sns/TopicDeliveryPolicyComputesEffectivePolicy.cs` |
+| `sns.topic-delivery-policy-header-content-type-outside-the-topic-level-pair-rejected` | `8105249` | ported | `Sns/TopicDeliveryPolicyHeaderContentTypeOutsideTheTopicLevelPairRejected.cs` |
+| `sns.topic-delivery-policy-max-delay-over-3600-seconds-rejected` | `8105249` | ported | `Sns/TopicDeliveryPolicyMaxDelayOver3600SecondsRejected.cs` |
+| `sns.topic-delivery-policy-min-delay-above-max-delay-rejected` | `8105249` | ported | `Sns/TopicDeliveryPolicyMinDelayAboveMaxDelayRejected.cs` |
+| `sns.topic-delivery-policy-phase-retries-beyond-num-retries-rejected` | `8105249` | ported | `Sns/TopicDeliveryPolicyPhaseRetriesBeyondNumRetriesRejected.cs` |
+| `sns.topic-delivery-policy-retry-time-over-3600-seconds-rejected-while-3600-is-stored` | `8105249` | ported | `Sns/TopicDeliveryPolicyRetryTimeOver3600SecondsRejectedWhile3600IsStored.cs` |
 | `sns.topic-feedback-role-arn-and-sample-rate-round-trip` | `4df2823` | not ported | IAM roles and role assumption |
 | `sns.topic-feedback-sample-rate-out-of-range-rejected` | `4df2823` | ported | `Sns/TopicFeedbackSampleRateOutOfRangeRejected.cs` |
 | `sns.topic-maximum-message-size-above-256kib-requires-eligible-subscriptions` | `4df2823` | ported | `Sns/TopicMaximumMessageSizeAbove256kibRequiresEligibleSubscriptions.cs` |
@@ -2763,6 +2938,8 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.topic-mutable-attributes-round-trip-and-clear` | `4df2823` | ported | `Sns/TopicMutableAttributesRoundTripAndClear.cs` |
 | `sns.topic-name-ending-in-fifo-without-the-fifo-topic-attribute-rejected` | `4df2823` | ported | `Sns/TopicNameEndingInFifoWithoutTheFifoTopicAttributeRejected.cs` |
 | `sns.topic-name-length-limit-counts-the-fifo-suffix-256-accepted-257-rejected` | `f50b34c` | ported | `Sns/TopicNameLengthLimitCountsTheFifoSuffix256Accepted257Rejected.cs` |
+| `sns.topic-name-with-a-period-outside-the-fifo-suffix-rejected` | `8105249` | ported | `Sns/TopicNameWithAPeriodOutsideTheFifoSuffixRejected.cs` |
+| `sns.topic-names-differing-only-in-letter-case-are-distinct-topics` | `8105249` | ported | `Sns/TopicNamesDifferingOnlyInLetterCaseAreDistinctTopics.cs` |
 | `sns.topic-policy-add-remove-permission` | `4df2823` | ported | `Sns/TopicPolicyAddRemovePermission.cs` |
 | `sns.topic-policy-deny-on-publish-binds-the-topic-owner-until-lifted-rejected` | `f50b34c` | ported | `Sns/TopicPolicyDenyOnPublishBindsTheTopicOwnerUntilLiftedRejected.cs` |
 | `sns.topic-policy-endpoint-condition-limits-which-queue-a-role-may-subscribe` | `4df2823` | not ported | IAM roles and role assumption |
@@ -2776,6 +2953,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.topic-set-attribute-immutable-rejected` | `4df2823` | ported | `Sns/TopicSetAttributeImmutableRejected.cs` |
 | `sns.topic-subscription-counters-converge-after-concurrent-subscribes-and-unsubscribes` | `4df2823` | ported | `Sns/TopicSubscriptionCountersConvergeAfterConcurrentSubscribesAndUnsubscribes.cs` |
 | `sns.topic-tags-at-create-overwrite-and-untag-absent-key` | `4df2823` | ported | `Sns/TopicTagsAtCreateOverwriteAndUntagAbsentKey.cs` |
+| `sns.topic-throttle-policy-zero-receives-per-second-rejected` | `8105249` | ported | `Sns/TopicThrottlePolicyZeroReceivesPerSecondRejected.cs` |
 | `sns.topic-with-an-active-archive-policy-cannot-be-deleted` | `5861b92` | ported | `Sns/TopicWithAnActiveArchivePolicyCannotBeDeleted.cs` |
 | `sns.unsubscribe-malformed-arn-fails` | `4df2823` | ported | `Sns/UnsubscribeMalformedArnFails.cs` |
 | `sns.unsubscribe-nonexistent-is-idempotent` | `4df2823` | ported | `Sns/UnsubscribeNonexistentIsIdempotent.cs` |
@@ -2785,6 +2963,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.unsubscribe-stops-delivery-and-attribute-lookup-is-rejected` | `4df2823` | ported | `Sns/UnsubscribeStopsDeliveryAndAttributeLookupIsRejected.cs` |
 | `sns.untag-resource-nonexistent-topic-fails` | `abd0811` | ported | `Sns/UntagResourceNonexistentTopicFails.cs` |
 | `sns.verify-sms-sandbox-wrong-otp-rejected` | `4df2823` | ported | `Sns/VerifySmsSandboxWrongOtpRejected.cs` |
+| `sns.whitespace-only-message-is-delivered-verbatim-unlike-an-empty-message` | `8105249` | ported | `Sns/WhitespaceOnlyMessageIsDeliveredVerbatimUnlikeAnEmptyMessage.cs` |
 | `sns.wildcard-complexity-over-100-points-across-fields-rejected-and-exactly-100-accepted` | `f50b34c` | ported | `Sns/WildcardComplexityOver100PointsAcrossFieldsRejectedAndExactly100Accepted.cs` |
 | `sns.wildcard-filter-is-anchored-spans-empty-runs-and-its-anything-but-twin-gets-the-rest` | `f50b34c` | ported | `Sns/WildcardFilterIsAnchoredSpansEmptyRunsAndItsAnythingButTwinGetsTheRest.cs` |
 | `sns.wildcard-pattern-with-four-wildcards-rejected-and-the-three-wildcard-policy-keeps-filtering` | `f50b34c` | ported | `Sns/WildcardPatternWithFourWildcardsRejectedAndTheThreeWildcardPolicyKeepsFiltering.cs` |
@@ -2796,6 +2975,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns__sqs.a-message-filtered-out-at-publish-time-is-never-redelivered-when-the-policy-is-relaxed` | `4df2823` | ported | `SnsSqs/AMessageFilteredOutAtPublishTimeIsNeverRedeliveredWhenThePolicyIsRelaxed.cs` |
 | `sns__sqs.a-subscription-to-a-nonexistent-queue-is-accepted-and-counted` | `5861b92` | ported | `SnsSqs/ASubscriptionToANonexistentQueueIsAcceptedAndCounted.cs` |
 | `sns__sqs.an-invalid-message-attribute-type-prefix-rejects-publish-and-publish-batch-alike` | `5861b92` | ported | `SnsSqs/AnInvalidMessageAttributeTypePrefixRejectsPublishAndPublishBatchAlike.cs` |
+| `sns__sqs.anything-but-attribute-policy-admits-an-unlisted-array-member-but-no-string-holding-array-text` | `8105249` | ported | `SnsSqs/AnythingButAttributePolicyAdmitsAnUnlistedArrayMemberButNoStringHoldingArrayText.cs` |
 | `sns__sqs.anything-but-prefix-attribute-policy-splits-publishes-with-its-prefix-complement` | `5861b92` | ported | `SnsSqs/AnythingButPrefixAttributePolicySplitsPublishesWithItsPrefixComplement.cs` |
 | `sns__sqs.anything-but-suffix-attribute-filter-withholds-values-ending-in-the-suffix` | `f50b34c` | ported | `SnsSqs/AnythingButSuffixAttributeFilterWithholdsValuesEndingInTheSuffix.cs` |
 | `sns__sqs.anything-but-suffix-with-a-numeric-operand-is-refused-and-the-stored-policy-keeps-filtering` | `f50b34c` | ported | `SnsSqs/AnythingButSuffixWithANumericOperandIsRefusedAndTheStoredPolicyKeepsFiltering.cs` |
@@ -2805,11 +2985,17 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns__sqs.attribute-cidr-filter-with-prefix-length-32-is-rejected-and-31-delivers-its-pair` | `5861b92` | ported | `SnsSqs/AttributeCidrFilterWithPrefixLength32IsRejectedAnd31DeliversItsPair.cs` |
 | `sns__sqs.attribute-equals-ignore-case-filter-matches-any-casing-but-not-a-longer-value` | `5861b92` | ported | `SnsSqs/AttributeEqualsIgnoreCaseFilterMatchesAnyCasingButNotALongerValue.cs` |
 | `sns__sqs.attribute-prefix-filter-delivers-only-values-that-begin-with-the-prefix` | `5861b92` | ported | `SnsSqs/AttributePrefixFilterDeliversOnlyValuesThatBeginWithThePrefix.cs` |
+| `sns__sqs.bare-number-in-an-attribute-policy-matches-number-attributes-by-value` | `8105249` | ported | `SnsSqs/BareNumberInAnAttributePolicyMatchesNumberAttributesByValue.cs` |
 | `sns__sqs.cidr-attribute-policy-past-32-bits-is-rejected-and-a-24-block-matches-array-members` | `f50b34c` | ported | `SnsSqs/CidrAttributePolicyPast32BitsIsRejectedAndA24BlockMatchesArrayMembers.cs` |
+| `sns__sqs.content-based-dedup-switched-off-on-a-fifo-topic-rejects-an-idless-publish-until-switched-back-on` | `8105249` | ported | `SnsSqs/ContentBasedDedupSwitchedOffOnAFifoTopicRejectsAnIdlessPublishUntilSwitchedBackOn.cs` |
+| `sns__sqs.content-based-deduplication-on-a-standard-topic-rejected-and-its-identical-bodies-both-delivered` | `8105249` | known gap: EmulatorBudget | `SnsSqs/ContentBasedDeduplicationOnAStandardTopicRejectedAndItsIdenticalBodiesBothDelivered.cs` |
+| `sns__sqs.content-deduplicating-fifo-queue-keeps-identical-bodies-its-fifo-topic-sent-under-distinct-ids` | `8105249` | known gap: EmulatorBudget | `SnsSqs/ContentDeduplicatingFifoQueueKeepsIdenticalBodiesItsFifoTopicSentUnderDistinctIds.cs` |
 | `sns__sqs.dedup-id-reused-across-groups-survives-only-when-topic-and-queue-scope-it-per-group` | `5861b92` | ported | `SnsSqs/DedupIdReusedAcrossGroupsSurvivesOnlyWhenTopicAndQueueScopeItPerGroup.cs` |
 | `sns__sqs.delivery-policy-on-an-sqs-subscription-rejected` | `5861b92` | ported | `SnsSqs/DeliveryPolicyOnAnSqsSubscriptionRejected.cs` |
 | `sns__sqs.e2e-count-sns-topic-sqs-subscribers-lifecycle` | `5861b92` | not ported | CloudFormation stacks |
+| `sns__sqs.equals-ignore-case-with-a-numeric-operand-is-refused-and-its-string-form-delivers` | `8105249` | ported | `SnsSqs/EqualsIgnoreCaseWithANumericOperandIsRefusedAndItsStringFormDelivers.cs` |
 | `sns__sqs.exists-false-withholds-a-message-published-without-attributes` | `5861b92` | ported | `SnsSqs/ExistsFalseWithholdsAMessagePublishedWithoutAttributes.cs` |
+| `sns__sqs.fifo-content-hash-ignores-the-subject-so-a-resubjected-body-reaches-the-queue-once` | `8105249` | ported | `SnsSqs/FifoContentHashIgnoresTheSubjectSoAResubjectedBodyReachesTheQueueOnce.cs` |
 | `sns__sqs.fifo-missing-dedup-id-rejected-until-content-based-dedup-enabled` | `abd0811` | ported | `SnsSqs/FifoMissingDedupIdRejectedUntilContentBasedDedupEnabled.cs` |
 | `sns__sqs.fifo-queue-arn-keeps-its-suffix-through-the-subscription-and-delivery-attributes` | `5861b92` | ported | `SnsSqs/FifoQueueArnKeepsItsSuffixThroughTheSubscriptionAndDeliveryAttributes.cs` |
 | `sns__sqs.fifo-queue-subscription-to-a-standard-topic-rejected` | `5861b92` | ported | `SnsSqs/FifoQueueSubscriptionToAStandardTopicRejected.cs` |
@@ -2822,6 +3008,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns__sqs.fifo-topic-deduplication-withholds-the-duplicate-from-a-standard-queue` | `5861b92` | ported | `SnsSqs/FifoTopicDeduplicationWithholdsTheDuplicateFromAStandardQueue.cs` |
 | `sns__sqs.fifo-topic-delivers-a-group-in-publish-order-with-its-dedup-ids-and-drops-the-repeat` | `5861b92` | ported | `SnsSqs/FifoTopicDeliversAGroupInPublishOrderWithItsDedupIdsAndDropsTheRepeat.cs` |
 | `sns__sqs.fifo-topic-envelope-at-the-fifo-queue-carries-the-publish-sequence-number` | `5861b92` | ported | `SnsSqs/FifoTopicEnvelopeAtTheFifoQueueCarriesThePublishSequenceNumber.cs` |
+| `sns__sqs.fifo-topic-false-creates-a-standard-topic-that-delivers-ungrouped-publishes` | `8105249` | ported | `SnsSqs/FifoTopicFalseCreatesAStandardTopicThatDeliversUngroupedPublishes.cs` |
 | `sns__sqs.fifo-topic-republish-with-a-used-dedup-id-is-accepted-but-never-delivered` | `5861b92` | ported | `SnsSqs/FifoTopicRepublishWithAUsedDedupIdIsAcceptedButNeverDelivered.cs` |
 | `sns__sqs.fifo-topic-republish-with-reused-dedup-id-never-reaches-the-fifo-queue` | `5861b92` | ported | `SnsSqs/FifoTopicRepublishWithReusedDedupIdNeverReachesTheFifoQueue.cs` |
 | `sns__sqs.fifo-topic-set-active-hands-the-fifo-queue-its-own-trace-parent` | `f50b34c` | ported | `SnsSqs/FifoTopicSetActiveHandsTheFifoQueueItsOwnTraceParent.cs` |
@@ -2829,6 +3016,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns__sqs.fifo-topic-standard-queue-subscription-accepts-a-standard-dlq` | `f50b34c` | ported | `SnsSqs/FifoTopicStandardQueueSubscriptionAcceptsAStandardDlq.cs` |
 | `sns__sqs.fifo-topic-subscription-filter-policy-withholds-non-matching-messages` | `4df2823` | ported | `SnsSqs/FifoTopicSubscriptionFilterPolicyWithholdsNonMatchingMessages.cs` |
 | `sns__sqs.fifo-topic-withholds-a-deduplicated-publish-from-fifo-and-standard-queues` | `5861b92` | ported | `SnsSqs/FifoTopicWithholdsADeduplicatedPublishFromFifoAndStandardQueues.cs` |
+| `sns__sqs.ipv6-cidr-attribute-policy-at-128-bits-is-refused-and-a-48-block-delivers-its-members` | `8105249` | ported | `SnsSqs/Ipv6CidrAttributePolicyAt128BitsIsRefusedAndA48BlockDeliversItsMembers.cs` |
 | `sns__sqs.json-message-structure-still-carries-message-attributes-to-a-raw-queue` | `5861b92` | ported | `SnsSqs/JsonMessageStructureStillCarriesMessageAttributesToARawQueue.cs` |
 | `sns__sqs.list-operations-treat-an-empty-next-token-as-the-first-page` | `f50b34c` | ported | `SnsSqs/ListOperationsTreatAnEmptyNextTokenAsTheFirstPage.cs` |
 | `sns__sqs.list-subscriptions-by-topic-on-a-nonexistent-topic-rejected` | `5861b92` | ported | `SnsSqs/ListSubscriptionsByTopicOnANonexistentTopicRejected.cs` |
@@ -2843,6 +3031,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns__sqs.message-body-filter-matches-a-key-inside-an-array-of-objects` | `5861b92` | ported | `SnsSqs/MessageBodyFilterMatchesAKeyInsideAnArrayOfObjects.cs` |
 | `sns__sqs.message-body-nested-or-under-an-object-delivers-either-branch-only-with-its-sibling` | `5861b92` | ported | `SnsSqs/MessageBodyNestedOrUnderAnObjectDeliversEitherBranchOnlyWithItsSibling.cs` |
 | `sns__sqs.message-body-numeric-range-filter-honours-both-bounds-and-exponent-form` | `5861b92` | ported | `SnsSqs/MessageBodyNumericRangeFilterHonoursBothBoundsAndExponentForm.cs` |
+| `sns__sqs.message-body-or-of-two-numeric-ranges-on-one-key-delivers-only-values-outside-the-gap` | `8105249` | ported | `SnsSqs/MessageBodyOrOfTwoNumericRangesOnOneKeyDeliversOnlyValuesOutsideTheGap.cs` |
 | `sns__sqs.message-body-prefix-filter-withholds-case-variants-and-inner-matches` | `5861b92` | ported | `SnsSqs/MessageBodyPrefixFilterWithholdsCaseVariantsAndInnerMatches.cs` |
 | `sns__sqs.message-body-string-array-with-no-matching-element-is-withheld` | `5861b92` | ported | `SnsSqs/MessageBodyStringArrayWithNoMatchingElementIsWithheld.cs` |
 | `sns__sqs.message-body-suffix-filter-withholds-case-trailing-and-path-mismatches` | `5861b92` | ported | `SnsSqs/MessageBodySuffixFilterWithholdsCaseTrailingAndPathMismatches.cs` |
@@ -2852,9 +3041,11 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns__sqs.numeric-attribute-bound-given-as-a-string-is-rejected-and-one-past-a-billion-filters-by-value` | `f50b34c` | ported | `SnsSqs/NumericAttributeBoundGivenAsAStringIsRejectedAndOnePastABillionFiltersByValue.cs` |
 | `sns__sqs.numeric-filter-matches-a-string-array-attribute-by-any-numeric-element` | `f50b34c` | ported | `SnsSqs/NumericFilterMatchesAStringArrayAttributeByAnyNumericElement.cs` |
 | `sns__sqs.numeric-range-on-a-number-attribute-splits-publishes-at-both-bounds-with-its-complement` | `5861b92` | ported | `SnsSqs/NumericRangeOnANumberAttributeSplitsPublishesAtBothBoundsWithItsComplement.cs` |
+| `sns__sqs.or-branch-holding-a-nested-object-is-refused-for-attributes-and-delivers-under-body-scope` | `8105249` | ported | `SnsSqs/OrBranchHoldingANestedObjectIsRefusedForAttributesAndDeliversUnderBodyScope.cs` |
 | `sns__sqs.or-branch-under-a-shared-key-delivers-only-publishes-satisfying-the-conjunct-and-one-branch` | `5861b92` | ported | `SnsSqs/OrBranchUnderASharedKeyDeliversOnlyPublishesSatisfyingTheConjunctAndOneBranch.cs` |
 | `sns__sqs.or-with-a-single-branch-is-refused-and-two-branches-deliver-either` | `f50b34c` | ported | `SnsSqs/OrWithASingleBranchIsRefusedAndTwoBranchesDeliverEither.cs` |
 | `sns__sqs.platform-application-event-endpoint-created-notifies-configured-topic` | `4df2823` | ported | `SnsSqs/PlatformApplicationEventEndpointCreatedNotifiesConfiguredTopic.cs` |
+| `sns__sqs.prefix-filter-ignores-a-number-typed-attribute-but-matches-its-string-twin` | `8105249` | ported | `SnsSqs/PrefixFilterIgnoresANumberTypedAttributeButMatchesItsStringTwin.cs` |
 | `sns__sqs.protocol-string-is-case-insensitive-and-resolves-to-the-existing-subscription` | `5861b92` | ported | `SnsSqs/ProtocolStringIsCaseInsensitiveAndResolvesToTheExistingSubscription.cs` |
 | `sns__sqs.publish-batch-delivered-message-attributes-never-mix-across-entries` | `5861b92` | ported | `SnsSqs/PublishBatchDeliveredMessageAttributesNeverMixAcrossEntries.cs` |
 | `sns__sqs.publish-batch-entry-reserved-attribute-name-prefix-rejects-the-whole-batch` | `5861b92` | ported | `SnsSqs/PublishBatchEntryReservedAttributeNamePrefixRejectsTheWholeBatch.cs` |
@@ -2873,7 +3064,9 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns__sqs.raw-message-delivery-with-a-non-boolean-value-rejected` | `5861b92` | ported | `SnsSqs/RawMessageDeliveryWithANonBooleanValueRejected.cs` |
 | `sns__sqs.redrive-policy-naming-a-topic-as-dead-letter-target-rejected` | `f50b34c` | ported | `SnsSqs/RedrivePolicyNamingATopicAsDeadLetterTargetRejected.cs` |
 | `sns__sqs.redrive-policy-without-a-dead-letter-target-rejected-and-the-prior-queue-kept` | `f50b34c` | ported | `SnsSqs/RedrivePolicyWithoutADeadLetterTargetRejectedAndThePriorQueueKept.cs` |
+| `sns__sqs.refused-delivery-dead-letters-into-a-kms-encrypted-dlq-whose-key-grants-sns` | `8105249` | not ported | KMS keys |
 | `sns__sqs.refused-queue-delivery-dead-letters-the-notification-its-sibling-received` | `5861b92` | known gap: SnsUngrantedQueues | `SnsSqs/RefusedQueueDeliveryDeadLettersTheNotificationItsSiblingReceived.cs` |
+| `sns__sqs.repeat-create-of-a-fifo-topic-with-content-based-dedup-changed-rejected` | `8105249` | ported | `SnsSqs/RepeatCreateOfAFifoTopicWithContentBasedDedupChangedRejected.cs` |
 | `sns__sqs.resubscribing-the-same-queue-is-idempotent-and-does-not-inflate-the-count` | `5861b92` | ported | `SnsSqs/ResubscribingTheSameQueueIsIdempotentAndDoesNotInflateTheCount.cs` |
 | `sns__sqs.resubscribing-with-different-attributes-rejected-and-the-original-is-unchanged` | `5861b92` | ported | `SnsSqs/ResubscribingWithDifferentAttributesRejectedAndTheOriginalIsUnchanged.cs` |
 | `sns__sqs.sns-filter-policy-message-body-scope-suppresses-non-matching` | `4df2823` | ported | `SnsSqs/SnsFilterPolicyMessageBodyScopeSuppressesNonMatching.cs` |
@@ -2896,6 +3089,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns__sqs.subscribe-to-a-nonexistent-topic-rejected` | `5861b92` | ported | `SnsSqs/SubscribeToANonexistentTopicRejected.cs` |
 | `sns__sqs.subscribe-with-a-queue-url-instead-of-its-arn-rejected` | `5861b92` | ported | `SnsSqs/SubscribeWithAQueueUrlInsteadOfItsArnRejected.cs` |
 | `sns__sqs.subscribe-with-an-unsupported-protocol-rejected` | `5861b92` | ported | `SnsSqs/SubscribeWithAnUnsupportedProtocolRejected.cs` |
+| `sns__sqs.suffix-attribute-policy-matches-a-string-array-member-but-not-the-array-text-in-a-string` | `8105249` | ported | `SnsSqs/SuffixAttributePolicyMatchesAStringArrayMemberButNotTheArrayTextInAString.cs` |
 | `sns__sqs.the-same-queue-subscribed-to-two-topics-is-counted-separately-under-each` | `5861b92` | ported | `SnsSqs/TheSameQueueSubscribedToTwoTopicsIsCountedSeparatelyUnderEach.cs` |
 | `sns__sqs.topic-and-subscription-attribute-validation-messages-rejected` | `f50b34c` | ported | `SnsSqs/TopicAndSubscriptionAttributeValidationMessagesRejected.cs` |
 | `sns__sqs.topic-confirmed-counter-keeps-counting-a-deleted-queues-subscription` | `5861b92` | ported | `SnsSqs/TopicConfirmedCounterKeepsCountingADeletedQueuesSubscription.cs` |
@@ -2925,12 +3119,14 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.approx-count-tracks` | `4df2823` | ported | `Sqs/ApproxCountTracks.cs` |
 | `sqs.approximate-counters-converge-through-receive-release-and-delete` | `4df2823` | ported | `Sqs/ApproximateCountersConvergeThroughReceiveReleaseAndDelete.cs` |
 | `sqs.approximate-receive-count-increments` | `4df2823` | ported | `Sqs/ApproximateReceiveCountIncrements.cs` |
+| `sqs.attribute-change-advances-last-modified-timestamp-and-keeps-created-timestamp` | `8105249` | ported | `Sqs/AttributeChangeAdvancesLastModifiedTimestampAndKeepsCreatedTimestamp.cs` |
 | `sqs.attribute-name-refused-on-send-is-accepted-as-a-receive-filter` | `f50b34c` | ported | `Sqs/AttributeNameRefusedOnSendIsAcceptedAsAReceiveFilter.cs` |
 | `sqs.attribute-string-value-with-a-disallowed-character-rejected` | `f50b34c` | ported | `Sqs/AttributeStringValueWithADisallowedCharacterRejected.cs` |
 | `sqs.bad-receipt-handle` | `4df2823` | ported | `Sqs/BadReceiptHandle.cs` |
 | `sqs.bare-queue-name-of-a-deleted-queue-rejected` | `763441b` | ported | `Sqs/BareQueueNameOfADeletedQueueRejected.cs` |
 | `sqs.batch-actions-authorize-under-their-singular-action` | `4df2823` | not ported | IAM roles, users and identity policies |
 | `sqs.batch-entry-id-character-and-length-rules-rejected` | `4df2823` | ported | `Sqs/BatchEntryIdCharacterAndLengthRulesRejected.cs` |
+| `sqs.batch-entry-ids-differing-only-in-case-are-distinct-entries` | `8105249` | ported | `Sqs/BatchEntryIdsDifferingOnlyInCaseAreDistinctEntries.cs` |
 | `sqs.batch-entry-over-queue-max-message-size-fails-alone` | `4df2823` | ported | `Sqs/BatchEntryOverQueueMaxMessageSizeFailsAlone.cs` |
 | `sqs.batch-message-operations-on-a-deleted-queue-rejected` | `abd0811` | ported | `Sqs/BatchMessageOperationsOnADeletedQueueRejected.cs` |
 | `sqs.batch-partial-failure-envelope-fields` | `4df2823` | ported | `Sqs/BatchPartialFailureEnvelopeFields.cs` |
@@ -2941,6 +3137,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.batch-total-size-counts-message-attributes-not-only-bodies` | `4df2823` | ported | `Sqs/BatchTotalSizeCountsMessageAttributesNotOnlyBodies.cs` |
 | `sqs.batch-total-size-exceeds-limit-rejected` | `4df2823` | ported | `Sqs/BatchTotalSizeExceedsLimitRejected.cs` |
 | `sqs.binary-message-attribute` | `4df2823` | ported | `Sqs/BinaryMessageAttribute.cs` |
+| `sqs.by-queue-allow-policy-narrowed-after-wiring-withholds-redrive-from-the-dropped-source` | `8105249` | ported | `Sqs/ByQueueAllowPolicyNarrowedAfterWiringWithholdsRedriveFromTheDroppedSource.cs` |
 | `sqs.cancel-completed-message-move-task-rejected` | `763441b` | ported | `Sqs/CancelCompletedMessageMoveTaskRejected.cs` |
 | `sqs.cancel-message-move-task-conserves-messages` | `4df2823` | ported | `Sqs/CancelMessageMoveTaskConservesMessages.cs` |
 | `sqs.cancel-message-move-task-with-a-completed-tasks-handle-rejected` | `763441b` | ported | `Sqs/CancelMessageMoveTaskWithACompletedTasksHandleRejected.cs` |
@@ -2961,6 +3158,8 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.change-message-visibility-zero-makes-immediately-visible` | `4df2823` | ported | `Sqs/ChangeMessageVisibilityZeroMakesImmediatelyVisible.cs` |
 | `sqs.change-visibility-on-expired-handle-rejected` | `4df2823` | ported | `Sqs/ChangeVisibilityOnExpiredHandleRejected.cs` |
 | `sqs.change-visibility-path-only-word-account-url-refused` | `5861b92` | ported | `Sqs/ChangeVisibilityPathOnlyWordAccountUrlRefused.cs` |
+| `sqs.changed-visibility-timeout-counts-from-the-change-not-the-receive` | `8105249` | ported | `Sqs/ChangedVisibilityTimeoutCountsFromTheChangeNotTheReceive.cs` |
+| `sqs.changed-visibility-timeout-is-not-kept-for-the-next-receive` | `8105249` | ported | `Sqs/ChangedVisibilityTimeoutIsNotKeptForTheNextReceive.cs` |
 | `sqs.changevis0-reexposes` | `4df2823` | ported | `Sqs/Changevis0Reexposes.cs` |
 | `sqs.clearing-kms-master-key-id-does-not-restore-sse-sqs` | `abd0811` | not ported | KMS keys |
 | `sqs.cli-output-text-mode` | `4df2823` | ported | `Sqs/CliOutputTextMode.cs` |
@@ -2995,6 +3194,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.create-queue-policy-over-fifty-principals-creates-nothing-rejected` | `5861b92` | ported | `Sqs/CreateQueuePolicyOverFiftyPrincipalsCreatesNothingRejected.cs` |
 | `sqs.create-queue-policy-over-twenty-statements-creates-nothing-rejected` | `5861b92` | ported | `Sqs/CreateQueuePolicyOverTwentyStatementsCreatesNothingRejected.cs` |
 | `sqs.create-queue-policy-statement-over-ten-conditions-creates-nothing-rejected` | `5861b92` | ported | `Sqs/CreateQueuePolicyStatementOverTenConditionsCreatesNothingRejected.cs` |
+| `sqs.create-queue-redrive-policy-with-an-unknown-key-rejected` | `8105249` | ported | `Sqs/CreateQueueRedrivePolicyWithAnUnknownKeyRejected.cs` |
 | `sqs.create-queue-unknown-or-miscased-attribute-key-rejected` | `5861b92` | ported | `Sqs/CreateQueueUnknownOrMiscasedAttributeKeyRejected.cs` |
 | `sqs.create-queue-with-a-read-only-attribute-rejected` | `abd0811` | ported | `Sqs/CreateQueueWithAReadOnlyAttributeRejected.cs` |
 | `sqs.create-queue-with-fifty-one-tags-creates-nothing-rejected` | `f50b34c` | ported | `Sqs/CreateQueueWithFiftyOneTagsCreatesNothingRejected.cs` |
@@ -3055,6 +3255,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.empty-binary-trace-header-rejected` | `763441b` | ported | `Sqs/EmptyBinaryTraceHeaderRejected.cs` |
 | `sqs.empty-collection-parameters-validated-inconsistently` | `4df2823` | known gap: Other | `Sqs/EmptyCollectionParametersValidatedInconsistently.cs` |
 | `sqs.empty-message-body` | `4df2823` | ported | `Sqs/EmptyMessageBody.cs` |
+| `sqs.empty-receipt-handle-rejected-and-the-message-kept` | `8105249` | ported | `Sqs/EmptyReceiptHandleRejectedAndTheMessageKept.cs` |
 | `sqs.empty-vs-absent-message-attribute-preserved` | `4df2823` | ported | `Sqs/EmptyVsAbsentMessageAttributePreserved.cs` |
 | `sqs.fair-queue-lone-noisy-tenant-backlog-drains-fully-while-in-flight` | `763441b` | ported | `Sqs/FairQueueLoneNoisyTenantBacklogDrainsFullyWhileInFlight.cs` |
 | `sqs.fair-queue-sole-tenant-backlog-drains-past-noisy-threshold` | `763441b` | ported | `Sqs/FairQueueSoleTenantBacklogDrainsPastNoisyThreshold.cs` |
@@ -3065,6 +3266,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.fifo-batch-retry-of-a-single-send-reports-its-original-ids` | `763441b` | ported | `Sqs/FifoBatchRetryOfASingleSendReportsItsOriginalIds.cs` |
 | `sqs.fifo-batch-retry-of-an-already-sent-dedup-id-enqueues-no-duplicate` | `763441b` | ported | `Sqs/FifoBatchRetryOfAnAlreadySentDedupIdEnqueuesNoDuplicate.cs` |
 | `sqs.fifo-batch-with-a-group-less-entry-rejected-whole-and-group-stream-unchanged` | `4df2823` | ported | `Sqs/FifoBatchWithAGroupLessEntryRejectedWholeAndGroupStreamUnchanged.cs` |
+| `sqs.fifo-batch-with-a-non-ascii-group-id-entry-rejected-whole` | `8105249` | ported | `Sqs/FifoBatchWithANonAsciiGroupIdEntryRejectedWhole.cs` |
 | `sqs.fifo-concurrent-senders-preserve-per-sender-order` | `4df2823` | ported | `Sqs/FifoConcurrentSendersPreservePerSenderOrder.cs` |
 | `sqs.fifo-content-based-dedup` | `4df2823` | ported | `Sqs/FifoContentBasedDedup.cs` |
 | `sqs.fifo-content-based-dedup-ignores-attributes` | `4df2823` | ported | `Sqs/FifoContentBasedDedupIgnoresAttributes.cs` |
@@ -3083,14 +3285,17 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.fifo-group-blocked-by-a-poison-message-resumes-after-the-dlq-move` | `4df2823` | ported | `Sqs/FifoGroupBlockedByAPoisonMessageResumesAfterTheDlqMove.cs` |
 | `sqs.fifo-group-head-released-at-zero-visibility-precedes-its-successor` | `763441b` | ported | `Sqs/FifoGroupHeadReleasedAtZeroVisibilityPrecedesItsSuccessor.cs` |
 | `sqs.fifo-group-held-for-the-extended-visibility-timeout-not-the-original` | `4df2823` | ported | `Sqs/FifoGroupHeldForTheExtendedVisibilityTimeoutNotTheOriginal.cs` |
+| `sqs.fifo-group-id-non-ascii-letter-or-symbol-rejected` | `8105249` | ported | `Sqs/FifoGroupIdNonAsciiLetterOrSymbolRejected.cs` |
 | `sqs.fifo-group-isolation` | `4df2823` | ported | `Sqs/FifoGroupIsolation.cs` |
 | `sqs.fifo-group-less-send-rejected-without-consuming-its-deduplication-id` | `4df2823` | ported | `Sqs/FifoGroupLessSendRejectedWithoutConsumingItsDeduplicationId.cs` |
 | `sqs.fifo-group-natural-visibility-expiry-keeps-group-held-and-redelivers-same-head` | `4df2823` | ported | `Sqs/FifoGroupNaturalVisibilityExpiryKeepsGroupHeldAndRedeliversSameHead.cs` |
 | `sqs.fifo-group-released-by-zero-visibility-redelivers-its-head-first` | `763441b` | ported | `Sqs/FifoGroupReleasedByZeroVisibilityRedeliversItsHeadFirst.cs` |
 | `sqs.fifo-group-stays-held-until-a-ten-entry-delete-batch-releases-its-next-message` | `f50b34c` | ported | `Sqs/FifoGroupStaysHeldUntilATenEntryDeleteBatchReleasesItsNextMessage.cs` |
 | `sqs.fifo-invalid-retry-under-a-live-dedup-id-rejected-and-original-kept` | `763441b` | ported | `Sqs/FifoInvalidRetryUnderALiveDedupIdRejectedAndOriginalKept.cs` |
+| `sqs.fifo-list-valued-attribute-refusal-leaves-its-deduplication-ids-unclaimed` | `8105249` | ported | `Sqs/FifoListValuedAttributeRefusalLeavesItsDeduplicationIdsUnclaimed.cs` |
 | `sqs.fifo-message-attribute-digest-sensitivity-across-types` | `abd0811` | ported | `Sqs/FifoMessageAttributeDigestSensitivityAcrossTypes.cs` |
 | `sqs.fifo-message-group-held-by-one-concurrent-receiver-at-a-time` | `4df2823` | ported | `Sqs/FifoMessageGroupHeldByOneConcurrentReceiverAtATime.cs` |
+| `sqs.fifo-message-id-is-assigned-per-accepted-message-and-reaches-the-consumer` | `8105249` | ported | `Sqs/FifoMessageIdIsAssignedPerAcceptedMessageAndReachesTheConsumer.cs` |
 | `sqs.fifo-mid-batch-delete-keeps-group-held-then-releases-the-rest-in-order` | `763441b` | ported | `Sqs/FifoMidBatchDeleteKeepsGroupHeldThenReleasesTheRestInOrder.cs` |
 | `sqs.fifo-missing-group-id` | `4df2823` | ported | `Sqs/FifoMissingGroupId.cs` |
 | `sqs.fifo-missing-message-group-id-rejected` | `4df2823` | ported | `Sqs/FifoMissingMessageGroupIdRejected.cs` |
@@ -3101,8 +3306,16 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.fifo-producer-retry-after-later-sends-keeps-group-order-and-delivers-once` | `763441b` | ported | `Sqs/FifoProducerRetryAfterLaterSendsKeepsGroupOrderAndDeliversOnce.cs` |
 | `sqs.fifo-producer-retry-while-head-in-flight-adds-no-copy-and-keeps-group-held` | `763441b` | ported | `Sqs/FifoProducerRetryWhileHeadInFlightAddsNoCopyAndKeepsGroupHeld.cs` |
 | `sqs.fifo-producer-retry-with-same-dedup-id-keeps-group-order` | `763441b` | ported | `Sqs/FifoProducerRetryWithSameDedupIdKeepsGroupOrder.cs` |
+| `sqs.fifo-purge-releases-a-group-whose-head-was-in-flight` | `8105249` | ported | `Sqs/FifoPurgeReleasesAGroupWhoseHeadWasInFlight.cs` |
+| `sqs.fifo-queue-attribute-in-upper-case-creates-an-ordered-fifo-queue` | `8105249` | ported | `Sqs/FifoQueueAttributeInUpperCaseCreatesAnOrderedFifoQueue.cs` |
+| `sqs.fifo-queue-attribute-non-boolean-value-rejected-and-creates-nothing` | `8105249` | ported | `Sqs/FifoQueueAttributeNonBooleanValueRejectedAndCreatesNothing.cs` |
 | `sqs.fifo-queue-moves-an-exact-multibyte-message-and-the-deleted-fifo-queue-is-gone` | `4df2823` | ported | `Sqs/FifoQueueMovesAnExactMultibyteMessageAndTheDeletedFifoQueueIsGone.cs` |
+| `sqs.fifo-receive-attempt-id-stops-replaying-after-its-five-minute-window` | `8105249` | ported | `Sqs/FifoReceiveAttemptIdStopsReplayingAfterItsFiveMinuteWindow.cs` |
+| `sqs.fifo-receive-attempt-retry-after-visibility-expiry-rejected` | `8105249` | ported | `Sqs/FifoReceiveAttemptRetryAfterVisibilityExpiryRejected.cs` |
+| `sqs.fifo-receive-attempt-retry-with-changed-receive-parameters-rejected` | `8105249` | ported | `Sqs/FifoReceiveAttemptRetryWithChangedReceiveParametersRejected.cs` |
 | `sqs.fifo-receive-batch-keeps-each-group-in-send-order` | `763441b` | ported | `Sqs/FifoReceiveBatchKeepsEachGroupInSendOrder.cs` |
+| `sqs.fifo-receive-cannot-select-a-message-group-by-naming-it` | `8105249` | ported | `Sqs/FifoReceiveCannotSelectAMessageGroupByNamingIt.cs` |
+| `sqs.fifo-receive-request-attempt-id-is-scoped-to-its-own-queue` | `8105249` | ported | `Sqs/FifoReceiveRequestAttemptIdIsScopedToItsOwnQueue.cs` |
 | `sqs.fifo-receive-request-attempt-id-replays-batch` | `4df2823` | ported | `Sqs/FifoReceiveRequestAttemptIdReplaysBatch.cs` |
 | `sqs.fifo-receive-returns-each-groups-next-messages-as-a-contiguous-run` | `763441b` | ported | `Sqs/FifoReceiveReturnsEachGroupsNextMessagesAsAContiguousRun.cs` |
 | `sqs.fifo-receive-returns-each-message-group-as-one-contiguous-ordered-run` | `763441b` | ported | `Sqs/FifoReceiveReturnsEachMessageGroupAsOneContiguousOrderedRun.cs` |
@@ -3111,6 +3324,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.fifo-send-batch-entry-without-dedup-id-rejected-until-content-dedup-enabled` | `763441b` | ported | `Sqs/FifoSendBatchEntryWithoutDedupIdRejectedUntilContentDedupEnabled.cs` |
 | `sqs.fifo-send-message-batch-retry-returns-original-ids-and-appends-only-new-entries` | `763441b` | ported | `Sqs/FifoSendMessageBatchRetryReturnsOriginalIdsAndAppendsOnlyNewEntries.cs` |
 | `sqs.fifo-send-message-batch-shared-dedup-id-first-entry-wins` | `4df2823` | ported | `Sqs/FifoSendMessageBatchSharedDedupIdFirstEntryWins.cs` |
+| `sqs.fifo-send-refused-for-an-untyped-attribute-leaves-its-deduplication-id-unused` | `8105249` | ported | `Sqs/FifoSendRefusedForAnUntypedAttributeLeavesItsDeduplicationIdUnused.cs` |
 | `sqs.fifo-send-retried-through-a-batch-entry-returns-the-original-message-and-adds-no-copy` | `763441b` | ported | `Sqs/FifoSendRetriedThroughABatchEntryReturnsTheOriginalMessageAndAddsNoCopy.cs` |
 | `sqs.fifo-send-with-empty-message-group-id-rejected` | `763441b` | ported | `Sqs/FifoSendWithEmptyMessageGroupIdRejected.cs` |
 | `sqs.fifo-send-without-dedup-id-fails` | `4df2823` | ported | `Sqs/FifoSendWithoutDedupIdFails.cs` |
@@ -3142,12 +3356,15 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.list-message-move-tasks-max-results-out-of-range-rejected` | `4df2823` | ported | `Sqs/ListMessageMoveTasksMaxResultsOutOfRangeRejected.cs` |
 | `sqs.list-queue-tags-by-bare-queue-name-reads-the-queues-tags` | `763441b` | ported | `Sqs/ListQueueTagsByBareQueueNameReadsTheQueuesTags.cs` |
 | `sqs.list-queues-max-results-paginates-with-next-token` | `4df2823` | ported | `Sqs/ListQueuesMaxResultsPaginatesWithNextToken.cs` |
+| `sqs.list-queues-next-token-under-another-prefix-rejected` | `8105249` | ported | `Sqs/ListQueuesNextTokenUnderAnotherPrefixRejected.cs` |
 | `sqs.list-queues-pagination-bad-input-rejected` | `4df2823` | ported | `Sqs/ListQueuesPaginationBadInputRejected.cs` |
 | `sqs.list-queues-prefix-matches-only-at-start` | `4df2823` | ported | `Sqs/ListQueuesPrefixMatchesOnlyAtStart.cs` |
+| `sqs.list-queues-prefix-wildcard-or-overlong-lists-nothing-and-is-not-refused` | `8105249` | ported | `Sqs/ListQueuesPrefixWildcardOrOverlongListsNothingAndIsNotRefused.cs` |
 | `sqs.list-queues-without-max-results-omits-next-token` | `4df2823` | ported | `Sqs/ListQueuesWithoutMaxResultsOmitsNextToken.cs` |
 | `sqs.long-poll-blocks-on-empty` | `4df2823` | ported | `Sqs/LongPollBlocksOnEmpty.cs` |
 | `sqs.long-poll-dequeues-every-message-one-per-call-until-all-are-in-flight` | `763441b` | ported | `Sqs/LongPollDequeuesEveryMessageOnePerCallUntilAllAreInFlight.cs` |
 | `sqs.long-poll-drain-answers-every-receive-until-the-queue-is-empty` | `763441b` | ported | `Sqs/LongPollDrainAnswersEveryReceiveUntilTheQueueIsEmpty.cs` |
+| `sqs.long-poll-in-progress-receives-a-message-released-by-a-zero-visibility-change` | `8105249` | ported | `Sqs/LongPollInProgressReceivesAMessageReleasedByAZeroVisibilityChange.cs` |
 | `sqs.long-poll-on-a-locked-fifo-group-returns-the-successor-once-the-head-is-deleted` | `763441b` | ported | `Sqs/LongPollOnALockedFifoGroupReturnsTheSuccessorOnceTheHeadIsDeleted.cs` |
 | `sqs.long-poll-on-held-fifo-group-returns-next-message-once-head-is-deleted` | `763441b` | ported | `Sqs/LongPollOnHeldFifoGroupReturnsNextMessageOnceHeadIsDeleted.cs` |
 | `sqs.long-poll-over-only-hidden-messages-waits-out-its-wait-time` | `763441b` | ported | `Sqs/LongPollOverOnlyHiddenMessagesWaitsOutItsWaitTime.cs` |
@@ -3155,16 +3372,21 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.long-poll-wakes-when-delay-or-visibility-expires` | `4df2823` | ported | `Sqs/LongPollWakesWhenDelayOrVisibilityExpires.cs` |
 | `sqs.long-polling-returns-fast` | `4df2823` | ported | `Sqs/LongPollingReturnsFast.cs` |
 | `sqs.long-polling-wakes-on-message-arrival` | `4df2823` | ported | `Sqs/LongPollingWakesOnMessageArrival.cs` |
+| `sqs.lowered-max-receive-count-dead-letters-an-overcounted-message-on-its-next-receive` | `8105249` | ported | `Sqs/LoweredMaxReceiveCountDeadLettersAnOvercountedMessageOnItsNextReceive.cs` |
 | `sqs.max-message-size` | `4df2823` | ported | `Sqs/MaxMessageSize.cs` |
 | `sqs.max-message-size-lowered-spares-already-enqueued-messages` | `4df2823` | ported | `Sqs/MaxMessageSizeLoweredSparesAlreadyEnqueuedMessages.cs` |
 | `sqs.max-size-message-body-round-trip` | `4df2823` | ported | `Sqs/MaxSizeMessageBodyRoundTrip.cs` |
 | `sqs.maximum-message-size-is-a-byte-boundary-not-a-character-count` | `4df2823` | ported | `Sqs/MaximumMessageSizeIsAByteBoundaryNotACharacterCount.cs` |
 | `sqs.md5-of-message-attributes` | `4df2823` | ported | `Sqs/Md5OfMessageAttributes.cs` |
+| `sqs.message-attribute-data-type-prefix-is-case-sensitive-rejected` | `8105249` | ported | `Sqs/MessageAttributeDataTypePrefixIsCaseSensitiveRejected.cs` |
 | `sqs.message-attribute-name-rules-rejected` | `4df2823` | ported | `Sqs/MessageAttributeNameRulesRejected.cs` |
 | `sqs.message-attribute-names-differing-only-in-case-are-distinct` | `4df2823` | ported | `Sqs/MessageAttributeNamesDifferingOnlyInCaseAreDistinct.cs` |
 | `sqs.message-attribute-type-and-number-value-validated` | `4df2823` | ported | `Sqs/MessageAttributeTypeAndNumberValueValidated.cs` |
 | `sqs.message-attribute-type-length-bounds-rejected` | `4df2823` | ported | `Sqs/MessageAttributeTypeLengthBoundsRejected.cs` |
+| `sqs.message-attribute-type-with-surrounding-whitespace-rejected` | `8105249` | ported | `Sqs/MessageAttributeTypeWithSurroundingWhitespaceRejected.cs` |
+| `sqs.message-attribute-type-without-a-dot-before-its-label-rejected` | `8105249` | ported | `Sqs/MessageAttributeTypeWithoutADotBeforeItsLabelRejected.cs` |
 | `sqs.message-attribute-value-in-the-wrong-field-for-its-data-type-rejected` | `4df2823` | ported | `Sqs/MessageAttributeValueInTheWrongFieldForItsDataTypeRejected.cs` |
+| `sqs.message-attribute-with-both-value-fields-rejected` | `8105249` | ported | `Sqs/MessageAttributeWithBothValueFieldsRejected.cs` |
 | `sqs.message-attributes-round-trip-types` | `4df2823` | ported | `Sqs/MessageAttributesRoundTripTypes.cs` |
 | `sqs.message-attributes-round-trip-with-md5` | `4df2823` | ported | `Sqs/MessageAttributesRoundTripWithMd5.cs` |
 | `sqs.message-attributes-roundtrip` | `4df2823` | ported | `Sqs/MessageAttributesRoundtrip.cs` |
@@ -3177,6 +3399,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.message-move-task-returns-a-dead-lettered-message-with-its-typed-attributes-and-digest` | `f50b34c` | ported | `Sqs/MessageMoveTaskReturnsADeadLetteredMessageWithItsTypedAttributesAndDigest.cs` |
 | `sqs.message-retention-period-expires-old-messages` | `4df2823` | ported | `Sqs/MessageRetentionPeriodExpiresOldMessages.cs` |
 | `sqs.message-retention-period-expires-undeleted-message` | `4df2823` | ported | `Sqs/MessageRetentionPeriodExpiresUndeletedMessage.cs` |
+| `sqs.message-sealed-under-a-symmetric-key-stays-receivable-after-an-asymmetric-key-swap` | `8105249` | not ported | KMS keys |
 | `sqs.message-size-counts-attribute-name-type-and-value` | `4df2823` | ported | `Sqs/MessageSizeCountsAttributeNameTypeAndValue.cs` |
 | `sqs.message-system-attribute-other-than-aws-trace-header-rejected` | `4df2823` | ported | `Sqs/MessageSystemAttributeOtherThanAwsTraceHeaderRejected.cs` |
 | `sqs.message-timer` | `4df2823` | ported | `Sqs/MessageTimer.cs` |
@@ -3201,9 +3424,11 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.overly-permissive-send-without-permission-denied` | `4df2823` | not ported | IAM roles, users and identity policies |
 | `sqs.per-message-delay-seconds-overrides-queue-delay-both-directions` | `4df2823` | ported | `Sqs/PerMessageDelaySecondsOverridesQueueDelayBothDirections.cs` |
 | `sqs.permission-operations-on-a-deleted-queue-rejected` | `abd0811` | ported | `Sqs/PermissionOperationsOnADeletedQueueRejected.cs` |
+| `sqs.policy-principal-cap-per-statement-admits-split-fifty-two-and-rejects-fifty-one-in-one` | `8105249` | not ported | IAM roles, users and identity policies |
 | `sqs.policy-principal-limit-counts-distinct-principals` | `5861b92` | ported | `Sqs/PolicyPrincipalLimitCountsDistinctPrincipals.cs` |
 | `sqs.purge-empties` | `4df2823` | ported | `Sqs/PurgeEmpties.cs` |
 | `sqs.purge-of-an-empty-queue-still-starts-its-sixty-second-window-rejected` | `763441b` | known gap: Validation | `Sqs/PurgeOfAnEmptyQueueStillStartsItsSixtySecondWindowRejected.cs` |
+| `sqs.purge-queue-discards-a-message-still-under-its-delay-timer` | `8105249` | ported | `Sqs/PurgeQueueDiscardsAMessageStillUnderItsDelayTimer.cs` |
 | `sqs.purge-queue-discards-in-flight-messages` | `4df2823` | ported | `Sqs/PurgeQueueDiscardsInFlightMessages.cs` |
 | `sqs.purge-queue-in-progress-rejected` | `4df2823` | known gap: Validation | `Sqs/PurgeQueueInProgressRejected.cs` |
 | `sqs.purge-queue-on-a-deleted-queue-rejected` | `abd0811` | ported | `Sqs/PurgeQueueOnADeletedQueueRejected.cs` |
@@ -3255,6 +3480,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.receipt-handle-padded-past-1024-characters-still-acts-on-its-message` | `5861b92` | ported | `Sqs/ReceiptHandlePaddedPast1024CharactersStillActsOnItsMessage.cs` |
 | `sqs.receive-count-and-first-receive-timestamp-invariants-across-redeliveries` | `4df2823` | ported | `Sqs/ReceiveCountAndFirstReceiveTimestampInvariantsAcrossRedeliveries.cs` |
 | `sqs.receive-count-increments` | `4df2823` | ported | `Sqs/ReceiveCountIncrements.cs` |
+| `sqs.receive-denied-by-queue-policy-neither-hides-nor-counts-the-message-rejected` | `8105249` | ported | `Sqs/ReceiveDeniedByQueuePolicyNeitherHidesNorCountsTheMessageRejected.cs` |
 | `sqs.receive-hides` | `4df2823` | ported | `Sqs/ReceiveHides.cs` |
 | `sqs.receive-max-messages` | `4df2823` | ported | `Sqs/ReceiveMaxMessages.cs` |
 | `sqs.receive-message-attribute-name-wildcard-selects-by-name-prefix` | `4df2823` | ported | `Sqs/ReceiveMessageAttributeNameWildcardSelectsByNamePrefix.cs` |
@@ -3274,12 +3500,14 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.receive-wait-time-zero-overrides-queue-default` | `4df2823` | ported | `Sqs/ReceiveWaitTimeZeroOverridesQueueDefault.cs` |
 | `sqs.receive-with-zero-visibility-timeout-leaves-the-message-receivable-and-undeleted` | `763441b` | ported | `Sqs/ReceiveWithZeroVisibilityTimeoutLeavesTheMessageReceivableAndUndeleted.cs` |
 | `sqs.receive-without-wait-time-short-polls-on-a-default-queue` | `763441b` | ported | `Sqs/ReceiveWithoutWaitTimeShortPollsOnADefaultQueue.cs` |
+| `sqs.receives-before-a-redrive-policy-count-toward-its-max-receive-count` | `8105249` | ported | `Sqs/ReceivesBeforeARedrivePolicyCountTowardItsMaxReceiveCount.cs` |
 | `sqs.recreated-queue-does-not-inherit-the-deleted-queues-policy` | `4df2823` | not ported | IAM roles, users and identity policies |
 | `sqs.redrive-allow-policy-by-queue-rejects-unlisted-source` | `4df2823` | ported | `Sqs/RedriveAllowPolicyByQueueRejectsUnlistedSource.cs` |
 | `sqs.redrive-allow-policy-deny-all-rejects-dlq-association-rejected` | `4df2823` | ported | `Sqs/RedriveAllowPolicyDenyAllRejectsDlqAssociationRejected.cs` |
 | `sqs.redrive-allow-policy-denyall-blocks-automatic-redrive-on-already-wired-source` | `4df2823` | ported | `Sqs/RedriveAllowPolicyDenyallBlocksAutomaticRedriveOnAlreadyWiredSource.cs` |
 | `sqs.redrive-allow-policy-denyall-does-not-block-start-message-move-task` | `4df2823` | ported | `Sqs/RedriveAllowPolicyDenyallDoesNotBlockStartMessageMoveTask.cs` |
 | `sqs.redrive-allow-policy-document-validation-rejected` | `4df2823` | ported | `Sqs/RedriveAllowPolicyDocumentValidationRejected.cs` |
+| `sqs.redrive-policy-attached-later-dead-letters-a-message-already-past-its-max-receive-count` | `8105249` | ported | `Sqs/RedrivePolicyAttachedLaterDeadLettersAMessageAlreadyPastItsMaxReceiveCount.cs` |
 | `sqs.redrive-policy-cleared-by-empty-string-unlinks-dlq` | `4df2823` | ported | `Sqs/RedrivePolicyClearedByEmptyStringUnlinksDlq.cs` |
 | `sqs.redrive-policy-dlq-source-listing` | `4df2823` | ported | `Sqs/RedrivePolicyDlqSourceListing.cs` |
 | `sqs.redrive-policy-dlq-type-mismatch-rejected` | `4df2823` | ported | `Sqs/RedrivePolicyDlqTypeMismatchRejected.cs` |
@@ -3294,12 +3522,16 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.same-name-queues-in-two-regions-hold-separate-messages` | `4df2823` | ported | `Sqs/SameNameQueuesInTwoRegionsHoldSeparateMessages.cs` |
 | `sqs.sdk-create-cli-read-sqs` | `4df2823` | ported | `Sqs/SdkCreateCliReadSqs.cs` |
 | `sqs.self-redrive-unlisted-in-the-queues-own-redrive-allow-policy-rejected` | `f50b34c` | ported | `Sqs/SelfRedriveUnlistedInTheQueuesOwnRedriveAllowPolicyRejected.cs` |
+| `sqs.send-message-after-rekeying-to-an-rsa-key-rejected` | `8105249` | not ported | KMS keys |
+| `sqs.send-message-attribute-missing-its-type-value-or-name-rejected` | `8105249` | ported | `Sqs/SendMessageAttributeMissingItsTypeValueOrNameRejected.cs` |
 | `sqs.send-message-batch-content-based-dedup-collapses-entries-differing-only-in-attributes` | `763441b` | ported | `Sqs/SendMessageBatchContentBasedDedupCollapsesEntriesDifferingOnlyInAttributes.cs` |
 | `sqs.send-message-batch-deduplication-id-entry-on-a-standard-queue-rejected` | `763441b` | ported | `Sqs/SendMessageBatchDeduplicationIdEntryOnAStandardQueueRejected.cs` |
 | `sqs.send-message-batch-delay-seconds-applies-to-each-entry-alone` | `4df2823` | ported | `Sqs/SendMessageBatchDelaySecondsAppliesToEachEntryAlone.cs` |
 | `sqs.send-message-batch-digests-each-entry-by-what-it-carries` | `f50b34c` | ported | `Sqs/SendMessageBatchDigestsEachEntryByWhatItCarries.cs` |
 | `sqs.send-message-batch-duplicate-ids-rejected-atomically` | `4df2823` | ported | `Sqs/SendMessageBatchDuplicateIdsRejectedAtomically.cs` |
 | `sqs.send-message-batch-entry-with-a-disallowed-attribute-character-fails-alone-rejected` | `f50b34c` | ported | `Sqs/SendMessageBatchEntryWithADisallowedAttributeCharacterFailsAloneRejected.cs` |
+| `sqs.send-message-batch-entry-with-a-miscased-attribute-type-fails-alone-rejected` | `8105249` | ported | `Sqs/SendMessageBatchEntryWithAMiscasedAttributeTypeFailsAloneRejected.cs` |
+| `sqs.send-message-batch-entry-with-an-incomplete-attribute-fails-alone-rejected` | `8105249` | ported | `Sqs/SendMessageBatchEntryWithAnIncompleteAttributeFailsAloneRejected.cs` |
 | `sqs.send-message-batch-entry-with-an-invalid-attribute-character-fails-alone-rejected` | `f50b34c` | ported | `Sqs/SendMessageBatchEntryWithAnInvalidAttributeCharacterFailsAloneRejected.cs` |
 | `sqs.send-message-batch-every-entry-invalid-answers-with-all-failed-rejected` | `5861b92` | ported | `Sqs/SendMessageBatchEveryEntryInvalidAnswersWithAllFailedRejected.cs` |
 | `sqs.send-message-batch-lowercase-trace-header-key-rejected` | `5861b92` | ported | `Sqs/SendMessageBatchLowercaseTraceHeaderKeyRejected.cs` |
@@ -3310,8 +3542,11 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.send-message-batch-total-at-one-mebibyte-accepted-one-byte-over-rejected` | `5861b92` | ported | `Sqs/SendMessageBatchTotalAtOneMebibyteAcceptedOneByteOverRejected.cs` |
 | `sqs.send-message-given-the-queue-arn-as-queue-url-rejected` | `763441b` | ported | `Sqs/SendMessageGivenTheQueueArnAsQueueUrlRejected.cs` |
 | `sqs.send-message-invalid-body-character-rejected` | `4df2823` | ported | `Sqs/SendMessageInvalidBodyCharacterRejected.cs` |
+| `sqs.send-message-list-valued-attribute-rejected` | `8105249` | ported | `Sqs/SendMessageListValuedAttributeRejected.cs` |
 | `sqs.send-message-malformed-awstraceheader-accepted-then-dropped` | `4df2823` | ported | `Sqs/SendMessageMalformedAwstraceheaderAcceptedThenDropped.cs` |
 | `sqs.send-message-system-attribute-name-in-wrong-case-rejected` | `5861b92` | ported | `Sqs/SendMessageSystemAttributeNameInWrongCaseRejected.cs` |
+| `sqs.send-message-under-sign-verify-kms-key-rejected` | `8105249` | not ported | KMS keys |
+| `sqs.send-outside-the-vpc-endpoint-a-queue-policy-requires-rejected` | `8105249` | known gap: SourceVpce | `Sqs/SendOutsideTheVpcEndpointAQueuePolicyRequiresRejected.cs` |
 | `sqs.send-receive-delete-lifecycle` | `4df2823` | ported | `Sqs/SendReceiveDeleteLifecycle.cs` |
 | `sqs.sender-id-and-sent-timestamp-derive-from-the-caller-and-the-live-clock` | `4df2823` | ported | `Sqs/SenderIdAndSentTimestampDeriveFromTheCallerAndTheLiveClock.cs` |
 | `sqs.server-side-message-retention-auto-expunge` | `4df2823` | ported | `Sqs/ServerSideMessageRetentionAutoExpunge.cs` |
@@ -3323,6 +3558,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.set-queue-attributes-policy-statement-limits-rejected` | `4df2823` | not ported | IAM roles, users and identity policies |
 | `sqs.set-queue-attributes-propagates-to-get-queue-attributes` | `4df2823` | ported | `Sqs/SetQueueAttributesPropagatesToGetQueueAttributes.cs` |
 | `sqs.set-queue-attributes-readonly-attribute-rejected` | `4df2823` | ported | `Sqs/SetQueueAttributesReadonlyAttributeRejected.cs` |
+| `sqs.set-queue-attributes-redrive-policy-with-an-unknown-key-rejected` | `8105249` | ported | `Sqs/SetQueueAttributesRedrivePolicyWithAnUnknownKeyRejected.cs` |
 | `sqs.set-queue-attributes-roundtrip` | `4df2823` | ported | `Sqs/SetQueueAttributesRoundtrip.cs` |
 | `sqs.shared-dead-letter-queue-redrive-returns-each-message-to-its-own-source` | `f50b34c` | ported | `Sqs/SharedDeadLetterQueueRedriveReturnsEachMessageToItsOwnSource.cs` |
 | `sqs.short-poll-receives-keep-returning-until-every-message-is-drained` | `763441b` | ported | `Sqs/ShortPollReceivesKeepReturningUntilEveryMessageIsDrained.cs` |
@@ -3379,11 +3615,13 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.trace-header-not-counted-toward-ten-message-attributes-rejected` | `5861b92` | ported | `Sqs/TraceHeaderNotCountedTowardTenMessageAttributesRejected.cs` |
 | `sqs.trace-header-typed-other-than-string-is-digested-but-not-delivered` | `763441b` | ported | `Sqs/TraceHeaderTypedOtherThanStringIsDigestedButNotDelivered.cs` |
 | `sqs.trace-header-value-outside-the-xml-character-set-rejected` | `f50b34c` | ported | `Sqs/TraceHeaderValueOutsideTheXmlCharacterSetRejected.cs` |
+| `sqs.trace-header-with-a-list-or-second-value-field-rejected` | `8105249` | ported | `Sqs/TraceHeaderWithAListOrSecondValueFieldRejected.cs` |
 | `sqs.trace-id-request-header-becomes-aws-trace-header-attribute` | `f50b34c` | ported | `Sqs/TraceIdRequestHeaderBecomesAwsTraceHeaderAttribute.cs` |
 | `sqs.untag-queue-after-retagging-a-present-key-removes-the-key` | `abd0811` | ported | `Sqs/UntagQueueAfterRetaggingAPresentKeyRemovesTheKey.cs` |
 | `sqs.untag-queue-of-fresh-keys-restores-the-tags-listed-before` | `abd0811` | ported | `Sqs/UntagQueueOfFreshKeysRestoresTheTagsListedBefore.cs` |
 | `sqs.visibility-extension-capped-at-twelve-hours-from-receive-rejected` | `4df2823` | ported | `Sqs/VisibilityExtensionCappedAtTwelveHoursFromReceiveRejected.cs` |
 | `sqs.visibility-heartbeat-hides-a-message-from-concurrent-pollers` | `4df2823` | ported | `Sqs/VisibilityHeartbeatHidesAMessageFromConcurrentPollers.cs` |
+| `sqs.visibility-release-of-a-purged-message-is-accepted-and-delivers-nothing` | `8105249` | ported | `Sqs/VisibilityReleaseOfAPurgedMessageIsAcceptedAndDeliversNothing.cs` |
 | `sqs.visibility-timeout-natural-expiry` | `4df2823` | ported | `Sqs/VisibilityTimeoutNaturalExpiry.cs` |
 | `sqs.visibility-timeout-out-of-range-rejected` | `4df2823` | ported | `Sqs/VisibilityTimeoutOutOfRangeRejected.cs` |
 | `sqs.visibility-timeout-shorten-and-receive-override` | `4df2823` | ported | `Sqs/VisibilityTimeoutShortenAndReceiveOverride.cs` |
@@ -3404,6 +3642,10 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.access-log-target-grants-by-canonical-id-and-group-uri-round-trip` | `5861b92` | ported | `S3/AccessLogTargetGrantsByCanonicalIdAndGroupUriRoundTrip.cs` |
 | `s3.access-point-arn-copy-source-and-batch-delete-reach-the-bucket` | `5861b92` | not ported | S3 Control access points |
 | `s3.access-point-arn-delete-bucket-rejected` | `5861b92` | not ported | S3 Control access points |
+| `s3.account-regional-bucket-name-naming-another-region-rejected` | `8105249` | ported | `S3/AccountRegionalBucketNameNamingAnotherRegionRejected.cs` |
+| `s3.account-regional-bucket-name-of-64-characters-rejected` | `8105249` | ported | `S3/AccountRegionalBucketNameOf64CharactersRejected.cs` |
+| `s3.account-regional-bucket-recreate-rejected-already-owned-and-objects-kept` | `8105249` | ported | `S3/AccountRegionalBucketRecreateRejectedAlreadyOwnedAndObjectsKept.cs` |
+| `s3.account-regional-namespace-on-a-name-without-the-suffix-rejected` | `8105249` | ported | `S3/AccountRegionalNamespaceOnANameWithoutTheSuffixRejected.cs` |
 | `s3.acl-disabled-bucket-rejects-put-object-acl` | `4df2823` | ported | `S3/AclDisabledBucketRejectsPutObjectAcl.cs` |
 | `s3.annotation-crc32-checksum-algorithm-is-stored-and-replaced-on-rewrite` | `5861b92` | ported | `S3/AnnotationCrc32ChecksumAlgorithmIsStoredAndReplacedOnRewrite.cs` |
 | `s3.annotation-crc32c-algorithm-digest-follows-an-overwritten-payload` | `5861b92` | ported | `S3/AnnotationCrc32cAlgorithmDigestFollowsAnOverwrittenPayload.cs` |
@@ -3437,14 +3679,19 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.annotation-stays-scoped-to-its-version-across-get-list-delete` | `abd0811` | ported | `S3/AnnotationStaysScopedToItsVersionAcrossGetListDelete.cs` |
 | `s3.annotation-table-disable-with-encryption-rejected` | `5861b92` | ported | `S3/AnnotationTableDisableWithEncryptionRejected.cs` |
 | `s3.annotation-table-enable-while-enabled-keeps-its-table` | `f50b34c` | not ported | S3 Tables |
+| `s3.annotation-table-update-with-no-state-rejected` | `8105249` | ported | `S3/AnnotationTableUpdateWithNoStateRejected.cs` |
 | `s3.annotation-with-a-crc32-of-other-bytes-rejected` | `f50b34c` | ported | `S3/AnnotationWithACrc32OfOtherBytesRejected.cs` |
 | `s3.annotation-writes-keep-the-object-etag-so-one-if-match-guards-each-write` | `5861b92` | ported | `S3/AnnotationWritesKeepTheObjectEtagSoOneIfMatchGuardsEachWrite.cs` |
 | `s3.annotation-writes-on-a-governance-retained-version-rejected` | `f50b34c` | ported | `S3/AnnotationWritesOnAGovernanceRetainedVersionRejected.cs` |
 | `s3.annotation-xxhash128-digest-is-stored-then-follows-a-rewrite-to-xxhash3` | `5861b92` | ported | `S3/AnnotationXxhash128DigestIsStoredThenFollowsARewriteToXxhash3.cs` |
+| `s3.annotations-on-an-archived-object-need-no-restore` | `8105249` | ported | `S3/AnnotationsOnAnArchivedObjectNeedNoRestore.cs` |
+| `s3.append-offset-zero-creates-a-missing-object-and-is-refused-once-it-exists` | `8105249` | ported | `S3/AppendOffsetZeroCreatesAMissingObjectAndIsRefusedOnceItExists.cs` |
+| `s3.append-to-multipart-object-at-first-part-end-rejected` | `8105249` | ported | `S3/AppendToMultipartObjectAtFirstPartEndRejected.cs` |
 | `s3.asymmetric-key-bucket-default-copy-object-rejected` | `5861b92` | not ported | KMS keys |
 | `s3.asymmetric-key-bucket-default-create-multipart-upload-rejected` | `5861b92` | not ported | KMS keys |
 | `s3.asymmetric-key-bucket-default-put-object-rejected` | `5861b92` | not ported | KMS keys |
 | `s3.aws-cli-lists-the-same-subdirectories-as-the-sdk` | `5861b92` | ported | `S3/AwsCliListsTheSameSubdirectoriesAsTheSdk.cs` |
+| `s3.batch-delete-under-if-match-policy-denies-only-unconditional-entries` | `8105249` | ported | `S3/BatchDeleteUnderIfMatchPolicyDeniesOnlyUnconditionalEntries.cs` |
 | `s3.block-public-acls-rejects-a-public-read-create-multipart-upload` | `5861b92` | ported | `S3/BlockPublicAclsRejectsAPublicReadCreateMultipartUpload.cs` |
 | `s3.block-public-acls-rejects-an-all-users-grant-header-on-put-object` | `f50b34c` | ported | `S3/BlockPublicAclsRejectsAnAllUsersGrantHeaderOnPutObject.cs` |
 | `s3.block-public-policy-public-grant-rejected-oac-scoped-grant-accepted` | `5861b92` | ported | `S3/BlockPublicPolicyPublicGrantRejectedOacScopedGrantAccepted.cs` |
@@ -3468,6 +3715,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.bucket-default-event-hold-places-new-objects-under-hold` | `5861b92` | ported | `S3/BucketDefaultEventHoldPlacesNewObjectsUnderHold.cs` |
 | `s3.bucket-default-retention-derives-the-retain-until-date-and-blocks-the-delete` | `4df2823` | ported | `S3/BucketDefaultRetentionDerivesTheRetainUntilDateAndBlocksTheDelete.cs` |
 | `s3.bucket-default-storage-class-configuration-without-a-class-rejected` | `f50b34c` | ported | `S3/BucketDefaultStorageClassConfigurationWithoutAClassRejected.cs` |
+| `s3.bucket-default-storage-class-lands-on-new-versions-only` | `8105249` | ported | `S3/BucketDefaultStorageClassLandsOnNewVersionsOnly.cs` |
 | `s3.bucket-default-storage-class-lowercase-value-rejected` | `f50b34c` | ported | `S3/BucketDefaultStorageClassLowercaseValueRejected.cs` |
 | `s3.bucket-default-storage-class-reads-back-and-steers-later-writes` | `f50b34c` | ported | `S3/BucketDefaultStorageClassReadsBackAndSteersLaterWrites.cs` |
 | `s3.bucket-default-storage-class-refuses-standard-ia-and-keeps-stored-class` | `f50b34c` | ported | `S3/BucketDefaultStorageClassRefusesStandardIaAndKeepsStoredClass.cs` |
@@ -3496,17 +3744,25 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.bucket-metrics-configuration-filter-prefix-and-tag-combo` | `4df2823` | ported | `S3/BucketMetricsConfigurationFilterPrefixAndTagCombo.cs` |
 | `s3.bucket-metrics-configuration-multi-filter-listing` | `4df2823` | ported | `S3/BucketMetricsConfigurationMultiFilterListing.cs` |
 | `s3.bucket-name-of-sixty-four-characters-rejected` | `5861b92` | ported | `S3/BucketNameOfSixtyFourCharactersRejected.cs` |
+| `s3.bucket-namespace-condition-key-denied-global-create` | `8105249` | not ported | IAM roles, users and identity policies |
 | `s3.bucket-owner-preferred-restores-per-version-acls-after-enforcement` | `5861b92` | ported | `S3/BucketOwnerPreferredRestoresPerVersionAclsAfterEnforcement.cs` |
 | `s3.bucket-ownership-controls-invalid-value-rejected` | `4df2823` | ported | `S3/BucketOwnershipControlsInvalidValueRejected.cs` |
 | `s3.bucket-ownership-controls-lifecycle` | `4df2823` | ported | `S3/BucketOwnershipControlsLifecycle.cs` |
 | `s3.bucket-ownership-controls-roundtrip` | `4df2823` | ported | `S3/BucketOwnershipControlsRoundtrip.cs` |
+| `s3.bucket-policy-auth-type-condition-presigned-get-rejected` | `8105249` | ported | `S3/BucketPolicyAuthTypeConditionPresignedGetRejected.cs` |
+| `s3.bucket-policy-delimiter-condition-listing-rejected` | `8105249` | ported | `S3/BucketPolicyDelimiterConditionListingRejected.cs` |
 | `s3.bucket-policy-deny-enforcement` | `4df2823` | ported | `S3/BucketPolicyDenyEnforcement.cs` |
+| `s3.bucket-policy-deny-on-resource-tag-rejects-reads-from-the-frozen-bucket-only` | `8105249` | not ported | IAM roles, users and identity policies |
+| `s3.bucket-policy-metadata-directive-condition-replace-copy-rejected` | `8105249` | ported | `S3/BucketPolicyMetadataDirectiveConditionReplaceCopyRejected.cs` |
 | `s3.bucket-policy-over-twenty-kb-rejected` | `abd0811` | ported | `S3/BucketPolicyOverTwentyKbRejected.cs` |
 | `s3.bucket-policy-prefix-condition-listing-denied` | `5861b92` | ported | `S3/BucketPolicyPrefixConditionListingDenied.cs` |
+| `s3.bucket-policy-request-object-tag-keys-unlisted-key-rejected` | `8105249` | ported | `S3/BucketPolicyRequestObjectTagKeysUnlistedKeyRejected.cs` |
+| `s3.bucket-policy-resource-tag-deny-put-object-denied-once-abac-is-enabled` | `8105249` | not ported | IAM roles, users and identity policies |
 | `s3.bucket-policy-roundtrip` | `4df2823` | ported | `S3/BucketPolicyRoundtrip.cs` |
 | `s3.bucket-policy-size-limit-ignores-whitespace-and-rejects-an-oversized-document` | `5861b92` | ported | `S3/BucketPolicySizeLimitIgnoresWhitespaceAndRejectsAnOversizedDocument.cs` |
 | `s3.bucket-policy-statement-with-action-and-notaction-rejected-notaction-alone-accepted` | `f50b34c` | ported | `S3/BucketPolicyStatementWithActionAndNotactionRejectedNotactionAloneAccepted.cs` |
 | `s3.bucket-policy-status-reflects-policy` | `4df2823` | ported | `S3/BucketPolicyStatusReflectsPolicy.cs` |
+| `s3.bucket-policy-storage-class-condition-put-denied` | `8105249` | ported | `S3/BucketPolicyStorageClassConditionPutDenied.cs` |
 | `s3.bucket-replication-config-lifecycle` | `4df2823` | ported | `S3/BucketReplicationConfigLifecycle.cs` |
 | `s3.bucket-replication-configuration-lifecycle` | `4df2823` | ported | `S3/BucketReplicationConfigurationLifecycle.cs` |
 | `s3.bucket-replication-destination-validation-rejected` | `4df2823` | ported | `S3/BucketReplicationDestinationValidationRejected.cs` |
@@ -3516,7 +3772,10 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.bucket-request-payment-invalid-payer-rejected` | `abd0811` | ported | `S3/BucketRequestPaymentInvalidPayerRejected.cs` |
 | `s3.bucket-request-payment-not-found-after-delete` | `abd0811` | ported | `S3/BucketRequestPaymentNotFoundAfterDelete.cs` |
 | `s3.bucket-request-payment-roundtrip` | `4df2823` | ported | `S3/BucketRequestPaymentRoundtrip.cs` |
+| `s3.bucket-resource-tag-grant-ignored-until-abac-is-enabled-rejected` | `8105249` | not ported | IAM roles, users and identity policies |
 | `s3.bucket-subresource-deletes-leave-bucket-and-objects-intact` | `4df2823` | ported | `S3/BucketSubresourceDeletesLeaveBucketAndObjectsIntact.cs` |
+| `s3.bucket-tag-condition-key-admits-reads-only-from-the-matching-tagged-bucket-rejected-elsewhere` | `8105249` | not ported | IAM roles, users and identity policies |
+| `s3.bucket-tag-condition-list-on-a-differently-tagged-twin-denied` | `8105249` | not ported | IAM roles, users and identity policies |
 | `s3.bucket-tag-set-shares-one-value-across-keys-but-refuses-a-repeated-key` | `5861b92` | ported | `S3/BucketTagSetSharesOneValueAcrossKeysButRefusesARepeatedKey.cs` |
 | `s3.bucket-tagging-over-fifty-rejected` | `abd0811` | ported | `S3/BucketTaggingOverFiftyRejected.cs` |
 | `s3.bucket-tagging-reserved-aws-prefix-rejected-and-tag-set-kept` | `5861b92` | ported | `S3/BucketTaggingReservedAwsPrefixRejectedAndTagSetKept.cs` |
@@ -3526,14 +3785,23 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.bucket-website-roundtrip` | `4df2823` | ported | `S3/BucketWebsiteRoundtrip.cs` |
 | `s3.checksum-crc32` | `4df2823` | ported | `S3/ChecksumCrc32.cs` |
 | `s3.checksum-sha256` | `4df2823` | ported | `S3/ChecksumSha256.cs` |
+| `s3.chunked-put-decoded-length-past-the-streamed-bytes-rejected` | `8105249` | ported | `S3/ChunkedPutDecodedLengthPastTheStreamedBytesRejected.cs` |
+| `s3.chunked-put-missing-its-zero-length-final-chunk-rejected` | `8105249` | ported | `S3/ChunkedPutMissingItsZeroLengthFinalChunkRejected.cs` |
+| `s3.chunked-put-with-a-truncated-streaming-sentinel-rejected` | `8105249` | ported | `S3/ChunkedPutWithATruncatedStreamingSentinelRejected.cs` |
 | `s3.cli-create-sdk-read-s3` | `4df2823` | ported | `S3/CliCreateSdkReadS3.cs` |
 | `s3.cli-s3-cp-large-file-multipart-checksum-defaults` | `4df2823` | ported | `S3/CliS3CpLargeFileMultipartChecksumDefaults.cs` |
 | `s3.cli-s3-cp-large-file-multipart-etag-shape` | `4df2823` | ported | `S3/CliS3CpLargeFileMultipartEtagShape.cs` |
 | `s3.cli-s3-get-nonexistent-key-error` | `4df2823` | ported | `S3/CliS3GetNonexistentKeyError.cs` |
 | `s3.cli-s3-put-get-roundtrip` | `4df2823` | ported | `S3/CliS3PutGetRoundtrip.cs` |
 | `s3.cli-script-s3-sync-workflow` | `4df2823` | ported | `S3/CliScriptS3SyncWorkflow.cs` |
+| `s3.complete-composite-crc32c-upload-citing-a-wrong-part-digest-rejected` | `8105249` | ported | `S3/CompleteCompositeCrc32cUploadCitingAWrongPartDigestRejected.cs` |
+| `s3.complete-full-object-crc64nvme-upload-of-copied-parts-with-a-wrong-whole-checksum-rejected` | `8105249` | ported | `S3/CompleteFullObjectCrc64nvmeUploadOfCopiedPartsWithAWrongWholeChecksumRejected.cs` |
+| `s3.complete-multipart-empty-part-number-element-rejected` | `8105249` | ported | `S3/CompleteMultipartEmptyPartNumberElementRejected.cs` |
 | `s3.complete-multipart-empty-parts-list-rejected` | `5861b92` | ported | `S3/CompleteMultipartEmptyPartsListRejected.cs` |
+| `s3.complete-multipart-if-none-match-after-a-mid-upload-delete-marker-conflict-rejected` | `8105249` | ported | `S3/CompleteMultipartIfNoneMatchAfterAMidUploadDeleteMarkerConflictRejected.cs` |
+| `s3.complete-multipart-if-none-match-after-deleting-a-never-written-key-conflict-rejected` | `8105249` | ported | `S3/CompleteMultipartIfNoneMatchAfterDeletingANeverWrittenKeyConflictRejected.cs` |
 | `s3.complete-multipart-if-none-match-with-an-etag-value-rejected` | `5861b92` | ported | `S3/CompleteMultipartIfNoneMatchWithAnEtagValueRejected.cs` |
+| `s3.complete-multipart-listing-a-copied-part-with-a-wrong-crc32c-rejected` | `8105249` | ported | `S3/CompleteMultipartListingACopiedPartWithAWrongCrc32cRejected.cs` |
 | `s3.complete-multipart-part-entry-without-etag-rejected` | `5861b92` | ported | `S3/CompleteMultipartPartEntryWithoutEtagRejected.cs` |
 | `s3.complete-multipart-part-entry-without-part-number-rejected` | `5861b92` | ported | `S3/CompleteMultipartPartEntryWithoutPartNumberRejected.cs` |
 | `s3.complete-multipart-part-subset-discards-the-omitted-part` | `5861b92` | ported | `S3/CompleteMultipartPartSubsetDiscardsTheOmittedPart.cs` |
@@ -3541,6 +3809,8 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.complete-multipart-unknown-checksum-type-rejected` | `5861b92` | ported | `S3/CompleteMultipartUnknownChecksumTypeRejected.cs` |
 | `s3.complete-multipart-upload-assembles-only-listed-parts-at-their-latest-bytes` | `5861b92` | ported | `S3/CompleteMultipartUploadAssemblesOnlyListedPartsAtTheirLatestBytes.cs` |
 | `s3.complete-multipart-upload-copied-part-without-etag-rejected` | `5861b92` | ported | `S3/CompleteMultipartUploadCopiedPartWithoutEtagRejected.cs` |
+| `s3.complete-multipart-upload-if-match-after-a-delete-not-found-rejected` | `8105249` | ported | `S3/CompleteMultipartUploadIfMatchAfterADeleteNotFoundRejected.cs` |
+| `s3.complete-multipart-upload-if-none-match-after-a-delete-conflicts` | `8105249` | ported | `S3/CompleteMultipartUploadIfNoneMatchAfterADeleteConflicts.cs` |
 | `s3.complete-multipart-upload-location-names-the-assembled-object` | `5861b92` | ported | `S3/CompleteMultipartUploadLocationNamesTheAssembledObject.cs` |
 | `s3.complete-multipart-upload-mpu-object-size-mismatch-rejected` | `5861b92` | ported | `S3/CompleteMultipartUploadMpuObjectSizeMismatchRejected.cs` |
 | `s3.complete-multipart-upload-sha512-undeclared-at-create-rejected` | `5861b92` | ported | `S3/CompleteMultipartUploadSha512UndeclaredAtCreateRejected.cs` |
@@ -3552,6 +3822,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.complete-multipart-with-an-empty-part-list-rejected` | `5861b92` | ported | `S3/CompleteMultipartWithAnEmptyPartListRejected.cs` |
 | `s3.complete-multipart-with-an-mpu-object-size-one-byte-over-rejected` | `5861b92` | ported | `S3/CompleteMultipartWithAnMpuObjectSizeOneByteOverRejected.cs` |
 | `s3.complete-multipart-without-a-request-body-rejected` | `5861b92` | ported | `S3/CompleteMultipartWithoutARequestBodyRejected.cs` |
+| `s3.complete-xxhash64-upload-citing-the-whole-source-digest-for-a-ranged-copy-rejected` | `8105249` | ported | `S3/CompleteXxhash64UploadCitingTheWholeSourceDigestForARangedCopyRejected.cs` |
 | `s3.compliance-default-retention-stores-its-period-in-days-or-years` | `5861b92` | ported | `S3/ComplianceDefaultRetentionStoresItsPeriodInDaysOrYears.cs` |
 | `s3.conc-s3-conditional-writes-complete-multipart-if-none-match-rejected-when-key-appears-mid-upload` | `4df2823` | ported | `S3/ConcS3ConditionalWritesCompleteMultipartIfNoneMatchRejectedWhenKeyAppearsMidUpload.cs` |
 | `s3.conc-s3-conditional-writes-complete-multipart-stale-if-match-rejected` | `4df2823` | ported | `S3/ConcS3ConditionalWritesCompleteMultipartStaleIfMatchRejected.cs` |
@@ -3737,23 +4008,30 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.delete-object-tagging-on-delete-marker-version-rejected` | `5861b92` | ported | `S3/DeleteObjectTaggingOnDeleteMarkerVersionRejected.cs` |
 | `s3.delete-object-under-legal-hold-rejected` | `4df2823` | ported | `S3/DeleteObjectUnderLegalHoldRejected.cs` |
 | `s3.delete-object-under-retention-rejected` | `4df2823` | ported | `S3/DeleteObjectUnderRetentionRejected.cs` |
+| `s3.delete-objects-1001-entries-naming-one-key-rejected` | `8105249` | ported | `S3/DeleteObjects1001EntriesNamingOneKeyRejected.cs` |
 | `s3.delete-objects-bypass-still-refuses-a-legal-hold-version-entry` | `5861b92` | ported | `S3/DeleteObjectsBypassStillRefusesALegalHoldVersionEntry.cs` |
 | `s3.delete-objects-conditional-etag-mismatch-survives` | `4df2823` | ported | `S3/DeleteObjectsConditionalEtagMismatchSurvives.cs` |
 | `s3.delete-objects-crc32c-mismatch-rejected-and-deletes-nothing` | `5861b92` | ported | `S3/DeleteObjectsCrc32cMismatchRejectedAndDeletesNothing.cs` |
 | `s3.delete-objects-empty-list-rejected` | `4df2823` | ported | `S3/DeleteObjectsEmptyListRejected.cs` |
 | `s3.delete-objects-exceeds-max-keys-rejected` | `4df2823` | ported | `S3/DeleteObjectsExceedsMaxKeysRejected.cs` |
+| `s3.delete-objects-key-entry-and-version-entry-for-one-key-both-apply` | `8105249` | ported | `S3/DeleteObjectsKeyEntryAndVersionEntryForOneKeyBothApply.cs` |
+| `s3.delete-objects-key-listed-twice-with-a-stale-etag-rejected` | `8105249` | ported | `S3/DeleteObjectsKeyListedTwiceWithAStaleEtagRejected.cs` |
+| `s3.delete-objects-naming-one-key-twice-writes-one-delete-marker` | `8105249` | ported | `S3/DeleteObjectsNamingOneKeyTwiceWritesOneDeleteMarker.cs` |
 | `s3.delete-objects-partial-failure` | `4df2823` | ported | `S3/DeleteObjectsPartialFailure.cs` |
 | `s3.delete-objects-policy-denied-key-reported-in-errors-beside-deleted-keys` | `f50b34c` | ported | `S3/DeleteObjectsPolicyDeniedKeyReportedInErrorsBesideDeletedKeys.cs` |
 | `s3.delete-objects-prefix-deny-policy-refuses-only-the-denied-keys` | `f50b34c` | ported | `S3/DeleteObjectsPrefixDenyPolicyRefusesOnlyTheDeniedKeys.cs` |
 | `s3.delete-objects-quiet-mode` | `4df2823` | ported | `S3/DeleteObjectsQuietMode.cs` |
 | `s3.delete-objects-refuses-a-checksum-algorithm-outside-its-enum` | `763441b` | ported | `S3/DeleteObjectsRefusesAChecksumAlgorithmOutsideItsEnum.cs` |
+| `s3.delete-objects-reports-a-denied-version-and-an-unknown-version-each-at-its-own-entry` | `8105249` | ported | `S3/DeleteObjectsReportsADeniedVersionAndAnUnknownVersionEachAtItsOwnEntry.cs` |
 | `s3.delete-objects-sha256-body-mismatch-rejected-and-deletes-nothing` | `5861b92` | ported | `S3/DeleteObjectsSha256BodyMismatchRejectedAndDeletesNothing.cs` |
 | `s3.delete-objects-spares-a-key-written-under-the-prefix-after-listing` | `5861b92` | ported | `S3/DeleteObjectsSparesAKeyWrittenUnderThePrefixAfterListing.cs` |
 | `s3.delete-objects-stale-xxhash64-digest-rejected-while-its-own-digest-deletes` | `f50b34c` | ported | `S3/DeleteObjectsStaleXxhash64DigestRejectedWhileItsOwnDigestDeletes.cs` |
 | `s3.delete-objects-that-misses-one-key-leaves-delete-bucket-refused` | `4df2823` | ported | `S3/DeleteObjectsThatMissesOneKeyLeavesDeleteBucketRefused.cs` |
+| `s3.delete-objects-with-a-key-listed-twice-removes-it-without-errors` | `8105249` | ported | `S3/DeleteObjectsWithAKeyListedTwiceRemovesItWithoutErrors.cs` |
 | `s3.delete-objects-with-a-mismatched-crc32-checksum-rejected-and-no-delete-marker-lands` | `5861b92` | ported | `S3/DeleteObjectsWithAMismatchedCrc32ChecksumRejectedAndNoDeleteMarkerLands.cs` |
 | `s3.delete-objects-with-a-mismatched-md5-checksum-rejected-and-keys-survive` | `5861b92` | ported | `S3/DeleteObjectsWithAMismatchedMd5ChecksumRejectedAndKeysSurvive.cs` |
 | `s3.delete-objects-with-a-wrong-sha512-request-checksum-rejected` | `5861b92` | ported | `S3/DeleteObjectsWithAWrongSha512RequestChecksumRejected.cs` |
+| `s3.delete-objects-without-any-integrity-header-rejected-and-keys-kept` | `8105249` | ported | `S3/DeleteObjectsWithoutAnyIntegrityHeaderRejectedAndKeysKept.cs` |
 | `s3.delete-objects-wrong-crc64nvme-body-checksum-rejected-and-keys-survive` | `5861b92` | ported | `S3/DeleteObjectsWrongCrc64nvmeBodyChecksumRejectedAndKeysSurvive.cs` |
 | `s3.delete-objects-xxhash128-header-of-the-wrong-width-rejected-and-verbose-delete-names-absent-keys` | `f50b34c` | ported | `S3/DeleteObjectsXxhash128HeaderOfTheWrongWidthRejectedAndVerboseDeleteNamesAbsentKeys.cs` |
 | `s3.delete-objects-xxhash3-digest-of-a-padded-body-rejected-then-quiet-delete-leaves-markers` | `f50b34c` | ported | `S3/DeleteObjectsXxhash3DigestOfAPaddedBodyRejectedThenQuietDeleteLeavesMarkers.cs` |
@@ -3835,6 +4113,8 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.directory-bucket-policy-admits-only-create-session-rejected` | `5861b92` | ported | `S3/DirectoryBucketPolicyAdmitsOnlyCreateSessionRejected.cs` |
 | `s3.directory-bucket-put-bucket-acl-rejected` | `5861b92` | ported | `S3/DirectoryBucketPutBucketAclRejected.cs` |
 | `s3.directory-bucket-put-object-acl-rejected` | `5861b92` | ported | `S3/DirectoryBucketPutObjectAclRejected.cs` |
+| `s3.directory-bucket-put-object-ignores-event-hold-headers` | `8105249` | ported | `S3/DirectoryBucketPutObjectIgnoresEventHoldHeaders.cs` |
+| `s3.directory-bucket-put-object-legal-hold-rejected` | `8105249` | ported | `S3/DirectoryBucketPutObjectLegalHoldRejected.cs` |
 | `s3.directory-bucket-rejects-object-tagging-versioning-notification-and-replication` | `abd0811` | ported | `S3/DirectoryBucketRejectsObjectTaggingVersioningNotificationAndReplication.cs` |
 | `s3.directory-bucket-reports-and-serves-from-the-zone-chosen-at-create` | `5861b92` | ported | `S3/DirectoryBucketReportsAndServesFromTheZoneChosenAtCreate.cs` |
 | `s3.directory-bucket-second-customer-managed-key-rejected` | `5861b92` | ported | `S3/DirectoryBucketSecondCustomerManagedKeyRejected.cs` |
@@ -3887,6 +4167,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.get-object-attributes-object-parts-max-parts-pagination-returns-each-part-once` | `abd0811` | ported | `S3/GetObjectAttributesObjectPartsMaxPartsPaginationReturnsEachPartOnce.cs` |
 | `s3.get-object-attributes-object-parts-omits-parts-without-an-additional-checksum` | `abd0811` | ported | `S3/GetObjectAttributesObjectPartsOmitsPartsWithoutAnAdditionalChecksum.cs` |
 | `s3.get-object-attributes-on-a-permanently-deleted-version-rejected` | `abd0811` | ported | `S3/GetObjectAttributesOnAPermanentlyDeletedVersionRejected.cs` |
+| `s3.get-object-attributes-reports-each-crc32c-part-digest-of-a-composite-upload` | `8105249` | ported | `S3/GetObjectAttributesReportsEachCrc32cPartDigestOfACompositeUpload.cs` |
 | `s3.get-object-attributes-size-etag` | `4df2823` | ported | `S3/GetObjectAttributesSizeEtag.cs` |
 | `s3.get-object-checksum-mode-outside-enum-rejected` | `5861b92` | ported | `S3/GetObjectChecksumModeOutsideEnumRejected.cs` |
 | `s3.get-object-invalid-object-state-glacier` | `4df2823` | ported | `S3/GetObjectInvalidObjectStateGlacier.cs` |
@@ -3896,6 +4177,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.get-object-nonexistent-version-errors` | `4df2823` | ported | `S3/GetObjectNonexistentVersionErrors.cs` |
 | `s3.get-object-of-a-missing-key-rejected-with-server-amazons3` | `f50b34c` | ported | `S3/GetObjectOfAMissingKeyRejectedWithServerAmazons3.cs` |
 | `s3.get-object-on-a-subdirectory-prefix-rejected` | `5861b92` | ported | `S3/GetObjectOnASubdirectoryPrefixRejected.cs` |
+| `s3.get-object-part-number-of-a-noncurrent-multipart-version-serves-its-part` | `8105249` | ported | `S3/GetObjectPartNumberOfANoncurrentMultipartVersionServesItsPart.cs` |
 | `s3.get-object-part-number-reads-single-part` | `4df2823` | ported | `S3/GetObjectPartNumberReadsSinglePart.cs` |
 | `s3.get-object-part-number-with-checksum-mode-returns-that-parts-own-sha256` | `5861b92` | ported | `S3/GetObjectPartNumberWithChecksumModeReturnsThatPartsOwnSha256.cs` |
 | `s3.get-object-rekeyed-glacier-object-still-archived-rejected` | `f50b34c` | not ported | KMS keys |
@@ -3905,12 +4187,16 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.get-object-torrent-unsupported-rejected` | `4df2823` | ported | `S3/GetObjectTorrentUnsupportedRejected.cs` |
 | `s3.get-part-checksum-returned-only-when-the-range-covers-the-whole-part` | `f50b34c` | ported | `S3/GetPartChecksumReturnedOnlyWhenTheRangeCoversTheWholePart.cs` |
 | `s3.get-part-multi-range-and-unparseable-range-rejected` | `f50b34c` | ported | `S3/GetPartMultiRangeAndUnparseableRangeRejected.cs` |
+| `s3.get-part-of-a-completed-glacier-upload-rejected` | `8105249` | ported | `S3/GetPartOfACompletedGlacierUploadRejected.cs` |
+| `s3.get-part-of-an-sse-c-upload-rejected` | `8105249` | ported | `S3/GetPartOfAnSseCUploadRejected.cs` |
 | `s3.get-part-range-starting-at-the-part-length-rejected` | `f50b34c` | ported | `S3/GetPartRangeStartingAtThePartLengthRejected.cs` |
 | `s3.get-part-refuses-a-part-number-past-the-completed-object` | `f50b34c` | ported | `S3/GetPartRefusesAPartNumberPastTheCompletedObject.cs` |
 | `s3.get-part-refuses-an-upload-completed-with-non-consecutive-part-numbers` | `f50b34c` | ported | `S3/GetPartRefusesAnUploadCompletedWithNonConsecutivePartNumbers.cs` |
 | `s3.get-part-reports-the-storage-class-an-open-upload-started-with` | `f50b34c` | ported | `S3/GetPartReportsTheStorageClassAnOpenUploadStartedWith.cs` |
 | `s3.get-part-returns-each-part-of-a-completed-upload-byte-for-byte` | `f50b34c` | ported | `S3/GetPartReturnsEachPartOfACompletedUploadByteForByte.cs` |
+| `s3.get-part-serves-a-noncurrent-version-until-that-version-is-deleted` | `8105249` | ported | `S3/GetPartServesANoncurrentVersionUntilThatVersionIsDeleted.cs` |
 | `s3.get-part-serves-the-latest-upload-of-a-part-while-the-upload-is-open` | `f50b34c` | ported | `S3/GetPartServesTheLatestUploadOfAPartWhileTheUploadIsOpen.cs` |
+| `s3.get-part-serves-the-part-behind-a-delete-marker` | `8105249` | ported | `S3/GetPartServesThePartBehindADeleteMarker.cs` |
 | `s3.get-part-suffix-and-overlong-ranges-stop-at-the-part-boundary` | `f50b34c` | ported | `S3/GetPartSuffixAndOverlongRangesStopAtThePartBoundary.cs` |
 | `s3.get-part-with-two-byte-ranges-rejected` | `f50b34c` | ported | `S3/GetPartWithTwoByteRangesRejected.cs` |
 | `s3.glacier-expedited-restore-serves-the-archived-bytes` | `5861b92` | known gap: EmulatorBudget | `S3/GlacierExpeditedRestoreServesTheArchivedBytes.cs` |
@@ -3921,6 +4207,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.head-object-if-modified-since-answers-304-until-the-object-is-rewritten` | `5861b92` | ported | `S3/HeadObjectIfModifiedSinceAnswers304UntilTheObjectIsRewritten.cs` |
 | `s3.head-object-metadata` | `4df2823` | ported | `S3/HeadObjectMetadata.cs` |
 | `s3.head-object-missing-key-answers-forbidden-without-list-bucket-rejected` | `5861b92` | ported | `S3/HeadObjectMissingKeyAnswersForbiddenWithoutListBucketRejected.cs` |
+| `s3.head-object-of-a-key-with-only-an-open-multipart-upload-rejected` | `8105249` | ported | `S3/HeadObjectOfAKeyWithOnlyAnOpenMultipartUploadRejected.cs` |
 | `s3.head-object-on-delete-marker-rejected` | `4df2823` | ported | `S3/HeadObjectOnDeleteMarkerRejected.cs` |
 | `s3.head-object-response-names-amazons3-as-its-server` | `f50b34c` | ported | `S3/HeadObjectResponseNamesAmazons3AsItsServer.cs` |
 | `s3.identity-policy-s3-prefix-condition-scopes-listbucket-and-getobject-to-a-home-prefix` | `4df2823` | not ported | IAM roles and role assumption |
@@ -3933,6 +4220,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.intelligent-tiering-and-filter-empty-tag-key-rejected` | `5861b92` | ported | `S3/IntelligentTieringAndFilterEmptyTagKeyRejected.cs` |
 | `s3.intelligent-tiering-unknown-access-tier-rejected-and-not-stored` | `5861b92` | ported | `S3/IntelligentTieringUnknownAccessTierRejectedAndNotStored.cs` |
 | `s3.last-modified-whole-second-precision-agrees-and-advances` | `abd0811` | ported | `S3/LastModifiedWholeSecondPrecisionAgreesAndAdvances.cs` |
+| `s3.legal-hold-put-with-a-sha256-of-another-document-rejected` | `8105249` | ported | `S3/LegalHoldPutWithASha256OfAnotherDocumentRejected.cs` |
 | `s3.legal-hold-read-through-a-delete-marker-rejected` | `f50b34c` | ported | `S3/LegalHoldReadThroughADeleteMarkerRejected.cs` |
 | `s3.legal-hold-set-at-upload-stays-on-its-own-version` | `5861b92` | ported | `S3/LegalHoldSetAtUploadStaysOnItsOwnVersion.cs` |
 | `s3.lifecycle-abort-incomplete-multipart` | `4df2823` | ported | `S3/LifecycleAbortIncompleteMultipart.cs` |
@@ -3948,6 +4236,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.lifecycle-expiration-date-not-in-iso-8601-form-rejected` | `5861b92` | ported | `S3/LifecycleExpirationDateNotInIso8601FormRejected.cs` |
 | `s3.lifecycle-expiration-date-not-iso8601-rejected` | `5861b92` | ported | `S3/LifecycleExpirationDateNotIso8601Rejected.cs` |
 | `s3.lifecycle-expiration-days-with-expired-delete-marker-rejected` | `5861b92` | ported | `S3/LifecycleExpirationDaysWithExpiredDeleteMarkerRejected.cs` |
+| `s3.lifecycle-expiration-empty-days-element-rejected` | `8105249` | ported | `S3/LifecycleExpirationEmptyDaysElementRejected.cs` |
 | `s3.lifecycle-expiration-naming-both-date-and-days-rejected` | `5861b92` | ported | `S3/LifecycleExpirationNamingBothDateAndDaysRejected.cs` |
 | `s3.lifecycle-expiration-not-after-last-transition-in-one-rule-rejected` | `5861b92` | ported | `S3/LifecycleExpirationNotAfterLastTransitionInOneRuleRejected.cs` |
 | `s3.lifecycle-expiration-ttl` | `4df2823` | ported | `S3/LifecycleExpirationTtl.cs` |
@@ -4041,10 +4330,12 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.mbes-version-purge-loop-leaves-no-versions-or-markers` | `5861b92` | ported | `S3/MbesVersionPurgeLoopLeavesNoVersionsOrMarkers.cs` |
 | `s3.mbes-versioning-status-disabled-is-rejected` | `5861b92` | ported | `S3/MbesVersioningStatusDisabledIsRejected.cs` |
 | `s3.mbes-versionless-delete-of-a-missing-key-still-writes-a-marker` | `5861b92` | ported | `S3/MbesVersionlessDeleteOfAMissingKeyStillWritesAMarker.cs` |
+| `s3.md5-part-copy-upload-completion-naming-another-md5-rejected` | `8105249` | ported | `S3/Md5PartCopyUploadCompletionNamingAnotherMd5Rejected.cs` |
 | `s3.metadata-annotation-table-enable-without-role-rejected` | `5861b92` | ported | `S3/MetadataAnnotationTableEnableWithoutRoleRejected.cs` |
 | `s3.metadata-annotation-table-update-unknown-state-rejected` | `5861b92` | ported | `S3/MetadataAnnotationTableUpdateUnknownStateRejected.cs` |
 | `s3.metadata-configuration-journal-result-carries-no-configuration-state` | `5861b92` | not ported | S3 Tables |
 | `s3.metadata-configuration-unlisted-checksum-algorithm-hint-ignored` | `5861b92` | ported | `S3/MetadataConfigurationUnlistedChecksumAlgorithmHintIgnored.cs` |
+| `s3.metadata-directive-condition-denies-replace-copies-rejected` | `8105249` | ported | `S3/MetadataDirectiveConditionDeniesReplaceCopiesRejected.cs` |
 | `s3.metadata-inventory-table-enabled-without-encryption-is-sse-s3` | `5861b92` | not ported | S3 Tables |
 | `s3.metadata-inventory-table-state-outside-enabled-disabled-rejected` | `5861b92` | ported | `S3/MetadataInventoryTableStateOutsideEnabledDisabledRejected.cs` |
 | `s3.metadata-journal-expiration-disabled-with-days-rejected` | `5861b92` | ported | `S3/MetadataJournalExpirationDisabledWithDaysRejected.cs` |
@@ -4082,6 +4373,8 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.multipart-upload-complete` | `4df2823` | ported | `S3/MultipartUploadComplete.cs` |
 | `s3.multipart-upload-complete-wrong-part-order-rejected` | `4df2823` | ported | `S3/MultipartUploadCompleteWrongPartOrderRejected.cs` |
 | `s3.multipart-upload-concurrent-part-overwrite` | `4df2823` | ported | `S3/MultipartUploadConcurrentPartOverwrite.cs` |
+| `s3.multipart-upload-event-hold-carries-to-the-completed-object` | `8105249` | ported | `S3/MultipartUploadEventHoldCarriesToTheCompletedObject.cs` |
+| `s3.multipart-upload-event-hold-without-a-mode-rejected` | `8105249` | ported | `S3/MultipartUploadEventHoldWithoutAModeRejected.cs` |
 | `s3.multipart-upload-legal-hold-header-without-object-lock-rejected` | `5861b92` | ported | `S3/MultipartUploadLegalHoldHeaderWithoutObjectLockRejected.cs` |
 | `s3.multipart-upload-part-invalid-number-rejected` | `4df2823` | ported | `S3/MultipartUploadPartInvalidNumberRejected.cs` |
 | `s3.multipart-upload-under-rsa-kms-key-rejected-at-create` | `f50b34c` | not ported | KMS keys |
@@ -4130,6 +4423,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.object-legal-hold-read-in-a-missing-bucket-rejected` | `f50b34c` | ported | `S3/ObjectLegalHoldReadInAMissingBucketRejected.cs` |
 | `s3.object-legal-hold-requires-object-lock-rejected` | `4df2823` | ported | `S3/ObjectLegalHoldRequiresObjectLockRejected.cs` |
 | `s3.object-legal-hold-roundtrip` | `4df2823` | ported | `S3/ObjectLegalHoldRoundtrip.cs` |
+| `s3.object-lock-configuration-put-with-a-wrong-sha1-rejected-and-no-default-applies` | `8105249` | ported | `S3/ObjectLockConfigurationPutWithAWrongSha1RejectedAndNoDefaultApplies.cs` |
 | `s3.object-lock-configuration-read-of-an-absent-bucket-rejected` | `f50b34c` | ported | `S3/ObjectLockConfigurationReadOfAnAbsentBucketRejected.cs` |
 | `s3.object-lock-configuration-roundtrip` | `4df2823` | ported | `S3/ObjectLockConfigurationRoundtrip.cs` |
 | `s3.object-lock-configuration-without-rule-clears-default-retention` | `5861b92` | ported | `S3/ObjectLockConfigurationWithoutRuleClearsDefaultRetention.cs` |
@@ -4154,6 +4448,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.object-retention-is-scoped-to-the-version-it-was-put-on` | `5861b92` | ported | `S3/ObjectRetentionIsScopedToTheVersionItWasPutOn.cs` |
 | `s3.object-retention-lifecycle` | `4df2823` | ported | `S3/ObjectRetentionLifecycle.cs` |
 | `s3.object-retention-mode-outside-enum-rejected` | `5861b92` | ported | `S3/ObjectRetentionModeOutsideEnumRejected.cs` |
+| `s3.object-retention-put-with-a-crc32-of-other-bytes-rejected` | `8105249` | ported | `S3/ObjectRetentionPutWithACrc32OfOtherBytesRejected.cs` |
 | `s3.object-retention-roundtrip` | `4df2823` | ported | `S3/ObjectRetentionRoundtrip.cs` |
 | `s3.object-retention-shorten-governance-without-bypass-rejected` | `4df2823` | ported | `S3/ObjectRetentionShortenGovernanceWithoutBypassRejected.cs` |
 | `s3.object-retention-until-date-enforces-window` | `4df2823` | ported | `S3/ObjectRetentionUntilDateEnforcesWindow.cs` |
@@ -4166,6 +4461,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.object-tagging-delete` | `4df2823` | ported | `S3/ObjectTaggingDelete.cs` |
 | `s3.object-tagging-exceeds-limit-rejected` | `4df2823` | ported | `S3/ObjectTaggingExceedsLimitRejected.cs` |
 | `s3.object-tagging-roundtrip` | `4df2823` | ported | `S3/ObjectTaggingRoundtrip.cs` |
+| `s3.object-tags-do-not-satisfy-a-bucket-resource-tag-condition-get-denied` | `8105249` | not ported | IAM roles, users and identity policies |
 | `s3.object-torrent-retrieval` | `4df2823` | ported | `S3/ObjectTorrentRetrieval.cs` |
 | `s3.object-user-metadata-keys-lowercased` | `4df2823` | ported | `S3/ObjectUserMetadataKeysLowercased.cs` |
 | `s3.object-writer-copy-with-exec-read-canned-acl-adds-one-read-grant` | `f50b34c` | ported | `S3/ObjectWriterCopyWithExecReadCannedAclAddsOneReadGrant.cs` |
@@ -4210,6 +4506,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.part-number-reads-of-a-sparsely-numbered-multipart-object` | `5861b92` | ported | `S3/PartNumberReadsOfASparselyNumberedMultipartObject.cs` |
 | `s3.post-form-fields-before-the-file-over-20-kb-rejected` | `5861b92` | ported | `S3/PostFormFieldsBeforeTheFileOver20KbRejected.cs` |
 | `s3.post-form-with-two-file-parts-rejected` | `5861b92` | ported | `S3/PostFormWithTwoFilePartsRejected.cs` |
+| `s3.post-object-cache-control-and-disposition-fields-are-served-on-get` | `8105249` | ported | `S3/PostObjectCacheControlAndDispositionFieldsAreServedOnGet.cs` |
 | `s3.post-object-content-length-range-maximum-stored-one-byte-over-rejected` | `f50b34c` | ported | `S3/PostObjectContentLengthRangeMaximumStoredOneByteOverRejected.cs` |
 | `s3.post-object-eq-metadata-condition-mismatch-rejected` | `f50b34c` | ported | `S3/PostObjectEqMetadataConditionMismatchRejected.cs` |
 | `s3.post-object-file-one-byte-under-the-policy-minimum-rejected` | `5861b92` | ported | `S3/PostObjectFileOneByteUnderThePolicyMinimumRejected.cs` |
@@ -4219,12 +4516,17 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.post-object-form-without-or-with-two-files-rejected` | `5861b92` | ported | `S3/PostObjectFormWithoutOrWithTwoFilesRejected.cs` |
 | `s3.post-object-rejects-wrong-key-and-stripped-algorithm` | `5861b92` | known gap: Other | `S3/PostObjectRejectsWrongKeyAndStrippedAlgorithm.cs` |
 | `s3.post-object-requires-valid-policy-signature` | `5861b92` | ported | `S3/PostObjectRequiresValidPolicySignature.cs` |
+| `s3.post-object-server-side-encryption-field-outside-enum-rejected` | `8105249` | ported | `S3/PostObjectServerSideEncryptionFieldOutsideEnumRejected.cs` |
+| `s3.post-object-sha256-checksum-field-mismatch-rejected` | `8105249` | ported | `S3/PostObjectSha256ChecksumFieldMismatchRejected.cs` |
+| `s3.post-object-storage-class-field-outside-enum-rejected` | `8105249` | ported | `S3/PostObjectStorageClassFieldOutsideEnumRejected.cs` |
 | `s3.post-object-success-action-redirect-appends-bucket-key-and-etag` | `f50b34c` | ported | `S3/PostObjectSuccessActionRedirectAppendsBucketKeyAndEtag.cs` |
 | `s3.post-object-success-action-status-200-or-unlisted-value-selects-the-empty-reply` | `f50b34c` | ported | `S3/PostObjectSuccessActionStatus200OrUnlistedValueSelectsTheEmptyReply.cs` |
 | `s3.post-object-url-encoded-form-rejected-and-stores-nothing` | `5861b92` | ported | `S3/PostObjectUrlEncodedFormRejectedAndStoresNothing.cs` |
+| `s3.post-object-website-redirect-location-field-without-prefix-rejected` | `8105249` | ported | `S3/PostObjectWebsiteRedirectLocationFieldWithoutPrefixRejected.cs` |
 | `s3.post-object-with-valid-policy-stores-the-object` | `5861b92` | ported | `S3/PostObjectWithValidPolicyStoresTheObject.cs` |
 | `s3.post-object-without-x-amz-date-rejected` | `5861b92` | ported | `S3/PostObjectWithoutXAmzDateRejected.cs` |
 | `s3.post-object-x-ignore-field-is-not-stored` | `5861b92` | ported | `S3/PostObjectXIgnoreFieldIsNotStored.cs` |
+| `s3.post-upload-tagging-field-that-is-not-tagging-xml-rejected-and-stores-nothing` | `8105249` | ported | `S3/PostUploadTaggingFieldThatIsNotTaggingXmlRejectedAndStoresNothing.cs` |
 | `s3.prefix-and-delimiter-list-second-level-subdirectories` | `5861b92` | ported | `S3/PrefixAndDelimiterListSecondLevelSubdirectories.cs` |
 | `s3.presigned-get` | `4df2823` | ported | `S3/PresignedGet.cs` |
 | `s3.presigned-get-of-a-delete-marker-version-rejected-while-the-data-version-url-serves` | `5861b92` | ported | `S3/PresignedGetOfADeleteMarkerVersionRejectedWhileTheDataVersionUrlServes.cs` |
@@ -4235,10 +4537,14 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.presigned-put` | `4df2823` | ported | `S3/PresignedPut.cs` |
 | `s3.presigned-put-content-md5-mismatch-rejected-keeps-the-stored-object` | `5861b92` | ported | `S3/PresignedPutContentMd5MismatchRejectedKeepsTheStoredObject.cs` |
 | `s3.presigned-put-requires-every-signed-header-and-refuses-an-over-week-expiry` | `4df2823` | ported | `S3/PresignedPutRequiresEverySignedHeaderAndRefusesAnOverWeekExpiry.cs` |
+| `s3.presigned-put-signed-if-none-match-over-a-live-key-rejected-then-plain-url-replaces-it` | `8105249` | ported | `S3/PresignedPutSignedIfNoneMatchOverALiveKeyRejectedThenPlainUrlReplacesIt.cs` |
 | `s3.presigned-put-with-a-content-type-other-than-the-signed-one-rejected-and-keeps-the-version` | `f50b34c` | ported | `S3/PresignedPutWithAContentTypeOtherThanTheSignedOneRejectedAndKeepsTheVersion.cs` |
 | `s3.presigned-upload-part-urls-assemble-a-multipart-object-read-by-presigned-ranged-get` | `4df2823` | ported | `S3/PresignedUploadPartUrlsAssembleAMultipartObjectReadByPresignedRangedGet.cs` |
 | `s3.presigned-url-signed-for-host-only-refuses-unsigned-x-amz-headers` | `f50b34c` | ported | `S3/PresignedUrlSignedForHostOnlyRefusesUnsignedXAmzHeaders.cs` |
 | `s3.presigned-urls-ignore-unsigned-browser-headers-tampered-signature-rejected` | `f50b34c` | ported | `S3/PresignedUrlsIgnoreUnsignedBrowserHeadersTamperedSignatureRejected.cs` |
+| `s3.private-bucket-website-404-routing-rule-never-fires-as-missing-keys-are-denied` | `8105249` | ported | `S3/PrivateBucketWebsite404RoutingRuleNeverFiresAsMissingKeysAreDenied.cs` |
+| `s3.private-bucket-website-endpoint-denies-then-reports-no-configuration-after-delete` | `8105249` | ported | `S3/PrivateBucketWebsiteEndpointDeniesThenReportsNoConfigurationAfterDelete.cs` |
+| `s3.private-bucket-website-prefix-routing-rule-redirects-without-granting-read` | `8105249` | ported | `S3/PrivateBucketWebsitePrefixRoutingRuleRedirectsWithoutGrantingRead.cs` |
 | `s3.public-access-block` | `4df2823` | ported | `S3/PublicAccessBlock.cs` |
 | `s3.public-access-block-blocks-public-acl` | `4df2823` | ported | `S3/PublicAccessBlockBlocksPublicAcl.cs` |
 | `s3.public-access-block-rejects-public-policy` | `4df2823` | ported | `S3/PublicAccessBlockRejectsPublicPolicy.cs` |
@@ -4282,9 +4588,13 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.put-object-annotation-on-sse-c-object-rejected` | `5861b92` | ported | `S3/PutObjectAnnotationOnSseCObjectRejected.cs` |
 | `s3.put-object-append-across-bucket-encryption-change-rejected` | `5861b92` | ported | `S3/PutObjectAppendAcrossBucketEncryptionChangeRejected.cs` |
 | `s3.put-object-append-conditional-offset-contention` | `abd0811` | ported | `S3/PutObjectAppendConditionalOffsetContention.cs` |
+| `s3.put-object-append-with-an-empty-body-rejected` | `8105249` | ported | `S3/PutObjectAppendWithAnEmptyBodyRejected.cs` |
+| `s3.put-object-append-with-user-metadata-to-an-existing-object-rejected` | `8105249` | ported | `S3/PutObjectAppendWithUserMetadataToAnExistingObjectRejected.cs` |
 | `s3.put-object-append-write-offset-rejected` | `abd0811` | ported | `S3/PutObjectAppendWriteOffsetRejected.cs` |
 | `s3.put-object-bad-content-md5-rejected` | `4df2823` | ported | `S3/PutObjectBadContentMd5Rejected.cs` |
 | `s3.put-object-body-altered-after-signing-rejected-and-nothing-stored` | `5861b92` | ported | `S3/PutObjectBodyAlteredAfterSigningRejectedAndNothingStored.cs` |
+| `s3.put-object-bucket-key-header-off-leaves-the-bucket-default-on` | `8105249` | ported | `S3/PutObjectBucketKeyHeaderOffLeavesTheBucketDefaultOn.cs` |
+| `s3.put-object-bucket-key-header-on-leaves-the-bucket-default-off` | `8105249` | ported | `S3/PutObjectBucketKeyHeaderOnLeavesTheBucketDefaultOff.cs` |
 | `s3.put-object-conditional-write-optimistic-lock` | `4df2823` | ported | `S3/PutObjectConditionalWriteOptimisticLock.cs` |
 | `s3.put-object-crc32c-algorithm-stores-the-castagnoli-digest-of-the-body` | `f50b34c` | ported | `S3/PutObjectCrc32cAlgorithmStoresTheCastagnoliDigestOfTheBody.cs` |
 | `s3.put-object-customer-key-with-server-side-encryption-header-rejected` | `5861b92` | ported | `S3/PutObjectCustomerKeyWithServerSideEncryptionHeaderRejected.cs` |
@@ -4292,8 +4602,11 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.put-object-encoded-word-metadata-spellings-read-back-as-one-value` | `5861b92` | ported | `S3/PutObjectEncodedWordMetadataSpellingsReadBackAsOneValue.cs` |
 | `s3.put-object-encryption-type-mismatch` | `4df2823` | ported | `S3/PutObjectEncryptionTypeMismatch.cs` |
 | `s3.put-object-encryption-type-mismatch-rejected` | `abd0811` | ported | `S3/PutObjectEncryptionTypeMismatchRejected.cs` |
+| `s3.put-object-etag-follows-content-not-metadata` | `8105249` | ported | `S3/PutObjectEtagFollowsContentNotMetadata.cs` |
+| `s3.put-object-event-hold-with-days-and-years-rejected` | `8105249` | ported | `S3/PutObjectEventHoldWithDaysAndYearsRejected.cs` |
 | `s3.put-object-if-match-conditional` | `4df2823` | ported | `S3/PutObjectIfMatchConditional.cs` |
 | `s3.put-object-if-match-matches-an-etag-restored-by-rewriting-identical-bytes` | `4df2823` | ported | `S3/PutObjectIfMatchMatchesAnEtagRestoredByRewritingIdenticalBytes.cs` |
+| `s3.put-object-if-match-on-an-etag-replaced-by-new-content-rejected` | `8105249` | ported | `S3/PutObjectIfMatchOnAnEtagReplacedByNewContentRejected.cs` |
 | `s3.put-object-if-match-refuses-a-composite-etag-replaced-by-another-multipart-upload` | `4df2823` | ported | `S3/PutObjectIfMatchRefusesACompositeEtagReplacedByAnotherMultipartUpload.cs` |
 | `s3.put-object-if-match-takes-a-multipart-etag-and-refuses-it-once-stale` | `4df2823` | ported | `S3/PutObjectIfMatchTakesAMultipartEtagAndRefusesItOnceStale.cs` |
 | `s3.put-object-if-none-match-precondition` | `4df2823` | ported | `S3/PutObjectIfNoneMatchPrecondition.cs` |
@@ -4308,6 +4621,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.put-object-lock-retention-without-an-integrity-checksum-rejected` | `5861b92` | ported | `S3/PutObjectLockRetentionWithoutAnIntegrityChecksumRejected.cs` |
 | `s3.put-object-md5-checksum-is-served-back-and-equals-the-etag-digest` | `5861b92` | ported | `S3/PutObjectMd5ChecksumIsServedBackAndEqualsTheEtagDigest.cs` |
 | `s3.put-object-metadata-exceeding-two-kib-rejected` | `abd0811` | ported | `S3/PutObjectMetadataExceedingTwoKibRejected.cs` |
+| `s3.put-object-overwrite-replaces-the-object-acl` | `8105249` | ported | `S3/PutObjectOverwriteReplacesTheObjectAcl.cs` |
 | `s3.put-object-policy-requires-if-none-match-header` | `4df2823` | ported | `S3/PutObjectPolicyRequiresIfNoneMatchHeader.cs` |
 | `s3.put-object-precomputed-crc64nvme-is-stored-and-served-back` | `5861b92` | ported | `S3/PutObjectPrecomputedCrc64nvmeIsStoredAndServedBack.cs` |
 | `s3.put-object-retain-until-date-in-the-past-rejected` | `5861b92` | ported | `S3/PutObjectRetainUntilDateInThePastRejected.cs` |
@@ -4334,6 +4648,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.put-object-with-a-wrong-md5-checksum-rejected-and-the-stored-object-kept` | `5861b92` | ported | `S3/PutObjectWithAWrongMd5ChecksumRejectedAndTheStoredObjectKept.cs` |
 | `s3.put-object-with-a-wrong-xxhash3-checksum-rejected` | `5861b92` | ported | `S3/PutObjectWithAWrongXxhash3ChecksumRejected.cs` |
 | `s3.put-object-with-only-one-lock-retention-header-rejected` | `5861b92` | ported | `S3/PutObjectWithOnlyOneLockRetentionHeaderRejected.cs` |
+| `s3.put-object-without-a-checksum-into-a-default-retention-bucket-rejected` | `8105249` | ported | `S3/PutObjectWithoutAChecksumIntoADefaultRetentionBucketRejected.cs` |
 | `s3.put-object-xxhash128-checksum-is-stored-and-served-back` | `5861b92` | ported | `S3/PutObjectXxhash128ChecksumIsStoredAndServedBack.cs` |
 | `s3.put-object-xxhash64-checksum-is-stored-and-returned-on-every-read` | `5861b92` | ported | `S3/PutObjectXxhash64ChecksumIsStoredAndReturnedOnEveryRead.cs` |
 | `s3.queue-notification-padded-event-name-and-empty-filter-rules-rejected` | `f50b34c` | ported | `S3/QueueNotificationPaddedEventNameAndEmptyFilterRulesRejected.cs` |
@@ -4351,6 +4666,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.recreated-bucket-name-carries-nothing-from-the-deleted-bucket` | `5861b92` | ported | `S3/RecreatedBucketNameCarriesNothingFromTheDeletedBucket.cs` |
 | `s3.recreated-bucket-name-inherits-nothing-from-the-deleted-bucket` | `5861b92` | ported | `S3/RecreatedBucketNameInheritsNothingFromTheDeletedBucket.cs` |
 | `s3.recreated-bucket-version-id-from-the-deleted-bucket-rejected` | `5861b92` | ported | `S3/RecreatedBucketVersionIdFromTheDeletedBucketRejected.cs` |
+| `s3.refused-chunked-overwrite-leaves-the-previous-object-whole` | `8105249` | ported | `S3/RefusedChunkedOverwriteLeavesThePreviousObjectWhole.cs` |
 | `s3.rename-object-concurrent-idempotency` | `abd0811` | ported | `S3/RenameObjectConcurrentIdempotency.cs` |
 | `s3.rename-object-destination-exists-rejected` | `abd0811` | ported | `S3/RenameObjectDestinationExistsRejected.cs` |
 | `s3.rename-object-idempotency-mismatch` | `abd0811` | ported | `S3/RenameObjectIdempotencyMismatch.cs` |
@@ -4390,6 +4706,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.replication-prefix-filter-matches-keys-by-leading-characters-not-folders` | `5861b92` | ported | `S3/ReplicationPrefixFilterMatchesKeysByLeadingCharactersNotFolders.cs` |
 | `s3.replication-prefix-rules-route-each-object-by-its-filter-whatever-the-priority` | `5861b92` | known gap: EmulatorBudget | `S3/ReplicationPrefixRulesRouteEachObjectByItsFilterWhateverThePriority.cs` |
 | `s3.replication-replica-modifications-status-outside-enum-rejected` | `5861b92` | ported | `S3/ReplicationReplicaModificationsStatusOutsideEnumRejected.cs` |
+| `s3.replication-rtc-empty-duration-containers-rejected-as-malformed` | `8105249` | ported | `S3/ReplicationRtcEmptyDurationContainersRejectedAsMalformed.cs` |
 | `s3.replication-rule-copies-only-writes-made-after-it-is-enabled` | `5861b92` | ported | `S3/ReplicationRuleCopiesOnlyWritesMadeAfterItIsEnabled.cs` |
 | `s3.replication-rule-empty-tag-key-rejected` | `5861b92` | ported | `S3/ReplicationRuleEmptyTagKeyRejected.cs` |
 | `s3.replication-rule-id-with-non-ascii-characters-rejected` | `5861b92` | ported | `S3/ReplicationRuleIdWithNonAsciiCharactersRejected.cs` |
@@ -4408,13 +4725,16 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.replication-time-enabled-with-metrics-disabled-rejected` | `5861b92` | ported | `S3/ReplicationTimeEnabledWithMetricsDisabledRejected.cs` |
 | `s3.replication-time-minutes-other-than-fifteen-rejected` | `5861b92` | ported | `S3/ReplicationTimeMinutesOtherThanFifteenRejected.cs` |
 | `s3.replication-time-of-sixteen-minutes-rejected` | `5861b92` | ported | `S3/ReplicationTimeOfSixteenMinutesRejected.cs` |
+| `s3.replication-time-value-without-minutes-rejected` | `8105249` | ported | `S3/ReplicationTimeValueWithoutMinutesRejected.cs` |
 | `s3.replication-time-without-minutes-rejected` | `5861b92` | ported | `S3/ReplicationTimeWithoutMinutesRejected.cs` |
 | `s3.replication-time-without-status-rejected` | `5861b92` | ported | `S3/ReplicationTimeWithoutStatusRejected.cs` |
 | `s3.replication-v1-overlapping-rule-prefixes-rejected` | `5861b92` | ported | `S3/ReplicationV1OverlappingRulePrefixesRejected.cs` |
 | `s3.replication-v1-prefix-rule-replicates-objects-and-user-delete-markers` | `5861b92` | ported | `S3/ReplicationV1PrefixRuleReplicatesObjectsAndUserDeleteMarkers.cs` |
 | `s3.replication-v1-rules-with-overlapping-prefixes-rejected` | `5861b92` | ported | `S3/ReplicationV1RulesWithOverlappingPrefixesRejected.cs` |
 | `s3.replication-withholds-sse-kms-objects-until-kms-selection-enabled` | `f50b34c` | not ported | KMS keys |
+| `s3.request-object-tag-condition-denies-tagged-upload-rejected` | `8105249` | ported | `S3/RequestObjectTagConditionDeniesTaggedUploadRejected.cs` |
 | `s3.requester-pays-enforcement` | `4df2823` | ported | `S3/RequesterPaysEnforcement.cs` |
+| `s3.resource-tag-scoped-put-object-into-a-bucket-tagged-otherwise-rejected-and-nothing-written` | `8105249` | not ported | IAM roles, users and identity policies |
 | `s3.restore-archived-object-active-tier-error` | `4df2823` | ported | `S3/RestoreArchivedObjectActiveTierError.cs` |
 | `s3.restore-job-tier-outside-the-enum-rejected-while-expedited-restores` | `5861b92` | known gap: EmulatorBudget | `S3/RestoreJobTierOutsideTheEnumRejectedWhileExpeditedRestores.cs` |
 | `s3.restore-object-archive-without-days-rejected` | `5861b92` | ported | `S3/RestoreObjectArchiveWithoutDaysRejected.cs` |
@@ -4432,6 +4752,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.restore-object-ttl-expiry-reverts` | `4df2823` | ported | `S3/RestoreObjectTtlExpiryReverts.cs` |
 | `s3.restore-object-with-a-mismatched-md5-checksum-rejected` | `5861b92` | ported | `S3/RestoreObjectWithAMismatchedMd5ChecksumRejected.cs` |
 | `s3.restore-object-without-a-tier-runs-at-the-standard-tier` | `5861b92` | ported | `S3/RestoreObjectWithoutATierRunsAtTheStandardTier.cs` |
+| `s3.restore-object-without-an-integrity-header-is-accepted` | `8105249` | ported | `S3/RestoreObjectWithoutAnIntegrityHeaderIsAccepted.cs` |
 | `s3.restore-object-wrong-crc64nvme-rejected-and-no-restore-starts` | `5861b92` | ported | `S3/RestoreObjectWrongCrc64nvmeRejectedAndNoRestoreStarts.cs` |
 | `s3.restore-object-wrong-xxhash128-rejected-and-the-true-digest-starts-a-restore` | `f50b34c` | ported | `S3/RestoreObjectWrongXxhash128RejectedAndTheTrueDigestStartsARestore.cs` |
 | `s3.restore-object-xxhash64-mismatch-rejected-and-matching-digest-starts-restore` | `f50b34c` | ported | `S3/RestoreObjectXxhash64MismatchRejectedAndMatchingDigestStartsRestore.cs` |
@@ -4929,6 +5250,9 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.server-access-log-partitioned-key-format-round-trips-through-each-form` | `5861b92` | ported | `S3/ServerAccessLogPartitionedKeyFormatRoundTripsThroughEachForm.cs` |
 | `s3.server-access-log-target-on-directory-bucket-rejected` | `5861b92` | ported | `S3/ServerAccessLogTargetOnDirectoryBucketRejected.cs` |
 | `s3.session-put-object-encryption-override-rejected` | `5861b92` | ported | `S3/SessionPutObjectEncryptionOverrideRejected.cs` |
+| `s3.sha512-completion-with-a-composite-of-misordered-part-digests-rejected` | `8105249` | ported | `S3/Sha512CompletionWithACompositeOfMisorderedPartDigestsRejected.cs` |
+| `s3.sha512-part-copy-upload-completion-without-a-part-digest-rejected` | `8105249` | ported | `S3/Sha512PartCopyUploadCompletionWithoutAPartDigestRejected.cs` |
+| `s3.sha512-upload-built-by-part-copy-completes-to-the-composite-of-its-range-digests` | `8105249` | ported | `S3/Sha512UploadBuiltByPartCopyCompletesToTheCompositeOfItsRangeDigests.cs` |
 | `s3.shared-prefix-rules-with-disjoint-suffixes-route-each-key-to-its-own-queue` | `5861b92` | ported | `S3/SharedPrefixRulesWithDisjointSuffixesRouteEachKeyToItsOwnQueue.cs` |
 | `s3.signed-header-value-interior-tab-is-folded-for-signing-and-stored` | `5861b92` | ported | `S3/SignedHeaderValueInteriorTabIsFoldedForSigningAndStored.cs` |
 | `s3.signed-iso-8859-1-header-bytes-are-signed-as-sent-and-stored` | `5861b92` | ported | `S3/SignedIso88591HeaderBytesAreSignedAsSentAndStored.cs` |
@@ -4960,8 +5284,13 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.sseinv-unknown-sse-algorithm-rejected` | `5861b92` | ported | `S3/SseinvUnknownSseAlgorithmRejected.cs` |
 | `s3.ssl-deny-bucket-policy-plain-http-head-refusal-carries-no-body` | `5861b92` | known gap: SecureTransport | `S3/SslDenyBucketPolicyPlainHttpHeadRefusalCarriesNoBody.cs` |
 | `s3.start-after-a-common-prefix-skips-the-whole-subdirectory` | `5861b92` | ported | `S3/StartAfterACommonPrefixSkipsTheWholeSubdirectory.cs` |
+| `s3.storage-class-condition-denies-archive-class-writes-rejected` | `8105249` | ported | `S3/StorageClassConditionDeniesArchiveClassWritesRejected.cs` |
 | `s3.storage-class-reduced-redundancy` | `4df2823` | ported | `S3/StorageClassReducedRedundancy.cs` |
 | `s3.storage-class-standard` | `4df2823` | ported | `S3/StorageClassStandard.cs` |
+| `s3.streaming-put-keeps-only-the-codings-after-aws-chunked` | `8105249` | ported | `S3/StreamingPutKeepsOnlyTheCodingsAfterAwsChunked.cs` |
+| `s3.streaming-put-non-final-chunk-under-8192-bytes-rejected` | `8105249` | ported | `S3/StreamingPutNonFinalChunkUnder8192BytesRejected.cs` |
+| `s3.streaming-put-short-chunk-outranks-a-wrong-decoded-length` | `8105249` | ported | `S3/StreamingPutShortChunkOutranksAWrongDecodedLength.cs` |
+| `s3.streaming-put-without-aws-chunked-content-encoding` | `8105249` | ported | `S3/StreamingPutWithoutAwsChunkedContentEncoding.cs` |
 | `s3.suffix-filters-sharing-only-a-final-character-coexist-and-route-apart` | `5861b92` | ported | `S3/SuffixFiltersSharingOnlyAFinalCharacterCoexistAndRouteApart.cs` |
 | `s3.topic-notification-without-event-types-rejected` | `5861b92` | ported | `S3/TopicNotificationWithoutEventTypesRejected.cs` |
 | `s3.undelimited-listing-is-flat-and-omits-common-prefixes` | `5861b92` | ported | `S3/UndelimitedListingIsFlatAndOmitsCommonPrefixes.cs` |
@@ -5002,7 +5331,10 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.upload-part-copy-from-an-unrestored-glacier-source-rejected` | `f50b34c` | ported | `S3/UploadPartCopyFromAnUnrestoredGlacierSourceRejected.cs` |
 | `s3.upload-part-copy-if-none-match-false-beside-true-if-modified-since-rejected` | `5861b92` | ported | `S3/UploadPartCopyIfNoneMatchFalseBesideTrueIfModifiedSinceRejected.cs` |
 | `s3.upload-part-copy-ignores-range-header-and-copies-whole-source` | `5861b92` | ported | `S3/UploadPartCopyIgnoresRangeHeaderAndCopiesWholeSource.cs` |
+| `s3.upload-part-copy-into-a-crc32c-upload-records-each-copied-ranges-crc32c-in-the-object-parts` | `8105249` | ported | `S3/UploadPartCopyIntoACrc32cUploadRecordsEachCopiedRangesCrc32cInTheObjectParts.cs` |
+| `s3.upload-part-copy-into-a-crc64nvme-full-object-upload-completes-to-the-copied-bytes-checksum` | `8105249` | ported | `S3/UploadPartCopyIntoACrc64nvmeFullObjectUploadCompletesToTheCopiedBytesChecksum.cs` |
 | `s3.upload-part-copy-into-a-sha256-upload-stores-each-copied-ranges-digest` | `f50b34c` | ported | `S3/UploadPartCopyIntoASha256UploadStoresEachCopiedRangesDigest.cs` |
+| `s3.upload-part-copy-into-an-xxhash64-upload-digests-only-the-copied-range` | `8105249` | ported | `S3/UploadPartCopyIntoAnXxhash64UploadDigestsOnlyTheCopiedRange.cs` |
 | `s3.upload-part-copy-leaves-the-completed-object-without-source-annotations` | `5861b92` | ported | `S3/UploadPartCopyLeavesTheCompletedObjectWithoutSourceAnnotations.cs` |
 | `s3.upload-part-copy-of-an-annotated-object-completes-without-its-annotations` | `5861b92` | ported | `S3/UploadPartCopyOfAnAnnotatedObjectCompletesWithoutItsAnnotations.cs` |
 | `s3.upload-part-copy-part-number-over-ten-thousand-rejected` | `5861b92` | ported | `S3/UploadPartCopyPartNumberOverTenThousandRejected.cs` |
@@ -5026,20 +5358,27 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.upload-part-xxhash128-part-digests-are-stored-and-compose-the-object-checksum` | `f50b34c` | ported | `S3/UploadPartXxhash128PartDigestsAreStoredAndComposeTheObjectChecksum.cs` |
 | `s3.upload-part-xxhash3-part-checksums-compose-the-object-checksum` | `5861b92` | ported | `S3/UploadPartXxhash3PartChecksumsComposeTheObjectChecksum.cs` |
 | `s3.version-delete-removes-annotations-delete-marker-keeps-them` | `5861b92` | ported | `S3/VersionDeleteRemovesAnnotationsDeleteMarkerKeepsThem.cs` |
+| `s3.version-id-condition-denies-reads-of-one-version-rejected` | `8105249` | ported | `S3/VersionIdConditionDeniesReadsOfOneVersionRejected.cs` |
 | `s3.versioned-bucket-delete-with-noncurrent-versions-rejected` | `5861b92` | ported | `S3/VersionedBucketDeleteWithNoncurrentVersionsRejected.cs` |
 | `s3.versioned-delete-objects-noncurrent-etag-rejected-and-adds-no-delete-marker` | `f50b34c` | ported | `S3/VersionedDeleteObjectsNoncurrentEtagRejectedAndAddsNoDeleteMarker.cs` |
+| `s3.versioned-multipart-uploads-of-one-key-current-version-is-the-later-initiated` | `8105249` | ported | `S3/VersionedMultipartUploadsOfOneKeyCurrentVersionIsTheLaterInitiated.cs` |
 | `s3.versioned-sse-s3-bucket-configuration-round-trips` | `5861b92` | ported | `S3/VersionedSseS3BucketConfigurationRoundTrips.cs` |
+| `s3.versioning-configuration-without-status-rejected-on-enabled-bucket` | `8105249` | ported | `S3/VersioningConfigurationWithoutStatusRejectedOnEnabledBucket.cs` |
+| `s3.versioning-configuration-without-status-rejected-on-unversioned-bucket` | `8105249` | ported | `S3/VersioningConfigurationWithoutStatusRejectedOnUnversionedBucket.cs` |
 | `s3.versioning-delete-marker` | `4df2823` | ported | `S3/VersioningDeleteMarker.cs` |
 | `s3.versioning-enable` | `4df2823` | ported | `S3/VersioningEnable.cs` |
 | `s3.versioning-get-specific-version` | `4df2823` | ported | `S3/VersioningGetSpecificVersion.cs` |
 | `s3.versioning-produces-version-ids` | `4df2823` | ported | `S3/VersioningProducesVersionIds.cs` |
 | `s3.versioning-suspended-null-version` | `4df2823` | ported | `S3/VersioningSuspendedNullVersion.cs` |
+| `s3.versionless-annotation-behind-a-delete-marker-rejected` | `8105249` | ported | `S3/VersionlessAnnotationBehindADeleteMarkerRejected.cs` |
 | `s3.versionless-delete-object-tagging-behind-a-delete-marker-rejected` | `5861b92` | ported | `S3/VersionlessDeleteObjectTaggingBehindADeleteMarkerRejected.cs` |
 | `s3.virtual-hosted-and-path-style-clients-agree-on-an-objects-full-lifecycle` | `abd0811` | ported | `S3/VirtualHostedAndPathStyleClientsAgreeOnAnObjectsFullLifecycle.cs` |
 | `s3.virtual-hosted-and-path-style-clients-refuse-a-nonexistent-bucket-identically` | `abd0811` | ported | `S3/VirtualHostedAndPathStyleClientsRefuseANonexistentBucketIdentically.cs` |
 | `s3.virtual-hosted-and-path-style-putobject-if-match-preconditions-agree` | `abd0811` | ported | `S3/VirtualHostedAndPathStylePutobjectIfMatchPreconditionsAgree.cs` |
+| `s3.website-endpoint-cname-in-own-zone-resolves-to-the-endpoint-addresses-and-an-unpublished-sibling-rejected-with-nxdomain` | `8105249` | not ported | Lambda functions, with IAM roles |
 | `s3.website-endpoint-serves-index-and-error-documents-and-refuses-writes` | `4df2823` | ported | `S3/WebsiteEndpointServesIndexAndErrorDocumentsAndRefusesWrites.cs` |
 | `s3.website-error-document-key-of-one-char-kept-after-empty-key-rejected` | `5861b92` | ported | `S3/WebsiteErrorDocumentKeyOfOneCharKeptAfterEmptyKeyRejected.cs` |
+| `s3.write-offset-append-on-a-general-purpose-bucket-rejected-and-object-kept` | `8105249` | ported | `S3/WriteOffsetAppendOnAGeneralPurposeBucketRejectedAndObjectKept.cs` |
 
 ## behavioral/s3__sqs
 
@@ -5133,6 +5472,12 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events__s3__sqs.xsvc-s3-1-key-suffix-filter-withholds-near-miss-keys` | `4df2823` | ported | `EventsS3Sqs/XsvcS31KeySuffixFilterWithholdsNearMissKeys.cs` |
 | `events__s3__sqs.xsvc-s3-1-size-numeric-range-filter-withholds-out-of-range-objects` | `4df2823` | ported | `EventsS3Sqs/XsvcS31SizeNumericRangeFilterWithholdsOutOfRangeObjects.cs` |
 | `events__s3__sqs.xsvc-s3-1-versioned-delete-emits-object-deleted-with-deletion-type` | `4df2823` | ported | `EventsS3Sqs/XsvcS31VersionedDeleteEmitsObjectDeletedWithDeletionType.cs` |
+
+## behavioral/events__s3
+
+| Check | Last changed | Status | Port or reason |
+|---|---|---|---|
+| `events__s3.s3-object-created-event-reaches-the-rule-queue-with-the-key-size-and-etag` | `8105249` | ported | `EventsS3/S3ObjectCreatedEventReachesTheRuleQueueWithTheKeySizeAndEtag.cs` |
 
 ## behavioral/events__sns__sqs
 

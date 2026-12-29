@@ -15,6 +15,8 @@ public sealed class DynamoDbResourcePolicyTests
 
     private static readonly string[] IndexReads = ["dynamodb:Query", "dynamodb:Scan"];
 
+    private static readonly string[] LeadingKeys = ["first"];
+
     private static async Task<(AmazonDynamoDBClient Client, string TableArn, string CallerArn)> CreateTableAsync(InMemoryAwsCloud cloud)
     {
         var client = cloud.CreateDynamoDbClient();
@@ -102,6 +104,41 @@ public sealed class DynamoDbResourcePolicyTests
     }
 
     [Test]
+    public async Task DenyOnALeadingKey_RefusesEveryItemOperationOnThatPartitionOnly()
+    {
+        var cloud = new InMemoryAwsCloud();
+        var (client, tableArn, callerArn) = await CreateTableAsync(cloud);
+        using var _ = client;
+        await client.PutItemAsync(Table, Item("second"));
+        var deny = Deny(callerArn, "dynamodb:*Item", tableArn);
+        deny["Condition"] = new Dictionary<string, object>
+        {
+            ["ForAllValues:StringEquals"] = new Dictionary<string, object> { ["dynamodb:LeadingKeys"] = LeadingKeys },
+        };
+        await PutPolicyAsync(client, tableArn, deny);
+
+        Task Transact(TransactWriteItem item) => client.TransactWriteItemsAsync(new TransactWriteItemsRequest { TransactItems = [item] });
+        Dictionary<string, Func<string, Task>> operations = new()
+        {
+            ["GetItem"] = pk => client.GetItemAsync(Table, Key(pk)),
+            ["PutItem"] = pk => client.PutItemAsync(Table, Item(pk)),
+            ["UpdateItem"] = pk => client.UpdateItemAsync(new UpdateItemRequest { TableName = Table, Key = Key(pk) }),
+            ["ConditionCheckItem"] = pk => Transact(new() { ConditionCheck = new() { TableName = Table, Key = Key(pk), ConditionExpression = "attribute_exists(pk)" } }),
+            ["PutItem in a transaction"] = pk => Transact(new() { Put = new() { TableName = Table, Item = Item(pk) } }),
+            ["UpdateItem in a transaction"] = pk => Transact(new() { Update = new() { TableName = Table, Key = Key(pk), UpdateExpression = "REMOVE note" } }),
+            ["DeleteItem in a transaction"] = pk => Transact(new() { Delete = new() { TableName = Table, Key = Key(pk) } }),
+            ["DeleteItem"] = pk => client.DeleteItemAsync(Table, Key(pk)),
+        };
+        foreach (var (name, operation) in operations)
+        {
+            var refusal = await Should.ThrowAsync<AmazonDynamoDBException>(() => operation("first"), name);
+            refusal.ErrorCode.ShouldBe("AccessDeniedException", name);
+            refusal.Message.ShouldContain($"perform: dynamodb:{name.Split(' ')[0]} on resource: {tableArn} ", customMessage: name);
+            await operation("second");
+        }
+    }
+
+    [Test]
     public async Task DenyOnAnIndexArn_RefusesReadsOfThatIndexButNotOfTheTable()
     {
         var cloud = new InMemoryAwsCloud();
@@ -178,7 +215,7 @@ public sealed class DynamoDbResourcePolicyTests
         var deny = Deny(callerArn, "dynamodb:GetItem", tableArn);
         deny["Condition"] = new Dictionary<string, object>
         {
-            ["ForAllValues:StringEquals"] = new Dictionary<string, object> { ["dynamodb:LeadingKeys"] = new[] { "first" } },
+            ["ForAllValues:StringEquals"] = new Dictionary<string, object> { ["dynamodb:Attributes"] = new[] { "pk", "status" } },
         };
         await PutPolicyAsync(client, tableArn, deny);
 

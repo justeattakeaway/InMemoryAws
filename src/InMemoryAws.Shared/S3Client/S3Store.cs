@@ -12,6 +12,9 @@ internal sealed class S3Store
 
     /// <summary>The buckets by name.</summary>
     public Dictionary<string, S3Bucket> Buckets { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>How many multipart uploads were ever initiated: the last one's <see cref="S3MultipartUpload.InitiationOrder"/>.</summary>
+    public long UploadsInitiated { get; set; }
 }
 
 /// <summary>
@@ -81,7 +84,8 @@ internal sealed partial class S3Bucket
         Objects.TryGetValue(key, out var entry) ? entry.Versions.FirstOrDefault(v => v.VersionId == versionId) : null;
 
     /// <summary>
-    /// Adds a new current version of its key. With versioning enabled it joins the key's versions;
+    /// Adds a new current version of its key. With versioning enabled it joins the key's versions, behind
+    /// those of multipart uploads initiated after its own (the last upload started is the current one);
     /// otherwise it replaces the key's <c>null</c> version (an unversioned or suspended bucket keeps
     /// one version without an id). Returns the version it replaced, if any.
     /// </summary>
@@ -104,7 +108,10 @@ internal sealed partial class S3Bucket
             }
         }
 
-        entry.Versions.Insert(0, version);
+        var position = VersioningEnabled && version.InitiationOrder is { } order
+            ? entry.Versions.FindLastIndex(v => v.InitiationOrder > order) + 1
+            : 0;
+        entry.Versions.Insert(position, version);
         return replaced;
     }
 
@@ -214,6 +221,9 @@ internal sealed partial class S3ObjectVersion
     /// <summary>The multipart upload that completed as this version (GetPart reads its parts); null otherwise.</summary>
     public string? UploadId { get; init; }
 
+    /// <summary>The <see cref="S3MultipartUpload.InitiationOrder"/> of the multipart upload that made the version; null otherwise.</summary>
+    public long? InitiationOrder { get; init; }
+
     public List<Tag> Tags { get; set; } = [];
 
     /// <summary>The account that wrote the version (its owner).</summary>
@@ -246,6 +256,7 @@ internal sealed partial class S3ObjectVersion
         Checksum = Checksum,
         ChecksumType = ChecksumType,
         Parts = Parts,
+        InitiationOrder = InitiationOrder,
         Tags = [.. Tags.Select(t => new Tag { Key = t.Key, Value = t.Value })],
         OwnerId = OwnerId,
     };
@@ -274,6 +285,9 @@ internal sealed partial class S3MultipartUpload
     public required string Key { get; init; }
 
     public DateTime Initiated { get; init; }
+
+    /// <summary>The upload's place among all the store's, since two can be initiated at the same time.</summary>
+    public required long InitiationOrder { get; init; }
 
     public string? ContentType { get; init; }
 
@@ -312,6 +326,9 @@ internal sealed partial class S3MultipartUpload
     public string? ChecksumType { get; init; }
 
     public string OwnerId { get; init; } = string.Empty;
+
+    /// <summary>Whether the key was deleted since the upload began, which its If-None-Match completion conflicts with.</summary>
+    public bool KeyDeleted { get; set; }
 
     /// <summary>The parts uploaded so far, by part number; a part uploaded again replaces the earlier one.</summary>
     public SortedDictionary<int, S3UploadedPart> Parts { get; } = [];

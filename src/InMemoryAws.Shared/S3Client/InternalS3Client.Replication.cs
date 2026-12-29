@@ -505,6 +505,7 @@ internal sealed partial class InternalS3Client
         Checksum = replica.Checksum,
         ChecksumType = replica.ChecksumType,
         Parts = replica.Parts,
+        InitiationOrder = replica.InitiationOrder,
         Tags = replica.Tags,
         OwnerId = replica.OwnerId,
         ReplicationStatus = replica.ReplicationStatus,

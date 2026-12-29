@@ -219,11 +219,12 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// Refuses the request when the bucket policy explicitly denies <c>s3:</c><paramref name="action"/>
-    /// on <paramref name="resource"/> to the caller.
+    /// on <paramref name="resource"/> to the caller. <paramref name="deleteEntry"/> is the DeleteObjects
+    /// entry being authorized, whose own ETag is its <c>s3:if-match</c>.
     /// </summary>
-    private void DenyExplicitly(S3Bucket bucket, string action, string resource)
+    private void DenyExplicitly(S3Bucket bucket, string action, string resource, Model.ObjectIdentifier? deleteEntry = null)
     {
-        if (DeniedExplicitly(bucket, action, resource, out var anonymous))
+        if (DeniedExplicitly(bucket, action, resource, out var anonymous, deleteEntry))
         {
             throw S3Errors.AccessDenied(
                 $"User: {(anonymous ? "anonymous" : CallerArn)} is not authorized to perform: s3:{action} on resource: \"{resource}\" " +
@@ -236,7 +237,7 @@ internal sealed partial class InternalS3Client
     /// <paramref name="resource"/> to the caller (<paramref name="anonymous"/> when the request is
     /// evaluated as nobody's).
     /// </summary>
-    private bool DeniedExplicitly(S3Bucket bucket, string action, string resource, out bool anonymous)
+    private bool DeniedExplicitly(S3Bucket bucket, string action, string resource, out bool anonymous, Model.ObjectIdentifier? deleteEntry = null)
     {
         anonymous = false;
         if (ResourcePolicy.Parse(ResourcePolicyKind.Bucket, bucket.Policy) is not { } policy)
@@ -244,7 +245,7 @@ internal sealed partial class InternalS3Client
             return false;
         }
 
-        var asAccount = PolicyRequest(action, resource);
+        var asAccount = PolicyRequest(action, resource, deleteEntry);
         anonymous = !IsSignedRequest && GrantsAnonymously(bucket, policy, asAccount with { PrincipalAccount = null, PrincipalArn = null });
         var context = anonymous ? asAccount with { PrincipalAccount = null, PrincipalArn = null } : asAccount;
         return policy.DeniesExplicitly(context);
@@ -344,14 +345,15 @@ internal sealed partial class InternalS3Client
     /// <c>aws:SecureTransport</c> is always true, so a deny-unless-TLS guardrail (CDK's
     /// <c>enforceSSL</c>) doesn't lock out a client of the plain-HTTP server.
     /// </summary>
-    private ResourcePolicy.RequestContext PolicyRequest(string action, string resource)
+    private ResourcePolicy.RequestContext PolicyRequest(string action, string resource, Model.ObjectIdentifier? deleteEntry = null)
     {
         var request = Request;
         var keys = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
             ["aws:Referer"] = request?.Header("Referer"),
             ["aws:UserAgent"] = request?.Header("User-Agent"),
-            ["s3:if-match"] = request?.Header("If-Match"),
+            ["s3:authType"] = AuthType(request),
+            ["s3:if-match"] = deleteEntry is null ? request?.Header("If-Match") : deleteEntry.ETag,
             ["s3:if-none-match"] = request?.Header("If-None-Match"),
             ["s3:x-amz-acl"] = request?.Header("x-amz-acl"),
             ["s3:x-amz-server-side-encryption"] = request?.Header("x-amz-server-side-encryption"),
@@ -367,6 +369,22 @@ internal sealed partial class InternalS3Client
             ["s3:VersionId"] = request?.Query("versionId"),
             ["s3:ResourceAccount"] = _cloud.CurrentAccountId,
         };
+        var multiValuedKeys = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+
+        // These two carry the tags in their body, where they aren't read for the policy: a statement
+        // conditioned on them is skipped.
+        if (request?.Operation is not ("PutObjectTagging" or "PostObject"))
+        {
+            var tags = ReadTagHeader(request?.Header("x-amz-tagging"));
+            keys["s3:RequestObjectTag/"] = null;
+            foreach (var tag in tags)
+            {
+                keys["s3:RequestObjectTag/" + tag.Key] = tag.Value;
+            }
+
+            multiValuedKeys["s3:RequestObjectTagKeys"] = [.. tags.Select(t => t.Key!)];
+        }
+
         return new ResourcePolicy.RequestContext(
             action,
             resource,
@@ -375,8 +393,20 @@ internal sealed partial class InternalS3Client
             SourceIp: IPAddress.Loopback)
         {
             ServiceKeys = keys,
+            MultiValuedKeys = multiValuedKeys,
         };
     }
+
+    /// <summary>
+    /// How the request is authenticated, as <c>s3:authType</c> names it: by its form's fields, by its
+    /// query string (a presigned URL) or by its <c>Authorization</c> header; null for an unsigned one.
+    /// </summary>
+    private static string? AuthType(Http.S3WireRequest? request) =>
+        request is null ? null
+        : request.Operation == "PostObject" ? "POST"
+        : request.Query("X-Amz-Credential") is not null || request.Query("AWSAccessKeyId") is not null ? "REST-QUERY-STRING"
+        : request.Header("Authorization") is not null ? "REST-HEADER"
+        : null;
 
     /// <summary>The action an operation needs, and the resource it acts on: the object's ARN, or the bucket's.</summary>
     private static (string Action, string Resource) ActionOf(string operation, S3Bucket bucket, Http.S3WireRequest request)

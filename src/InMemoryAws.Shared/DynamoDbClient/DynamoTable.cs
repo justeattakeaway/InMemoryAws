@@ -334,6 +334,9 @@ internal sealed class DynamoTable
     /// <summary>When UpdateTable last changed the table class, for DynamoDB's limit of two changes in 30 days.</summary>
     public List<DateTime> TableClassUpdates { get; } = [];
 
+    /// <summary>How the table's settings replicate (<c>ENABLED</c>, or <c>ENABLED_WITH_OVERRIDES</c> in a global table); null when they don't, which DynamoDB doesn't report.</summary>
+    public string? SettingsReplicationMode { get; set; }
+
     public bool SseEnabled { get; set; }
 
     public string? SseType { get; set; }

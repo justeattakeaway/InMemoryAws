@@ -30,8 +30,9 @@ internal static class DynamoResourcePolicyDocument
 
     /// <summary>
     /// Checks <paramref name="policy"/> as DynamoDB does for a table (or, when <paramref name="stream"/>,
-    /// a stream), returning the text to store: the document as sent, with <c>Version</c>
-    /// <c>2008-10-17</c> filled in when it names none.
+    /// a stream), returning the text to store: the document as sent, except that a statement's only
+    /// action is kept as a string rather than a list, and <c>Version</c> <c>2008-10-17</c> is
+    /// filled in when it names none.
     /// </summary>
     /// <exception cref="DynamoDbException">
     /// <c>ValidationException</c> for a document that is not JSON, names another service's actions
@@ -80,9 +81,19 @@ internal static class DynamoResourcePolicyDocument
                 "Resource-based policy grants unbounded access in one or more elements. Please revise the policy to ensure least-privilege form of access");
         }
 
+        var rewritten = false;
+        foreach (var statement in statements)
+        {
+            if (statement["Action"] is JsonArray { Count: 1 } action && AsString(action[0]) is { } only)
+            {
+                statement["Action"] = only;
+                rewritten = true;
+            }
+        }
+
         if (document.ContainsKey("Version"))
         {
-            return policy;
+            return rewritten ? document.ToJsonString() : policy;
         }
 
         var versioned = new JsonObject { ["Version"] = DefaultVersion };

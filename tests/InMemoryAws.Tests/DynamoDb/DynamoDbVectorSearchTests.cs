@@ -163,6 +163,72 @@ public sealed class DynamoDbVectorSearchTests
         error.Message.ShouldBe("One or more parameter values were invalid. Invalid size for parameter Embedding, Expected: 3, Actual: 2 IndexName: by-embedding");
     }
 
+    /// <summary>The refusals of AWS's SearchConditionExpression reference (VectorSearchFilterReference.html).</summary>
+    [Test]
+    [Arguments("tenant = :s AND Price.low = :n", "Invalid SearchConditionExpression: SearchConditionExpression cannot have conditions on nested attributes")]
+    [Arguments("tenant = :s AND Price > Rating AND Price > :n", "Invalid SearchConditionExpression: Invalid condition in SearchConditionExpression: Multiple attribute names used in one condition")]
+    [Arguments("tenant = :s AND begins_with(Brand, :s) AND Price > :n", "Invalid SearchConditionExpression: The function is not allowed in a search condition; function: begins_with")]
+    [Arguments("tenant = :s AND size(Brand) > :n", "Invalid SearchConditionExpression: The function is not allowed in a search condition; function: size")]
+    [Arguments("tenant = :s AND Price IN (:n, Rating)", "Invalid SearchConditionExpression: The IN operator list must contain only expression attribute values (:value), not attribute names")]
+    [Arguments("tenant = :s AND Price BETWEEN :n AND Rating", "Invalid SearchConditionExpression: The BETWEEN operator bounds must be expression attribute values (:value), not attribute names")]
+    [Arguments("Brand = :s AND Price > :n", "SearchConditionExpression must have all HASH attributes in configured SearchSchema")]
+    [Arguments("NOT tenant = :s AND Price > :n", "SearchConditionExpression must use = on the HASH attribute, not inside OR or NOT; HASH attribute: tenant")]
+    [Arguments("attribute_exists(tenant) AND Brand = :s AND Price > :n", "SearchConditionExpression must use = on the HASH attribute, not inside OR or NOT; HASH attribute: tenant")]
+    [Arguments("tenant = :s AND Price > :n AND attribute_exists(Colour)", "SearchConditionExpression must not contain any attributes that is not in SearchSchema. Invalid attribute: Colour")]
+    [Arguments("tenant = :s AND Brand = :n", "Type of 'Brand' attribute in SearchConditionExpression (N) does not match type in search schema (S)")]
+    public async Task SearchConditionTheIndexCantFilterByIsRefused(string condition, string message)
+    {
+        var cloud = new InMemoryAwsCloud();
+        using var client = cloud.CreateDynamoDbClient();
+        await client.CreateTableAsync(new CreateTableRequest
+        {
+            TableName = "Products",
+            KeySchema = [new KeySchemaElement("Id", KeyType.HASH)],
+            AttributeDefinitions =
+            [
+                new AttributeDefinition("Id", ScalarAttributeType.S),
+                new AttributeDefinition("tenant", ScalarAttributeType.S),
+                new AttributeDefinition("Brand", ScalarAttributeType.S),
+                new AttributeDefinition("Price", ScalarAttributeType.N),
+                new AttributeDefinition("Rating", ScalarAttributeType.N),
+            ],
+            BillingMode = BillingMode.PAY_PER_REQUEST,
+            VectorIndexes =
+            [
+                new VectorIndex
+                {
+                    IndexName = IndexName,
+                    VectorAttribute = new VectorAttributeDefinition { AttributeName = "Embedding" },
+                    Dimensions = 1,
+                    DistanceFunction = VectorDistanceFunction.EUCLIDEAN,
+                    Projection = new Projection { ProjectionType = ProjectionType.ALL },
+                    SearchSchema =
+                    [
+                        new SearchSchemaElement { AttributeName = "tenant", SearchSchemaElementType = SearchSchemaElementType.HASH },
+                        new SearchSchemaElement { AttributeName = "Brand", SearchSchemaElementType = SearchSchemaElementType.INLINE_FILTER },
+                        new SearchSchemaElement { AttributeName = "Price", SearchSchemaElementType = SearchSchemaElementType.INLINE_FILTER },
+                        new SearchSchemaElement { AttributeName = "Rating", SearchSchemaElementType = SearchSchemaElementType.INLINE_FILTER },
+                    ],
+                },
+            ],
+        });
+
+        // Only the placeholders the condition uses: an unused one is refused first.
+        var values = new Dictionary<string, AttributeValue> { [":s"] = new("acme"), [":n"] = new() { N = "5" } };
+        var error = await Should.ThrowAsync<AmazonDynamoDBException>(() => client.SearchVectorsAsync(new SearchVectorsRequest
+        {
+            TableName = "Products",
+            IndexName = IndexName,
+            SearchVector = [new AttributeValue { N = "0" }],
+            TopK = 1,
+            SearchConditionExpression = condition,
+            ExpressionAttributeValues = values.Where(v => condition.Contains(v.Key, StringComparison.Ordinal)).ToDictionary(),
+        }));
+
+        error.ErrorCode.ShouldBe("ValidationException");
+        error.Message.ShouldBe(message);
+    }
+
     [Test]
     public async Task UpdateTable_IndexIsCreatingThenBackfillingThenActiveOnTheCloudClock()
     {
@@ -332,5 +398,37 @@ public sealed class DynamoDbVectorSearchTests
         var restored = (await client.RestoreTableFromBackupAsync(Restore("ProvisionedWithoutVectors", []))).TableDescription;
         restored.BillingModeSummary?.BillingMode.ShouldNotBe(BillingMode.PAY_PER_REQUEST);
         restored.VectorIndexes.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task ABatchReturnsAPutTheVectorIndexCannotTakeUnlessNothingElseIsLeft()
+    {
+        using var client = await CreateArticlesTableAsync(new InMemoryAwsCloud());
+        var arn = (await client.DescribeTableAsync("Articles")).Table.TableArn;
+
+        // The unprocessed Put comes back under the table as the request named it.
+        var mixed = await client.BatchWriteItemAsync(Batch(arn, Put("good", 1, 0, 0), Put("long", 1, 0, 0, 0)));
+        mixed.UnprocessedItems.Keys.ShouldBe([arn]);
+        mixed.UnprocessedItems[arn].ShouldHaveSingleItem().PutRequest.Item["Id"].S.ShouldBe("long");
+        (await client.ScanAsync(new ScanRequest("Articles"))).Items.ShouldHaveSingleItem()["Id"].S.ShouldBe("good");
+
+        var refused = await Should.ThrowAsync<AmazonDynamoDBException>(() =>
+            client.BatchWriteItemAsync(Batch("Articles", Put("long", 1, 0, 0, 0), Put("short", 1))));
+        refused.ErrorCode.ShouldBe("ValidationException");
+        refused.Message.ShouldContain("Invalid size for parameter Embedding, Expected: 3, Actual: 4");
+
+        // The other rules of a batch still refuse it whole.
+        var duplicate = await Should.ThrowAsync<AmazonDynamoDBException>(() =>
+            client.BatchWriteItemAsync(Batch("Articles", Put("same", 1, 0, 0, 0), Put("same", 1, 0, 0))));
+        duplicate.Message.ShouldBe("Provided list of item keys contains duplicates");
+
+        static BatchWriteItemRequest Batch(string table, params WriteRequest[] writes) =>
+            new() { RequestItems = new Dictionary<string, List<WriteRequest>> { [table] = [.. writes] } };
+
+        static WriteRequest Put(string id, params int[] vector) => new(new PutRequest(new Dictionary<string, AttributeValue>
+        {
+            ["Id"] = new(id),
+            ["Embedding"] = new() { L = [.. vector.Select(v => new AttributeValue { N = v.ToString(System.Globalization.CultureInfo.InvariantCulture) })] },
+        }));
     }
 }

@@ -19,9 +19,10 @@ internal static class EventBridgeEventPattern
     /// long or malformed. A rule without a pattern (a scheduled rule) is valid.
     /// </summary>
     /// <remarks>
-    /// PutRule reads a <c>$or</c> that is not a valid or-relationship as an ordinary field name, so
-    /// such a pattern is refused (or accepted) on what follows the <c>$or</c>, where
-    /// <see cref="ValidateTestPattern"/> refuses the or-relationship itself.
+    /// PutRule reads a <c>$or</c> array that is not a valid or-relationship as an ordinary field name,
+    /// so such a pattern is refused (or accepted) on what follows the <c>$or</c>, where
+    /// <see cref="ValidateTestPattern"/> refuses the or-relationship itself. Both refuse a <c>$or</c>
+    /// that is not an array.
     /// </remarks>
     public static void ValidateRulePattern(string? ruleName, string? pattern)
     {
@@ -65,11 +66,11 @@ internal static class EventBridgeEventPattern
             EventRulerJsonReader.Read(pattern, quoteSource: true);
             try
             {
-                EventRulerGrammar.Compile(pattern, ruleWording: ruleWording);
+                EventRulerGrammar.Compile(pattern, ruleWording: ruleWording, eventBridge: true);
             }
             catch (EventRulerPatternException ex) when (orFallback && ex.IsOrRelationship)
             {
-                EventRulerGrammar.Compile(pattern, orAsFieldName: true, ruleWording: ruleWording);
+                EventRulerGrammar.Compile(pattern, orAsFieldName: true, ruleWording: ruleWording, eventBridge: true);
             }
         }
         catch (EventRulerPatternException ex)

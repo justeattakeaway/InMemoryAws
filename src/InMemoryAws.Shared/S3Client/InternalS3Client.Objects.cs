@@ -63,7 +63,7 @@ internal sealed partial class InternalS3Client
                 StorageClass = WriteStorageClass(bucket, request.StorageClass, storageClass),
                 ServerSideEncryption = sse,
                 SseKmsKeyId = SseKmsKeyArn(bucket, sse, request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? headerless.KmsKeyId : null)),
-                BucketKeyEnabled = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? headerless.BucketKeyEnabled : NamedKmsBucketKey(bucket, request.ServerSideEncryption)),
+                BucketKeyEnabled = ReportedBucketKey(request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? headerless.BucketKeyEnabled : NamedKmsBucketKey(bucket, request.ServerSideEncryption))),
                 SseCustomerKeyMd5 = sseCustomerKeyMd5,
                 ChecksumAlgorithm = algorithm,
                 Checksum = checksum,
@@ -181,6 +181,12 @@ internal sealed partial class InternalS3Client
             return new DeleteResult(existing.IsDeleteMarker, versionId);
         }
 
+        foreach (var upload in bucket.Uploads.Values)
+        {
+            // Even when the key holds nothing to delete.
+            upload.KeyDeleted |= upload.Key == key;
+        }
+
         if (bucket.Versioning is null)
         {
             var current = bucket.Current(key);
@@ -215,10 +221,12 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// Deletes up to 1000 keys or versions, answering each in <c>Deleted</c> (unless <c>Quiet</c>) or
-    /// <c>Errors</c>.
+    /// <c>Errors</c>. An entry repeated in the request counts towards the 1000, but is applied and
+    /// answered once.
     /// </summary>
     public override DeleteObjectsOutput DeleteObjects(DeleteObjectsRequest request)
     {
+        RequireContentDigest("Missing required header for this request: Content-MD5 OR x-amz-checksum-*");
         var objects = request.Delete?.Objects;
         if (objects is null || objects.Count == 0 || objects.Count > 1000)
         {
@@ -229,8 +237,14 @@ internal sealed partial class InternalS3Client
         {
             var bucket = GetBucket(request.Bucket);
             var output = new DeleteObjectsOutput();
+            var applied = new HashSet<(string?, string?, string?, DateTime?, long?)>();
             foreach (var item in objects)
             {
+                if (!applied.Add((item.Key, item.VersionId, item.ETag, item.LastModifiedTime, item.Size)))
+                {
+                    continue;
+                }
+
                 try
                 {
                     var key = item.Key ?? throw S3Errors.MalformedXml();
@@ -239,7 +253,7 @@ internal sealed partial class InternalS3Client
                     // object, so a policy denying some keys refuses just those entries.
                     if (Request is not null)
                     {
-                        DenyExplicitly(bucket, item.VersionId is null ? "DeleteObject" : "DeleteObjectVersion", $"{bucket.Arn}/{key}");
+                        DenyExplicitly(bucket, item.VersionId is null ? "DeleteObject" : "DeleteObjectVersion", $"{bucket.Arn}/{key}", item);
                     }
 
                     CheckDeleteConditions(bucket, key, item);
@@ -347,7 +361,7 @@ internal sealed partial class InternalS3Client
                 StorageClass = storageClass ?? bucket.DefaultStorageClass ?? "STANDARD",
                 ServerSideEncryption = sse,
                 SseKmsKeyId = SseKmsKeyArn(bucket, sse, request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? DefaultEncryption(bucket)?.KMSMasterKeyID : null)),
-                BucketKeyEnabled = request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? DefaultBucketKey(bucket) : NamedKmsBucketKey(bucket, request.ServerSideEncryption)),
+                BucketKeyEnabled = ReportedBucketKey(request.BucketKeyEnabled ?? (request.ServerSideEncryption is null ? DefaultBucketKey(bucket) : NamedKmsBucketKey(bucket, request.ServerSideEncryption))),
                 SseCustomerKeyMd5 = sseCustomerKeyMd5,
                 ChecksumAlgorithm = algorithm,
                 Checksum = S3Checksums.Compute(algorithm, source.Data),
@@ -820,7 +834,7 @@ internal sealed partial class InternalS3Client
     }
 
     /// <summary><c>Content-MD5</c>: the base64 of 16 bytes (else <c>InvalidDigest</c>) matching the body (else <c>BadDigest</c>).</summary>
-    private static void VerifyContentMd5(string? contentMd5, ReadOnlySpan<byte> data)
+    internal static void VerifyContentMd5(string? contentMd5, ReadOnlySpan<byte> data)
     {
         if (contentMd5 is null)
         {
@@ -944,6 +958,14 @@ internal sealed partial class InternalS3Client
     /// </summary>
     private static List<Tag> ParseTagHeader(string? header)
     {
+        var tags = ReadTagHeader(header);
+        CheckObjectTags(tags);
+        return tags;
+    }
+
+    /// <summary>The tags of an <c>x-amz-tagging</c> header as sent, unchecked.</summary>
+    private static List<Tag> ReadTagHeader(string? header)
+    {
         var tags = new List<Tag>();
         if (string.IsNullOrEmpty(header))
         {
@@ -963,7 +985,6 @@ internal sealed partial class InternalS3Client
             tags.Add(new Tag { Key = key, Value = value });
         }
 
-        CheckObjectTags(tags);
         return tags;
     }
 

@@ -11,6 +11,12 @@ internal sealed partial class InternalDynamoDbClient
     private const int MaxTags = 50;
     private const int MaxAttributeNameBytes = 255;
 
+    /// <summary>The documented read units a second an on-demand table or index can serve from the start.</summary>
+    private const long OnDemandInitialReadUnits = 12000;
+
+    /// <summary>The documented write units a second an on-demand table or index can serve from the start.</summary>
+    private const long OnDemandInitialWriteUnits = 4000;
+
     public CreateTableResponse CreateTable(CreateTableRequest request)
     {
         var name = TableName(request.TableName!);
@@ -54,6 +60,7 @@ internal sealed partial class InternalDynamoDbClient
 
         CheckOnDemandThroughput(billingMode, request.OnDemandThroughput, request.GlobalSecondaryIndexes?.Select(i => i.OnDemandThroughput));
         CheckTableClass(request.TableClass);
+        CheckRegionalSettingsReplication(request.GlobalTableSettingsReplicationMode);
 
         var now = Now;
         var arn = TableArn(name);
@@ -79,6 +86,7 @@ internal sealed partial class InternalDynamoDbClient
             DeletionProtectionEnabled = request.DeletionProtectionEnabled ?? false,
             TableClass = request.TableClass,
             TableClassLastUpdate = null,
+            SettingsReplicationMode = ReportedSettingsReplication(request.GlobalTableSettingsReplicationMode),
         };
         if (request.ResourcePolicy is { } resourcePolicy)
         {
@@ -154,6 +162,11 @@ internal sealed partial class InternalDynamoDbClient
 
                     var indexKey = ParseKeySchema(global.KeySchema ?? [], definitions, indexName, global: true);
                     CheckThroughput(global.ProvisionedThroughput, onDemand, indexName);
+                    if (onDemand)
+                    {
+                        CheckOnDemandWarmThroughput(global.WarmThroughput, indexName);
+                    }
+
                     used.UnionWith(indexKey.Attributes.Select(a => a.Name));
                     table.GlobalIndexes.Add(new DynamoIndex
                     {
@@ -546,6 +559,32 @@ internal sealed partial class InternalDynamoDbClient
         }
     }
 
+    /// <summary>Overriding replicated settings needs a global table: a Regional table takes ENABLED or DISABLED only.</summary>
+    private static void CheckRegionalSettingsReplication(string? mode)
+    {
+        if (mode is "ENABLED_WITH_OVERRIDES")
+        {
+            throw DynamoDbErrors.Validation($"Value '{mode}'  at 'GlobalTableSettingsReplicationMode' failed to satisfy constraint: Only ENABLED and DISABLED settings replication are supported for a Regional Table.");
+        }
+    }
+
+    /// <summary>The settings replication mode a table describes itself with: none when it is DISABLED.</summary>
+    private static string? ReportedSettingsReplication(string? mode) => mode is "DISABLED" ? null : mode;
+
+    /// <summary>An on-demand index's warm throughput can't be set below what an on-demand index starts with.</summary>
+    private static void CheckOnDemandWarmThroughput(WarmThroughput? warmThroughput, string indexName)
+    {
+        var member = warmThroughput?.ReadUnitsPerSecond < OnDemandInitialReadUnits ? "ReadUnitsPerSecond"
+            : warmThroughput?.WriteUnitsPerSecond < OnDemandInitialWriteUnits ? "WriteUnitsPerSecond"
+            : null;
+        if (member is not null)
+        {
+            throw DynamoDbErrors.InvalidParameter(
+                $"Requested {member} for WarmThroughput for index {indexName} is lower than initial throughput for OnDemand. "
+                + "See: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/on-demand-capacity-mode.html#on-demand-capacity-mode-initial");
+        }
+    }
+
     /// <summary>DynamoDB checks <c>TableClass</c> itself, with its own sentence rather than the model's enum clause.</summary>
     /// <summary>
     /// Turns server-side encryption on or off. A KMS key given as an ARN is kept as it is; a key id
@@ -768,6 +807,11 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             var replicaUpdates = PrepareReplicaUpdates(table, request);
+            if (table.Replication is null && replicaUpdates is null)
+            {
+                CheckRegionalSettingsReplication(request.GlobalTableSettingsReplicationMode);
+            }
+
             var indexUpdates = (request.GlobalSecondaryIndexUpdates ?? [])
                 .Select(update => PrepareIndexUpdate(table, update, request.AttributeDefinitions, billingMode, TransitionsTakeTime ? TransitionEnd : null))
                 .ToList();
@@ -824,6 +868,7 @@ internal sealed partial class InternalDynamoDbClient
                 || request.TableClass is not null
                 || request.DeletionProtectionEnabled is not null
                 || request.WarmThroughput is not null
+                || request.GlobalTableSettingsReplicationMode is not null
                 || replicaUpdates is not null;
             if (!changes)
             {
@@ -870,6 +915,11 @@ internal sealed partial class InternalDynamoDbClient
             if (request.DeletionProtectionEnabled is { } protection)
             {
                 table.DeletionProtectionEnabled = protection;
+            }
+
+            if (request.GlobalTableSettingsReplicationMode is { } settingsReplication)
+            {
+                table.SettingsReplicationMode = ReportedSettingsReplication(settingsReplication);
             }
 
             replicaUpdates?.Invoke();

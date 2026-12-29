@@ -18,14 +18,16 @@ internal static class EventRulerDocument
 {
     /// <summary>
     /// Parses <paramref name="json"/> as a JSON object; <see langword="null"/> when it is not JSON, is
-    /// not an object, or nests deeper than <paramref name="maxDepth"/> (0 for the parser's default of 64).
+    /// not an object, or nests deeper than <paramref name="maxDepth"/> (0 for the parser's default of 64),
+    /// or, when <paramref name="int64Integers"/>, holds an integer past the 64-bit signed range.
     /// </summary>
-    public static JsonObject? ParseObject(string json, int maxDepth = 0)
+    public static JsonObject? ParseObject(string json, int maxDepth = 0, bool int64Integers = false)
     {
         try
         {
             using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = maxDepth });
             return document.RootElement.ValueKind == JsonValueKind.Object
+                && !(int64Integers && HasIntegerPastInt64(document.RootElement))
                 ? BuildObject(document.RootElement.Clone())
                 : null;
         }
@@ -34,6 +36,14 @@ internal static class EventRulerDocument
             return null;
         }
     }
+
+    private static bool HasIntegerPastInt64(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.Object => element.EnumerateObject().Any(property => HasIntegerPastInt64(property.Value)),
+        JsonValueKind.Array => element.EnumerateArray().Any(HasIntegerPastInt64),
+        JsonValueKind.Number => !element.TryGetInt64(out _) && EventRulerNumber.IsInteger(element.GetRawText()),
+        _ => false
+    };
 
     private static JsonNode? Build(JsonElement element) => element.ValueKind switch
     {

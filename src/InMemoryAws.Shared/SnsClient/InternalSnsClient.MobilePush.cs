@@ -14,6 +14,8 @@ internal sealed partial class InternalSnsClient
     internal const string PlatformApplicationDoesNotExist = "PlatformApplication does not exist";
     internal const string EndpointDoesNotExist = "Endpoint does not exist";
 
+    private const int MaxCustomUserDataBytes = 2048;
+
     private static readonly HashSet<string> Platforms = new(StringComparer.Ordinal)
     {
         "ADM", "APNS", "APNS_SANDBOX", "APNS_VOIP", "APNS_VOIP_SANDBOX", "MACOS", "MACOS_SANDBOX", "GCM", "BAIDU", "MPNS", "WNS",
@@ -249,6 +251,14 @@ internal sealed partial class InternalSnsClient
         ArgumentNullException.ThrowIfNull(request);
 
         var endpoint = GetPlatformEndpoint(request.EndpointArn);
+        if (request.Attributes?.GetValueOrDefault("CustomUserData") is { } customUserData
+            && System.Text.Encoding.UTF8.GetByteCount(customUserData) > MaxCustomUserDataBytes)
+        {
+            throw new InternalInvalidParameterException(
+                "Invalid parameter: Attributes Reason: Invalid value for attribute: CustomUserData: " +
+                $"must be at most {MaxCustomUserDataBytes} bytes long in UTF-8 encoding");
+        }
+
         lock (endpoint.Application.Gate)
         {
             foreach (var (name, value) in request.Attributes ?? [])
@@ -267,7 +277,14 @@ internal sealed partial class InternalSnsClient
         ArgumentNullException.ThrowIfNull(request);
 
         // Deleting an endpoint that doesn't exist succeeds, as on AWS.
-        SnsArn.Parse(request.EndpointArn, "EndpointArn");
+        var parts = SnsArn.Parse(request.EndpointArn, "EndpointArn");
+        if (parts[5].Split('/').Length != 4)
+        {
+            // An endpoint's is endpoint/{platform}/{application}/{id}.
+            throw new InternalInvalidParameterException(
+                "Invalid parameter: EndpointArn Reason: Wrong number of slashes in relative portion of the ARN.");
+        }
+
         if (TryGetPlatformEndpoint(request.EndpointArn!, out var endpoint))
         {
             bool removed;
@@ -353,6 +370,8 @@ internal sealed partial class InternalSnsClient
         var message = new JsonObject
         {
             ["EventType"] = ApplicationEvents[attribute],
+            ["Type"] = ApplicationEvents[attribute],
+            ["Service"] = "SNS",
             ["Resource"] = application.Arn,
             ["EndpointArn"] = endpoint.Arn,
         }.ToJsonString();

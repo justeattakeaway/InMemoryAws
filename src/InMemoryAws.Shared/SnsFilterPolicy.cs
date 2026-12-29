@@ -13,6 +13,9 @@ internal static partial class SnsFilterPolicy
     public const string MessageAttributesScope = "MessageAttributes";
     public const string MessageBodyScope = "MessageBody";
 
+    /// <summary>The largest a filter policy may be, in bytes of UTF-8.</summary>
+    private const int MaxBytes = 256 * 1024;
+
     /// <summary>The most leaf keys one rule of a filter policy may have.</summary>
     private const int MaxKeys = 5;
 
@@ -54,7 +57,8 @@ internal static partial class SnsFilterPolicy
     /// with SNS's message when it is malformed. An empty policy, or <c>{}</c>, is valid and means "no filter".
     /// </summary>
     /// <remarks>
-    /// SNS checks a policy in stages, and so does this: the text must be JSON; its compact form must
+    /// SNS checks a policy in stages, and so does this: the text may take up to <see cref="MaxBytes"/>
+    /// bytes and must be JSON; its compact form must
     /// follow the filter grammar (operators and their operands, reported with the position reached);
     /// a <see cref="MessageAttributesScope"/> policy must be flat; and once <c>$or</c> branches are
     /// expanded, no rule may have more than <see cref="MaxKeys"/> leaf keys or the policy more than
@@ -65,6 +69,11 @@ internal static partial class SnsFilterPolicy
         if (string.IsNullOrWhiteSpace(policy))
         {
             return;
+        }
+
+        if (Encoding.UTF8.GetByteCount(policy!) > MaxBytes)
+        {
+            throw Invalid($"must be at most {MaxBytes} bytes long in UTF-8 encoding");
         }
 
         JsonNode? document;
@@ -280,9 +289,15 @@ internal static partial class SnsFilterPolicy
 
     /// <summary>
     /// Projects SNS message attributes onto a JSON object so the shared matcher can evaluate them.
-    /// <c>String</c> becomes a JSON string, <c>Number</c> a JSON number, <c>String.Array</c> is parsed
-    /// as a JSON array, and <c>Binary</c> attributes are ignored (they can't be filtered on).
+    /// <c>String</c> becomes a JSON string, <c>Number</c> a JSON number, <c>String.Array</c> is read as
+    /// JSON, and <c>Binary</c> attributes are ignored (they can't be filtered on).
     /// </summary>
+    /// <remarks>
+    /// SNS reads attribute values as JSON text: a <c>String.Array</c> as it stands, a <c>String</c>
+    /// between quotes. A <c>String</c> holding a double quote therefore matches only when the publisher
+    /// escaped it with a backslash. An attribute whose text isn't JSON when read so is left out, and
+    /// matches no condition on its value.
+    /// </remarks>
     private static JsonObject AttributesToJson(Dictionary<string, MessageAttributeValue>? attributes)
     {
         var result = new JsonObject();
@@ -302,16 +317,13 @@ internal static partial class SnsFilterPolicy
 
             if (string.Equals(dataType, "String.Array", StringComparison.Ordinal))
             {
-                try
+                // An array of scalars, or one string; anything else can't match any candidate.
+                if (TryReadJson(value, out var node)
+                    && (node is JsonArray array
+                        ? array.All(element => element is null or JsonValue)
+                        : node is JsonValue scalar && scalar.GetValueKind() == JsonValueKind.String))
                 {
-                    if (JsonNode.Parse(value) is JsonArray array)
-                    {
-                        result[name] = array;
-                    }
-                }
-                catch (JsonException)
-                {
-                    // Not a valid array; the attribute can't match any candidate.
+                    result[name] = node;
                 }
             }
             else if (dataType.StartsWith("Number", StringComparison.Ordinal))
@@ -322,10 +334,34 @@ internal static partial class SnsFilterPolicy
             }
             else if (dataType.StartsWith("String", StringComparison.Ordinal))
             {
-                result[name] = JsonValue.Create(value);
+                // Only a quote or a backslash makes the text read as anything but itself.
+                if (value.IndexOfAny(JsonStringSyntax) < 0)
+                {
+                    result[name] = JsonValue.Create(value);
+                }
+                else if (TryReadJson($"\"{value}\"", out var text))
+                {
+                    result[name] = text;
+                }
             }
         }
 
         return result;
+    }
+
+    private static readonly char[] JsonStringSyntax = ['"', '\\'];
+
+    private static bool TryReadJson(string text, out JsonNode? node)
+    {
+        try
+        {
+            node = EventRulerJsonReader.Read(text, quoteSource: false);
+            return true;
+        }
+        catch (EventRulerPatternException)
+        {
+            node = null;
+            return false;
+        }
     }
 }

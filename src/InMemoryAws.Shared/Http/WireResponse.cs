@@ -14,16 +14,20 @@ internal readonly struct WireResponse
     private static readonly RandomNumberGenerator Random = RandomNumberGenerator.Create();
 #endif
 
-    public WireResponse(HttpStatusCode status, string contentType, string requestId, string? queryError = null, string? crc32 = null)
+    public WireResponse(HttpStatusCode status, string contentType, string requestId, string? queryError = null, string? crc32 = null, bool isGzip = false)
     {
         Status = status;
         ContentType = contentType;
         RequestId = requestId;
         QueryError = queryError;
         Crc32 = crc32;
+        IsGzip = isGzip;
     }
 
     public HttpStatusCode Status { get; }
+
+    /// <summary>Whether the body is gzip-compressed, which <c>Content-Encoding: gzip</c> tells the client.</summary>
+    public bool IsGzip { get; }
 
     /// <summary>The <c>Content-Type</c> of the body, with its parameters.</summary>
     public string ContentType { get; }

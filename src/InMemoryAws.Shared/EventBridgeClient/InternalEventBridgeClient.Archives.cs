@@ -282,6 +282,12 @@ internal sealed partial class InternalEventBridgeClient
         ArgumentNullException.ThrowIfNull(request);
 
         EnsureAtMostOneListFilter("ListReplays", request.NamePrefix, request.EventSourceArn, request.State);
+        if (!string.IsNullOrEmpty(request.EventSourceArn)
+            && !(Arn.TryParse(request.EventSourceArn, out var source) && source.Resource.StartsWith("archive/", StringComparison.Ordinal)))
+        {
+            throw ArchiveValidationError("Parameter EventSourceArn is not valid. Reason: Must contain an archive ARN.");
+        }
+
         var replays = _resources.EventBridgeReplays.Values
             .Where(r => string.IsNullOrEmpty(request.NamePrefix) || r.Name.StartsWith(request.NamePrefix, StringComparison.Ordinal))
             .Where(r => string.IsNullOrEmpty(request.EventSourceArn) || string.Equals(r.EventSourceArn, request.EventSourceArn, StringComparison.Ordinal))

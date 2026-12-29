@@ -138,6 +138,9 @@ internal sealed partial class InternalS3Client
     private static bool? NamedKmsBucketKey(S3Bucket bucket, string requested) =>
         requested is "aws:kms" or "aws:kms:dsse" && bucket.Encryption?.Rules?.FirstOrDefault()?.BucketKeyEnabled == true ? true : null;
 
+    /// <summary>An object's S3 Bucket Key as S3 reports it: one that is off, even by a request's own header, is not reported at all.</summary>
+    private static bool? ReportedBucketKey(bool? bucketKey) => bucketKey == true ? true : null;
+
     private static BlockedEncryptionTypes BlockedTypes(bool blocksSseC) =>
         new() { EncryptionType = [blocksSseC ? "SSE-C" : "NONE"] };
 }

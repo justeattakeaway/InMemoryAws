@@ -147,6 +147,11 @@ internal sealed partial class InternalSqsClient
     /// </param>
     private static AwsServiceException? DeleteByReceiptHandle(SqsQueueResource queue, string? receiptHandle, bool batchEntry = false)
     {
+        if (string.IsNullOrEmpty(receiptHandle))
+        {
+            return MissingReceiptHandle(batchEntry);
+        }
+
         var outcome = queue.DeleteMessage(receiptHandle);
         return batchEntry && outcome == SqsReceiptHandleOutcome.Expired
             ? new InternalReceiptHandleIsInvalidException("The receipt handle has expired")
@@ -162,6 +167,11 @@ internal sealed partial class InternalSqsClient
     private static AwsServiceException? ChangeVisibilityByReceiptHandle(SqsQueueResource queue, string? receiptHandle, int visibilityTimeoutSeconds,
         bool batchEntry = false)
     {
+        if (string.IsNullOrEmpty(receiptHandle))
+        {
+            return MissingReceiptHandle(batchEntry);
+        }
+
         try
         {
             SqsRequestValidation.ValidateVisibilityTimeout(visibilityTimeoutSeconds);
@@ -175,6 +185,13 @@ internal sealed partial class InternalSqsClient
         return batchEntry && outcome == SqsReceiptHandleOutcome.MessageNotAvailable
             ? new InternalReceiptHandleIsInvalidException("Message does not exist or is not available for visibility timeout change")
             : ReceiptHandleError(outcome, receiptHandle, visibilityTimeoutSeconds);
+    }
+
+    /// <summary>The refusal of an absent or empty receipt handle: a batch entry words it alike under its own code.</summary>
+    private static AwsServiceException MissingReceiptHandle(bool batchEntry)
+    {
+        var error = SqsRequestValidation.MissingParameter("ReceiptHandle");
+        return batchEntry ? new InternalReceiptHandleIsInvalidException(error.Message) : error;
     }
 
     /// <summary>The error SQS answers a receipt handle's outcome with; <see langword="null"/> for success.</summary>

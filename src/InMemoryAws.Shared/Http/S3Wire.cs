@@ -116,6 +116,10 @@ internal static class S3Xml
     public static int Int(XElement element) =>
         int.TryParse(element.Value.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) ? value : throw S3Errors.MalformedXml();
 
+    /// <summary>An integer S3 reads as 0 when its element is empty, refusing it by the member's own range rather than the schema.</summary>
+    public static int IntOrEmpty(XElement element) =>
+        string.IsNullOrWhiteSpace(element.Value) ? 0 : Int(element);
+
     public static long Long(XElement element) =>
         long.TryParse(element.Value.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) ? value : throw S3Errors.MalformedXml();
 

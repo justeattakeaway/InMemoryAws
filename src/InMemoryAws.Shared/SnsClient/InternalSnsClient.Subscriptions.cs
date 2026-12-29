@@ -94,6 +94,9 @@ internal sealed partial class InternalSnsClient
 
                 break;
 
+            case "sms" when request.Endpoint is null || !E164.IsMatch(request.Endpoint):
+                throw new InternalInvalidParameterException($"Invalid SMS endpoint: {request.Endpoint}");
+
             default:
                 if (!KnownProtocols.Contains(protocol, StringComparer.Ordinal))
                 {
@@ -166,7 +169,7 @@ internal sealed partial class InternalSnsClient
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        SnsArn.Parse(request.SubscriptionArn, "SubscriptionArn");
+        SnsArn.EnsureSubscriptionArn(request.SubscriptionArn);
 
         // Unsubscribing a subscription that doesn't exist succeeds, as on AWS. One still pending
         // confirmation can't be unsubscribed (DeleteTopic removes it).
@@ -335,7 +338,7 @@ internal sealed partial class InternalSnsClient
     /// <summary>The subscription <paramref name="subscriptionArn"/> names, or SNS's <c>NotFound</c>.</summary>
     private SnsSubscription GetSubscriptionByArn(string? subscriptionArn)
     {
-        SnsArn.Parse(subscriptionArn, "SubscriptionArn");
+        SnsArn.EnsureSubscriptionArn(subscriptionArn);
         return _resources.Subscriptions.TryGetValue(subscriptionArn, out var subscription)
             ? subscription
             : throw new InternalNotFoundException(SubscriptionDoesNotExist);
@@ -397,6 +400,13 @@ internal sealed partial class InternalSnsClient
                     {
                         throw new InternalInvalidParameterException(
                             $"Invalid parameter: RawMessageDelivery: Invalid value [{value}]. Must be true or false.");
+                    }
+
+                    // Refused whatever the value, true or false.
+                    if (subscription.Protocol is "email" or "email-json")
+                    {
+                        throw new InternalInvalidParameterException(
+                            $"Invalid parameter: Delivery protocol [{subscription.Protocol}] does not support raw message delivery.");
                     }
 
                     subscription.Raw = isRawMessageDelivery;

@@ -67,10 +67,18 @@ internal sealed partial class ResourcePolicy
 
         /// <summary>
         /// The request's service-specific condition keys (e.g. <c>events:source</c>), in a dictionary that
-        /// ignores case as IAM does. A key that is neither here nor a global key the library models makes
-        /// its statement unevaluable.
+        /// ignores case as IAM does. A key that is neither here, in <see cref="MultiValuedKeys"/>, nor a
+        /// global key the library models makes its statement unevaluable. An entry whose name ends with a
+        /// slash (<c>s3:RequestObjectTag/</c>) says the request has no key under it but those listed.
         /// </summary>
         public IReadOnlyDictionary<string, string?>? ServiceKeys { get; init; }
+
+        /// <summary>
+        /// The request's condition keys that can hold several values (e.g. <c>s3:RequestObjectTagKeys</c>),
+        /// in a dictionary that ignores case; a key the request lacks has none. Every other key holds at
+        /// most one, which the set operators take as a set of one.
+        /// </summary>
+        public IReadOnlyDictionary<string, IReadOnlyList<string>>? MultiValuedKeys { get; init; }
 
         /// <summary>
         /// Whether the service sets <c>aws:SourceOwner</c> (to <see cref="SourceAccount"/>), as SNS does;
@@ -205,7 +213,7 @@ internal sealed partial class ResourcePolicy
 
             foreach (var (key, expected) in keys)
             {
-                if (!TryGetContextValue(key, request, out var actual))
+                if (!TryGetContextValues(key, request, out var actual))
                 {
                     // A key the library does not model cannot be evaluated, so the statement is skipped.
                     return null;
@@ -222,16 +230,27 @@ internal sealed partial class ResourcePolicy
         return true;
     }
 
-    /// <summary>One condition operator against one context key; <see langword="null"/> for an operator not supported.</summary>
-    private static bool? EvaluateOperator(string op, string? actual, List<string> expected)
+    /// <summary>
+    /// One condition operator against the values of one context key (none when the request lacks it);
+    /// <see langword="null"/> for an operator not supported.
+    /// </summary>
+    /// <remarks>
+    /// <c>ForAllValues:</c> holds when every value the request has satisfies the operator, so also when it
+    /// has none; <c>ForAnyValue:</c> when at least one does. Without either, a key is compared as the
+    /// single value it holds, and one holding several cannot be evaluated.
+    /// </remarks>
+    private static bool? EvaluateOperator(string op, List<string> actual, List<string> expected)
     {
         var ifExists = op.EndsWith("IfExists", StringComparison.Ordinal);
         var name = ifExists ? op[..^"IfExists".Length] : op;
-        if (name.Contains(':', StringComparison.Ordinal))
+        var colon = name.IndexOf(':', StringComparison.Ordinal);
+        var set = colon < 0 ? null : name[..colon];
+        if (set is not (null or "ForAllValues" or "ForAnyValue"))
         {
-            // ForAnyValue: / ForAllValues: set operators.
             return null;
         }
+
+        name = name[(colon + 1)..];
 
         Func<string, string, bool>? match;
         var negated = false;
@@ -268,26 +287,50 @@ internal sealed partial class ResourcePolicy
                 match = static (e, a) => InCidr(e, a) ?? false;
                 negated = true;
                 break;
-            case "Null" when !ifExists:
+            case "Null" when !ifExists && set is null:
                 return expected.Count == 1 && bool.TryParse(expected[0], out var mustBeAbsent)
-                    ? mustBeAbsent == (actual is null)
+                    ? mustBeAbsent == (actual.Count == 0)
                     : null;
             default:
                 return null;
         }
 
-        if (actual is null)
+        if (actual.Count == 0)
         {
-            // An absent key fails a positive operator and satisfies a negated one.
-            return ifExists || negated;
+            // An absent key fails a positive operator and satisfies a negated one, but for
+            // ForAllValues:, which it always satisfies, and ForAnyValue:, which it never does.
+            return ifExists || set == "ForAllValues" || (set is null && negated);
         }
 
-        var any = expected.Exists(e => match(e, actual));
-        return negated ? !any : any;
+        return set switch
+        {
+            "ForAllValues" => actual.TrueForAll(Satisfies),
+            "ForAnyValue" => actual.Exists(Satisfies),
+            _ => actual.Count == 1 ? Satisfies(actual[0]) : null,
+        };
+
+        bool Satisfies(string value) => expected.Exists(e => match(e, value)) != negated;
     }
 
     /// <summary>
-    /// The request's value for a global condition key (<see langword="null"/> when the request has none);
+    /// The request's values for a condition key (none when the request lacks it);
+    /// <see langword="false"/> when the library does not model the key at all.
+    /// </summary>
+    private static bool TryGetContextValues(string key, RequestContext request, out List<string> values)
+    {
+        if (request.MultiValuedKeys is { } multiValued && multiValued.TryGetValue(key, out var several))
+        {
+            values = [.. several];
+            return true;
+        }
+
+        var known = TryGetContextValue(key, request, out var value);
+        values = value is null ? [] : [value];
+        return known;
+    }
+
+    /// <summary>
+    /// The request's value for a single-valued condition key (<see langword="null"/> when the request has none);
     /// <see langword="false"/> when the library does not model the key at all.
     /// </summary>
     private static bool TryGetContextValue(string key, RequestContext request, out string? value)
@@ -330,9 +373,17 @@ internal sealed partial class ResourcePolicy
             case "AWS:USERID":
                 value = request.IsAnonymous ? "anonymous" : request.PrincipalAccount;
                 return request.IdentityKnown;
+            // aws:SourceVpce and aws:SourceVpc stay unmodelled: a request reaches the library through no VPC
+            // endpoint, and a deny-unless-from-my-endpoint policy must not lock its clients out.
             default:
                 value = null;
-                return request.ServiceKeys?.TryGetValue(key, out value) == true;
+                if (request.ServiceKeys is not { } serviceKeys)
+                {
+                    return false;
+                }
+
+                return serviceKeys.TryGetValue(key, out value)
+                    || (key.IndexOf('/', StringComparison.Ordinal) is >= 0 and var slash && serviceKeys.ContainsKey(key[..(slash + 1)]));
         }
     }
 

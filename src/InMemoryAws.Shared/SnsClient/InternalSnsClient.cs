@@ -58,7 +58,7 @@ internal sealed partial class InternalSnsClient
 
         foreach (var (name, value) in attributes)
         {
-            if (!SnsTopicAttributes.IsCreatable(name, fifo))
+            if (!SnsTopicAttributes.IsCreatable(name, value, fifo))
             {
                 throw new InternalInvalidParameterException($"Invalid parameter: Attributes Reason: Unknown attribute {name}");
             }
@@ -284,14 +284,33 @@ internal sealed partial class InternalSnsClient
     private bool InThisRegion(string? arn) =>
         Arn.RegionOf(arn) is not { } region || string.Equals(region, _resources.Region, StringComparison.Ordinal);
 
-    /// <summary>The topic <paramref name="topicArn"/> names, or SNS's <c>NotFound</c> when there is none.</summary>
+    /// <summary>
+    /// The topic <paramref name="topicArn"/> names, or SNS's <c>NotFound</c> when there is none. An ARN
+    /// that can't name a topic is refused with <c>InvalidParameter</c> instead.
+    /// </summary>
     private SnsTopicResource GetTopicByArn(string? topicArn, string parameter = "TopicArn")
     {
-        var topicName = SnsArn.TopicName(topicArn, parameter);
-        if (!InThisRegion(topicArn))
+        var parts = SnsArn.Parse(topicArn, parameter);
+        if (parts[2] != "sns" || !InThisRegion(topicArn))
         {
-            // A regional endpoint refuses another region's topic ARN outright, whether or not it exists.
+            // A regional endpoint refuses another service's or region's ARN outright, whether or not it exists.
             throw new InternalInvalidParameterException($"Invalid parameter: {parameter}");
+        }
+
+        // A subscription's ARN is its topic's and an id: seven elements.
+        var topicName = parts[5];
+        if (parameter == "TargetArn")
+        {
+            // A TargetArn may also name a platform endpoint, so its last element need not be a topic name.
+            if (parts.Length > 6)
+            {
+                throw new InternalInvalidParameterException($"Invalid parameter: TargetArn Reason: {topicArn} is not valid to publish to");
+            }
+        }
+        else if (parts.Length > 6
+                 || !SnsTopicAttributes.IsValidTopicName(topicName, fifo: topicName.EndsWith(".fifo", StringComparison.Ordinal)))
+        {
+            throw new InternalInvalidParameterException("Invalid parameter: Topic Name");
         }
 
         return _resources.Topics.TryGetValue(topicName, out var topic)

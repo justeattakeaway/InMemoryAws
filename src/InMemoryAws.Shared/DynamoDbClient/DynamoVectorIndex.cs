@@ -244,24 +244,28 @@ internal sealed class DynamoVectorIndex
 
     /// <summary>
     /// Why a write's item can't go in this index (its vector attribute is not a list of
-    /// <see cref="Dimensions"/> 32-bit floats), as DynamoDB words it; null when it can.
+    /// <see cref="Dimensions"/> 32-bit floats), as DynamoDB words it; null when it can. A PartiQL
+    /// statement or a transaction (<paramref name="statementOrTransaction"/>) words it its own way.
     /// </summary>
-    public string? Refusal(IReadOnlyDictionary<string, DynamoValue> item)
+    public string? Refusal(IReadOnlyDictionary<string, DynamoValue> item, bool statementOrTransaction)
     {
         if (!item.TryGetValue(VectorAttribute, out var value))
         {
             return null;
         }
 
-        const string Invalid = "One or more parameter values were invalid. ";
+        var invalid = statementOrTransaction
+            ? "One or more parameter values are not valid. One or more parameter values were invalid . "
+            : "One or more parameter values were invalid. ";
+        var end = statementOrTransaction ? "." : string.Empty;
         if (value.Type != DynamoType.L)
         {
-            return $"{Invalid}Invalid type for parameter {VectorAttribute}, Expected: 32-bit floating point number list IndexName: {Name}";
+            return $"{invalid}Invalid type for parameter {VectorAttribute}, Expected: 32-bit floating point number list{end} IndexName: {Name}";
         }
 
         if (value.L.Count != Dimensions)
         {
-            return $"{Invalid}Invalid size for parameter {VectorAttribute}, Expected: {Dimensions.ToString(CultureInfo.InvariantCulture)}, Actual: {value.L.Count.ToString(CultureInfo.InvariantCulture)} IndexName: {Name}";
+            return $"{invalid}Invalid size for parameter {VectorAttribute}, Expected: {Dimensions.ToString(CultureInfo.InvariantCulture)}, Actual: {value.L.Count.ToString(CultureInfo.InvariantCulture)}{end} IndexName: {Name}";
         }
 
         for (var i = 0; i < value.L.Count; i++)
@@ -269,7 +273,7 @@ internal sealed class DynamoVectorIndex
             var element = value.L[i];
             if (element.Type != DynamoType.N || !FitsFloat(element.N))
             {
-                return $"{Invalid}Invalid type for parameter {VectorAttribute}[{i.ToString(CultureInfo.InvariantCulture)}], Expected: 32-bit floating point number, Actual: {element.Type}. IndexName: {Name}";
+                return $"{invalid}Invalid type for parameter {VectorAttribute}[{i.ToString(CultureInfo.InvariantCulture)}], Expected: 32-bit floating point number, Actual: {element.Type}. IndexName: {Name}";
             }
         }
 

@@ -19,11 +19,12 @@ internal sealed partial class InternalDynamoDbClient
     /// statements are enforced: a table with no policy, or one that only allows, serves every
     /// request as before. The library does not see who sends a DynamoDB request, so every request
     /// acts for the cloud's account (its root user), over TLS and with no <c>aws:SourceIp</c>, as
-    /// EventBridge's PutEvents does. No DynamoDB condition keys (<c>dynamodb:LeadingKeys</c> and the
-    /// like) are passed, so a statement conditioned on one is skipped.
+    /// EventBridge's PutEvents does. Of DynamoDB's condition keys only <c>dynamodb:LeadingKeys</c> is
+    /// passed, by the operations on one item: they give its key, or the item, as
+    /// <paramref name="keyed"/>. A statement conditioned on any other, or on it elsewhere, is skipped.
     /// </para>
     /// </remarks>
-    private void Authorize(DynamoTable table, string action, string? resourceArn = null)
+    private void Authorize(DynamoTable table, string action, string? resourceArn = null, Dictionary<string, DynamoValue>? keyed = null)
     {
         if (table.ResourcePolicy.Policy is null && table.ResourcePolicy.PendingUntil == DateTimeOffset.MinValue)
         {
@@ -37,13 +38,37 @@ internal sealed partial class InternalDynamoDbClient
 
         var resource = resourceArn ?? table.Arn;
         var callerArn = $"arn:aws:iam::{_cloud.CurrentAccountId}:root";
-        var request = new ResourcePolicy.RequestContext(action, resource, _cloud.CurrentAccountId, callerArn, SourceIp: null);
+        var request = new ResourcePolicy.RequestContext(action, resource, _cloud.CurrentAccountId, callerArn, SourceIp: null)
+        {
+            MultiValuedKeys = LeadingKeys(table, keyed),
+        };
         if (policy.DeniesExplicitly(request))
         {
             throw DynamoDbErrors.AccessDenied(
                 $"User: {callerArn} is not authorized to perform: {ResourcePolicyKind.Table.ActionPrefix}:{action} on resource: {resource} " +
                 "with an explicit deny in a resource-based policy");
         }
+    }
+
+    /// <summary>
+    /// The partition key <paramref name="keyed"/> holds, as the <c>dynamodb:LeadingKeys</c> condition
+    /// key; <see langword="null"/> when it holds no valid one, which the request is refused for later.
+    /// </summary>
+    private static Dictionary<string, IReadOnlyList<string>>? LeadingKeys(DynamoTable table, Dictionary<string, DynamoValue>? keyed)
+    {
+        if (keyed is null || !keyed.TryGetValue(table.KeySchema.Partition.Name, out var partition))
+        {
+            return null;
+        }
+
+        var text = partition.Type switch
+        {
+            DynamoType.S => partition.S,
+            DynamoType.N => partition.N,
+            DynamoType.B => Convert.ToBase64String(partition.B),
+            _ => null,
+        };
+        return text is null ? null : new(StringComparer.OrdinalIgnoreCase) { ["dynamodb:LeadingKeys"] = [text] };
     }
 
     /// <summary>

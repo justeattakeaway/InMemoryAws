@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -126,6 +127,25 @@ public sealed class WireProtocolServerTests : IAsyncDisposable
         var body = await response.Content.ReadAsByteArrayAsync();
         response.Headers.GetValues("x-amz-crc32").ShouldHaveSingleItem()
             .ShouldBe(Crc32.Compute(body).ToString(CultureInfo.InvariantCulture));
+    }
+
+    [Test]
+    public async Task DynamoDb_Response_IsCompressedForAClientThatAcceptsGzip()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/", UriKind.Relative));
+        request.Content = new StringContent("{}", Encoding.UTF8, "application/x-amz-json-1.0");
+        request.Headers.Add("X-Amz-Target", "DynamoDB_20120810.ListTables");
+        request.Headers.Add("Accept-Encoding", "gzip");
+        using var response = await _http!.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Content.Headers.ContentEncoding.ShouldBe(["gzip"]);
+        var body = await response.Content.ReadAsByteArrayAsync();
+        response.Headers.GetValues("x-amz-crc32").ShouldHaveSingleItem()
+            .ShouldBe(Crc32.Compute(body).ToString(CultureInfo.InvariantCulture));
+        await using var plain = new GZipStream(new MemoryStream(body), CompressionMode.Decompress);
+        using var document = await JsonDocument.ParseAsync(plain);
+        document.RootElement.GetProperty("TableNames").GetArrayLength().ShouldBe(0);
     }
 
     private async Task<HttpResponseMessage> PostAsync(string contentType, string body, string? target)

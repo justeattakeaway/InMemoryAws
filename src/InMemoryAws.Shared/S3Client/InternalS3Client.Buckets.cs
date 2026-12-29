@@ -51,6 +51,11 @@ internal sealed partial class InternalS3Client
             bucketRegion = Region;
         }
 
+        if (request.BucketNamespace == "account-regional")
+        {
+            CheckAccountRegionalName(name, bucketRegion);
+        }
+
         if (request.CreateBucketConfiguration?.Tags is { } requestedTags)
         {
             CheckBucketTags(requestedTags, CreateBucketAwsPrefixRefusal);
@@ -117,6 +122,37 @@ internal sealed partial class InternalS3Client
             || configuration?.Location?.Type is not (null or "AvailabilityZone" or "LocalZone"))
         {
             throw S3Errors.MalformedXml();
+        }
+    }
+
+    /// <summary>
+    /// A bucket in the account's regional namespace is named <c>prefix-account-region-an</c>, for the
+    /// account and region it is created in.
+    /// </summary>
+    private void CheckAccountRegionalName(string name, string region)
+    {
+        const string Suffix = "-an";
+        var account = $"-{_cloud.CurrentAccountId}-";
+        var start = name.LastIndexOf(account, StringComparison.Ordinal) + account.Length;
+        var named = start >= account.Length && name.EndsWith(Suffix, StringComparison.Ordinal) && name.Length - Suffix.Length > start
+            ? name.Substring(start, name.Length - Suffix.Length - start)
+            : null;
+        if (named is null || !Http.AwsRequestRegion.IsRegionName(named))
+        {
+            throw new S3Exception(
+                "InvalidNamespaceHeader",
+                "The requested bucket name did not include the account-regional namespace suffix, but the provided x-amz-bucket-namespace header value is account-regional. " +
+                "Specify -[accountId]-[region]-an as the bucket name suffix to create a bucket in your account-regional namespace, or remove the header.",
+                HttpStatusCode.BadRequest);
+        }
+
+        if (named != region)
+        {
+            throw new S3Exception(
+                "InvalidBucketNamespace",
+                $"The requested bucket is an account-regional namespace bucket, but the requested region '{named}' does not match the current region '{region}'. " +
+                "Specify the targeted region in the bucket name.",
+                HttpStatusCode.BadRequest);
         }
     }
 
@@ -245,6 +281,11 @@ internal sealed partial class InternalS3Client
             throw S3Errors.MalformedXml();
         }
 
+        if (configuration.Status is null)
+        {
+            throw new S3Exception("IllegalVersioningConfigurationException", "The Versioning element must be specified", HttpStatusCode.BadRequest);
+        }
+
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
@@ -253,11 +294,7 @@ internal sealed partial class InternalS3Client
                 throw new S3Exception("InvalidBucketState", "An Object Lock configuration is present on this bucket, so the versioning state cannot be changed.", HttpStatusCode.Conflict);
             }
 
-            if (configuration.Status is not null)
-            {
-                bucket.Versioning = configuration.Status;
-            }
-
+            bucket.Versioning = configuration.Status;
             if (configuration.MFADelete is not null)
             {
                 bucket.MfaDelete = configuration.MFADelete;

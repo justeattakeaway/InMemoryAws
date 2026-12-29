@@ -33,10 +33,11 @@ internal static class EventBridgeEnvelope
 
     /// <summary>
     /// Parses an entry's Detail, which must be a JSON object nested at most <see cref="MaxDetailDepth"/>
-    /// levels deep; anything else (not JSON, an array, a string, ...) is <see langword="null"/>.
+    /// levels deep and whose integers fit 64 signed bits; anything else (not JSON, an array, a
+    /// string, ...) is <see langword="null"/>.
     /// </summary>
     /// <remarks>A key repeated in one object takes its last value, as in Event Ruler.</remarks>
-    public static JsonObject? ParseDetail(string detail) => EventRulerDocument.ParseObject(detail, MaxDetailDepth);
+    public static JsonObject? ParseDetail(string detail) => EventRulerDocument.ParseObject(detail, MaxDetailDepth, int64Integers: true);
 
     /// <summary>Builds the event for a validated PutEvents entry whose Detail parsed to <paramref name="detail"/>.</summary>
     public static EventBridgeEvent Build(PutEventsRequestEntry entry, JsonObject detail, string eventId, InMemoryAwsCloud cloud, string region)

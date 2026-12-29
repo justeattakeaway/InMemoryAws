@@ -231,10 +231,11 @@ internal static partial class S3WireProtocol
     };
 
     /// <summary>
-    /// Any other request's body (a configuration document, a restore request) is checked against the
-    /// one <c>x-amz-checksum-*</c> header it carries: two are <c>InvalidRequest</c>, a mismatch
-    /// <c>BadDigest</c>. The <c>x-amz-sdk-checksum-algorithm</c> hint is not what S3 checks, but one
-    /// naming no supported algorithm is <c>InvalidRequest</c> (except on the S3 Metadata operations).
+    /// Any other request's body (a configuration document, a restore request) is checked against its
+    /// <c>Content-MD5</c> and the one <c>x-amz-checksum-*</c> header it carries: two of those are
+    /// <c>InvalidRequest</c>, a mismatch <c>BadDigest</c>. The <c>x-amz-sdk-checksum-algorithm</c> hint is
+    /// not what S3 checks, but one naming no supported algorithm is <c>InvalidRequest</c> (except on the
+    /// S3 Metadata operations).
     /// </summary>
     private static void VerifyBodyChecksum(S3WireRequest request, string operation)
     {
@@ -249,6 +250,8 @@ internal static partial class S3WireProtocol
         {
             throw S3Errors.InvalidRequest("Value for x-amz-sdk-checksum-algorithm header is invalid.");
         }
+
+        InternalS3Client.VerifyContentMd5(request.Header("Content-MD5"), request.Body.Span);
 
         string? algorithm = null;
         string? sent = null;
@@ -363,6 +366,9 @@ internal static partial class S3WireProtocol
 /// </summary>
 internal static class S3ChunkedBody
 {
+    /// <summary>The fewest bytes a signed chunk may hold, unless it is the last with data.</summary>
+    private const int MinimumChunkSize = 8192;
+
     public static void Decode(S3WireRequest request)
     {
         var sha = request.Header("x-amz-content-sha256");
@@ -376,6 +382,8 @@ internal static class S3ChunkedBody
 
         var body = request.Body.Span;
         var data = new MemoryStream(body.Length);
+        var signedChunks = sha is not null && sha.StartsWith("STREAMING-AWS4-", StringComparison.Ordinal);
+        var previousSize = MinimumChunkSize;
         var position = 0;
         while (true)
         {
@@ -399,6 +407,12 @@ internal static class S3ChunkedBody
                 break;
             }
 
+            if (signedChunks && previousSize < MinimumChunkSize)
+            {
+                throw new S3Exception("InvalidChunkSizeError", "Only the last chunk is allowed to have a size less than 8192 bytes", HttpStatusCode.Forbidden);
+            }
+
+            previousSize = size;
             if (position + size > body.Length)
             {
                 throw Incomplete();
@@ -410,6 +424,16 @@ internal static class S3ChunkedBody
             {
                 position += 2;
             }
+        }
+
+        if (long.TryParse(request.Header("x-amz-decoded-content-length"), NumberStyles.None, CultureInfo.InvariantCulture, out var declared) && data.Length < declared)
+        {
+            throw new S3Exception(
+                "IncompleteBody",
+                "You did not provide the number of bytes specified by the Content-Length HTTP header",
+                HttpStatusCode.BadRequest,
+                ("NumberBytesExpected", declared.ToString(CultureInfo.InvariantCulture)),
+                ("NumberBytesProvided", data.Length.ToString(CultureInfo.InvariantCulture)));
         }
 
         // Trailing headers, one per line, up to an empty line or the end.

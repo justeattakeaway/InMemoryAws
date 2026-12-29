@@ -101,6 +101,10 @@ internal static class S3Errors
     public static S3Exception PreconditionFailed(string condition) =>
         new("PreconditionFailed", "At least one of the pre-conditions you specified did not hold", HttpStatusCode.PreconditionFailed, ("Condition", condition));
 
+    /// <summary>A conditional write overtaken by another request on its key, such as a delete.</summary>
+    public static S3Exception ConditionalRequestConflict() =>
+        new("ConditionalRequestConflict", "The conditional request cannot succeed due to a conflicting operation against this resource.", HttpStatusCode.Conflict);
+
     public static S3Exception NotModified() =>
         new("NotModified", "Not Modified", HttpStatusCode.NotModified);
 

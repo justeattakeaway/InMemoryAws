@@ -280,4 +280,73 @@ public sealed class SqsQueryProtocolTests : IDisposable
         status.ShouldBe(HttpStatusCode.OK);
         root.Descendants(Ns + "Tag").ShouldHaveSingleItem().Element(Ns + "Key")!.Value.ShouldBe("team");
     }
+
+    [Test]
+    [Arguments("StringListValue.1", "String", "red")]
+    [Arguments("BinaryListValue.1", "Binary", "AQI=")]
+    public async Task Query_ListValuedAttribute_IsRefusedAsUnsupported(string member, string dataType, string value)
+    {
+        var url = (await _sqs.CreateQueueAsync("query-list-value")).QueueUrl;
+
+        var (status, root) = await QueryAsync(
+            ("Action", "SendMessage"), ("QueueUrl", url), ("MessageBody", "listed"),
+            ("MessageAttribute.1.Name", "colour"),
+            ("MessageAttribute.1.Value.DataType", dataType),
+            ($"MessageAttribute.1.Value.{member}", value));
+
+        status.ShouldBe(HttpStatusCode.BadRequest);
+        ErrorOf(root).ShouldBe(("AWS.SimpleQueueService.UnsupportedOperation",
+            "Message attribute list values in SendMessage operation are not supported."));
+
+        (status, root) = await QueryAsync(
+            ("Action", "SendMessageBatch"), ("QueueUrl", url),
+            ("SendMessageBatchRequestEntry.1.Id", "plain"),
+            ("SendMessageBatchRequestEntry.1.MessageBody", "plain"),
+            ("SendMessageBatchRequestEntry.2.Id", "listed"),
+            ("SendMessageBatchRequestEntry.2.MessageBody", "listed"),
+            ("SendMessageBatchRequestEntry.2.MessageSystemAttribute.1.Name", "AWSTraceHeader"),
+            ("SendMessageBatchRequestEntry.2.MessageSystemAttribute.1.Value.DataType", dataType),
+            ($"SendMessageBatchRequestEntry.2.MessageSystemAttribute.1.Value.{member}", value));
+
+        status.ShouldBe(HttpStatusCode.BadRequest);
+        ErrorOf(root).ShouldBe(("AWS.SimpleQueueService.UnsupportedOperation",
+            "Message attribute list values in SendMessageBatch operation are not supported."));
+        ((await _sqs.ReceiveMessageAsync(url)).Messages ?? []).ShouldBeEmpty();
+    }
+
+    [Test]
+    [Arguments("DeleteMessage", "")]
+    [Arguments("DeleteMessage", null)]
+    [Arguments("ChangeMessageVisibility", "")]
+    [Arguments("ChangeMessageVisibility", null)]
+    public async Task Query_EmptyOrAbsentReceiptHandle_IsAMissingParameter(string action, string? receiptHandle)
+    {
+        const string Missing = "The request must contain the parameter ReceiptHandle.";
+        var url = (await _sqs.CreateQueueAsync("query-empty-handle")).QueueUrl;
+        List<(string Key, string Value)> single = [("Action", action), ("QueueUrl", url), ("VisibilityTimeout", "0")];
+        var entry = $"{action}BatchRequestEntry.1";
+        List<(string Key, string Value)> batch =
+            [("Action", action + "Batch"), ("QueueUrl", url), ($"{entry}.Id", "only"), ($"{entry}.VisibilityTimeout", "0")];
+        if (receiptHandle is not null)
+        {
+            single.Add(("ReceiptHandle", receiptHandle));
+            batch.Add(($"{entry}.ReceiptHandle", receiptHandle));
+        }
+
+        var (status, root) = await QueryAsync([.. single]);
+        status.ShouldBe(HttpStatusCode.BadRequest);
+        ErrorOf(root).ShouldBe(("MissingParameter", Missing));
+
+        (status, root) = await QueryAsync([.. batch]);
+        status.ShouldBe(HttpStatusCode.OK);
+        var failed = root.Descendants(Ns + "BatchResultErrorEntry").ShouldHaveSingleItem();
+        (failed.Element(Ns + "Code")!.Value, failed.Element(Ns + "Message")!.Value, failed.Element(Ns + "SenderFault")!.Value)
+            .ShouldBe(("ReceiptHandleIsInvalid", Missing, "true"));
+    }
+
+    private static (string Code, string Message) ErrorOf(XElement root)
+    {
+        var error = root.Element(Ns + "Error")!;
+        return (error.Element(Ns + "Code")!.Value, error.Element(Ns + "Message")!.Value);
+    }
 }

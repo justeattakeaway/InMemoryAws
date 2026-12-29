@@ -29,6 +29,17 @@ internal sealed partial class SqsQueueResource
     private readonly ConcurrentDictionary<string, string> _latestReceiptHandles = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Received messages a purge discarded, by MessageId: SQS still accepts releasing one (a visibility
+    /// timeout of zero), unlike a deleted message. Guarded by locking the set, and bounded by
+    /// <see cref="MaxPurgedMessages"/>, the oldest going first.
+    /// </summary>
+    private readonly HashSet<string> _purgedMessages = new(StringComparer.Ordinal);
+    private readonly Queue<string> _purgedMessageOrder = new();
+
+    /// <summary>How many purged messages are remembered: as many as SQS lets a queue have in flight.</summary>
+    private const int MaxPurgedMessages = 120_000;
+
+    /// <summary>
     /// One FIFO message group. Everything in it is guarded by locking the group itself, taken only
     /// through <see cref="InGroup"/> or <see cref="TryInExistingGroup"/>.
     /// </summary>
@@ -254,6 +265,38 @@ internal sealed partial class SqsQueueResource
     /// <summary>The message has left the queue: no receipt handle acts on it any more.</summary>
     private void Forget(Message message) => _latestReceiptHandles.TryRemove(message.MessageId!, out _);
 
+    /// <summary>Remembers a message about to be purged, if a receive handed out a receipt handle for it.</summary>
+    private void RememberPurged(Message message)
+    {
+        var messageId = message.MessageId!;
+        if (!_latestReceiptHandles.ContainsKey(messageId))
+        {
+            return;
+        }
+
+        lock (_purgedMessages)
+        {
+            if (!_purgedMessages.Add(messageId))
+            {
+                return;
+            }
+
+            _purgedMessageOrder.Enqueue(messageId);
+            if (_purgedMessageOrder.Count > MaxPurgedMessages)
+            {
+                _purgedMessages.Remove(_purgedMessageOrder.Dequeue());
+            }
+        }
+    }
+
+    private bool WasPurged(string messageId)
+    {
+        lock (_purgedMessages)
+        {
+            return _purgedMessages.Contains(messageId);
+        }
+    }
+
     /// <summary>
     /// Takes a waiting message out of the queue by id, running <paramref name="whileHeld"/> on it
     /// before anything else can reach its group (under the group's lock on a FIFO queue).
@@ -435,7 +478,8 @@ internal sealed partial class SqsQueueResource
     /// Changes the visibility timeout of the message a receipt handle refers to, as SQS does: the
     /// current handle restarts it (zero makes the message visible at once); a lapsed handle hides
     /// the visible message again; a stale handle acts as the message's latest one on a standard
-    /// queue and is refused on a FIFO queue; a handle whose message is gone is refused. The
+    /// queue and is refused on a FIFO queue; a handle whose message is gone is refused, except that
+    /// releasing a purged message (a timeout of zero) succeeds and does nothing. The
     /// message can stay in flight at most 12 hours from the handle's receive.
     /// </summary>
     /// <param name="receiptHandle">The handle a receive returned.</param>
@@ -490,7 +534,9 @@ internal sealed partial class SqsQueueResource
             case ReceiptHandleState.Stale:
                 return SqsReceiptHandleOutcome.Expired;
             case ReceiptHandleState.Gone:
-                return SqsReceiptHandleOutcome.MessageNotAvailable;
+                return visibilityTimeout == TimeSpan.Zero && WasPurged(messageId)
+                    ? SqsReceiptHandleOutcome.Done
+                    : SqsReceiptHandleOutcome.MessageNotAvailable;
             default:
                 return Refusal(state);
         }
@@ -502,8 +548,9 @@ internal sealed partial class SqsQueueResource
     /// </summary>
     public void Purge()
     {
-        foreach (var receiptHandle in _inFlight.Keys)
+        foreach (var (receiptHandle, entry) in _inFlight)
         {
+            RememberPurged(entry.Message);
             LeaveFlight(receiptHandle, discard: true);
         }
 
@@ -511,6 +558,7 @@ internal sealed partial class SqsQueueResource
         // puts in flight survives the purge with its handle intact.
         _waiting.RemoveWhere(message =>
         {
+            RememberPurged(message);
             Forget(message);
             return true;
         });
@@ -520,6 +568,7 @@ internal sealed partial class SqsQueueResource
             {
                 foreach (var message in held.Waiting)
                 {
+                    RememberPurged(message);
                     Forget(message);
                 }
 

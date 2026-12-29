@@ -16,8 +16,8 @@ internal sealed class EventRulerPatternException : Exception
     }
 
     /// <summary>
-    /// Whether the pattern was refused because a <c>$or</c> is not a valid or-relationship (not an
-    /// array of at least two objects).
+    /// Whether the pattern was refused because a <c>$or</c> array is not a valid or-relationship (not
+    /// at least two objects). PutRule then reads the <c>$or</c> as an ordinary field name.
     /// </summary>
     public bool IsOrRelationship { get; }
 }

@@ -548,7 +548,7 @@ internal static partial class S3XmlSerializers
                     value.ChecksumXXHASH128 = S3Xml.String(child);
                     break;
                 case "PartNumber":
-                    value.PartNumber = S3Xml.Int(child);
+                    value.PartNumber = S3Xml.IntOrEmpty(child);
                     break;
                 default:
                     throw S3Xml.UnexpectedElement(child);
@@ -1371,7 +1371,7 @@ internal static partial class S3XmlSerializers
                     value.Date = S3Xml.Timestamp(child);
                     break;
                 case "Days":
-                    value.Days = S3Xml.Int(child);
+                    value.Days = S3Xml.IntOrEmpty(child);
                     break;
                 case "ExpiredObjectDeleteMarker":
                     value.ExpiredObjectDeleteMarker = S3Xml.Bool(child);
@@ -2394,7 +2394,7 @@ internal static partial class S3XmlSerializers
             switch (child.Name.LocalName)
             {
                 case "Minutes":
-                    value.Minutes = S3Xml.Int(child);
+                    value.Minutes = S3Xml.IntOrEmpty(child);
                     break;
                 default:
                     throw S3Xml.UnexpectedElement(child);

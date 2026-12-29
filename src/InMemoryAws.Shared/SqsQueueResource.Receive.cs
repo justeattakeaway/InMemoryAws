@@ -38,8 +38,9 @@ internal sealed partial class SqsQueueResource
     /// trim to what the request asked for. Changing it does not change the queue's message.
     /// </returns>
     /// <exception cref="AwsServiceException">
-    /// The attempt id names a receive one of whose messages has since been deleted or had its
-    /// visibility changed, so it can no longer be retried.
+    /// The attempt id names a receive that can't be retried: one of its messages has since been deleted,
+    /// had its visibility changed or become visible again, or the retry asks for another number of
+    /// messages or visibility timeout.
     /// </exception>
     public async Task<List<Message>> ReceiveAsync(ReceiveRequest receive, CancellationToken cancellationToken)
     {
@@ -136,7 +137,7 @@ internal sealed partial class SqsQueueResource
 
     private async Task<List<Message>> ReceiveFifoAsync(ReceiveRequest receive, CancellationToken cancellationToken)
     {
-        if (receive.AttemptId is { } attemptId && TryReplayReceiveAttempt(attemptId) is { } replayed)
+        if (receive.AttemptId is { } attemptId && TryReplayReceiveAttempt(attemptId, receive) is { } replayed)
         {
             return replayed;
         }
@@ -185,7 +186,7 @@ internal sealed partial class SqsQueueResource
 
         if (receive.AttemptId is { } newAttemptId && batch.Count > 0)
         {
-            RecordReceiveAttempt(newAttemptId, batch);
+            RecordReceiveAttempt(newAttemptId, receive, batch);
         }
 
         return batch;
@@ -299,11 +300,12 @@ internal sealed partial class SqsQueueResource
 
     /// <summary>
     /// A FIFO receive made under a <c>ReceiveRequestAttemptId</c>: the batch it returned, which a
-    /// retry with the same id replays until one of its messages is deleted or has its visibility
-    /// changed.
+    /// retry with the same id and parameters replays until one of its messages is deleted, has its
+    /// visibility changed or becomes visible again.
     /// </summary>
-    private sealed class ReceiveAttempt(List<Message> batch, DateTimeOffset receivedAt)
+    private sealed class ReceiveAttempt(ReceiveRequest request, List<Message> batch, DateTimeOffset receivedAt)
     {
+        public ReceiveRequest Request { get; } = request;
         public List<Message> Batch { get; } = batch;
         public DateTimeOffset ReceivedAt { get; } = receivedAt;
         public bool Modified { get; set; }
@@ -327,7 +329,7 @@ internal sealed partial class SqsQueueResource
         }
     }
 
-    private void RecordReceiveAttempt(string attemptId, List<Message> batch)
+    private void RecordReceiveAttempt(string attemptId, ReceiveRequest receive, List<Message> batch)
     {
         var now = TimeProvider.GetUtcNow();
         foreach (var (expiredId, expired) in _receiveAttempts)
@@ -338,7 +340,7 @@ internal sealed partial class SqsQueueResource
             }
         }
 
-        var attempt = new ReceiveAttempt(batch.ConvertAll(CopyOf), now);
+        var attempt = new ReceiveAttempt(receive, batch.ConvertAll(CopyOf), now);
         _receiveAttempts[attemptId] = attempt;
         foreach (var message in batch)
         {
@@ -352,10 +354,9 @@ internal sealed partial class SqsQueueResource
     /// </summary>
     /// <returns>
     /// The replayed batch, or <see langword="null"/> when there is nothing to replay (an unknown or
-    /// expired id, or a batch whose messages are no longer in flight), and the receive goes ahead
-    /// as a new one.
+    /// expired id), and the receive goes ahead as a new one.
     /// </returns>
-    private List<Message>? TryReplayReceiveAttempt(string attemptId)
+    private List<Message>? TryReplayReceiveAttempt(string attemptId, ReceiveRequest retry)
     {
         if (!_receiveAttempts.TryGetValue(attemptId, out var attempt))
         {
@@ -374,14 +375,14 @@ internal sealed partial class SqsQueueResource
                 "The receiveRequestAttemptId is not valid anymore since the receive call is not retryable.");
         }
 
-        foreach (var message in attempt.Batch)
+        // A retry may wait for another time, but must ask for the same batch, and the batch's visibility
+        // timeout must not have run out, which puts its messages back on the queue.
+        if (retry.MaxMessages != attempt.Request.MaxMessages
+            || retry.VisibilityTimeout != attempt.Request.VisibilityTimeout
+            || attempt.Batch.Exists(message => !_inFlight.ContainsKey(message.ReceiptHandle!)))
         {
-            if (!_inFlight.ContainsKey(message.ReceiptHandle!))
-            {
-                // Its visibility timeout ran out: the messages are back on the queue.
-                ForgetReceiveAttempt(attemptId, attempt);
-                return null;
-            }
+            throw SqsRequestValidation.InvalidParameterValue("receiveRequestDeduplicationId", attemptId,
+                "receiveRequestDeduplicationId is invalid.");
         }
 
         // ReceiveAsync restarts each message's visibility timeout as it returns.

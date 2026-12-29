@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.IO.Compression;
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -14,7 +15,8 @@ namespace InMemoryAws.Http;
 /// DynamoDB and DynamoDB Streams over the JSON 1.0 protocol: a POST with an <c>X-Amz-Target</c> of
 /// <c>DynamoDB_20120810.Operation</c> (or <c>DynamoDBStreams_20120810.Operation</c>) and a JSON body.
 /// Transport-neutral, so the library's HTTP handler and the server answer alike. Every response,
-/// error or not, carries the <c>x-amz-crc32</c> header SDKs check.
+/// error or not, carries the <c>x-amz-crc32</c> header SDKs check, and is gzip-compressed for a
+/// client that accepts it.
 /// </summary>
 internal static class DynamoDbWireProtocol
 {
@@ -41,7 +43,7 @@ internal static class DynamoDbWireProtocol
     /// </summary>
     public static WireResponse? ConflictingSignatures(bool hasAuthorizationHeader, bool hasAlgorithmQuery, ArrayBufferWriter<byte> output) =>
         hasAuthorizationHeader && hasAlgorithmQuery
-            ? Error(output, "InvalidSignatureException", string.Empty, HttpStatusCode.BadRequest, null)
+            ? Error(output, "InvalidSignatureException", string.Empty, HttpStatusCode.BadRequest, null, gzip: false)
             : null;
 
     /// <summary>
@@ -50,19 +52,22 @@ internal static class DynamoDbWireProtocol
     /// </summary>
     /// <remarks>
     /// DynamoDB and DynamoDB Streams share this one protocol, and the target names which of the two
-    /// a request is for, so this builds the client itself.
+    /// a request is for, so this builds the client itself. <paramref name="acceptEncoding"/> is the
+    /// request's <c>Accept-Encoding</c> header.
     /// </remarks>
     public static WireResponse Handle(
         string? target,
         ReadOnlyMemory<byte> body,
         InMemoryAwsCloud cloud,
         string? region,
+        string? acceptEncoding,
         ArrayBufferWriter<byte> output,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         var (isStreams, operation, isOperation) = ParseTarget(target);
+        var gzip = AcceptsGzip(acceptEncoding);
 
 #if NET
         using var activity = isOperation ? WireTracing.Start(isStreams ? "DynamoDBStreams" : "DynamoDB", operation) : null;
@@ -117,7 +122,7 @@ internal static class DynamoDbWireProtocol
                 pooledWriter.Writer.Flush();
             }
 
-            response = Answer(output, HttpStatusCode.OK);
+            response = Answer(output, HttpStatusCode.OK, gzip);
         }
         catch (OperationCanceledException)
         {
@@ -128,31 +133,31 @@ internal static class DynamoDbWireProtocol
             // DynamoDB finds an absent TableName itself, before the model's constraints are walked,
             // and says so in its own sentence (DeleteTable alone answers with the model's clause).
             failure = ex;
-            response = Error(output, "ValidationException", "The parameter 'TableName' is required but was not present in the request", HttpStatusCode.BadRequest, null);
+            response = Error(output, "ValidationException", "The parameter 'TableName' is required but was not present in the request", HttpStatusCode.BadRequest, null, gzip);
         }
         catch (AwsServiceException ex) when (BareReturnConsumedCapacityClause(target, ex) is { } clause)
         {
             // UpdateItem checks ReturnConsumedCapacity itself and states the clause alone.
             failure = ex;
-            response = Error(output, "ValidationException", clause, HttpStatusCode.BadRequest, null);
+            response = Error(output, "ValidationException", clause, HttpStatusCode.BadRequest, null, gzip);
         }
         catch (AwsServiceException ex)
         {
             failure = ex;
-            response = Error(output, ex.ErrorCode ?? "InternalServerError", ex.Message, ex.StatusCode, ex as IAwsJsonErrorMembers);
+            response = Error(output, ex.ErrorCode ?? "InternalServerError", ex.Message, ex.StatusCode, ex as IAwsJsonErrorMembers, gzip);
         }
         catch (NotSupportedException ex)
         {
             // An operation the cloud doesn't emulate (S3 exports, Kinesis destinations, ...).
             failure = ex;
-            response = Error(output, "UnknownOperationException", ex.Message, HttpStatusCode.BadRequest, null);
+            response = Error(output, "UnknownOperationException", ex.Message, HttpStatusCode.BadRequest, null, gzip);
         }
 #pragma warning disable CA1031 // Any other failure is an internal error, answered in the protocol.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
             failure = ex;
-            response = Error(output, "InternalServerError", ex.Message, HttpStatusCode.InternalServerError, null);
+            response = Error(output, "InternalServerError", ex.Message, HttpStatusCode.InternalServerError, null, gzip);
         }
 
 #if NET
@@ -233,7 +238,7 @@ internal static class DynamoDbWireProtocol
         && ex.Message.Contains(AwsValidation.Missing("tableName"), StringComparison.Ordinal);
 
     /// <summary>Writes an error document over whatever <paramref name="output"/> holds so far.</summary>
-    private static WireResponse Error(ArrayBufferWriter<byte> output, string code, string message, HttpStatusCode status, IAwsJsonErrorMembers? members)
+    private static WireResponse Error(ArrayBufferWriter<byte> output, string code, string message, HttpStatusCode status, IAwsJsonErrorMembers? members, bool gzip)
     {
         output.ResetWrittenCount();
         using (var pooledWriter = PooledUtf8JsonWriter.RentRelaxed(output))
@@ -243,8 +248,10 @@ internal static class DynamoDbWireProtocol
             writer.WriteString("__type"u8, $"{ErrorNamespace(code)}#{code}");
             if (message.Length > 0)
             {
-                // The service framework's SerializationException spells the member Message.
-                if (code == "SerializationException")
+                // These errors spell the member Message: the service framework's SerializationException,
+                // and three transaction errors in DynamoDB's model.
+                if (code is "SerializationException" or "TransactionCanceledException"
+                    or "TransactionInProgressException" or "IdempotentParameterMismatchException")
                 {
                     writer.WriteString("Message"u8, message);
                 }
@@ -259,12 +266,72 @@ internal static class DynamoDbWireProtocol
             writer.Flush();
         }
 
-        return Answer(output, status);
+        return Answer(output, status, gzip);
     }
 
-    /// <summary>The answer for the body <paramref name="output"/> holds, with that body's CRC32.</summary>
-    private static WireResponse Answer(ArrayBufferWriter<byte> output, HttpStatusCode status) =>
-        new(status, ContentType, WireResponse.NewDynamoDbRequestId(), crc32: Http.Crc32.Compute(output.WrittenSpan).ToString(CultureInfo.InvariantCulture));
+    /// <summary>
+    /// The answer for the body <paramref name="output"/> holds, compressed first when
+    /// <paramref name="gzip"/>, with the CRC32 of the bytes sent. DynamoDB leaves the smallest bodies
+    /// uncompressed but documents no size, so here every body is compressed for a client that asks.
+    /// </summary>
+    private static WireResponse Answer(ArrayBufferWriter<byte> output, HttpStatusCode status, bool gzip)
+    {
+        if (gzip)
+        {
+            Compress(output);
+        }
+
+        return new(
+            status,
+            ContentType,
+            WireResponse.NewDynamoDbRequestId(),
+            crc32: Http.Crc32.Compute(output.WrittenSpan).ToString(CultureInfo.InvariantCulture),
+            isGzip: gzip);
+    }
+
+    /// <summary>Whether an <c>Accept-Encoding</c> header names <c>gzip</c>, other than to refuse it (<c>q=0</c>).</summary>
+    private static bool AcceptsGzip(string? acceptEncoding)
+    {
+        var rest = acceptEncoding.AsSpan();
+        while (rest.Length > 0)
+        {
+            var comma = rest.IndexOf(',');
+            var coding = comma < 0 ? rest : rest[..comma];
+            rest = comma < 0 ? default : rest[(comma + 1)..];
+
+            var semicolon = coding.IndexOf(';');
+            var name = semicolon < 0 ? coding : coding[..semicolon];
+            if (name.Trim().Equals("gzip".AsSpan(), StringComparison.OrdinalIgnoreCase))
+            {
+                return semicolon < 0 || !IsZeroWeight(coding[(semicolon + 1)..].Trim());
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether a coding's parameter is a weight of zero: <c>q=0</c>, <c>q=0.0</c>, ...</summary>
+    private static bool IsZeroWeight(ReadOnlySpan<char> parameter) =>
+        parameter.StartsWith("q=0".AsSpan(), StringComparison.OrdinalIgnoreCase)
+        && parameter["q=0".Length..].Trim("0.".AsSpan()).Length == 0;
+
+    /// <summary>Replaces what <paramref name="output"/> holds with its gzip-compressed form.</summary>
+    private static void Compress(ArrayBufferWriter<byte> output)
+    {
+        using var compressed = new MemoryStream();
+        using (var stream = new GZipStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
+        {
+#if NET
+            stream.Write(output.WrittenSpan);
+#else
+            var plain = output.WrittenSpan.ToArray();
+            stream.Write(plain, 0, plain.Length);
+#endif
+        }
+
+        output.ResetWrittenCount();
+        output.Write(compressed.GetBuffer().AsSpan(0, (int)compressed.Length));
+    }
 
     /// <summary>
     /// The namespace DynamoDB's <c>__type</c> names an error in: its request validation and

@@ -78,6 +78,17 @@ internal sealed partial class InternalS3Client
         }
 
         CheckMetadataSize(metadata);
+        CheckServerSideEncryptionHeader(form.Field("x-amz-server-side-encryption"));
+        CheckWebsiteRedirectLocation(form.Field("x-amz-website-redirect-location"));
+        var checksums = new PutObjectRequest();
+        foreach (var candidate in S3Checksums.Algorithms)
+        {
+            SetChecksum(checksums, candidate, form.Field(S3Checksums.HeaderName(candidate)));
+        }
+
+        var (algorithm, checksum) = VerifyChecksums(checksums, null, data);
+        algorithm ??= "CRC64NVME";
+        checksum ??= S3Checksums.Compute(algorithm, data);
         var storageClass = form.Field("x-amz-storage-class") is { } requestedClass ? CheckStorageClass(requestedClass) : "STANDARD";
         lock (Store.Gate)
         {
@@ -105,8 +116,8 @@ internal sealed partial class InternalS3Client
                 Metadata = metadata,
                 StorageClass = WriteStorageClass(bucket, form.Field("x-amz-storage-class"), storageClass),
                 ServerSideEncryption = form.Field("x-amz-server-side-encryption") ?? "AES256",
-                ChecksumAlgorithm = "CRC64NVME",
-                Checksum = S3Checksums.Compute("CRC64NVME", data),
+                ChecksumAlgorithm = algorithm,
+                Checksum = checksum,
                 ChecksumType = "FULL_OBJECT",
                 Tags = tags,
                 OwnerId = OwnerId,

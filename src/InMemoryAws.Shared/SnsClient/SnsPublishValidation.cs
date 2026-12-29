@@ -53,6 +53,12 @@ internal static class SnsPublishValidation
 
         if (!string.IsNullOrEmpty(request.PhoneNumber))
         {
+            if (!InternalSnsClient.E164.IsMatch(request.PhoneNumber!))
+            {
+                throw new InternalInvalidParameterException(
+                    $"Invalid parameter: PhoneNumber Reason: {request.PhoneNumber} is not valid to publish to");
+            }
+
             throw new NotSupportedException("Publishing to a phone number (SMS) is not supported.");
         }
 
