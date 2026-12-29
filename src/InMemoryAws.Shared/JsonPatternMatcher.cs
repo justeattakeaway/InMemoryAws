@@ -393,9 +393,9 @@ internal static class JsonPatternMatcher
 
     private static bool MatchNumeric(JsonArray spec, JsonNode? value)
     {
-        // spec is a flat list: [op, number, op, number, ...]. A number no double holds exactly is
-        // never compared (EventRulerNumber).
-        if (!TryGetDouble(value, out var actual) || spec.Count < 2 || !EventRulerNumber.IsComparable(value!.ToJsonString()))
+        // spec is a flat list: [op, number, op, number, ...]. An integer no double holds
+        // exactly is never compared (EventRulerNumber).
+        if (!TryGetDouble(value, out var actual) || spec.Count < 2 || !EventRulerNumber.IsComparableInDocument(value!.ToJsonString()))
         {
             return false;
         }

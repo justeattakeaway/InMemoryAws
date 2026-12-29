@@ -34,12 +34,22 @@ public enum FidelityGap
     SecureTransport,
 
     /// <summary>
+    /// <c>aws:SourceVpce</c> is not modelled, so a statement conditioned on it is skipped: a request reaches
+    /// the cloud through no VPC endpoint, and a deny-unless-from-my-endpoint policy must not lock local
+    /// clients out.
+    /// </summary>
+    SourceVpce,
+
+    /// <summary>
     /// The check's own waits outlast the runner's 60-second budget for an emulator, so it fails
     /// against any emulator, however fast; against AWS it runs with a longer budget.
     /// </summary>
     EmulatorBudget,
 
-    /// <summary>DynamoDB provisioned throughput is reported, never enforced: nothing is throttled.</summary>
+    /// <summary>
+    /// DynamoDB provisioned throughput, and the ceilings of an on-demand table (<c>OnDemandThroughput</c>),
+    /// are reported, never enforced: nothing is throttled.
+    /// </summary>
     DynamoDbThroughput,
 
     /// <summary>DynamoDB requests are not authenticated: SigV4 signatures and missing credentials are not checked.</summary>

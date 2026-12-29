@@ -40,6 +40,7 @@ internal static class S3RequestAuthentication
     public static void Check(S3WireRequest request, InMemoryAwsCloud cloud)
     {
         CheckSseCustomerTransport(request);
+        CheckPayloadHash(request);
         CheckStreamingHeaders(request);
         var now = cloud.TimeProvider.GetUtcNow().UtcDateTime;
         if (request.Query("X-Amz-Algorithm") is not null || request.Query("X-Amz-Credential") is not null)
@@ -101,6 +102,27 @@ internal static class S3RequestAuthentication
                 "InvalidArgument",
                 "Requests specifying Server Side Encryption with Customer provided keys must be made over a secure connection.",
                 HttpStatusCode.BadRequest);
+        }
+    }
+
+    /// <summary>
+    /// <c>x-amz-content-sha256</c> is the body's SHA-256, or a constant saying why it isn't given: an
+    /// unsigned payload, or one signed chunk by chunk.
+    /// </summary>
+    private static void CheckPayloadHash(S3WireRequest request)
+    {
+        if (request.Header("x-amz-content-sha256") is { } sha
+            && sha is not ("UNSIGNED-PAYLOAD" or "STREAMING-UNSIGNED-PAYLOAD-TRAILER"
+                or "STREAMING-AWS4-HMAC-SHA256-PAYLOAD" or "STREAMING-AWS4-HMAC-SHA256-PAYLOAD-TRAILER"
+                or "STREAMING-AWS4-ECDSA-P256-SHA256-PAYLOAD" or "STREAMING-AWS4-ECDSA-P256-SHA256-PAYLOAD-TRAILER")
+            && !(sha.Length == 64 && IsHex(sha)))
+        {
+            throw S3Errors.InvalidArgument(
+                "x-amz-content-sha256 must be UNSIGNED-PAYLOAD, STREAMING-UNSIGNED-PAYLOAD-TRAILER, STREAMING-AWS4-HMAC-SHA256-PAYLOAD, " +
+                "STREAMING-AWS4-HMAC-SHA256-PAYLOAD-TRAILER, STREAMING-AWS4-ECDSA-P256-SHA256-PAYLOAD, " +
+                "STREAMING-AWS4-ECDSA-P256-SHA256-PAYLOAD-TRAILER or a valid sha256 value.",
+                "x-amz-content-sha256",
+                sha);
         }
     }
 

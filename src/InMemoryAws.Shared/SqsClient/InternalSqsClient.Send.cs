@@ -18,6 +18,7 @@ internal sealed partial class InternalSqsClient
         }
         Authorize(queue, SqsActionName.SendMessage);
 
+        SqsRequestValidation.RefuseListValues(request.MessageAttributes, request.MessageSystemAttributes, SqsActionName.SendMessage);
         if (SqsRequestValidation.ValidateSend(queue, new SqsRequestValidation.SendParameters(
                 request.MessageBody, request.DelaySeconds, request.MessageGroupId, request.MessageDeduplicationId,
                 request.MessageAttributes, request.MessageSystemAttributes)) is { } error)
@@ -75,6 +76,10 @@ internal sealed partial class InternalSqsClient
         };
 
         SqsRequestValidation.ValidateBatchRequest(request.Entries, entry => entry.Id, "SendMessageBatchRequestEntry");
+        foreach (var entry in request.Entries!)
+        {
+            SqsRequestValidation.RefuseListValues(entry.MessageAttributes, entry.MessageSystemAttributes, SqsActionName.SendMessageBatch);
+        }
 
         var totalSize = request.Entries!.Sum(e => SqsRequestValidation.MessageSize(e.MessageBody ?? string.Empty, e.MessageAttributes));
         if (totalSize > MaxMessageSize)

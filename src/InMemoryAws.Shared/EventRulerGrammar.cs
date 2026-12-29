@@ -66,6 +66,9 @@ internal sealed class EventRulerGrammar
         "ip-address-in-range", "ip-address-not-in-range"
     };
 
+    // EventBridge refuses a pattern whose $or branches expand to more rules than this.
+    private const int MaxEventBridgeRules = 1000;
+
     // Jackson quotes at most this much of the source in an error location.
     private const int MaxQuotedSourceLength = 500;
 
@@ -73,13 +76,15 @@ internal sealed class EventRulerGrammar
     private readonly string _json;
     private readonly bool _orAsFieldName;
     private readonly bool _ruleWording;
+    private readonly bool _eventBridge;
     private readonly EventRulerRules _result = new();
 
-    private EventRulerGrammar(string json, bool orAsFieldName, bool ruleWording)
+    private EventRulerGrammar(string json, bool orAsFieldName, bool ruleWording, bool eventBridge)
     {
         _json = json;
         _orAsFieldName = orAsFieldName;
         _ruleWording = ruleWording;
+        _eventBridge = eventBridge;
         _reader = new PolicyTokenReader(json);
     }
 
@@ -97,9 +102,14 @@ internal sealed class EventRulerGrammar
     /// <c>equals-ignore-case</c> list <c>anything-but/ignore-case</c>, where CreateArchive and
     /// UpdateArchive say <c>anything-but/equals-ignore-case</c>.
     /// </param>
-    public static EventRulerRules Compile(string json, bool orAsFieldName = false, bool ruleWording = false)
+    /// <param name="eventBridge">
+    /// Whether the pattern is an EventBridge event pattern: one is refused when its <c>$or</c> branches
+    /// expand to over 1000 rules (a filter policy has SNS's own limits), and its refusal of an
+    /// <c>anything-but</c> <c>wildcard</c> list is worded differently.
+    /// </param>
+    public static EventRulerRules Compile(string json, bool orAsFieldName = false, bool ruleWording = false, bool eventBridge = false)
     {
-        var grammar = new EventRulerGrammar(json, orAsFieldName, ruleWording);
+        var grammar = new EventRulerGrammar(json, orAsFieldName, ruleWording, eventBridge);
         if (grammar._reader.Next() != PolicyToken.StartObject)
         {
             throw grammar.Refuse("Filter is not an object");
@@ -159,7 +169,7 @@ internal sealed class EventRulerGrammar
 
         if (_reader.Next() != PolicyToken.StartArray)
         {
-            throw RefuseOrRelationship($"It must be an Array followed with {Or}.");
+            throw Refuse($"It must be an Array followed with {Or}.");
         }
 
         var branches = 0;
@@ -180,6 +190,13 @@ internal sealed class EventRulerGrammar
 
             ParseObject(branchRules, path, insideOr: true);
             rules.AddRange(branchRules);
+
+            // Checked as each branch expands, so nested $or arrays never multiply unchecked. It is not
+            // the compiler's refusal, so it carries no location.
+            if (_eventBridge && rules.Count > MaxEventBridgeRules)
+            {
+                throw new EventRulerPatternException($"Or operator is producing over {MaxEventBridgeRules} rule combinations");
+            }
         }
 
         if (branches < 2)
@@ -428,9 +445,19 @@ internal sealed class EventRulerGrammar
     private void ParseAnythingButOperands(AnythingButKind kind)
     {
         var wildcards = new List<string>();
+
+        // EventBridge refuses a wildcard list holding anything but strings as a whole, at its opening bracket.
+        var unsupportedList = _eventBridge && kind == AnythingButKind.Wildcard
+            ? Refuse("Unsupported anything-but pattern: wildcard")
+            : null;
         PolicyToken token;
         while ((token = _reader.Next()) != PolicyToken.EndArray)
         {
+            if (unsupportedList is not null && token != PolicyToken.String)
+            {
+                throw unsupportedList;
+            }
+
             var operand = ParseAnythingButOperand(kind, token, refuseInList: true);
             if (kind == AnythingButKind.Wildcard)
             {

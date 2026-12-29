@@ -103,4 +103,30 @@ public class SnsDeliveryPolicyTests
         SnsDeliveryPolicy.Resolve("""{"requestPolicy": {"headerContentType": "application/json"}}""", null)
             .ContentType.ShouldBe("application/json");
     }
+
+    [Test]
+    [Arguments("""{"minDelayTarget": 30}""")]
+    [Arguments("""{"numMaxDelayRetries": 5}""")]
+    [Arguments("""{"numRetries": 100}""")]
+    [Arguments("""{"numRetries": 100, "minDelayTarget": 1, "maxDelayTarget": 60, "backoffFunction": "exponential"}""")]
+    public void RetryPolicy_ThatMayBeWithinTheBounds_IsAccepted(string retry)
+    {
+        Should.NotThrow(() => SnsDeliveryPolicy.ValidateTopicPolicy($$$"""{"http": {"defaultHealthyRetryPolicy": {{{retry}}}}}"""));
+        Should.NotThrow(() => SnsDeliveryPolicy.ValidateSubscriptionPolicy($$"""{"healthyRetryPolicy": {{retry}}}"""));
+    }
+
+    [Test]
+    public void TopicContentType_MayCarryParameters()
+    {
+        Should.NotThrow(() => SnsDeliveryPolicy.ValidateTopicPolicy(
+            """{"http": {"defaultRequestPolicy": {"headerContentType": "text/plain; charset=UTF-8"}}}"""));
+    }
+
+    [Test]
+    public void SubscriptionRetryPolicy_HasTheSameBoundsAsATopics()
+    {
+        Should.Throw<InternalInvalidParameterException>(() => SnsDeliveryPolicy.ValidateSubscriptionPolicy(
+                """{"healthyRetryPolicy": {"numRetries": 37, "minDelayTarget": 100, "maxDelayTarget": 100}}"""))
+            .Message.ShouldBe("Invalid parameter: DeliveryPolicy: healthyRetryPolicy: Total policy retry time cannot be greater than 3600 seconds");
+    }
 }

@@ -152,8 +152,8 @@ public sealed class FidelityContext : IAsyncDisposable
 
             // As in AWS, an S3 Metadata configuration's tables are CREATING for a while before they
             // are ACTIVE, and S3 refuses to update them meanwhile. AWS takes about a minute; the
-            // checks poll every few seconds.
-            S3MetadataTableCreationDelay = TimeSpan.FromSeconds(10),
+            // checks poll every few seconds, and some for no more than 5 of them within the budget.
+            S3MetadataTableCreationDelay = TimeSpan.FromSeconds(5),
         };
         // The HTTP endpoints the cloud calls (API destinations, OAuth token requests) are the check's
         // own stand-ins (HttpEndpoints); nothing reaches the network.

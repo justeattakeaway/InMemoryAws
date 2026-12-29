@@ -166,9 +166,9 @@ internal static class SqsRequestValidation
             return MissingParameter("MessageGroupId");
         }
 
-        // A standard queue's batch entry that fails on its own reports a group or deduplication id
+        // A batch entry (whose refusal refuses a FIFO queue's whole batch) reports a group or deduplication id
         // refusal as the bare reason, without the "Value ... Reason:" wrapper or the final period.
-        var bareEntryReason = batchIndex is not null && !queue.IsFifo;
+        var bareEntryReason = batchIndex is not null;
 
         if (send.MessageGroupId is { } groupId)
         {
@@ -193,8 +193,7 @@ internal static class SqsRequestValidation
 
             if (ValidateFifoTokenOrNull("MessageDeduplicationId", deduplicationId) is { } deduplicationError)
             {
-                // A batch entry's refusal (which refuses a FIFO queue's whole batch) is the bare reason.
-                return batchIndex is not null ? InvalidParameterValue(FifoTokenReason("MessageDeduplicationId")) : deduplicationError;
+                return bareEntryReason ? InvalidParameterValue(FifoTokenReason("MessageDeduplicationId")) : deduplicationError;
             }
         }
         else if (queue.IsFifo && !queue.ContentBasedDeduplication)
@@ -228,6 +227,22 @@ internal static class SqsRequestValidation
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Refuses a request whose message carries a list-valued attribute, which SQS reserves but does not
+    /// support, before anything of the request is acted on.
+    /// </summary>
+    /// <param name="operation"><c>SendMessage</c>, or <c>SendMessageBatch</c>, where one such entry refuses the whole request.</param>
+    public static void RefuseListValues(Dictionary<string, MessageAttributeValue>? attributes,
+        Dictionary<string, MessageSystemAttributeValue>? systemAttributes, string operation)
+    {
+        if (attributes?.Values.Any(value => value.StringListValues is { Count: > 0 } || value.BinaryListValues is { Count: > 0 }) == true
+            || systemAttributes?.Values.Any(value => value.StringListValues is { Count: > 0 } || value.BinaryListValues is { Count: > 0 }) == true)
+        {
+            throw Error("AWS.SimpleQueueService.UnsupportedOperation",
+                $"Message attribute list values in {operation} operation are not supported.");
+        }
     }
 
     private const string NotValidForQueueTypeReason = "The request include parameter that is not valid for this queue type";
@@ -332,6 +347,11 @@ internal static class SqsRequestValidation
 
     private static AwsServiceException? ValidateAttributeName(string name)
     {
+        if (name.Length == 0)
+        {
+            return InvalidParameterValue("The request must contain non-empty message (user) attribute names.");
+        }
+
         if (Encoding.UTF8.GetByteCount(name) > MaxAttributeNameBytes)
         {
             return InvalidParameterValue($"Message (user) attribute name must be shorter than {MaxAttributeNameBytes} bytes.");
@@ -373,7 +393,11 @@ internal static class SqsRequestValidation
 
     private static AwsServiceException? ValidateAttributeValue(string name, MessageAttributeValue value)
     {
-        var dataType = value.DataType ?? string.Empty;
+        if (value.DataType is not { Length: > 0 } dataType)
+        {
+            return InvalidParameterValue($"Message (user) attribute '{name}' must contain a non-empty attribute type.");
+        }
+
         if (Encoding.UTF8.GetByteCount(dataType) > MaxAttributeTypeBytes)
         {
             return InvalidParameterValue($"Message (user) attribute type must be shorter than {MaxAttributeTypeBytes} bytes.");
@@ -398,6 +422,11 @@ internal static class SqsRequestValidation
         var field = isBinary ? "Binary" : "String";
         var hasString = value.StringValue is not null;
         var hasBinary = value.BinaryValue is not null;
+        if (value is { StringValue.Length: > 0, BinaryValue.Length: > 0 })
+        {
+            return InvalidParameterValue($"Message (user) attribute '{name}' must have a single value.");
+        }
+
         if (isBinary ? hasString && !hasBinary : hasBinary && !hasString)
         {
             return InvalidParameterValue($"Message (user) attribute '{name}' with type '{baseType}' must use field '{field}'.");
@@ -405,8 +434,8 @@ internal static class SqsRequestValidation
 
         if (isBinary ? value.BinaryValue is not { Length: > 0 } : string.IsNullOrEmpty(value.StringValue))
         {
-            // A custom type is named whole here, though the wrong-field message above names only its base type.
-            return InvalidParameterValue($"Message (user) attribute '{name}' must contain a non-empty value of type '{(dot < 0 ? field : dataType)}'.");
+            // The type is named whole here, custom label included, though the wrong-field message above names only its base type.
+            return InvalidParameterValue($"Message (user) attribute '{name}' must contain a non-empty value of type '{dataType}'.");
         }
 
         if (!isBinary && FindInvalidBodyCharacter(value.StringValue!) is { } invalidValueCharacter)
@@ -530,6 +559,11 @@ internal static class SqsRequestValidation
             if (!string.Equals(name, InternalMessageSystemAttributeName.AWSTraceHeader, StringComparison.Ordinal))
             {
                 return InvalidParameterValue($"Message system attribute name '{name}' is invalid.");
+            }
+
+            if (value is { StringValue.Length: > 0, BinaryValue.Length: > 0 })
+            {
+                return InvalidParameterValue($"Message system attribute '{name}' must have a single value.");
             }
 
             if (value.DataType is null or "String" && string.IsNullOrEmpty(value.StringValue))

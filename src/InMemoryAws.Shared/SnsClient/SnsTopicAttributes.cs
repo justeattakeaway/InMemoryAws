@@ -76,11 +76,19 @@ internal static class SnsTopicAttributes
         || FeedbackSampleRateAttributes.Contains(name)
         || (fifoTopic && SettableOnFifoTopics.Contains(name));
 
-    /// <summary>Whether <c>CreateTopic</c> accepts <paramref name="name"/> in its attribute map.</summary>
-    /// <remarks>Only a FIFO topic archives, so a standard topic's <c>ArchivePolicy</c> is an unknown attribute.</remarks>
-    public static bool IsCreatable(string name, bool fifoTopic) =>
-        string.Equals(name, FifoTopic, StringComparison.Ordinal)
-        || (IsSettable(name, fifoTopic: true) && (fifoTopic || !string.Equals(name, ArchivePolicy, StringComparison.Ordinal)));
+    /// <summary>Whether <c>CreateTopic</c> accepts <paramref name="name"/>, set to <paramref name="value"/>, in its attribute map.</summary>
+    /// <remarks>
+    /// Only a FIFO topic archives or deduplicates, so on a standard topic <c>ArchivePolicy</c>, and a
+    /// <c>ContentBasedDeduplication</c> that turns it on, are unknown attributes. Whether SNS also
+    /// refuses <c>ContentBasedDeduplication=false</c> there is undocumented, so it is let through.
+    /// </remarks>
+    public static bool IsCreatable(string name, string? value, bool fifoTopic) => name switch
+    {
+        FifoTopic => true,
+        ArchivePolicy => fifoTopic,
+        ContentBasedDeduplication => fifoTopic || value != "true",
+        _ => IsSettable(name, fifoTopic: true),
+    };
 
     /// <summary>Whether <paramref name="name"/> is a valid topic name for a FIFO or a standard topic.</summary>
     public static bool IsValidTopicName(string? name, bool fifo)
@@ -238,7 +246,7 @@ internal static class SnsTopicAttributes
                 break;
 
             case DeliveryPolicy:
-                SnsDeliveryPolicy.ValidateTopicPolicy(value);
+                SnsDeliveryPolicy.ValidateTopicPolicy(value, attributesReason);
                 break;
 
             case SignatureVersion:
@@ -261,7 +269,8 @@ internal static class SnsTopicAttributes
             case ContentBasedDeduplication:
                 if (value is not ("true" or "false"))
                 {
-                    throw new InternalInvalidParameterException("Invalid parameter: ContentBasedDeduplication");
+                    throw new InternalInvalidParameterException(
+                        $"Invalid parameter: {attributesReason}ContentBasedDeduplication: Invalid value [{value}]. Must be true or false.");
                 }
 
                 break;
@@ -281,6 +290,13 @@ internal static class SnsTopicAttributes
                 break;
 
             case ArchivePolicy:
+                if (TryParseObject(value) is { } archivePolicy
+                    && archivePolicy.Any(member => member.Key != "MessageRetentionPeriod"))
+                {
+                    throw new InternalInvalidParameterException(
+                        $"Invalid parameter: {attributesReason}ArchivePolicy: JSON contains invalid field");
+                }
+
                 if (!TryParseArchivePolicy(value, out _))
                 {
                     throw new InternalInvalidParameterException(

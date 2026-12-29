@@ -187,6 +187,11 @@ internal sealed class AwsBridgeMiddleware
             response.Headers["x-amz-crc32"] = wire.Crc32;
         }
 
+        if (wire.IsGzip)
+        {
+            response.Headers.ContentEncoding = "gzip";
+        }
+
         await response.Body.WriteAsync(body.WrittenMemory, cancellationToken).ConfigureAwait(false);
     }
 
@@ -200,6 +205,7 @@ internal sealed class AwsBridgeMiddleware
                 body,
                 cloud,
                 AwsRequestRegion.FromHttpContext(context),
+                context.Request.Headers.AcceptEncoding.ToString(),
                 output.Writer,
                 cancellationToken);
         await WriteAsync(context, wire, output.Writer, cancellationToken).ConfigureAwait(false);

@@ -53,6 +53,7 @@ internal static class DynamoDbRequestChecks
             AwsValidation.AddViolation(ref violations, mapKey);
         }
 
+        StateLongName(request.ExpressionAttributeNames, violations);
         CheckReturnValues(request.ReturnValues, violations);
     }
 
@@ -156,6 +157,7 @@ internal static class DynamoDbRequestChecks
             AwsValidation.AddViolation(ref violations, "Empty attribute name");
         }
 
+        StateLongName(request.ExpressionAttributeNames, violations);
         CheckReturnValues(request.ReturnValues, violations);
     }
 
@@ -173,14 +175,14 @@ internal static class DynamoDbRequestChecks
 
     public static void Check(DeleteItemRequest request, ref List<string>? violations)
     {
-        // An expression attribute name past its length is refused in DynamoDB's own words, naming its placeholder.
-        var tooLong = violations?.FindIndex(static v => v.EndsWith("' at 'expressionAttributeNames' failed to satisfy constraint: Map value must satisfy constraint: [Member must have length less than or equal to 65535]", StringComparison.Ordinal)) ?? -1;
-        if (tooLong >= 0 && LongNamePlaceholder(request.ExpressionAttributeNames) is { } placeholder)
-        {
-            violations![tooLong] = $"Attribute name is too large, must be less than 65536 bytes for key {placeholder}";
-        }
-
+        StateLongName(request.ExpressionAttributeNames, violations);
         CheckReturnValues(request.ReturnValues, violations);
+    }
+
+    public static void Check(GetItemRequest request, ref List<string>? violations)
+    {
+        _ = violations;
+        ThrowIfLongName(request.ExpressionAttributeNames);
     }
 
     public static void Check(QueryRequest request, ref List<string>? violations)
@@ -197,6 +199,7 @@ internal static class DynamoDbRequestChecks
         }
 
         AwsValidation.ThrowIfAny(clauses);
+        ThrowIfLongName(request.ExpressionAttributeNames);
         ThrowComparisonOperatorBare(violations, "keyConditions");
     }
 
@@ -277,10 +280,7 @@ internal static class DynamoDbRequestChecks
                 }
             }
 
-            if (LongNamePlaceholder(keys.ExpressionAttributeNames) is { } placeholder)
-            {
-                throw DynamoDbErrors.Validation($"Attribute name is too large, must be less than 65536 bytes for key {placeholder}");
-            }
+            ThrowIfLongName(keys.ExpressionAttributeNames);
         }
 
         // A key that is no table name is checked against the table name's own constraints,
@@ -628,6 +628,20 @@ internal static class DynamoDbRequestChecks
         if (LongNamePlaceholder(names) is { } placeholder)
         {
             throw DynamoDbErrors.Validation($"{NameTooLarge} for key {placeholder}");
+        }
+    }
+
+    /// <summary>
+    /// Restates the single-item writes' refusal of an expression attribute name past its length in
+    /// DynamoDB's own words, naming its placeholder: unlike the reads and transactions
+    /// (<see cref="ThrowIfLongName"/>), inside the validation envelope.
+    /// </summary>
+    private static void StateLongName(Dictionary<string, string>? names, List<string>? violations)
+    {
+        var tooLong = violations?.FindIndex(static v => v.EndsWith("' at 'expressionAttributeNames' failed to satisfy constraint: Map value must satisfy constraint: [Member must have length less than or equal to 65535]", StringComparison.Ordinal)) ?? -1;
+        if (tooLong >= 0 && LongNamePlaceholder(names) is { } placeholder)
+        {
+            violations![tooLong] = $"{NameTooLarge} for key {placeholder}";
         }
     }
 

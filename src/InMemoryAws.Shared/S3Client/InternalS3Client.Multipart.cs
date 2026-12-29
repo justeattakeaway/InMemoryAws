@@ -77,6 +77,7 @@ internal sealed partial class InternalS3Client
                 UploadId = NewUploadId(),
                 Key = key,
                 Initiated = Now,
+                InitiationOrder = ++Store.UploadsInitiated,
                 ContentType = request.ContentType ?? "binary/octet-stream",
                 ContentEncoding = request.ContentEncoding,
                 ContentDisposition = request.ContentDisposition,
@@ -88,7 +89,7 @@ internal sealed partial class InternalS3Client
                 StorageClass = WriteStorageClass(bucket, request.StorageClass, storageClass),
                 ServerSideEncryption = sse,
                 SseKmsKeyId = SseKmsKeyArn(bucket, sse, request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? headerless.KmsKeyId : null)),
-                BucketKeyEnabled = bucketKey == true ? true : null,
+                BucketKeyEnabled = ReportedBucketKey(bucketKey),
                 SseKmsEncryptionContext = request.SSEKMSEncryptionContext,
                 SseCustomerKeyMd5 = request.SSECustomerKeyMD5,
                 Tags = tags,
@@ -231,6 +232,11 @@ internal sealed partial class InternalS3Client
                 throw S3Errors.MalformedXml();
             }
 
+            if (listed.Any(p => p.PartNumber < 1))
+            {
+                throw S3Errors.InvalidArgument("PartNumber must be >= 1");
+            }
+
             // Part checksums are only taken for an SSE-C upload from a request that sends its key.
             if (upload.SseCustomerKeyMd5 is not null
                 && listed.Any(p => S3Checksums.Algorithms.Any(a => GetChecksum(p, a) is not null))
@@ -302,6 +308,10 @@ internal sealed partial class InternalS3Client
             }
 
             CheckWriteConditions(bucket, key, request.IfMatch, request.IfNoneMatch);
+            if (request.IfNoneMatch is not null && upload.KeyDeleted)
+            {
+                throw S3Errors.ConditionalRequestConflict();
+            }
 
             var data = new byte[parts.Sum(p => p.Data.LongLength)];
             var storedParts = new List<S3StoredPart>(parts.Count);
@@ -352,6 +362,7 @@ internal sealed partial class InternalS3Client
                 ChecksumType = checksumType,
                 Parts = storedParts,
                 UploadId = upload.UploadId,
+                InitiationOrder = upload.InitiationOrder,
                 Tags = upload.Tags,
                 OwnerId = upload.OwnerId,
                 Acl = upload.Acl,
@@ -385,7 +396,9 @@ internal sealed partial class InternalS3Client
     /// <summary>
     /// The completed object's checksum: the upload's algorithm over the parts' checksums
     /// (<c>COMPOSITE</c>, <c>-N</c>) or over the whole object (<c>FULL_OBJECT</c>); with no algorithm,
-    /// CRC64NVME over the whole object. A full-object checksum the request sends must match.
+    /// CRC64NVME over the whole object. An object checksum the request sends must match. A
+    /// <c>COMPOSITE</c> upload's request must list every part's checksum, unless it completes an SSE-C
+    /// upload without its key and so may list none.
     /// </summary>
     private static (string Algorithm, string Value, string Type) CompletedChecksum(
         S3MultipartUpload upload, List<S3StoredPart> parts, byte[] data, CompleteMultipartUploadRequest request)
@@ -400,7 +413,9 @@ internal sealed partial class InternalS3Client
         string value;
         if (type == "COMPOSITE")
         {
-            var partChecksums = parts.Select(p => p.Checksum ?? throw S3Errors.InvalidRequest(
+            var listed = request.MultipartUpload!.Parts!;
+            var mayListNone = upload.SseCustomerKeyMd5 is not null && request.SSECustomerKey is null;
+            var partChecksums = parts.Select((p, i) => (mayListNone || GetChecksum(listed[i], algorithm) is not null ? p.Checksum : null) ?? throw S3Errors.InvalidRequest(
                 $"The upload was created using a {algorithm.ToLowerInvariant()} checksum. The complete request must include the checksum for each part. It was missing for part {p.PartNumber.ToString(CultureInfo.InvariantCulture)} in the request.")).ToList();
             value = S3Checksums.Composite(algorithm, partChecksums);
         }
@@ -409,7 +424,7 @@ internal sealed partial class InternalS3Client
             value = S3Checksums.Compute(algorithm, data);
         }
 
-        if (GetChecksum(request, algorithm) is { } given && given != value && type == "FULL_OBJECT")
+        if (GetChecksum(request, algorithm) is { } given && given != value)
         {
             throw S3Errors.BadDigest($"The {algorithm.ToLowerInvariant()} you specified did not match the calculated checksum.");
         }

@@ -42,6 +42,17 @@ internal sealed class RestXmlCodeGenerator
     };
 
     /// <summary>
+    /// The integers whose empty element S3 refuses with the member's own message, as out of range,
+    /// where any other empty integer is <c>MalformedXML</c>.
+    /// </summary>
+    private static readonly HashSet<(string Shape, string Member)> IntegersReadWhenEmpty =
+    [
+        ("CompletedPart", "PartNumber"),
+        ("LifecycleExpiration", "Days"),
+        ("ReplicationTimeValue", "Minutes"),
+    ];
+
+    /// <summary>
     /// The root element of a response body S3 writes from an output's own members (an output with
     /// no payload member): the model doesn't record it, and SDKs don't read it.
     /// </summary>
@@ -399,7 +410,8 @@ internal sealed class RestXmlCodeGenerator
             else
             {
                 code.AppendLine($"                case {Literal(ElementName(name, member))}:");
-                code.AppendLine($"                    {property} = {ReadScalarOrStructure(memberShape, "child")};");
+                var read = IntegersReadWhenEmpty.Contains((shapeName, name)) ? "S3Xml.IntOrEmpty(child)" : ReadScalarOrStructure(memberShape, "child");
+                code.AppendLine($"                    {property} = {read};");
                 code.AppendLine("                    break;");
             }
         }

@@ -168,6 +168,19 @@ public sealed class EventBridgeEventPatternTests
     }
 
     [Test]
+    public async Task DeeplyNestedOr_IsRefusedBeforeItsCombinationsAreExpanded()
+    {
+        // Forty two-way $or arrays, each beside an object holding the next: 2^40 combinations.
+        const string or = "\"$or\":[{\"a\":[1]},{\"b\":[1]}]";
+        var pattern = "{" + string.Concat(Enumerable.Repeat(or + ",\"o\":{", 39)) + or + new string('}', 40);
+        const string message = "Event pattern is not valid. Reason: Or operator is producing over 1000 rule combinations";
+        Should.Throw<InternalInvalidEventPatternException>(() => EventBridgeEventPattern.ValidateRulePattern("r", pattern)).Message.ShouldBe(message);
+        Should.Throw<InternalInvalidEventPatternException>(() => EventBridgeEventPattern.ValidateArchivePattern(pattern)).Message.ShouldBe(message);
+        Should.Throw<InternalInvalidEventPatternException>(() => EventBridgeEventPattern.ValidateTestPattern(pattern)).Message.ShouldBe(message);
+        await Task.CompletedTask;
+    }
+
+    [Test]
     public async Task NestedPattern_MatchesTheFlattenedPath()
     {
         const string pattern = """{"detail":{"o":{"p":["v"]}}}""";

@@ -8,7 +8,8 @@ namespace InMemoryAws.S3;
 /// GetPart: one part of a multipart upload, read by upload id and part number. An open upload
 /// serves the part last uploaded under the number (<c>IN_PROGRESS</c>); a completed one serves the
 /// part of the object it became (<c>COMPLETED</c>), while that object is still stored. A Range is
-/// measured against the part alone.
+/// measured against the part alone. Parts of an SSE-C upload can't be read, nor those of an archived
+/// object, restored or not.
 /// </summary>
 internal sealed partial class InternalS3Client
 {
@@ -33,6 +34,7 @@ internal sealed partial class InternalS3Client
             string? checksum;
             if (uploadId is not null && bucket.Uploads.TryGetValue(uploadId, out var upload) && upload.Key == key)
             {
+                RefuseSseCustomerKey(upload.SseCustomerKeyMd5);
                 if (!upload.Parts.TryGetValue(partNumber, out var uploaded))
                 {
                     throw NoSuchPart(uploadId, partNumber);
@@ -44,12 +46,18 @@ internal sealed partial class InternalS3Client
                 output.ETag = uploaded.ETag;
                 output.MultipartUploadStatus = "IN_PROGRESS";
                 output.StorageClass = upload.StorageClass;
-                output.ServerSideEncryption = upload.SseCustomerKeyMd5 is null ? upload.ServerSideEncryption : null;
+                output.ServerSideEncryption = upload.ServerSideEncryption;
                 output.SSEKMSKeyId = upload.SseKmsKeyId;
                 output.BucketKeyEnabled = upload.BucketKeyEnabled;
             }
             else if (CompletedVersion(bucket, key, uploadId) is { Parts: { } parts } version)
             {
+                RefuseSseCustomerKey(version.SseCustomerKeyMd5);
+                if (Array.IndexOf(ArchivedStorageClasses, version.StorageClass) >= 0)
+                {
+                    throw InvalidObjectState(version);
+                }
+
                 if (parts.Where((part, index) => part.PartNumber != index + 1).Any())
                 {
                     throw new S3Exception(
@@ -71,7 +79,7 @@ internal sealed partial class InternalS3Client
                 output.MultipartUploadStatus = "COMPLETED";
                 output.StorageClass = version.StorageClass;
                 output.VersionId = VersionIdHeader(bucket, version);
-                output.ServerSideEncryption = version.SseCustomerKeyMd5 is null ? version.ServerSideEncryption : null;
+                output.ServerSideEncryption = version.ServerSideEncryption;
                 output.SSEKMSKeyId = version.SseKmsKeyId;
                 output.BucketKeyEnabled = version.BucketKeyEnabled;
             }
@@ -115,6 +123,14 @@ internal sealed partial class InternalS3Client
         uploadId is null || !bucket.CompletedUploads.Contains(uploadId) || !bucket.Objects.TryGetValue(key, out var entry)
             ? null
             : entry.Versions.FirstOrDefault(v => v.UploadId == uploadId && !v.IsDeleteMarker);
+
+    private static void RefuseSseCustomerKey(string? keyMd5)
+    {
+        if (keyMd5 is not null)
+        {
+            throw S3Errors.InvalidRequest("Server-side encryption with customer-provided keys (SSE-C) is not supported for this operation.");
+        }
+    }
 
     private static S3Exception NoSuchPart(string? uploadId, int partNumber) =>
         new("NoSuchPart", "The specified part does not exist.", HttpStatusCode.NotFound,

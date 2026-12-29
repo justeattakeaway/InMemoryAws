@@ -72,6 +72,11 @@ internal sealed class UpdateProgram(string member, IReadOnlyList<UpdateAction> a
 
     public IReadOnlyList<UpdateAction> Actions { get; } = actions;
 
+    /// <summary>Whether the update sets the whole of <paramref name="attribute"/> to a value the request sent, rather than computing it.</summary>
+    public bool SetsToSentValue(string attribute) =>
+        Actions.Any(action => action is SetAction { Path.IsTopLevel: true, Value: { Left: ValueSetOperand, Right: null } }
+            && string.Equals(action.Path.AttributeName, attribute, StringComparison.Ordinal));
+
     /// <summary>
     /// Applies the actions to <paramref name="item"/> in place, returning the paths that changed.
     /// <paramref name="itemExists"/> is false when the update creates the item: a <c>REMOVE</c> or

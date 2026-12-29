@@ -49,7 +49,15 @@ public class SnsFilterPolicyTests
     [Arguments("""{"colour": [{"exists": true}]}""", "size", "String", "large", false)]
     [Arguments("""{"tags": ["sale"]}""", "tags", "String.Array", """["new", "sale"]""", true)]
     [Arguments("""{"tags": ["sale"]}""", "tags", "String.Array", """["new"]""", false)]
+    [Arguments("""{"tags": ["sale"]}""", "tags", "String.Array", "\"sale\"", true)]
+    [Arguments("""{"tags": ["sale"]}""", "tags", "String.Array", """[["sale"]]""", false)]
     [Arguments("""{"tags": ["sale"]}""", "tags", "Binary", "c2FsZQ==", false)]
+    // A String is read as the text of a JSON string, so quotes and backslashes must be escaped to match.
+    [Arguments("""{"path": ["C:\\dir"]}""", "path", "String", """C:\\dir""", true)]
+    [Arguments("""{"path": ["C:\\dir"]}""", "path", "String", """C:\dir""", false)]
+    // Any other text is itself, whatever it holds.
+    [Arguments("""{"note": ["[1, 2]"]}""", "note", "String", "[1, 2]", true)]
+    [Arguments("""{"note": ["one\ntwo"]}""", "note", "String", "one\ntwo", true)]
     public void AttributeScope_MatchesPerPolicy(string policy, string attributeName, string type, string value, bool expected)
     {
         var subscription = Subscription(policy);

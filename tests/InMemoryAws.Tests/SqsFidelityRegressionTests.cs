@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Amazon.SimpleNotificationService.Model;
 using Amazon.SQS;
 using Amazon.SQS.Model;
@@ -388,5 +389,37 @@ public sealed class SqsFidelityRegressionTests
         var redriven = (await sqs.ReceiveMessageAsync(new ReceiveMessageRequest { QueueUrl = sourceUrl, MaxNumberOfMessages = 10 })).Messages;
         redriven.Where(m => m.Body.StartsWith('a')).Select(m => m.Body).ShouldBe(["a1", "a2"]);
         redriven.Select(m => m.Body).ShouldBe(["a1", "a2", "b1"], ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task QueuePolicy_OverFiftyPrincipals_IsRefusedOnlyWithinOneStatement()
+    {
+        var (_, _, sqs) = Create();
+        using var _ = sqs;
+        var url = (await sqs.CreateQueueAsync("principal-cap")).QueueUrl;
+        var arn = (await sqs.GetQueueAttributesAsync(url, ["QueueArn"])).QueueARN;
+        var principals = Enumerable.Range(0, 52).Select(i => $"arn:aws:sts::123456789012:assumed-role/senders/caller-{i:00}").ToArray();
+
+        string Policy(params string[][] groups) => JsonSerializer.Serialize(new
+        {
+            Version = "2012-10-17",
+            Statement = groups.Select((group, i) => new
+            {
+                Sid = $"Senders{i}", Effect = "Allow", Principal = new { AWS = group }, Action = "sqs:SendMessage", Resource = arn,
+            }),
+        });
+
+        Task SetPolicyAsync(string policy) => sqs.SetQueueAttributesAsync(url, new() { ["Policy"] = policy });
+
+        await SetPolicyAsync(Policy(principals[..26], principals[26..]));
+        var stored = (await sqs.GetQueueAttributesAsync(url, ["Policy"])).Policy;
+        principals.ShouldAllBe(principal => stored.Contains(principal));
+
+        var error = await Should.ThrowAsync<AmazonSQSException>(() => SetPolicyAsync(Policy(principals[..51])));
+        error.ErrorCode.ShouldBe("InvalidAttributeValue");
+        error.Message.ShouldBe("Invalid value for the parameter 51 principals were found in a statement from the submitted policy, max allowed is 50.");
+        (await sqs.GetQueueAttributesAsync(url, ["Policy"])).Policy.ShouldBe(stored);
+
+        await SetPolicyAsync(Policy(principals[..50]));
     }
 }

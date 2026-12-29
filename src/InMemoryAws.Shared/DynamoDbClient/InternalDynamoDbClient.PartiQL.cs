@@ -176,7 +176,7 @@ internal sealed partial class InternalDynamoDbClient
         {
             // Resume after the token's position, whether or not its item is still there (or still
             // has the keys it had), as DynamoDB resumes from an exclusive start key.
-            var resume = PositionOf(table, index, select.OrderBy, null, DecodeCursor(request.Statement!, token));
+            var resume = PositionOf(table, index, select.OrderBy, null, DecodeCursor(request, token));
             if (resume.TableKey is null || (index is not null && resume.IndexKey is null))
             {
                 throw DynamoDbErrors.Validation("Invalid NextToken");
@@ -236,7 +236,7 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             // The token holds the index's key too, so a page resumes in index order.
-            nextToken = EncodeCursor(request.Statement!, lastEvaluatedKey);
+            nextToken = EncodeCursor(request, lastEvaluatedKey);
         }
 
         return new ExecuteStatementResponse
@@ -298,8 +298,12 @@ internal sealed partial class InternalDynamoDbClient
         return result;
     }
 
-    private static string StatementFingerprint(string statement)
+    /// <summary>Identifies the statement and parameters a NextToken resumes: with any others the token is refused.</summary>
+    private static string StatementFingerprint(ExecuteStatementRequest request)
     {
+        var statement = request.Parameters is { Count: > 0 } parameters
+            ? request.Statement + "\n" + DynamoValueJson.ToJson(DynamoValue.FromList(parameters))
+            : request.Statement!;
 #if NET
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(statement));
 #else
@@ -346,18 +350,18 @@ internal sealed partial class InternalDynamoDbClient
         return DynamoKey.Comparer.Compare(a.TableKey!, b.TableKey!);
     }
 
-    private static string EncodeCursor(string statement, Dictionary<string, DynamoValue> position)
+    private static string EncodeCursor(ExecuteStatementRequest request, Dictionary<string, DynamoValue> position)
     {
         var json = DynamoValueJson.ToJson(DynamoValue.FromMap(position));
-        return StatementFingerprint(statement) + ":" + Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
+        return StatementFingerprint(request) + ":" + Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
     }
 
-    private static Dictionary<string, DynamoValue> DecodeCursor(string statement, string token)
+    private static Dictionary<string, DynamoValue> DecodeCursor(ExecuteStatementRequest request, string token)
     {
         var colon = token.IndexOf(':', StringComparison.Ordinal);
-        if (colon > 0 && !string.Equals(token[..colon], StatementFingerprint(statement), StringComparison.Ordinal))
+        if (colon > 0 && !string.Equals(token[..colon], StatementFingerprint(request), StringComparison.Ordinal))
         {
-            // A token another statement issued.
+            // A token issued for another statement, or for other parameters.
             throw DynamoDbErrors.Validation("NextToken does not match request");
         }
 
@@ -435,7 +439,7 @@ internal sealed partial class InternalDynamoDbClient
             case PartiQLInsert insert:
             {
                 var item = WithVectorsAsWritten(table, CanonicalItem(insert.Item), insert.Item);
-                CheckIndexKeys(table, item, update: false);
+                CheckIndexKeys(table, item, update: false, statement: true);
                 CheckLocalIndexEntrySizes(table, item);
                 var key = KeyFromItem(table, item);
                 if (table.Get(key) is { } existing)
@@ -484,7 +488,7 @@ internal sealed partial class InternalDynamoDbClient
 
                 DynamoValueRules.CheckItemLimits(after, DynamoValueRules.UpdateItemSizeExceeded);
                 CheckLocalIndexEntrySizes(table, after, DynamoValueRules.UpdateItemSizeExceeded);
-                CheckIndexKeys(table, after, update: true);
+                CheckIndexKeys(table, after, update: true, statement: true);
                 var returned = update.Returning switch
                 {
                     "ALL_OLD" => before,

@@ -191,6 +191,11 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
             response.Headers.TryAddWithoutValidation("x-amz-crc32", wire.Crc32);
         }
 
+        if (wire.IsGzip)
+        {
+            response.Content.Headers.ContentEncoding.Add("gzip");
+        }
+
         return response;
     }
 
@@ -273,6 +278,7 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
                 body,
                 _cloud,
                 AwsRequestRegion.FromParts(authorization, query, uri is { IsAbsoluteUri: true } ? uri.Host : null),
+                AwsRequestRegion.GetSingleOrJoinedHeader(request, "Accept-Encoding"),
                 output.Writer,
                 cancellationToken);
         return ToHttpResponse(wire, output.Writer);

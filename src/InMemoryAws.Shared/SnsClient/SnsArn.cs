@@ -39,7 +39,19 @@ internal static class SnsArn
     /// The topic name a topic ARN names, after <see cref="Parse"/> has accepted it. A subscription
     /// ARN's seventh element is its id, so the name is always the sixth.
     /// </summary>
-    public static string TopicName(string? topicArn, string parameter = "TopicArn") => Parse(topicArn, parameter)[5];
+    public static string TopicName(string? topicArn) => Parse(topicArn, "TopicArn")[5];
+
+    /// <summary>
+    /// Refuses <paramref name="subscriptionArn"/> as SNS does when it isn't an ARN, or is one with no
+    /// subscription id, as a topic's is.
+    /// </summary>
+    public static void EnsureSubscriptionArn(string? subscriptionArn)
+    {
+        if (Parse(subscriptionArn, "SubscriptionArn").Length == 6)
+        {
+            throw new InternalInvalidParameterException("Invalid parameter: SubscriptionId");
+        }
+    }
 
     /// <summary>The ARN of a new subscription to <paramref name="topicArn"/>: the topic's ARN and a fresh id.</summary>
     public static string NewSubscriptionArn(string topicArn) => $"{topicArn}:{Guid.NewGuid():D}";

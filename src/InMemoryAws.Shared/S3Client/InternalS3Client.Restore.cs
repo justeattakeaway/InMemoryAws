@@ -167,10 +167,13 @@ internal sealed partial class InternalS3Client
     {
         if (!IsReadable(version))
         {
-            throw new S3Exception("InvalidObjectState", "The operation is not valid for the object's storage class", HttpStatusCode.Forbidden,
-                ("StorageClass", version.StorageClass));
+            throw InvalidObjectState(version);
         }
     }
+
+    private static S3Exception InvalidObjectState(S3ObjectVersion version) =>
+        new("InvalidObjectState", "The operation is not valid for the object's storage class", HttpStatusCode.Forbidden,
+            ("StorageClass", version.StorageClass));
 
     /// <summary>A copy from an archived object whose data isn't restored is <c>InvalidObjectState</c>.</summary>
     private void CheckArchivedCopySource(S3ObjectVersion source)

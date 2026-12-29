@@ -12,7 +12,9 @@ namespace InMemoryAws;
 /// the even integers, so <c>9007199254740994</c> is comparable and <c>9007199254740993</c> is not:
 /// a <c>numeric</c> (or numeric <c>anything-but</c>) operand like it is refused with
 /// "Cannot compare number", and an event number like it is never matched by a numeric comparison,
-/// though exact-value matching and <c>exists</c> still see it.
+/// though exact-value matching and <c>exists</c> still see it. An event number written with a
+/// fraction or an exponent is a double before it is compared, so <c>0.10000000000000001</c> equals
+/// <c>0.1</c>.
 /// </remarks>
 internal static class EventRulerNumber
 {
@@ -30,6 +32,15 @@ internal static class EventRulerNumber
             && mantissa == roundTripMantissa
             && exponent == roundTripExponent;
     }
+
+    /// <summary>Whether a numeric comparison reads <paramref name="text"/>, a JSON number of the document being matched.</summary>
+    public static bool IsComparableInDocument(string text) =>
+        IsInteger(text)
+            ? IsComparable(text)
+            : double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && !double.IsInfinity(value);
+
+    /// <summary>Whether <paramref name="text"/> (a JSON number) is written with neither a fraction nor an exponent.</summary>
+    public static bool IsInteger(string text) => text.All(c => c is not ('.' or 'e' or 'E'));
 
     /// <summary>A decimal number as mantissa × 10^exponent, with no trailing zeros in the mantissa (zero is 0 × 10^0).</summary>
     private static bool TryNormalize(string text, out BigInteger mantissa, out int exponent)

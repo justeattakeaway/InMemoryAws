@@ -110,6 +110,10 @@ internal static class SqsQueueValidation
         attributes?.TryGetValue(InternalQueueAttributeName.FifoQueue, out var fifo) == true
         && string.Equals(fifo, "true", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>An attribute's value as the queue keeps and reports it: <c>FifoQueue</c>, read in any case, in lower case.</summary>
+    public static string StoredAttributeValue(string name, string value) =>
+        name == InternalQueueAttributeName.FifoQueue && bool.TryParse(value, out var fifo) ? (fifo ? "true" : "false") : value;
+
     /// <summary>
     /// Checks the names and values of attributes being set on a queue (on <c>CreateQueue</c> or
     /// <c>SetQueueAttributes</c>), without checking the redrive policies, which need the cloud.
@@ -268,6 +272,11 @@ internal static class SqsQueueValidation
             SqsRequestValidation.InvalidParameterValue("RedrivePolicy", value, reason);
 
         var policy = TryParseObject(value) ?? throw Invalid("Redrive policy is not a valid JSON map.");
+        if (policy.Any(member => member.Key is not ("deadLetterTargetArn" or "maxReceiveCount")))
+        {
+            throw Invalid("Only following attributes are supported: [maxReceiveCount, deadLetterTargetArn].");
+        }
+
         if (policy["deadLetterTargetArn"]?.GetValueKind() is not JsonValueKind.String)
         {
             throw Invalid("Redrive policy does not contain mandatory attribute: deadLetterTargetArn.");

@@ -150,7 +150,7 @@ internal sealed partial class InternalSqsClient
 
         foreach (var (key, value) in request.Attributes)
         {
-            queue.Attributes[key] = value;
+            queue.Attributes[key] = SqsQueueValidation.StoredAttributeValue(key, value);
         }
 
         if (request.Attributes.ContainsKey(InternalQueueAttributeName.Policy))

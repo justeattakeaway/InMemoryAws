@@ -14,6 +14,9 @@ internal sealed partial class InternalDynamoDbClient
     /// <summary>The attributes a vector index's INCLUDE projection may hold, the vector attribute among them.</summary>
     private const int MaxVectorProjectedAttributes = 20;
 
+    /// <summary>The <c>INLINE_FILTER</c> attributes a vector index's search schema may name.</summary>
+    private const int MaxInlineFilters = 18;
+
     private const int MaxTopK = 100;
 
     /// <summary>The smallest number of bytes a vector write or search is metered at.</summary>
@@ -58,6 +61,12 @@ internal sealed partial class InternalDynamoDbClient
             if (hashes > 1)
             {
                 throw DynamoDbErrors.InvalidParameter($"Value '{hashes.ToString(CultureInfo.InvariantCulture)}' at 'SearchSchema' failed to satisfy constraint: Member must have HASH count less than or equal to 1");
+            }
+
+            var inlineFilters = searchSchema.Count(e => e.SearchSchemaElementType == DynamoSearchSchemaElement.InlineFilter);
+            if (inlineFilters > MaxInlineFilters)
+            {
+                throw DynamoDbErrors.InvalidParameter($"Value '{inlineFilters.ToString(CultureInfo.InvariantCulture)}' at 'SearchSchema' failed to satisfy constraint: Member must have INLINE_FILTER count less than or equal to {MaxInlineFilters.ToString(CultureInfo.InvariantCulture)}");
             }
 
             foreach (var element in searchSchema)
@@ -297,16 +306,19 @@ internal sealed partial class InternalDynamoDbClient
     }
 
     /// <summary>
-    /// Refuses an item whose vector attribute some vector index can't take: not a list, a list of
-    /// another length than the index's dimensions, or holding something other than a 32-bit float.
+    /// Why some vector index can't take an item's vector attribute: not a list, a list of another
+    /// length than the index's dimensions, or holding something other than a 32-bit float; null when
+    /// they all can. A search attribute of another type than its index declares is refused at once.
+    /// UpdateItem passes its <paramref name="program"/>: DynamoDB says what is wrong with a vector
+    /// the request sent whole, but only that one the update computed violates the schema.
     /// </summary>
-    private static void CheckVectorAttributes(DynamoTable table, Dictionary<string, DynamoValue> item)
+    private static string? VectorRefusal(DynamoTable table, Dictionary<string, DynamoValue> item, bool statementOrTransaction, UpdateProgram? program = null)
     {
         foreach (var index in table.VectorIndexes)
         {
-            if (index.Refusal(item) is { } refusal)
+            if (index.Refusal(item, statementOrTransaction) is { } refusal)
             {
-                throw DynamoDbErrors.Validation(refusal);
+                return program is null || program.SetsToSentValue(index.VectorAttribute) ? refusal : "Schema violation";
             }
 
             foreach (var element in index.SearchSchema)
@@ -317,6 +329,8 @@ internal sealed partial class InternalDynamoDbClient
                 }
             }
         }
+
+        return null;
     }
 
     /// <summary>
@@ -481,69 +495,167 @@ internal sealed partial class InternalDynamoDbClient
         return vector;
     }
 
+    /// <summary>One condition of a <c>SearchConditionExpression</c>: an attribute, its operator (null for an existence function) and the values it takes.</summary>
+    private readonly record struct SearchCondition(string Attribute, string? Operator, IReadOnlyList<DynamoValue> Values, bool InOrNot);
+
     /// <summary>
-    /// A search condition may only compare the index's search schema attributes for equality,
-    /// joined by AND, and must name the <c>HASH</c> attribute when the index has one.
+    /// Refuses a search condition the index can't filter by, in DynamoDB's order: conditions of a
+    /// shape no index takes, then the <c>HASH</c> attribute's (one top-level equality), then each
+    /// condition's attribute and value types against the search schema.
     /// </summary>
     private static void CheckSearchCondition(DynamoVectorIndex index, ExpressionCondition? condition)
     {
-        const string HashRequired = "SearchConditionExpression must be provided when SearchSchema has a HASH key";
         if (condition is null)
         {
             if (index.HashElement is not null)
             {
-                throw DynamoDbErrors.Validation(HashRequired);
+                throw DynamoDbErrors.Validation("SearchConditionExpression must be provided when SearchSchema has a HASH key");
             }
 
             return;
         }
 
-        var compared = new List<string>();
-        void Check(ExpressionCondition node)
+        var conditions = new List<SearchCondition>();
+        AddSearchConditions(condition, inOrNot: false, conditions);
+        if (index.HashElement is { } hash)
         {
-            switch (node)
+            CheckHashCondition(hash.Name, conditions);
+        }
+
+        foreach (var search in conditions)
+        {
+            if (index.SchemaElement(search.Attribute) is not { Attribute.Type: var declared })
             {
-                case AndCondition and:
-                    foreach (var inner in and.Conditions)
-                    {
-                        Check(inner);
-                    }
+                throw DynamoDbErrors.Validation($"SearchConditionExpression must not contain any attributes that is not in SearchSchema. Invalid attribute: {search.Attribute}");
+            }
 
-                    break;
-                case CompareCondition compare:
-                    foreach (var operand in new[] { compare.Left, compare.Right })
-                    {
-                        if (operand is PathOperand path)
-                        {
-                            var attribute = path.Path.IsTopLevel ? path.Path.AttributeName : path.Path.Render();
-                            if (index.SchemaElement(attribute) is null)
-                            {
-                                throw DynamoDbErrors.Validation($"SearchConditionExpression must not contain any attributes that is not in SearchSchema. Invalid attribute: {attribute}");
-                            }
+            if (declared != DynamoType.N && search.Operator is ("<" or "<=" or ">" or ">=" or "BETWEEN"))
+            {
+                throw DynamoDbErrors.Validation($"SearchConditionExpression allows this operator only on Number (N) attributes; operator: {search.Operator}, attribute: {search.Attribute}, attribute type: {declared}");
+            }
 
-                            compared.Add(attribute);
-                        }
-                    }
-
-                    // An attribute equal to a value: one operand a path, the other not.
-                    if (compare.Operator != CompareOperator.Equal || (compare.Left is PathOperand) == (compare.Right is PathOperand))
-                    {
-                        throw InvalidComparator();
-                    }
-
-                    break;
-                default:
-                    throw InvalidComparator();
+            foreach (var value in search.Values)
+            {
+                if (value.Type != declared)
+                {
+                    throw DynamoDbErrors.Validation($"Type of '{search.Attribute}' attribute in SearchConditionExpression ({value.Type}) does not match type in search schema ({declared})");
+                }
             }
         }
+    }
 
-        Check(condition);
-        if (index.HashElement is { } hash && !compared.Contains(hash.Name, StringComparer.Ordinal))
+    /// <summary>The <c>HASH</c> attribute takes exactly one condition: an equality, joined to the rest by AND.</summary>
+    private static void CheckHashCondition(string hash, List<SearchCondition> conditions)
+    {
+        var onHash = conditions.FindAll(c => string.Equals(c.Attribute, hash, StringComparison.Ordinal));
+        if (onHash.Count == 0)
         {
-            throw DynamoDbErrors.Validation(HashRequired);
+            throw DynamoDbErrors.Validation("SearchConditionExpression must have all HASH attributes in configured SearchSchema");
         }
 
-        static DynamoDbException InvalidComparator() =>
-            DynamoDbErrors.Validation("Invalid SearchConditionExpression: Invalid comparator used in SearchConditionExpression");
+        if (onHash.Exists(static c => c.InOrNot || c.Operator != "="))
+        {
+            throw DynamoDbErrors.Validation($"SearchConditionExpression must use = on the HASH attribute, not inside OR or NOT; HASH attribute: {hash}");
+        }
+
+        if (onHash.Count > 1)
+        {
+            throw DynamoDbErrors.Validation("SearchConditionExpression must contain only one condition on the HASH attribute; to search more than one HASH value, make one SearchVectors call for each value");
+        }
     }
+
+    /// <summary>Lists an expression's conditions in the order it states them, refusing those a search can't evaluate.</summary>
+    private static void AddSearchConditions(ExpressionCondition node, bool inOrNot, List<SearchCondition> conditions)
+    {
+        switch (node)
+        {
+            case AndCondition or OrCondition or NotCondition:
+                foreach (var inner in node.Children)
+                {
+                    AddSearchConditions(inner, inOrNot || node is not AndCondition, conditions);
+                }
+
+                break;
+            case CompareCondition compare:
+            {
+                if (compare.Left is PathOperand && compare.Right is PathOperand)
+                {
+                    throw InvalidSearch("Invalid condition in SearchConditionExpression: Multiple attribute names used in one condition");
+                }
+
+                var (subject, value) = compare.Right is PathOperand ? (compare.Right, compare.Left) : (compare.Left, compare.Right);
+                conditions.Add(new SearchCondition(SearchAttribute(subject), Symbol(compare.Operator), SearchValues([value], string.Empty), inOrNot));
+                break;
+            }
+
+            case BetweenCondition between:
+                conditions.Add(new SearchCondition(
+                    SearchAttribute(between.Value),
+                    "BETWEEN",
+                    SearchValues([between.Low, between.High], "The BETWEEN operator bounds must be expression attribute values (:value), not attribute names"),
+                    inOrNot));
+                break;
+            case InCondition members:
+                conditions.Add(new SearchCondition(
+                    SearchAttribute(members.Value),
+                    "IN",
+                    SearchValues(members.Candidates, "The IN operator list must contain only expression attribute values (:value), not attribute names"),
+                    inOrNot));
+                break;
+            case ExistsCondition exists:
+                conditions.Add(new SearchCondition(SearchAttribute(new PathOperand(exists.Path)), null, [], inOrNot));
+                break;
+            case BeginsWithCondition:
+                throw FunctionNotAllowed("begins_with");
+            case ContainsCondition:
+                throw FunctionNotAllowed("contains");
+            case AttributeTypeCondition:
+                throw FunctionNotAllowed("attribute_type");
+            default:
+                throw InvalidComparator();
+        }
+
+        static string Symbol(CompareOperator op) => op switch
+        {
+            CompareOperator.Equal => "=",
+            CompareOperator.NotEqual => "<>",
+            CompareOperator.Less => "<",
+            CompareOperator.LessOrEqual => "<=",
+            CompareOperator.Greater => ">",
+            _ => ">=",
+        };
+    }
+
+    /// <summary>The top-level attribute a search condition is on.</summary>
+    private static string SearchAttribute(Operand operand) => operand switch
+    {
+        PathOperand { Path.IsTopLevel: true } path => path.Path.AttributeName,
+        PathOperand => throw InvalidSearch("SearchConditionExpression cannot have conditions on nested attributes"),
+        SizeOperand => throw FunctionNotAllowed("size"),
+        _ => throw InvalidComparator(),
+    };
+
+    /// <summary>The literal values a search condition takes; an attribute among them is refused as <paramref name="attributeRefusal"/>.</summary>
+    private static List<DynamoValue> SearchValues(IReadOnlyList<Operand> operands, string attributeRefusal)
+    {
+        var values = new List<DynamoValue>(operands.Count);
+        foreach (var operand in operands)
+        {
+            values.Add(operand switch
+            {
+                ValueOperand value => value.Value,
+                SizeOperand => throw FunctionNotAllowed("size"),
+                _ => throw InvalidSearch(attributeRefusal),
+            });
+        }
+
+        return values;
+    }
+
+    private static DynamoDbException FunctionNotAllowed(string function) =>
+        InvalidSearch($"The function is not allowed in a search condition; function: {function}");
+
+    private static DynamoDbException InvalidComparator() => InvalidSearch("Invalid comparator used in SearchConditionExpression");
+
+    private static DynamoDbException InvalidSearch(string detail) => ExpressionErrors.Invalid("SearchConditionExpression", detail);
 }

@@ -23,8 +23,13 @@ internal sealed class SnsDeliveryPolicy
     public string BackoffFunction { get; private set; } = "linear";
     public string ContentType { get; private set; } = DefaultContentType;
 
-    /// <summary>Throws <see cref="InternalInvalidParameterException"/> unless the policy is a JSON object.</summary>
-    public static void Validate(string? policy)
+    private const string InvalidPolicy = "Invalid parameter: DeliveryPolicy: ";
+
+    /// <summary>
+    /// Throws <see cref="InternalInvalidParameterException"/>, its message starting with
+    /// <paramref name="invalid"/>, unless the policy is a JSON object.
+    /// </summary>
+    private static void Validate(string? policy, string invalid)
     {
         if (string.IsNullOrWhiteSpace(policy))
         {
@@ -35,12 +40,12 @@ internal sealed class SnsDeliveryPolicy
         {
             if (JsonNode.Parse(policy!) is not JsonObject)
             {
-                throw new InternalInvalidParameterException("Invalid parameter: DeliveryPolicy: Delivery policy must be a JSON object");
+                throw new InternalInvalidParameterException($"{invalid}Delivery policy must be a JSON object");
             }
         }
         catch (JsonException)
         {
-            throw new InternalInvalidParameterException("Invalid parameter: DeliveryPolicy: Delivery policy is not valid JSON");
+            throw new InternalInvalidParameterException($"{invalid}Delivery policy is not valid JSON");
         }
     }
 
@@ -90,31 +95,57 @@ internal sealed class SnsDeliveryPolicy
         }
     }
 
-    /// <summary>
-    /// Resolves the effective policy. Topic-level policies use the AWS topic shape
-    /// (<c>{"http": {"defaultHealthyRetryPolicy": ..., "defaultRequestPolicy": ..., "disableSubscriptionOverrides": ...}}</c>)
-    /// and set the baseline; the subscription-level policy (<c>{"healthyRetryPolicy": ..., "requestPolicy": ...}</c>)
-    /// then overrides it unless the topic disables overrides. With neither, the AWS defaults apply
-    /// (3 retries, 20 seconds apart, linear).
-    /// </summary>
     /// <summary>The backoff functions SNS accepts in a retry policy.</summary>
     private static readonly string[] BackoffFunctions = ["linear", "arithmetic", "geometric", "exponential"];
 
+    /// <summary>The longest a single retry delay, and all of a policy's retries together, may take.</summary>
+    private const int MaxRetrySeconds = 3600;
+
     /// <summary>
-    /// Validates a topic's <c>DeliveryPolicy</c>: well-formed JSON, and a default retry policy within
-    /// the bounds SNS documents. An empty value clears the policy.
+    /// Validates a topic's <c>DeliveryPolicy</c>: well-formed JSON, and a default retry policy, throttle
+    /// policy and request policy within the bounds SNS documents. An empty value clears the policy.
     /// </summary>
-    public static void ValidateTopicPolicy(string? policy)
+    /// <param name="policy">The policy as sent.</param>
+    /// <param name="attributesReason">What CreateTopic puts before the reason; SetTopicAttributes puts nothing.</param>
+    public static void ValidateTopicPolicy(string? policy, string attributesReason = "")
     {
-        Validate(policy);
-        if (string.IsNullOrWhiteSpace(policy)
-            || Parse(policy)?["http"] is not JsonObject http
-            || http["defaultHealthyRetryPolicy"] is not JsonObject retry)
+        var invalid = $"Invalid parameter: {attributesReason}DeliveryPolicy: ";
+        Validate(policy, invalid);
+        if (string.IsNullOrWhiteSpace(policy) || Parse(policy)?["http"] is not JsonObject http)
         {
             return;
         }
 
-        ValidateRetryPolicy(retry, "Invalid parameter: DeliveryPolicy: http.defaultHealthyRetryPolicy.");
+        if (http["defaultHealthyRetryPolicy"] is JsonObject retry)
+        {
+            ValidateRetryPolicy(retry, "http.defaultHealthyRetryPolicy", invalid);
+        }
+
+        if (http["defaultThrottlePolicy"] is JsonObject throttle && GetInt(throttle, "maxReceivesPerSecond") is < 1)
+        {
+            throw new InternalInvalidParameterException($"{invalid}http.defaultThrottlePolicy.maxReceivesPerSecond must be >= 1");
+        }
+
+        if (http["defaultRequestPolicy"] is JsonObject request
+            && request["headerContentType"] is JsonValue contentType
+            && contentType.TryGetValue<string>(out var header)
+            && !string.IsNullOrWhiteSpace(header)
+            && !IsTopicContentType(header))
+        {
+            throw new InternalInvalidParameterException(
+                $"{invalid}http.defaultRequestPolicy: Content-Type set at the Topic DeliveryPolicy level can only be application/json or text/plain.");
+        }
+    }
+
+    /// <summary>
+    /// Whether a topic may name <paramref name="contentType"/>, whatever its parameters: SNS's own
+    /// default is <see cref="DefaultContentType"/>.
+    /// </summary>
+    private static bool IsTopicContentType(string contentType)
+    {
+        var mediaType = contentType.Split(';')[0].Trim();
+        return string.Equals(mediaType, "application/json", StringComparison.OrdinalIgnoreCase)
+               || string.Equals(mediaType, "text/plain", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -124,38 +155,91 @@ internal sealed class SnsDeliveryPolicy
     /// </summary>
     public static void ValidateSubscriptionPolicy(string? policy)
     {
-        Validate(policy);
+        Validate(policy, InvalidPolicy);
         if (!string.IsNullOrWhiteSpace(policy) && Parse(policy)?["healthyRetryPolicy"] is JsonObject retry)
         {
-            ValidateRetryPolicy(retry, "Invalid parameter: DeliveryPolicy: healthyRetryPolicy.");
+            ValidateRetryPolicy(retry, "healthyRetryPolicy", InvalidPolicy);
         }
     }
 
-    /// <summary>The bounds of a retry policy, refused with <paramref name="prefix"/> naming where it sits.</summary>
-    private static void ValidateRetryPolicy(JsonObject retry, string prefix)
+    /// <summary>
+    /// The bounds of a retry policy, refused with a message starting with
+    /// <paramref name="invalid"/>, then <paramref name="path"/> naming where it sits. Fields are
+    /// compared with one another only when the policy gives both.
+    /// </summary>
+    private static void ValidateRetryPolicy(JsonObject retry, string path, string invalid)
     {
-        if (GetInt(retry, "numRetries") is > 100)
+        var numRetries = GetInt(retry, "numRetries");
+        if (numRetries is > 100)
         {
-            throw new InternalInvalidParameterException($"{prefix}numRetries must be less than or equal to 100");
+            throw new InternalInvalidParameterException($"{invalid}{path}.numRetries must be less than or equal to 100");
         }
 
-        if (GetInt(retry, "numRetries") is < 0)
+        if (numRetries is < 0)
         {
-            throw new InternalInvalidParameterException($"{prefix}numRetries must be greater than or equal to 0");
+            throw new InternalInvalidParameterException($"{invalid}{path}.numRetries must be greater than or equal to 0");
+        }
+
+        var maxDelay = GetInt(retry, "maxDelayTarget");
+        if (maxDelay is > MaxRetrySeconds)
+        {
+            throw new InternalInvalidParameterException($"{invalid}{path}.maxDelayTarget must be less than or equal to {MaxRetrySeconds}");
+        }
+
+        if (maxDelay < GetInt(retry, "minDelayTarget"))
+        {
+            throw new InternalInvalidParameterException($"{invalid}{path}.maxDelayTarget must be greater than or equal to minDelayTarget");
+        }
+
+        var phases = (long)(GetInt(retry, "numMinDelayRetries") ?? 0)
+                     + (GetInt(retry, "numNoDelayRetries") ?? 0)
+                     + (GetInt(retry, "numMaxDelayRetries") ?? 0);
+        if (numRetries < phases)
+        {
+            throw new InternalInvalidParameterException(
+                $"{invalid}{path}.numRetries must be greater than or equal to total of numMinDelayRetries, numNoDelayRetries and numMaxDelayRetries");
         }
 
         // A backoff function is named in any letter case (and stored in lower case).
         if (retry["backoffFunction"] is JsonNode backoff
             && (backoff is not JsonValue value || !value.TryGetValue<string>(out var function) || !BackoffFunctions.Contains(function, StringComparer.OrdinalIgnoreCase)))
         {
-            const string policyPrefix = "Invalid parameter: DeliveryPolicy: ";
-            var path = prefix.StartsWith(policyPrefix, StringComparison.Ordinal) ? prefix[policyPrefix.Length..] : prefix;
             var given = backoff is JsonValue text && text.TryGetValue<string>(out var named) ? named : backoff.ToJsonString();
             throw new InternalInvalidParameterException(
-                $"{policyPrefix}Invalid JSON member value [{path}backoffFunction]: the value [{given}] is not a valid backoff function");
+                $"{invalid}Invalid JSON member value [{path}.backoffFunction]: the value [{given}] is not a valid backoff function");
+        }
+
+        var policy = new SnsDeliveryPolicy();
+        policy.ApplyRetryPolicy(retry);
+        if (policy.LeastRetrySeconds > MaxRetrySeconds)
+        {
+            throw new InternalInvalidParameterException(
+                $"{invalid}{path}: Total policy retry time cannot be greater than {MaxRetrySeconds} seconds");
         }
     }
 
+    /// <summary>
+    /// The least time the retries can take: exact when the two delays are equal. The backoff phase
+    /// counts at the minimum delay, because <see cref="Shape"/> only approximates SNS's curves and a
+    /// policy SNS might accept must not be refused.
+    /// </summary>
+    private long LeastRetrySeconds
+    {
+        get
+        {
+            var noDelay = Math.Min(NumNoDelayRetries, NumRetries);
+            var maxDelay = Math.Min(NumMaxDelayRetries, NumRetries - noDelay);
+            return ((long)maxDelay * MaxDelayTargetSeconds) + ((long)(NumRetries - noDelay - maxDelay) * MinDelayTargetSeconds);
+        }
+    }
+
+    /// <summary>
+    /// Resolves the effective policy. Topic-level policies use the AWS topic shape
+    /// (<c>{"http": {"defaultHealthyRetryPolicy": ..., "defaultRequestPolicy": ..., "disableSubscriptionOverrides": ...}}</c>)
+    /// and set the baseline; the subscription-level policy (<c>{"healthyRetryPolicy": ..., "requestPolicy": ...}</c>)
+    /// then overrides it unless the topic disables overrides. With neither, the AWS defaults apply
+    /// (3 retries, 20 seconds apart, linear).
+    /// </summary>
     public static SnsDeliveryPolicy Resolve(string? subscriptionPolicy, string? topicPolicy)
     {
         var topic = Parse(topicPolicy)?["http"] as JsonObject;

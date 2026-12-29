@@ -407,6 +407,11 @@ internal sealed class JsonCodeGenerator
                     code.AppendLine($"{indent}        if (reader.TokenType != JsonTokenType.StartObject) throw new InvalidOperationException();");
                     code.AppendLine($"{indent}        _list{v}.Add(DeserializeStructure_{memberShape}(ref reader));");
                 }
+                else if (memberType == "blob")
+                {
+                    code.AppendLine($"{indent}        var _b64_{v} = reader.GetString();");
+                    code.AppendLine($"{indent}        if (_b64_{v} != null) _list{v}.Add(new MemoryStream(Convert.FromBase64String(_b64_{v})));");
+                }
                 else
                 {
                     code.AppendLine($"{indent}        reader.Skip();");

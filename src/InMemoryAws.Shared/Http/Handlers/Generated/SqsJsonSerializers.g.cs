@@ -1719,7 +1719,8 @@ internal static class SqsJsonSerializers
                     var _list68 = new List<MemoryStream>();
                     while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
                     {
-                        reader.Skip();
+                        var _b64_68 = reader.GetString();
+                        if (_b64_68 != null) _list68.Add(new MemoryStream(Convert.FromBase64String(_b64_68)));
                     }
                     result.BinaryListValues = _list68;
                 }
@@ -1776,7 +1777,8 @@ internal static class SqsJsonSerializers
                     var _list73 = new List<MemoryStream>();
                     while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
                     {
-                        reader.Skip();
+                        var _b64_73 = reader.GetString();
+                        if (_b64_73 != null) _list73.Add(new MemoryStream(Convert.FromBase64String(_b64_73)));
                     }
                     result.BinaryListValues = _list73;
                 }

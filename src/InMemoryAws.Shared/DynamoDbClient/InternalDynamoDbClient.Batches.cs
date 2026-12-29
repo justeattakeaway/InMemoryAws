@@ -318,7 +318,10 @@ internal sealed partial class InternalDynamoDbClient
 
         lock (Store.Gate)
         {
-            var planned = new List<(DynamoTable Table, DynamoKey Key, Dictionary<string, DynamoValue>? Item, long ItemSize)>(writes.Count);
+            var planned = new List<(DynamoTable Table, DynamoKey Key, Dictionary<string, DynamoValue>? Item, long ItemSize, bool IsRefused)>(writes.Count);
+            var unprocessed = new Dictionary<string, List<WriteRequest>>(StringComparer.Ordinal);
+            var refusedCount = 0;
+            string? firstRefusal = null;
             var singleTable = requestItems.Count == 1 && writes.Count > 0 ? ActiveTable(singleTableNormalized!) : null;
 #if NET
             var seenSingleKeys = singleTable is not null && writes.Count > 4 ? new HashSet<DynamoKey>(writes.Count) : null;
@@ -340,9 +343,10 @@ internal sealed partial class InternalDynamoDbClient
                 }
 
                 DynamoKey tableKey;
+                string? refusal = null;
                 if (item is not null)
                 {
-                    CheckIndexKeys(table, item, update: false);
+                    refusal = CheckBatchIndexKeys(table, item);
                     tableKey = KeyFromItem(table, item, batch: true);
                     CheckLocalIndexEntrySizes(table, item, itemSize);
                 }
@@ -376,7 +380,25 @@ internal sealed partial class InternalDynamoDbClient
                     }
                 }
 
-                planned.Add((table, tableKey, item, itemSize));
+                planned.Add((table, tableKey, item, itemSize, refusal is not null));
+                if (refusal is not null)
+                {
+                    refusedCount++;
+                    firstRefusal ??= refusal;
+                    var sentAs = applied is null ? singleTableAsWritten! : applied[name];
+                    if (!unprocessed.TryGetValue(sentAs, out var returned))
+                    {
+                        unprocessed[sentAs] = returned = [];
+                    }
+
+                    returned.Add(new WriteRequest { PutRequest = new PutRequest { Item = written! } });
+                }
+            }
+
+            // A Put whose vector its index can't take comes back unprocessed, unless nothing else is left to write.
+            if (firstRefusal is not null && refusedCount == planned.Count)
+            {
+                throw DynamoDbErrors.Validation(firstRefusal);
             }
 
             var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
@@ -387,7 +409,12 @@ internal sealed partial class InternalDynamoDbClient
 
             for (var i = 0; i < planned.Count; i++)
             {
-                var (table, key, item, itemSize) = planned[i];
+                var (table, key, item, itemSize, isRefused) = planned[i];
+                if (isRefused)
+                {
+                    continue;
+                }
+
                 table.TryGetWithSize(key, out var old, out var oldSize);
                 var change = item is not null ? table.Put(key, item, itemSize) : table.Delete(key);
                 if (item is not null || old is not null)
@@ -451,7 +478,7 @@ internal sealed partial class InternalDynamoDbClient
 
             return new BatchWriteItemResponse
             {
-                UnprocessedItems = new Dictionary<string, List<WriteRequest>>(StringComparer.Ordinal),
+                UnprocessedItems = unprocessed,
                 ItemCollectionMetrics = wantsMetrics ? metrics : null,
                 ConsumedCapacity = capacity is { Count: > 0 } ? capacity : null,
             };
@@ -658,7 +685,12 @@ internal sealed partial class InternalDynamoDbClient
         ExpressionCondition? Condition,
         string? ReturnValuesOnConditionCheckFailure,
         UpdateProgram? Update,
-        bool Delete);
+        bool Delete)
+    {
+        /// <summary>The action a table's resource policy names this element by.</summary>
+        public string PolicyAction =>
+            Item is not null ? "PutItem" : Update is not null ? "UpdateItem" : Delete ? "DeleteItem" : "ConditionCheckItem";
+    }
 
     /// <summary>One item of a TransactWriteItems request, validated against its table and ready to apply.</summary>
     private sealed class TransactWrite
@@ -994,6 +1026,7 @@ internal sealed partial class InternalDynamoDbClient
     private TransactWrite PrepareTransactWrite(TransactAction action, int at, int count, List<TransactWrite> earlier)
     {
         var table = ActiveTable(action.Name);
+        Authorize(table, action.PolicyAction, keyed: action.Item ?? action.Key);
         var hasIndexes = table.GlobalIndexes.Count > 0 || table.LocalIndexes.Count > 0 || table.VectorIndexes.Count > 0;
         DynamoKey key;
         if (action.Item is { } put)
@@ -1002,7 +1035,7 @@ internal sealed partial class InternalDynamoDbClient
             {
                 try
                 {
-                    CheckIndexKeyTypes(table, put);
+                    CheckIndexKeyTypes(table, put, statementOrTransaction: true);
                 }
                 catch (DynamoDbException refusal) when (refusal.ErrorCode == "ValidationException")
                 {
@@ -1116,7 +1149,7 @@ internal sealed partial class InternalDynamoDbClient
             {
                 try
                 {
-                    CheckIndexKeyTypes(table, updated);
+                    CheckIndexKeyTypes(table, updated, statementOrTransaction: true);
                 }
                 catch (DynamoDbException refusal) when (refusal.ErrorCode == "ValidationException")
                 {

@@ -22,6 +22,7 @@ public sealed class DeepDynamodb1DdbvecInlineFilterRangeComparatorRejected
     /// The model says range operators are supported; real AWS rejects them with ValidationException.
     /// </summary>
     [Test]
+    [KnownFidelityGap(FidelityGap.DynamoDbDetail, "AWS has accepted range operators on Number inline filters since November 2026, as search-vectors-number-inline-filter-range-and-between-inclusive and search-vectors-range-operators-number-inline-filter-only check")]
     [DisplayName("dynamodb.deep-dynamodb-1-ddbvec-inline-filter-range-comparator-rejected")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)

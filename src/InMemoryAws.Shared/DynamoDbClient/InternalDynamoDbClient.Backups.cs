@@ -231,8 +231,13 @@ internal sealed partial class InternalDynamoDbClient
         lock (Store.Gate)
         {
             var backup = FindBackup(request.BackupArn);
-            if (FindTable(name) is not null)
+            if (FindTable(name) is { } existing)
             {
+                if (existing.Status == "CREATING" && existing.Restore?.SourceBackupArn is { } restoring)
+                {
+                    throw new DynamoDbException("TableInUseException", $"Table: {name} is already being restored from backup: {restoring}");
+                }
+
                 throw new DynamoDbException("TableAlreadyExistsException", $"Table already exists: {name}");
             }
 
@@ -537,12 +542,12 @@ internal sealed partial class InternalDynamoDbClient
 
     /// <summary>
     /// The policy of the resource a resource-policy <c>ResourceArn</c> names: a table, or its stream
-    /// (each has its own), with the name of the table.
+    /// (each has its own), with the table.
     /// A value that isn't an ARN, an ARN of another resource (an index, another service) and
     /// an ARN outside this account and region are refused as input, each in its own words;
     /// only a well-formed ARN of a missing table or stream is a lookup miss.
     /// </summary>
-    private (string TableName, DynamoResourcePolicy Policy) PolicyOf(string? resourceArn)
+    private (DynamoTable Table, DynamoResourcePolicy Policy) PolicyOf(string? resourceArn)
     {
         resourceArn ??= string.Empty;
         if (!resourceArn.StartsWith("arn:", StringComparison.Ordinal))
@@ -588,14 +593,21 @@ internal sealed partial class InternalDynamoDbClient
             throw DynamoDbErrors.ResourceNotFound($"Requested resource not found: Stream: {resourceArn} not found");
         }
 
-        return (table.Name, stream ? table.LatestStream!.ResourcePolicy : table.ResourcePolicy);
+        return (table, stream ? table.LatestStream!.ResourcePolicy : table.ResourcePolicy);
     }
 
     public PutResourcePolicyResponse PutResourcePolicy(PutResourcePolicyRequest request)
     {
         lock (Store.Gate)
         {
-            var (tableName, resourcePolicy) = PolicyOf(request.ResourceArn);
+            var (table, resourcePolicy) = PolicyOf(request.ResourceArn);
+
+            // A stream's own policy is kept but not enforced.
+            if (ReferenceEquals(resourcePolicy, table.ResourcePolicy))
+            {
+                Authorize(table, "PutResourcePolicy");
+            }
+
             var policy = request.Policy;
             if (policy is not null)
             {
@@ -603,8 +615,8 @@ internal sealed partial class InternalDynamoDbClient
                 policy = DynamoResourcePolicyDocument.Validate(policy, stream: request.ResourceArn!.Contains("/stream/", StringComparison.Ordinal));
             }
 
-            CheckExpectedRevision(tableName, resourcePolicy, request.ExpectedRevisionId);
-            CheckNoPolicyUpdatePending(tableName, resourcePolicy);
+            CheckExpectedRevision(table.Name, resourcePolicy, request.ExpectedRevisionId);
+            CheckNoPolicyUpdatePending(table.Name, resourcePolicy);
             if (policy is not null && request.ConfirmRemoveSelfResourceAccess != true)
             {
                 CheckSelfAccessKept(policy, request.ResourceArn!);
@@ -638,9 +650,9 @@ internal sealed partial class InternalDynamoDbClient
     {
         lock (Store.Gate)
         {
-            var (tableName, resourcePolicy) = PolicyOf(request.ResourceArn);
-            CheckExpectedRevision(tableName, resourcePolicy, request.ExpectedRevisionId);
-            CheckNoPolicyUpdatePending(tableName, resourcePolicy);
+            var (table, resourcePolicy) = PolicyOf(request.ResourceArn);
+            CheckExpectedRevision(table.Name, resourcePolicy, request.ExpectedRevisionId);
+            CheckNoPolicyUpdatePending(table.Name, resourcePolicy);
 
             // Deleting a policy that isn't there is a no-op success, with no revision to report.
             var revision = resourcePolicy.Revision;

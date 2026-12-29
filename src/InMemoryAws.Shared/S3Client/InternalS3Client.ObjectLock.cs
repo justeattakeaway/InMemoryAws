@@ -318,6 +318,12 @@ internal sealed partial class InternalS3Client
         {
             if (bucket.IsDirectory)
             {
+                // A directory bucket ignores the event hold headers, and refuses the others.
+                if (settings.Mode is null && settings.RetainUntil is null && settings.LegalHold is null)
+                {
+                    return;
+                }
+
                 throw DirectoryObjectLocks();
             }
 
@@ -326,15 +332,24 @@ internal sealed partial class InternalS3Client
                 throw S3Errors.InvalidRequest(MissingLockConfigurationForWrite);
             }
 
+            CheckPutDigest();
+            CheckLockHeaders(settings);
+        }
+        else if (bucket.ObjectLockEnabled && bucket.DefaultRetention is { } defaults && (defaults.Days ?? defaults.Years) is not null)
+        {
+            CheckPutDigest();
+        }
+
+        Apply(bucket, version, settings);
+
+        // A PutObject of an object with a retention period, its own or the bucket's default.
+        void CheckPutDigest()
+        {
             if (request is PutObjectRequest)
             {
                 RequireContentDigest("Content-MD5 OR x-amz-checksum- HTTP header is required for Put Object requests with Object Lock parameters");
             }
-
-            CheckLockHeaders(settings);
         }
-
-        Apply(bucket, version, settings);
     }
 
     partial void OnUploadCreated(S3Bucket bucket, S3MultipartUpload upload, CreateMultipartUploadRequest request) =>

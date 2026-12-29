@@ -20,8 +20,8 @@ internal sealed partial class InternalSnsClient
     /// <summary>What SNS accepts as a phone number to check or opt in: digits, optionally after a <c>+</c>.</summary>
     private static readonly Regex PhoneNumber = new(@"^\+?[0-9]{1,15}$", RegexOptions.CultureInvariant);
 
-    /// <summary>An E.164 number, as the SMS sandbox (Pinpoint SMS) requires.</summary>
-    private static readonly Regex E164 = new(@"^\+[0-9]{2,15}$", RegexOptions.CultureInvariant);
+    /// <summary>An E.164 number, as Publish, an <c>sms</c> subscription and the SMS sandbox (Pinpoint SMS) require.</summary>
+    internal static readonly Regex E164 = new(@"^\+[0-9]{2,15}$", RegexOptions.CultureInvariant);
 
     private const int MaxSandboxPage = 100;
 

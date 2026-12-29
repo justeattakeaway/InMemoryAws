@@ -409,9 +409,10 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// PutObject with <c>WriteOffsetBytes</c>: appends the body to an object in a directory bucket. The
-    /// offset must be the object's current size (<c>InvalidWriteOffset</c> otherwise); an object that
-    /// doesn't exist yet is created by an append at offset 0. The answer's <c>Size</c> is the object's
-    /// size after the append.
+    /// offset must be the object's current size (<c>InvalidWriteOffset</c> otherwise), and the append
+    /// carries at least a byte and no user metadata. An object that doesn't exist yet is created by a
+    /// write at offset 0, which may be empty and carry metadata; at any other offset it is
+    /// <c>NoSuchKey</c>. The answer's <c>Size</c> is the object's size after the append.
     /// </summary>
     private PutObjectOutput AppendObject(PutObjectRequest request)
     {
@@ -429,26 +430,40 @@ internal sealed partial class InternalS3Client
             var key = CheckKey(request.Key);
             CheckSessionEncryption(bucket, request.ServerSideEncryption);
             var current = bucket.Current(key);
-            var size = current is null || current.IsDeleteMarker ? 0 : current.Size;
+            if (current is null && request.WriteOffsetBytes != 0)
+            {
+                throw S3Errors.NoSuchKey(key);
+            }
+
+            var size = current?.Size ?? 0;
             if (request.WriteOffsetBytes != size)
             {
                 throw new S3Exception("InvalidWriteOffset", "The write offset value that you specified does not match the current object size.", HttpStatusCode.BadRequest);
             }
 
+            if (current is not null && body.Length == 0)
+            {
+                throw S3Errors.InvalidArgument("Request body cannot be empty when 'write offset' is specified");
+            }
+
+            if (current is not null && request.Metadata is { Count: > 0 })
+            {
+                throw S3Errors.InvalidArgument("Cannot specify both a write offset value and user-defined object metadata for existing objects.");
+            }
+
             var data = new byte[size + body.LongLength];
-            if (current is not null && size > 0)
+            if (current is not null)
             {
                 Buffer.BlockCopy(current.Data, 0, data, 0, current.Data.Length);
             }
 
             Buffer.BlockCopy(body, 0, data, (int)size, body.Length);
-            var previous = size > 0 ? current : null;
 
             // An append is encrypted as the object already is: one whose session (or headers) would
             // encrypt it otherwise is refused.
             var headerless = HeaderlessEncryption(bucket);
             var sse = request.ServerSideEncryption ?? headerless.Algorithm ?? "AES256";
-            if (previous is not null && previous.ServerSideEncryption != sse)
+            if (current is not null && current.ServerSideEncryption != sse)
             {
                 throw new S3Exception(
                     "EncryptionTypeMismatch",
@@ -463,21 +478,21 @@ internal sealed partial class InternalS3Client
                 Data = data,
                 ETag = DirectoryMultipartETag(data),
                 LastModified = NowToTheSecond,
-                ContentType = previous?.ContentType ?? request.ContentType ?? "binary/octet-stream",
-                ContentEncoding = previous?.ContentEncoding ?? request.ContentEncoding,
-                ContentDisposition = previous?.ContentDisposition ?? request.ContentDisposition,
-                ContentLanguage = previous?.ContentLanguage ?? request.ContentLanguage,
-                CacheControl = previous?.CacheControl ?? request.CacheControl,
-                Expires = previous?.Expires ?? request.Expires,
-                Metadata = previous?.Metadata ?? request.Metadata ?? new Dictionary<string, string>(StringComparer.Ordinal),
+                ContentType = current?.ContentType ?? request.ContentType ?? "binary/octet-stream",
+                ContentEncoding = current?.ContentEncoding ?? request.ContentEncoding,
+                ContentDisposition = current?.ContentDisposition ?? request.ContentDisposition,
+                ContentLanguage = current?.ContentLanguage ?? request.ContentLanguage,
+                CacheControl = current?.CacheControl ?? request.CacheControl,
+                Expires = current?.Expires ?? request.Expires,
+                Metadata = current?.Metadata ?? request.Metadata ?? new Dictionary<string, string>(StringComparer.Ordinal),
                 StorageClass = "EXPRESS_ONEZONE",
-                ServerSideEncryption = previous?.ServerSideEncryption ?? sse,
-                SseKmsKeyId = previous is null ? SseKmsKeyArn(bucket, sse, request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? headerless.KmsKeyId : null)) : previous.SseKmsKeyId,
-                BucketKeyEnabled = previous is null ? (request.ServerSideEncryption is null ? headerless.BucketKeyEnabled : request.BucketKeyEnabled) : previous.BucketKeyEnabled,
+                ServerSideEncryption = current?.ServerSideEncryption ?? sse,
+                SseKmsKeyId = current is null ? SseKmsKeyArn(bucket, sse, request.SSEKMSKeyId ?? (request.ServerSideEncryption is null ? headerless.KmsKeyId : null)) : current.SseKmsKeyId,
+                BucketKeyEnabled = current is null ? (request.ServerSideEncryption is null ? headerless.BucketKeyEnabled : request.BucketKeyEnabled) : current.BucketKeyEnabled,
                 ChecksumAlgorithm = "CRC64NVME",
                 Checksum = S3Checksums.Compute("CRC64NVME", data),
                 ChecksumType = "FULL_OBJECT",
-                Tags = previous?.Tags ?? [],
+                Tags = current?.Tags ?? [],
                 OwnerId = OwnerId,
             };
             bucket.Add(version);

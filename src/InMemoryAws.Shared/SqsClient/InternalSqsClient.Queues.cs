@@ -60,9 +60,9 @@ internal sealed partial class InternalSqsClient
             ValidateRedrivePolicy(queue, redrivePolicy);
         }
 
-        foreach (var requestAttribute in requestedAttributes)
+        foreach (var (name, value) in requestedAttributes)
         {
-            queue.Attributes[requestAttribute.Key] = requestAttribute.Value;
+            queue.Attributes[name] = SqsQueueValidation.StoredAttributeValue(name, value);
         }
 
         StorePolicy(queue.Attributes);
@@ -195,14 +195,24 @@ internal sealed partial class InternalSqsClient
                 "Value for parameter MaxResults is invalid. Reason: MaxResults must be an integer between 1 and 1000.");
         }
 
-        if (request.NextToken is { Length: > 0 } requestToken && !IsQueueUrlToken(requestToken))
+        var prefix = request.QueueNamePrefix ?? string.Empty;
+        if (request.NextToken is { Length: > 0 } requestToken)
         {
-            throw SqsRequestValidation.InvalidParameterValue("Invalid or expired next token.");
+            if (PrefixOfListQueuesToken(requestToken) is not { } tokenPrefix)
+            {
+                throw SqsRequestValidation.InvalidParameterValue("Invalid or expired next token.");
+            }
+
+            if (!string.Equals(tokenPrefix, prefix, StringComparison.Ordinal))
+            {
+                throw SqsRequestValidation.InvalidParameterValue(
+                    "Invalid NextToken value. If you are passing in NextToken, you must not change the other request parameters.");
+            }
         }
 
         var allQueues = Queues
             .Values
-            .Where(q => string.IsNullOrEmpty(request.QueueNamePrefix) || q.Name.StartsWith(request.QueueNamePrefix, StringComparison.Ordinal))
+            .Where(q => q.Name.StartsWith(prefix, StringComparison.Ordinal))
             .Select(q => q.Url)
             .OrderBy(url => url)
             .ToList();
@@ -221,23 +231,27 @@ internal sealed partial class InternalSqsClient
             NextToken = nextToken
         }.SetCommonProperties();
 
-        static string TokenGenerator(string x)
+        string TokenGenerator(string url)
         {
-            return Convert.ToBase64String(Encoding.UTF8.GetBytes(x));
+            return Convert.ToBase64String(Encoding.UTF8.GetBytes($"{url}\n{prefix}"));
         }
     }
 
-    /// <summary>Whether a <c>ListQueues</c> NextToken is one it issued: the base64 of a queue URL.</summary>
-    private static bool IsQueueUrlToken(string token)
+    /// <summary>
+    /// The queue name prefix a <c>ListQueues</c> NextToken was issued for, or <see langword="null"/> for a
+    /// token it never issued: one is the base64 of the next queue's URL and the prefix, on a line each.
+    /// </summary>
+    private static string? PrefixOfListQueuesToken(string token)
     {
         try
         {
-            return Encoding.UTF8.GetString(Convert.FromBase64String(token))
-                .StartsWith("http", StringComparison.Ordinal);
+            var decoded = Encoding.UTF8.GetString(Convert.FromBase64String(token));
+            var urlEnd = decoded.IndexOf('\n', StringComparison.Ordinal);
+            return urlEnd >= 0 && decoded.StartsWith("http", StringComparison.Ordinal) ? decoded[(urlEnd + 1)..] : null;
         }
         catch (FormatException)
         {
-            return false;
+            return null;
         }
     }
 

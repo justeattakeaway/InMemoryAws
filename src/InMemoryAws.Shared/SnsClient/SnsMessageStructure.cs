@@ -6,7 +6,8 @@ namespace InMemoryAws;
 /// The bodies a published message delivers. With <c>MessageStructure=json</c> the message is a JSON
 /// object holding a <c>default</c> body and optional per-protocol bodies (<c>"sqs"</c>,
 /// <c>"https"</c>, ...), and each subscription receives the body for its protocol, else the default.
-/// Any other <c>MessageStructure</c> delivers the message as sent to every subscription.
+/// Any other <c>MessageStructure</c> delivers the message as sent to every subscription, though one
+/// that differs from <c>json</c> only in case still needs a message that is JSON.
 /// </summary>
 internal sealed class SnsMessageStructure
 {
@@ -33,7 +34,7 @@ internal sealed class SnsMessageStructure
     /// </remarks>
     public static SnsMessageStructure Parse(string message, string? messageStructure)
     {
-        if (!string.Equals(messageStructure, Json, StringComparison.Ordinal))
+        if (!string.Equals(messageStructure, Json, StringComparison.OrdinalIgnoreCase))
         {
             return new SnsMessageStructure(message, null);
         }
@@ -50,6 +51,11 @@ internal sealed class SnsMessageStructure
 
         using (document)
         {
+            if (!string.Equals(messageStructure, Json, StringComparison.Ordinal))
+            {
+                return new SnsMessageStructure(message, null);
+            }
+
             if (document.RootElement.ValueKind != JsonValueKind.Object)
             {
                 throw FailedToParse();

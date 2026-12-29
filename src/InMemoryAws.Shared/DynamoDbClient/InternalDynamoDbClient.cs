@@ -459,8 +459,8 @@ internal sealed partial class InternalDynamoDbClient
             WarmThroughput = new TableWarmThroughputDescription
             {
                 // On demand, the documented baseline; provisioned, the capacity the table was given.
-                ReadUnitsPerSecond = onDemand ? 12000 : table.Throughput.ReadCapacityUnits,
-                WriteUnitsPerSecond = onDemand ? 4000 : table.Throughput.WriteCapacityUnits,
+                ReadUnitsPerSecond = onDemand ? OnDemandInitialReadUnits : table.Throughput.ReadCapacityUnits,
+                WriteUnitsPerSecond = onDemand ? OnDemandInitialWriteUnits : table.Throughput.WriteCapacityUnits,
                 Status = table.Status == "CREATING" ? "UPDATING" : "ACTIVE",
             },
         };
@@ -514,8 +514,8 @@ internal sealed partial class InternalDynamoDbClient
                     : null,
                 WarmThroughput = new GlobalSecondaryIndexWarmThroughputDescription
                 {
-                    ReadUnitsPerSecond = onDemand ? 12000 : index.Throughput?.ReadCapacityUnits ?? 0,
-                    WriteUnitsPerSecond = onDemand ? 4000 : index.Throughput?.WriteCapacityUnits ?? 0,
+                    ReadUnitsPerSecond = onDemand ? OnDemandInitialReadUnits : index.Throughput?.ReadCapacityUnits ?? 0,
+                    WriteUnitsPerSecond = onDemand ? OnDemandInitialWriteUnits : index.Throughput?.WriteCapacityUnits ?? 0,
                     Status = index.Status == "CREATING" ? "UPDATING" : "ACTIVE",
                 },
             }).ToList();
@@ -574,6 +574,8 @@ internal sealed partial class InternalDynamoDbClient
         {
             description.TableClassSummary = new TableClassSummary { TableClass = table.TableClass, LastUpdateDateTime = table.TableClassLastUpdate };
         }
+
+        description.GlobalTableSettingsReplicationMode = table.SettingsReplicationMode;
 
         return description;
     }

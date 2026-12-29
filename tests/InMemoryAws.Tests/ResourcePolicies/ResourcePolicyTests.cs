@@ -246,6 +246,90 @@ public sealed class ResourcePolicyTests
         policy.DeniesExplicitly(Caller("SendMessage", sourceIp: IPAddress.Parse("10.0.0.1"))).ShouldBeFalse();
     }
 
+    private static bool DeniesUnder(string condition, params string[] requestTagKeys)
+    {
+        var policy = ResourcePolicy.Parse(
+            ResourcePolicyKind.Bucket,
+            $$$"""{"Statement":[{"Effect":"Deny","Principal":"*","Action":"s3:*","Condition":{{{condition}}}}]}""").ShouldNotBeNull();
+        return policy.DeniesExplicitly(Caller("PutObject", "arn:aws:s3:::reports/a.txt") with
+        {
+            ServiceKeys = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["s3:prefix"] = "logs/",
+                ["s3:delimiter"] = null,
+                ["s3:RequestObjectTag/"] = null,
+                ["s3:RequestObjectTag/team"] = "core",
+            },
+            MultiValuedKeys = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["s3:RequestObjectTagKeys"] = requestTagKeys,
+            },
+        });
+    }
+
+    [Test]
+    [Arguments("ForAllValues:StringEquals", "team,cost", true)]
+    [Arguments("ForAllValues:StringEquals", "team,secret", false)]
+    [Arguments("ForAllValues:StringEquals", "", true)]
+    [Arguments("ForAllValues:StringNotEquals", "secret,other", true)]
+    [Arguments("ForAllValues:StringNotEquals", "team,secret", false)]
+    [Arguments("ForAllValues:StringNotEquals", "", true)]
+    [Arguments("ForAnyValue:StringEquals", "team,secret", true)]
+    [Arguments("ForAnyValue:StringEquals", "secret,other", false)]
+    [Arguments("ForAnyValue:StringEquals", "", false)]
+    [Arguments("ForAnyValue:StringNotEquals", "team,secret", true)]
+    [Arguments("ForAnyValue:StringNotEquals", "team,cost", false)]
+    [Arguments("ForAnyValue:StringNotEquals", "", false)]
+    [Arguments("ForAnyValue:StringEqualsIfExists", "", true)]
+    [Arguments("ForSomeValues:StringEquals", "team", false)]
+    public void DeniesExplicitly_OnASetOperator_ComparesEveryValueOfTheKey(string op, string requestTagKeys, bool denied)
+    {
+        ArgumentNullException.ThrowIfNull(requestTagKeys);
+        DeniesUnder($$$"""{"{{{op}}}":{"s3:RequestObjectTagKeys":["team","cost"]}}""", requestTagKeys.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            .ShouldBe(denied);
+    }
+
+    [Test]
+    [Arguments("""{"ForAllValues:StringLike":{"s3:prefix":"logs/*"}}""", true)]
+    [Arguments("""{"ForAnyValue:StringLike":{"s3:prefix":"logs/*"}}""", true)]
+    [Arguments("""{"ForAllValues:StringEquals":{"s3:prefix":"data/"}}""", false)]
+    [Arguments("""{"ForAnyValue:StringEquals":{"s3:prefix":"data/"}}""", false)]
+    [Arguments("""{"ForAllValues:StringEquals":{"s3:delimiter":"/"}}""", true)]
+    [Arguments("""{"ForAnyValue:StringEquals":{"s3:delimiter":"/"}}""", false)]
+    [Arguments("""{"ForAnyValue:StringNotEquals":{"s3:delimiter":"/"}}""", false)]
+    [Arguments("""{"ForAllValues:StringEquals":{"aws:PrincipalAccount":"123456789012"}}""", true)]
+    [Arguments("""{"ForAllValues:StringEquals":{"aws:TagKeys":"team"}}""", false)]
+    public void DeniesExplicitly_OnASetOperator_TakesASingleValuedKeyAsASetOfOne(string condition, bool denied)
+    {
+        DeniesUnder(condition).ShouldBe(denied);
+    }
+
+    [Test]
+    [Arguments("StringEquals", "team", true)]
+    [Arguments("StringEquals", "secret", false)]
+    [Arguments("StringEquals", "team,secret", false)]
+    [Arguments("StringNotEquals", "team,secret", false)]
+    [Arguments("StringNotEquals", "", true)]
+    public void DeniesExplicitly_WithoutASetOperator_EvaluatesAMultiValuedKeyOnlyAsASingleValue(string op, string requestTagKeys, bool denied)
+    {
+        ArgumentNullException.ThrowIfNull(requestTagKeys);
+        DeniesUnder($$$"""{"{{{op}}}":{"s3:RequestObjectTagKeys":"team"}}""", requestTagKeys.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            .ShouldBe(denied);
+    }
+
+    [Test]
+    [Arguments("""{"StringEquals":{"s3:RequestObjectTag/team":"core"}}""", true)]
+    [Arguments("""{"StringEquals":{"s3:RequestObjectTag/cost":"core"}}""", false)]
+    [Arguments("""{"StringNotEquals":{"s3:RequestObjectTag/cost":"core"}}""", true)]
+    [Arguments("""{"Null":{"s3:RequestObjectTag/cost":"true"}}""", true)]
+    [Arguments("""{"Null":{"s3:RequestObjectTag/team":"true"}}""", false)]
+    [Arguments("""{"Null":{"s3:RequestObjectTagKeys":"true"}}""", true)]
+    [Arguments("""{"Null":{"s3:ExistingObjectTag/cost":"true"}}""", false)]
+    public void DeniesExplicitly_OnAKeyTheRequestLacks_TellsAnAbsentKeyFromAnUnknownOne(string condition, bool denied)
+    {
+        DeniesUnder(condition).ShouldBe(denied);
+    }
+
     [Test]
     public void EvaluateServiceDelivery_GivesEachVerdict()
     {

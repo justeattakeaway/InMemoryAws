@@ -1273,6 +1273,11 @@ internal sealed class PartiQLParser
                             }
                         }
 
+                        if (function == "begins_with" && operand is ValueOperand { Value.Type: not (DynamoType.S or DynamoType.B) and var prefixType })
+                        {
+                            throw DynamoDbErrors.Validation($"Incorrect operand type for operator or function; operator or function: begins_with, operand type: {prefixType}");
+                        }
+
                         var subject = new PathOperand(path);
                         condition = function switch
                         {

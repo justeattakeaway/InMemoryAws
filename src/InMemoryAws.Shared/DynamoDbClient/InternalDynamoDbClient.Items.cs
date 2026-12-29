@@ -36,7 +36,7 @@ internal sealed partial class InternalDynamoDbClient
         lock (Store.Gate)
         {
             var table = ActiveTable(name);
-            Authorize(table, "PutItem");
+            Authorize(table, "PutItem", keyed: item);
             var itemSize = DynamoValueRules.ItemSize(item);
             if (itemSize > DynamoValueRules.MaxItemBytes)
             {
@@ -100,7 +100,7 @@ internal sealed partial class InternalDynamoDbClient
         lock (Store.Gate)
         {
             var table = ActiveTable(name);
-            Authorize(table, "GetItem");
+            Authorize(table, "GetItem", keyed: request.Key);
             var key = KeyFromKeyMap(table, request.Key!, enveloped: false);
             table.TryGetWithSize(key, out var item, out var itemSize);
             var consistent = request.ConsistentRead ?? false;
@@ -141,7 +141,7 @@ internal sealed partial class InternalDynamoDbClient
         lock (Store.Gate)
         {
             var table = ActiveTable(name);
-            Authorize(table, "DeleteItem");
+            Authorize(table, "DeleteItem", keyed: request.Key);
             var key = KeyFromKeyMap(table, request.Key!);
             table.TryGetWithSize(key, out var old, out var oldSize);
             CheckCondition(condition, old, request.ReturnValuesOnConditionCheckFailure);
@@ -219,7 +219,7 @@ internal sealed partial class InternalDynamoDbClient
         lock (Store.Gate)
         {
             var table = ActiveTable(name);
-            Authorize(table, "UpdateItem");
+            Authorize(table, "UpdateItem", keyed: request.Key);
             var key = KeyFromKeyMap(table, request.Key!);
             table.TryGetWithSize(key, out var old, out var oldSize);
 
@@ -250,7 +250,7 @@ internal sealed partial class InternalDynamoDbClient
                 changed = update.Apply(updated, itemExists: old is not null, immutableBefore: old);
             }
 
-            CheckIndexKeys(table, updated, update: true);
+            CheckIndexKeys(table, updated, update: true, update);
             if (DynamoValueRules.ExceedsDepth(updated))
             {
                 throw DynamoDbErrors.ValidationClause(DynamoValueRules.NestingExceeded);
@@ -666,31 +666,47 @@ internal sealed partial class InternalDynamoDbClient
     }
 
     /// <summary>Refuses an item whose secondary index key attribute has another type than the index declares, or is empty.</summary>
-    private static void CheckIndexKeys(DynamoTable table, Dictionary<string, DynamoValue> item, bool update)
+    private static void CheckIndexKeys(DynamoTable table, Dictionary<string, DynamoValue> item, bool update, UpdateProgram? program = null, bool statement = false)
     {
         if (table.GlobalIndexes.Count == 0 && table.LocalIndexes.Count == 0 && table.VectorIndexes.Count == 0)
         {
             return;
         }
 
-        CheckIndexKeyTypes(table, item);
+        CheckIndexKeyTypes(table, item, statementOrTransaction: statement, program);
         CheckIndexKeyValues(table, item, update);
+    }
+
+    /// <summary>
+    /// Refuses an item of a batch as <see cref="CheckIndexKeys"/> does, except for a vector some
+    /// vector index can't take: that refusal is returned, because it is the item's alone.
+    /// </summary>
+    private static string? CheckBatchIndexKeys(DynamoTable table, Dictionary<string, DynamoValue> item)
+    {
+        CheckIndexKeyTypesOnly(table, item);
+        if (table.VectorIndexes.Count > 0 && VectorRefusal(table, item, statementOrTransaction: false) is { } refusal)
+        {
+            return refusal;
+        }
+
+        CheckIndexKeyValues(table, item, update: false);
+        return null;
     }
 
     /// <summary>
     /// Refuses an item whose secondary index key attribute has another type than the index
     /// declares (global indexes are checked first), or that a vector index can't take.
     /// </summary>
-    private static void CheckIndexKeyTypes(DynamoTable table, Dictionary<string, DynamoValue> item)
+    private static void CheckIndexKeyTypes(DynamoTable table, Dictionary<string, DynamoValue> item, bool statementOrTransaction, UpdateProgram? program = null)
     {
         if (table.GlobalIndexes.Count > 0 || table.LocalIndexes.Count > 0)
         {
             CheckIndexKeyTypesOnly(table, item);
         }
 
-        if (table.VectorIndexes.Count > 0)
+        if (table.VectorIndexes.Count > 0 && VectorRefusal(table, item, statementOrTransaction, program) is { } refusal)
         {
-            CheckVectorAttributes(table, item);
+            throw DynamoDbErrors.Validation(refusal);
         }
     }
 
