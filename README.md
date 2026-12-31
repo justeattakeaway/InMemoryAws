@@ -429,7 +429,7 @@ using Amazon.IdentityManagement.Model;
 using Amazon.Runtime;
 using Amazon.SecurityToken.Model;
 
-var cloud = new InMemoryAwsCloud { IamEnforcement = IamEnforcement.Strict }; // policies refuse nothing by default
+var cloud = new InMemoryAwsCloud { IamEnforcement = IamEnforcement.Strict }; // by default, refusals are only recorded
 using var root = cloud.CreateIamClient();
 await root.CreateUserAsync(new CreateUserRequest("alice"));
 await root.AttachUserPolicyAsync(new AttachUserPolicyRequest { UserName = "alice", PolicyArn = "arn:aws:iam::aws:policy/IAMReadOnlyAccess" });
@@ -452,34 +452,34 @@ Who a request acts as depends on what it is signed with:
 
 #### Enforcing IAM
 
-The cloud's `IamEnforcement` says how far requests are held to IAM. It is `Off` by default, so adding a user or role to a cloud never breaks code that has no policies.
+The cloud's `IamEnforcement` says what happens to a request that IAM would refuse. By default (`Audit`) it is served and recorded, so adding a user or role to a cloud never breaks code that has no policies. `Strict` refuses it, as AWS does.
 
-| | `Off` | `Audit` | `Strict` |
-| --- | --- | --- | --- |
-| What a user or session may do | Anything | Anything, recorded | What its policies, and the resource's, allow |
-| Access keys the cloud doesn't know | The root user | The root user, recorded | Refused |
-| SNS, EventBridge or S3 delivering to a queue or topic | Delivered, unless the policy rules them out | Delivered, recorded if the policy doesn't allow it | Delivered only if the policy allows it |
-| Principals that a policy names, and roles that a service is given | Not checked | Recorded if missing or not assumable | Must exist, and trust the service |
+| | `Audit` | `Strict` |
+| --- | --- | --- |
+| What a user or session may do | Anything; what its policies don't allow is recorded | What its policies, and the resource's, allow |
+| Access keys the cloud doesn't know | The root user, recorded | Refused |
+| SNS, EventBridge or S3 delivering to a queue or topic | Delivered, recorded if the policy doesn't allow it | Delivered only if the policy allows it |
+| Principals that a policy names, and roles that a service is given | Recorded if missing or not assumable | Must exist, and trust the service |
 
-At every level, an explicit `Deny` in the policy of a queue, topic, event bus, table or bucket is enforced, and credentials the cloud issued must be right: a wrong signature, a deleted key or an expired session is refused.
+At both levels, an explicit `Deny` in the policy of a queue, topic, event bus, table or bucket is enforced, and credentials the cloud issued must be right: a wrong signature, a deleted key or an expired session is refused.
 
 `Strict` is the level to test permissions with. A queue subscribed to a topic then needs a policy that lets `sns.amazonaws.com` send to it, as on AWS.
 
-`Audit` tells you what `Strict` would refuse, without refusing it. The entries are in `cloud.IamAudit`:
+To see what `Strict` would refuse before you turn it on, look in `cloud.IamAudit`:
 
 ```csharp
-var cloud = new InMemoryAwsCloud { IamEnforcement = IamEnforcement.Audit };
+var cloud = new InMemoryAwsCloud();
 
 // ... run your application ...
 
 foreach (var entry in cloud.IamAudit.Entries)
 {
     Console.WriteLine($"{entry.Count}x {entry}");
-    // 3x arn:aws:iam::000000000000:user/alice is not authorized to perform: sqs:sendmessage on resource: ...
+    // 3x arn:aws:iam::000000000000:user/alice is not authorized to perform: sqs:SendMessage on resource: ...
 }
 ```
 
-The same refusal is one entry with a `Count`. Since nothing is refused, a request can get further than it would under `Strict`, and be recorded for something it would never have reached.
+The same refusal is one entry with a `Count`, and `Strict` records what it refuses there too. The audit holds the first 1,000 different refusals, and `DroppedCount` counts the rest. Under `Audit` a request can get further than it would under `Strict`, and be recorded for something it would never have reached.
 
 #### What is evaluated
 
@@ -498,6 +498,28 @@ The same refusal is one entry with a `Count`. Since nothing is refused, a reques
 - Changes take effect at once, where AWS takes a few seconds. Credentials expire on the cloud's `TimeProvider`.
 - AWS's own policies (`arn:aws:iam::aws:policy/...`) are a copy of the common ones. One that is missing is `NoSuchEntity`. About a quarter come without their document: a request that only such a policy could allow is not refused.
 - A role can be assumed only in its own account.
+
+#### Recording every request
+
+The audit holds only refusals. To record every request to every service, with who made it, how it ended and which IAM permissions it took, turn on usage tracking. It can also write the policy that your code needs:
+
+```csharp
+var cloud = new InMemoryAwsCloud { UsageTrackingEnabled = true };
+
+// ... run your application ...
+
+foreach (var operation in cloud.UsageTracker.Operations)
+{
+    Console.WriteLine($"{operation.Principal} {operation.Service}:{operation.Action} {operation.ErrorCode ?? "OK"} {operation.Authorization}");
+    // arn:aws:iam::000000000000:user/alice sqs:SendMessageBatch OK WouldBeRefused
+}
+
+Console.WriteLine(cloud.UsageTracker.GenerateIamPolicyJson()); // allows sqs:SendMessage on the queue, ...
+```
+
+The policy covers what was asked for, whether or not it was allowed or succeeded, so set up your resources before you turn tracking on, or call `cloud.UsageTracker.Clear()` after. It names S3 objects by bucket (`arn:aws:s3:::my-bucket/*`), and has no conditions.
+
+Tracking is off by default because it keeps every operation. In a cloud that runs for long, set `cloud.UsageTracker.MaxOperations` to keep only the latest; the policy then covers only those.
 
 ### Integrating with an existing `HttpClientFactory`
 
@@ -547,12 +569,12 @@ dotnet run --project src/InMemoryAws.Server -- --port 5050 --region us-east-1 --
 | `--port` | `5050` | Port to listen on. Queue URLs are generated with this base address. |
 | `--region` | `us-east-1` | Region for requests that don't name one. A request signed for another region is served from that region's resources. |
 | `--account-id` | `000000000000` | The default account. |
-| `--iam-enforcement` | `off` | How far every account is held to IAM: `off`, `audit` or `strict` (see [Enforcing IAM](#enforcing-iam)). |
+| `--iam-enforcement` | `audit` | What happens to a request IAM would refuse, in every account: `audit` records it, `strict` refuses it (see [Enforcing IAM](#enforcing-iam)). |
 
 The server is multi-account: if the access key ID in a request's `Authorization` header is a 12-digit number, that account gets its own isolated cloud, created on first use. An access key or session that an account's IAM or STS issued is served from that account too. This mirrors the LocalStack convention and lets parallel test runs share one server without seeing each other's queues or tables.
 
-With `--iam-enforcement strict`, sign as an account's root user with its id as the access key: any other key the server didn't issue is refused. With `audit`, `GET /_ui/api/iam-audit` answers what would have been refused, as JSON, and `DELETE` clears it (add `?account=` for an account other than the default).
+With `--iam-enforcement strict`, sign as an account's root user with its id as the access key: any other key the server didn't issue is refused. `GET /_ui/api/iam-audit` answers what IAM refused, or with `audit` would have refused, as JSON, and `DELETE` clears it (add `?account=` for an account other than the default).
 
 ### Dashboard
 
-The server hosts a dashboard at `http://localhost:5050/_ui` that updates live as your application runs. It shows every queue, topic and subscription for the selected account and region with a graph of how they're wired together, lets you peek at pending and in-flight messages, delete or redrive them, publish a message to a topic, and shows a feed of recent API calls so you can see exactly which operations your code made.
+The server hosts a dashboard at `http://localhost:5050/_ui` that updates live as your application runs. It shows every queue, topic and subscription for the selected account and region with a graph of how they're wired together, lets you peek at pending and in-flight messages, delete or redrive them, publish a message to a topic, and shows a feed of the latest API calls (the server keeps 1,000 an account), with who made each one, how it ended and whether IAM allows it. The **IAM audit** tab lists what IAM refused, or would refuse with `--iam-enforcement strict`.

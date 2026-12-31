@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using InMemoryAws.Iam;
 using InMemoryAws.S3;
 
 namespace InMemoryAws.Http;
@@ -32,7 +33,6 @@ internal static partial class S3WireProtocol
 
         var response = new S3WireResponse();
         var requestId = NewRequestId();
-        string? operation = null;
 #if NET
         System.Diagnostics.Activity? activity = null;
 #endif
@@ -41,9 +41,10 @@ internal static partial class S3WireProtocol
         // A browser's preflight is anonymous: one sent to a presigned URL carries the signature of the
         // request it asks about, which S3 doesn't check.
         var preflight = request.Method == "OPTIONS" && request.PathKind != S3PathKind.Service;
+        request.Call = preflight ? null : ApiCall.Begin(cloud);
         try
         {
-            var access = preflight ? null : S3RequestAuthentication.Check(request, cloud);
+            var access = preflight ? null : S3RequestAuthentication.Check(request, cloud) ?? CallerAccess.OfRoot(cloud, request.Call);
 
             S3ChunkedBody.Decode(request);
 
@@ -67,10 +68,7 @@ internal static partial class S3WireProtocol
                 throw S3Errors.InvalidRequest("A key must be specified");
             }
 
-            operation = IsDirectoryBucketControl(request) && request.PathKind == S3PathKind.Service && request.Method == "GET"
-                ? "ListDirectoryBuckets"
-                : preflight ? "PreflightRequest"
-                : InternalS3Client.IsPostObject(request) ? "PostObject" : Route(request);
+            var operation = preflight ? "PreflightRequest" : OperationOf(request);
             if (operation is null)
             {
                 throw S3Errors.MethodNotAllowed(request.Method, request.PathKind switch
@@ -160,11 +158,15 @@ internal static partial class S3WireProtocol
             response = Error("InternalError", "We encountered an internal error. Please try again.", HttpStatusCode.InternalServerError, [], [], requestId);
         }
 
+        // One refused before it was routed is recorded too.
+        if (request.Call is { } call && (request.Operation ?? OperationOf(request)) is { } name)
+        {
+            call.Complete(AwsServiceName.S3, name, failure);
+        }
+
 #if NET
         WireTracing.Complete(activity, (HttpStatusCode)response.Status, failure);
         activity?.Dispose();
-#else
-        _ = failure;
 #endif
         response.SetHeader("x-amz-request-id", requestId);
         response.SetHeader("x-amz-id-2", NewHostId());
@@ -177,6 +179,12 @@ internal static partial class S3WireProtocol
 
         return response;
     }
+
+    /// <summary>The operation a request names; null when S3 has none for its method.</summary>
+    private static string? OperationOf(S3WireRequest request) =>
+        IsDirectoryBucketControl(request) && request.PathKind == S3PathKind.Service && request.Method == "GET" ? "ListDirectoryBuckets"
+        : InternalS3Client.IsPostObject(request) ? "PostObject"
+        : Route(request);
 
     /// <summary>Whether a <c>..</c> segment of <paramref name="rawPath"/> leaves it above <c>/</c>.</summary>
     private static bool ClimbsAboveRoot(string rawPath)

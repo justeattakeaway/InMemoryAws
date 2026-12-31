@@ -11,7 +11,7 @@ namespace InMemoryAws.DynamoDb;
 /// </summary>
 internal sealed partial class InternalDynamoDbClient
 {
-    /// <summary>What the request's caller may do; <see langword="null"/> when it is the account's root user, or made no HTTP request.</summary>
+    /// <summary>What the request's caller may do; <see langword="null"/> when it is the account's root user (unless the cloud tracks usage), or made no HTTP request.</summary>
     internal CallerAccess? Access { get; init; }
 
     /// <summary>What a request on items asks, as DynamoDB's condition keys give it.</summary>

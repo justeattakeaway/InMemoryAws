@@ -26,7 +26,7 @@ internal sealed partial class InternalDynamoDbClient
     /// </remarks>
     private void Authorize(DynamoTable table, string action, string? resourceArn = null, Dictionary<string, DynamoValue>? keyed = null)
     {
-        if (Access is not null)
+        if (Access is { IsRoot: false })
         {
             return;
         }

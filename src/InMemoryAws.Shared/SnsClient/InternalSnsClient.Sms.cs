@@ -45,7 +45,6 @@ internal sealed partial class InternalSnsClient
                 .ToDictionary(a => a.Key, a => a.Value, StringComparer.Ordinal);
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "GetSMSAttributes");
         return new GetSMSAttributesResponse { Attributes = attributes }.SetCommonProperties();
     }
 
@@ -85,7 +84,6 @@ internal sealed partial class InternalSnsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "SetSMSAttributes");
         return new SetSMSAttributesResponse().SetCommonProperties();
     }
 
@@ -102,7 +100,6 @@ internal sealed partial class InternalSnsClient
             optedOut = sms.OptedOut.Contains(number);
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "CheckIfPhoneNumberIsOptedOut");
         return new CheckIfPhoneNumberIsOptedOutResponse { IsOptedOut = optedOut }.SetCommonProperties();
     }
 
@@ -118,7 +115,6 @@ internal sealed partial class InternalSnsClient
             sms.OptedOut.Remove(number);
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "OptInPhoneNumber");
         return new OptInPhoneNumberResponse().SetCommonProperties();
     }
 
@@ -135,7 +131,6 @@ internal sealed partial class InternalSnsClient
             (numbers, nextToken) = SnsPagination.Page(sms.OptedOut.ToList(), request.NextToken);
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "ListPhoneNumbersOptedOut");
         return new ListPhoneNumbersOptedOutResponse { PhoneNumbers = numbers, NextToken = nextToken }.SetCommonProperties();
     }
 
@@ -143,7 +138,6 @@ internal sealed partial class InternalSnsClient
     {
         Require("GetSMSSandboxAccountStatus", AnyResource);
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "GetSMSSandboxAccountStatus");
         return new GetSMSSandboxAccountStatusResponse { IsInSandbox = true }.SetCommonProperties();
     }
 
@@ -161,7 +155,6 @@ internal sealed partial class InternalSnsClient
             throw new AwsServiceException("Invalid parameter: NextToken") { ErrorCode = "ValidationException" };
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "ListOriginationNumbers");
         return new ListOriginationNumbersResponse { PhoneNumbers = [] }.SetCommonProperties();
     }
 
@@ -197,7 +190,6 @@ internal sealed partial class InternalSnsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "CreateSMSSandboxPhoneNumber");
         return new CreateSMSSandboxPhoneNumberResponse().SetCommonProperties();
     }
 
@@ -228,7 +220,6 @@ internal sealed partial class InternalSnsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "VerifySMSSandboxPhoneNumber");
         return new VerifySMSSandboxPhoneNumberResponse().SetCommonProperties();
     }
 
@@ -246,7 +237,6 @@ internal sealed partial class InternalSnsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "DeleteSMSSandboxPhoneNumber");
         return new DeleteSMSSandboxPhoneNumberResponse().SetCommonProperties();
     }
 
@@ -273,7 +263,6 @@ internal sealed partial class InternalSnsClient
             numbers = page.Select(n => new SMSSandboxPhoneNumber { PhoneNumber = n, Status = sms.Sandbox[n].Status }).ToList();
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "ListSMSSandboxPhoneNumbers");
         return new ListSMSSandboxPhoneNumbersResponse { PhoneNumbers = numbers, NextToken = nextToken }.SetCommonProperties();
     }
 

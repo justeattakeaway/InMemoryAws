@@ -124,11 +124,12 @@ internal static partial class SqsWireProtocol
 #endif
         WireResponse response;
         Exception? failure = null;
+        string? requestId = null;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             client.Access?.Authenticate();
-            var requestId = await TryDispatchJsonAsync(operation, body, client, output, cancellationToken).ConfigureAwait(false);
+            requestId = await TryDispatchJsonAsync(operation, body, client, output, cancellationToken).ConfigureAwait(false);
             response = requestId is not null
                 ? new WireResponse(HttpStatusCode.OK, JsonContentType, requestId)
                 : AwsJsonErrors.UnknownOperation(output, JsonErrorNamespace, JsonContentType, queryCompatible: true);
@@ -144,6 +145,11 @@ internal static partial class SqsWireProtocol
             failure = ex;
             output.ResetWrittenCount();
             response = AwsJsonErrors.Write(output, ex, JsonErrorNamespace, JsonContentType, queryCompatible: true);
+        }
+
+        if (requestId is not null || failure is not null)
+        {
+            client.Access?.Call?.Complete(AwsServiceName.Sqs, operation, failure);
         }
 
 #if NET

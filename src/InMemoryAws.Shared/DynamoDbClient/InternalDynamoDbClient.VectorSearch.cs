@@ -464,7 +464,6 @@ internal sealed partial class InternalDynamoDbClient
                 results.Add(new SearchResultItem { Item = returned, Score = score });
             }
 
-            Record("SearchVectors", table.Arn);
             return new SearchVectorsResponse
             {
                 SearchResults = results,

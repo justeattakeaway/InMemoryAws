@@ -74,7 +74,6 @@ internal sealed partial class InternalSnsClient
         // Creating an application that exists again answers with it, keeping its endpoints.
         _resources.PlatformApplications.GetOrAdd(arn, _ => new SnsPlatformApplication(arn, request.Name!, request.Platform!, attributes));
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "CreatePlatformApplication", arn);
         return new CreatePlatformApplicationResponse { PlatformApplicationArn = arn }.SetCommonProperties();
     }
 
@@ -92,7 +91,6 @@ internal sealed partial class InternalSnsClient
                 .ToDictionary(a => a.Key, a => a.Value, StringComparer.Ordinal);
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "GetPlatformApplicationAttributes", application.Arn);
         return new GetPlatformApplicationAttributesResponse { Attributes = attributes }.SetCommonProperties();
     }
 
@@ -130,7 +128,6 @@ internal sealed partial class InternalSnsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "SetPlatformApplicationAttributes", application.Arn);
         return new SetPlatformApplicationAttributesResponse().SetCommonProperties();
     }
 
@@ -143,7 +140,6 @@ internal sealed partial class InternalSnsClient
         SnsArn.Parse(request.PlatformApplicationArn, "PlatformApplicationArn");
         _resources.PlatformApplications.TryRemove(request.PlatformApplicationArn!, out _);
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "DeletePlatformApplication", request.PlatformApplicationArn);
         return new DeletePlatformApplicationResponse().SetCommonProperties();
     }
 
@@ -172,7 +168,6 @@ internal sealed partial class InternalSnsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "ListPlatformApplications");
         return new ListPlatformApplicationsResponse { PlatformApplications = applications, NextToken = nextToken }.SetCommonProperties();
     }
 
@@ -233,7 +228,6 @@ internal sealed partial class InternalSnsClient
             NotifyApplicationEvent(application, "EventEndpointCreated", endpoint);
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "CreatePlatformEndpoint", endpoint.Arn);
         return new CreatePlatformEndpointResponse { EndpointArn = endpoint.Arn }.SetCommonProperties();
     }
 
@@ -249,7 +243,6 @@ internal sealed partial class InternalSnsClient
             attributes = new Dictionary<string, string>(endpoint.Attributes, StringComparer.Ordinal);
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "GetEndpointAttributes", endpoint.Arn);
         return new GetEndpointAttributesResponse { Attributes = attributes }.SetCommonProperties();
     }
 
@@ -276,7 +269,6 @@ internal sealed partial class InternalSnsClient
         }
 
         NotifyApplicationEvent(endpoint.Application, "EventEndpointUpdated", endpoint);
-        _cloud.RecordOperation(AwsServiceName.Sns, "SetEndpointAttributes", endpoint.Arn);
         return new SetEndpointAttributesResponse().SetCommonProperties();
     }
 
@@ -308,7 +300,6 @@ internal sealed partial class InternalSnsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "DeleteEndpoint", request.EndpointArn);
         return new DeleteEndpointResponse().SetCommonProperties();
     }
 
@@ -331,7 +322,6 @@ internal sealed partial class InternalSnsClient
             }).ToList();
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, "ListEndpointsByPlatformApplication", application.Arn);
         return new ListEndpointsByPlatformApplicationResponse { Endpoints = endpoints, NextToken = nextToken }.SetCommonProperties();
     }
 

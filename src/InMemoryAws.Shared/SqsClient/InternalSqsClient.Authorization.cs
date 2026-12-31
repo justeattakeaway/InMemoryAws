@@ -14,7 +14,7 @@ internal sealed partial class InternalSqsClient
     /// </summary>
     internal SqsCaller? Caller { get; init; }
 
-    /// <summary>What the request's caller may do; <see langword="null"/> when it is the account's root user, or made no HTTP request.</summary>
+    /// <summary>What the request's caller may do; <see langword="null"/> when it is the account's root user (unless the cloud tracks usage), or made no HTTP request.</summary>
     internal CallerAccess? Access { get; init; }
 
     /// <summary>
@@ -41,7 +41,10 @@ internal sealed partial class InternalSqsClient
         if (Access is not null)
         {
             Require(action, queue.Arn, queue, describe);
-            return;
+            if (!Access.IsRoot)
+            {
+                return;
+            }
         }
 
         if (Caller is null
@@ -91,7 +94,7 @@ internal sealed partial class InternalSqsClient
 #pragma warning disable CA1308 // SQS names the action in lower case.
         var name = "sqs:" + action.ToLowerInvariant();
 #pragma warning restore CA1308
-        var refusal = access.Refusal(name, resource, queue?.Attributes?.GetValueOrDefault(InternalQueueAttributeName.Policy), context =>
+        var refusal = access.Refusal("sqs:" + action, resource, queue?.Attributes?.GetValueOrDefault(InternalQueueAttributeName.Policy), context =>
         {
             if (queue is not null)
             {
@@ -102,7 +105,7 @@ internal sealed partial class InternalSqsClient
             }
 
             describe?.Invoke(context);
-        });
+        }, name);
         if (refusal is not null)
         {
             throw AccessDenied(access.Denied(name, resource, refusal));

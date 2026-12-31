@@ -53,7 +53,6 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         var settings = endpoint.Settings;
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "CreateEndpoint", endpoint.Arn);
         return new CreateEndpointResponse
         {
             Name = endpoint.Name,
@@ -76,7 +75,6 @@ internal sealed partial class InternalEventBridgeClient
 
         var endpoint = GetEndpoint(request.Name!, request.HomeRegion);
         var settings = endpoint.Settings;
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DescribeEndpoint", endpoint.Arn);
         return new DescribeEndpointResponse
         {
             Name = endpoint.Name,
@@ -127,7 +125,6 @@ internal sealed partial class InternalEventBridgeClient
             endpoint.Settings = settings;
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "UpdateEndpoint", endpoint.Arn);
         return new UpdateEndpointResponse
         {
             Name = endpoint.Name,
@@ -152,7 +149,6 @@ internal sealed partial class InternalEventBridgeClient
         ThrowIfViolations(violations);
 
         _resources.EventBridgeEndpoints.TryRemove(request.Name!, out _);
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DeleteEndpoint");
         return new DeleteEndpointResponse().SetCommonProperties();
     }
 
@@ -177,7 +173,6 @@ internal sealed partial class InternalEventBridgeClient
                 .ToList();
         var page = EventBridgePage.Take(endpoints, request.MaxResults, request.NextToken, out var nextToken);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "ListEndpoints");
         return new ListEndpointsResponse
         {
             Endpoints = [.. page.Select(endpoint =>
@@ -270,7 +265,6 @@ internal sealed partial class InternalEventBridgeClient
             results.Add(new PutEventsResultEntry { EventId = eventId });
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "PutEvents", endpoint.Arn);
         return new PutEventsResponse { FailedEntryCount = failed, Entries = results }.SetCommonProperties();
     }
 

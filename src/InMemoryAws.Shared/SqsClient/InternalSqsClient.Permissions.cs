@@ -72,7 +72,6 @@ internal sealed partial class InternalSqsClient
         queue.Attributes ??= [];
         EditPolicy(queue.Attributes, policy.WithStatement(newStatement));
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.AddPermission, queue.Arn);
         return new AddPermissionResponse().SetCommonProperties();
 
         static JsonNode SingleOrList(JsonArray values)
@@ -117,7 +116,6 @@ internal sealed partial class InternalSqsClient
             queue.Attributes.Remove(InternalQueueAttributeName.Policy);
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.RemovePermission, queue.Arn);
         return new RemovePermissionResponse().SetCommonProperties();
     }
 

@@ -4,6 +4,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using InMemoryAws.Http;
+using InMemoryAws.Iam;
 using InMemoryAws.S3.Model;
 
 namespace InMemoryAws.S3;
@@ -211,7 +212,7 @@ internal sealed partial class InternalS3Client
                     ("SignatureProvided", signature));
             }
 
-            Access = known.Access;
+            Access = known.Access ?? CallerAccess.OfRoot(_cloud, Access?.Call);
         }
 
         JsonElement document;

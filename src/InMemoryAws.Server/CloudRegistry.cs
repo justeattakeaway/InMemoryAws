@@ -37,9 +37,12 @@ internal sealed class CloudRegistry
 
     public List<string> AccountIds => _clouds.Keys.Order().ToList();
 
+    /// <summary>How many of an account's latest operations are kept for the dashboard: a server can run for long.</summary>
+    internal const int MaxOperations = 1000;
+
     private InMemoryAwsCloud CreateCloud(string accountId)
     {
-        return new InMemoryAwsCloud
+        var cloud = new InMemoryAwsCloud
         {
             CurrentRegion = _region,
             CurrentAccountId = accountId,
@@ -47,5 +50,7 @@ internal sealed class CloudRegistry
             IamEnforcement = _iamEnforcement,
             UsageTrackingEnabled = true
         };
+        cloud.UsageTracker.MaxOperations = MaxOperations;
+        return cloud;
     }
 }

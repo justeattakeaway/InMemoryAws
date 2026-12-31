@@ -75,7 +75,6 @@ internal sealed partial class InternalEventBridgeClient
             });
         ApplySchedule(rule);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "PutRule", arn);
         return new PutRuleResponse { RuleArn = arn }.SetCommonProperties();
     }
 
@@ -93,7 +92,6 @@ internal sealed partial class InternalEventBridgeClient
             rule.Delete(() => eventBus.Rules.TryRemove(rule.Name, out _), ignoreTargets: rule.ManagedBy is not null);
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DeleteRule");
         return new DeleteRuleResponse().SetCommonProperties();
     }
 
@@ -104,7 +102,6 @@ internal sealed partial class InternalEventBridgeClient
 
         var rule = GetRule(request.EventBusName, request.Name);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DescribeRule", rule.Arn);
         return new DescribeRuleResponse
         {
             Name = rule.Name,
@@ -126,7 +123,6 @@ internal sealed partial class InternalEventBridgeClient
         var rule = GetRule(request.EventBusName, request.Name);
         ThrowIfManagedRule(rule);
         rule.State = "ENABLED";
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "EnableRule");
         return new EnableRuleResponse().SetCommonProperties();
     }
 
@@ -137,7 +133,6 @@ internal sealed partial class InternalEventBridgeClient
         var rule = GetRule(request.EventBusName, request.Name);
         ThrowIfManagedRule(rule);
         rule.State = "DISABLED";
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DisableRule");
         return new DisableRuleResponse().SetCommonProperties();
     }
 
@@ -166,7 +161,6 @@ internal sealed partial class InternalEventBridgeClient
             })
             .ToList();
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "ListRules");
         return new ListRulesResponse { Rules = rules, NextToken = nextToken }.SetCommonProperties();
     }
 }

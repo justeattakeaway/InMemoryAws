@@ -133,6 +133,43 @@ public class DashboardApiTests
         Audit(other).ShouldBeEmpty();
     }
 
+    [Test]
+    public void GetState_ShowsWhoCalledAndWhatIamMadeOfIt()
+    {
+        var registry = new CloudRegistry(AccountId, "us-east-1", new Uri("http://localhost:4566"));
+        var cloud = registry.DefaultCloud;
+        var call = ApiCall.Begin(cloud).ShouldNotBeNull();
+        call.Principal = "arn:aws:iam::000000000000:user/alice";
+        call.Needs("sqs:ListQueues", "*");
+        cloud.Refuses(call.Principal, "sqs:ListQueues", "*", "because of a test", call).ShouldBeFalse();
+        call.Complete("sqs", "ListQueues", failure: null);
+
+        var state = DashboardApi.GetState(registry, AccountId, null)
+            .ShouldBeOfType<JsonHttpResult<DashboardApi.CloudState>>().Value!;
+
+        var operation = state.RecentOperations.ShouldNotBeNull().ShouldHaveSingleItem();
+        operation.Principal.ShouldBe(call.Principal);
+        operation.Success.ShouldBeTrue();
+        operation.Authorization.ShouldBe(ApiAuthorization.WouldBeRefused);
+        operation.AuthorizationReason.ShouldBe("because of a test");
+        state.IamEnforcement.ShouldBe(IamEnforcement.Audit);
+        state.IamAuditCount.ShouldBe(1);
+        state.IamAudit.ShouldHaveSingleItem().Action.ShouldBe("sqs:ListQueues");
+    }
+
+    [Test]
+    public void ACloudKeepsOnlyItsLatestOperations()
+    {
+        var cloud = new CloudRegistry(AccountId, "us-east-1", new Uri("http://localhost:4566")).DefaultCloud;
+        for (var i = 0; i <= CloudRegistry.MaxOperations; i++)
+        {
+            ApiCall.Begin(cloud).ShouldNotBeNull().Complete("sqs", $"Operation{i}", failure: null);
+        }
+
+        cloud.UsageTracker.Operations.Count.ShouldBe(CloudRegistry.MaxOperations);
+        cloud.UsageTracker.Operations[0].Action.ShouldBe("Operation1");
+    }
+
     private static (CloudRegistry Registry, InternalSqsClient Sqs, string QueueUrl) CreateFifoQueue(string queueName)
     {
         var registry = new CloudRegistry(AccountId, "us-east-1", new Uri("http://localhost:4566"));

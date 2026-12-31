@@ -93,12 +93,16 @@ An access key or temporary credentials the cloud created itself, whose requests 
 _Avoid_: known key, real credentials
 
 **Enforcement**:
-How far a cloud holds requests to IAM: off (policies refuse nothing), audit (what would be refused is recorded and let through) or strict (as AWS). An explicit Deny in a resource policy is enforced at every level.
+What a cloud does with a request IAM would refuse: audit (record it and let it through) or strict (refuse it, as AWS, and record it). An explicit Deny in a resource policy is enforced at every level.
 _Avoid_: IAM mode, IAM enabled
 
 **Audit entry**:
-One thing strict enforcement would refuse, with who, what, why and how often. It is not a log of requests.
+One thing IAM refused, or would refuse if enforcement were strict, with who, what, why and how often. It is not a log of requests: that is usage tracking.
 _Avoid_: violation, audit event
+
+**Tracked operation**:
+One request to a cloud that tracks usage: its operation and caller, how it ended, and the permissions it took, whether or not the caller had them.
+_Avoid_: audit entry, API log
 
 **Session**:
 What temporary credentials act as until they expire: an assumed role, a user (`GetSessionToken`) or a federated user, capped by its session policies.

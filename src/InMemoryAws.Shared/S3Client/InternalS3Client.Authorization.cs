@@ -154,9 +154,10 @@ internal sealed partial class InternalS3Client
         {
             Require(bucket, operation, action, resource, request);
         }
-        else if (!OwnerPolicyActions.Contains(action))
+
+        if (Access is not { IsRoot: false } && !OwnerPolicyActions.Contains(action))
         {
-            DenyExplicitly(bucket, action, resource);
+            DenyRootExplicitly(bucket, action, resource);
         }
 
         if (!IsSignedRequest)
@@ -206,7 +207,7 @@ internal sealed partial class InternalS3Client
             // An S3 Express session is for its own bucket: S3 has copies from another made with the caller's own credentials.
             if (source.Name != request.Bucket
                 && Store.Buckets.TryGetValue(request.Bucket!, out var destination) && RequestSession(destination) is { } session
-                && _cloud.Refuses(session.Creator, "s3:" + action, $"{source.Arn}/{sourceKey}", "because an S3 Express session is only for its own bucket"))
+                && _cloud.Refuses(session.Creator, "s3:" + action, $"{source.Arn}/{sourceKey}", "because an S3 Express session is only for its own bucket", Access?.Call))
             {
                 throw S3Errors.AccessDenied();
             }
@@ -249,9 +250,18 @@ internal sealed partial class InternalS3Client
         if (Access is not null)
         {
             Require(bucket, action, resource, deleteEntry);
-            return;
+            if (!Access.IsRoot)
+            {
+                return;
+            }
         }
 
+        DenyRootExplicitly(bucket, action, resource, deleteEntry);
+    }
+
+    /// <summary>As <see cref="DenyExplicitly"/>, for the root user, or nobody.</summary>
+    private void DenyRootExplicitly(S3Bucket bucket, string action, string resource, Model.ObjectIdentifier? deleteEntry = null)
+    {
         if (DeniedExplicitly(bucket, action, resource, out var anonymous, deleteEntry))
         {
             throw S3Errors.AccessDenied(
@@ -285,7 +295,8 @@ internal sealed partial class InternalS3Client
     /// which keys exist and is answered <c>AccessDenied</c> (403).
     /// </summary>
     private S3Exception MissingKey(S3Bucket bucket, string key) =>
-        (Access is null ? DeniedExplicitly(bucket, "ListBucket", bucket.Arn, out _) : Refusal(bucket, "ListBucket", bucket.Arn) is not null)
+        Refusal(bucket, "ListBucket", bucket.Arn) is not null
+        || (Access is not { IsRoot: false } && DeniedExplicitly(bucket, "ListBucket", bucket.Arn, out _))
             ? S3Errors.AccessDenied()
             : S3Errors.NoSuchKey(key);
 

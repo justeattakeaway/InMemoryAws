@@ -85,7 +85,6 @@ internal sealed partial class InternalEventBridgeClient
             state = StartAuthorization(connection);
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "CreateConnection", connection.Arn);
         return new CreateConnectionResponse
         {
             ConnectionArn = connection.Arn,
@@ -139,7 +138,6 @@ internal sealed partial class InternalEventBridgeClient
             };
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DescribeConnection", connection.Arn);
         return response.SetCommonProperties();
     }
 
@@ -216,7 +214,6 @@ internal sealed partial class InternalEventBridgeClient
             };
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "UpdateConnection", connection.Arn);
         return response.SetCommonProperties();
     }
 
@@ -244,7 +241,6 @@ internal sealed partial class InternalEventBridgeClient
             };
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DeauthorizeConnection", connection.Arn);
         return response.SetCommonProperties();
     }
 
@@ -276,7 +272,6 @@ internal sealed partial class InternalEventBridgeClient
             };
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DeleteConnection", connection.Arn);
         return response.SetCommonProperties();
     }
 
@@ -327,7 +322,6 @@ internal sealed partial class InternalEventBridgeClient
             connections, request.Limit, request.NextToken, out var nextToken,
             "Parameter NextToken is not valid. Reason: The request is malformed.");
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "ListConnections");
         return new ListConnectionsResponse { Connections = page, NextToken = nextToken }.SetCommonProperties();
     }
 
@@ -368,7 +362,6 @@ internal sealed partial class InternalEventBridgeClient
             throw new InternalResourceAlreadyExistsException($"Failed to create the api-destination(s). An api-destination '{destination.Name}' already exists.");
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "CreateApiDestination", destination.Arn);
         return new CreateApiDestinationResponse
         {
             ApiDestinationArn = destination.Arn,
@@ -384,7 +377,6 @@ internal sealed partial class InternalEventBridgeClient
         Require("DescribeApiDestination", ApiDestinationArn(request.Name));
         var destination = GetApiDestination(request.Name, "describe");
         var settings = destination.Settings;
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DescribeApiDestination", destination.Arn);
         return new DescribeApiDestinationResponse
         {
             ApiDestinationArn = destination.Arn,
@@ -443,7 +435,6 @@ internal sealed partial class InternalEventBridgeClient
             destination.Settings = settings;
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "UpdateApiDestination", destination.Arn);
         return new UpdateApiDestinationResponse
         {
             ApiDestinationArn = destination.Arn,
@@ -462,7 +453,6 @@ internal sealed partial class InternalEventBridgeClient
             throw ApiDestinationNotFound(request.Name, "delete");
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DeleteApiDestination", destination.Arn);
         return new DeleteApiDestinationResponse().SetCommonProperties();
     }
 
@@ -498,7 +488,6 @@ internal sealed partial class InternalEventBridgeClient
             .ToList();
         var page = EventBridgePage.Take(destinations, request.Limit, request.NextToken, out var nextToken);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "ListApiDestinations");
         return new ListApiDestinationsResponse { ApiDestinations = page, NextToken = nextToken }.SetCommonProperties();
     }
 

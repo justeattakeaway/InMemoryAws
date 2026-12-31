@@ -47,7 +47,6 @@ internal sealed partial class InternalSqsClient
             }.SetCommonProperties();
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.SendMessage, queue.Arn);
         return new SendMessageResponse
         {
             MessageId = message.MessageId,
@@ -151,7 +150,6 @@ internal sealed partial class InternalSqsClient
             });
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.SendMessageBatch, queue.Arn);
         return response.SetCommonProperties();
     }
 
@@ -179,7 +177,7 @@ internal sealed partial class InternalSqsClient
         // unsigned requests are attributed to the cloud's CurrentAccountId. The queue stamps
         // SentTimestamp when it accepts the message (SqsQueueResource.AcceptSent).
         attributes ??= [];
-        attributes[InternalMessageSystemAttributeName.SenderId] = Access?.Caller.UserId ?? (Caller ?? SqsCaller.Unsigned).SenderId(_cloud);
+        attributes[InternalMessageSystemAttributeName.SenderId] = (Access is { IsRoot: false } ? Access.Caller.UserId : null) ?? (Caller ?? SqsCaller.Unsigned).SenderId(_cloud);
 
         var message = new Message
         {

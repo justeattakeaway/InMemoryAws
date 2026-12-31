@@ -61,7 +61,6 @@ internal sealed partial class InternalDynamoDbClient
             CheckCondition(condition, old, request.ReturnValuesOnConditionCheckFailure);
             var change = table.Put(key, item, itemSize);
             Changed(table, change);
-            Record("PutItem", table.Arn);
             var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
             return new PutItemResponse
             {
@@ -114,7 +113,6 @@ internal sealed partial class InternalDynamoDbClient
             var key = KeyFromKeyMap(table, request.Key!, enveloped: false);
             table.TryGetWithSize(key, out var item, out var itemSize);
             var consistent = request.ConsistentRead ?? false;
-            Record("GetItem", table.Arn);
             var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
             return new GetItemResponse
             {
@@ -165,7 +163,6 @@ internal sealed partial class InternalDynamoDbClient
                 Changed(table, table.Delete(key));
             }
 
-            Record("DeleteItem", table.Arn);
             var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
             return new DeleteItemResponse
             {
@@ -304,8 +301,6 @@ internal sealed partial class InternalDynamoDbClient
                 var change = table.Put(key, updated, updatedSize);
                 Changed(table, change);
             }
-
-            Record("UpdateItem", table.Arn);
 
             Dictionary<string, DynamoValue>? returned = request.ReturnValues switch
             {

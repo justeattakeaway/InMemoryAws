@@ -31,7 +31,6 @@ internal sealed partial class InternalDynamoDbClient
             Require("DescribeContinuousBackups", TableName(request.TableName!));
             var table = TableForBackup(request.TableName);
             Authorize(table, "DescribeContinuousBackups");
-            Record("DescribeContinuousBackups", table.Arn);
             return new DescribeContinuousBackupsResponse { ContinuousBackupsDescription = ContinuousBackups(table) };
         }
     }
@@ -92,7 +91,6 @@ internal sealed partial class InternalDynamoDbClient
                 log.Retention = TimeSpan.FromDays(table.PointInTimeRecoveryPeriodInDays);
             }
 
-            Record("UpdateContinuousBackups", table.Arn);
             return new UpdateContinuousBackupsResponse { ContinuousBackupsDescription = ContinuousBackups(table) };
         }
     }
@@ -118,7 +116,6 @@ internal sealed partial class InternalDynamoDbClient
                 SizeBytes = table.SizeBytes,
             };
             Store.Backups[arn] = backup;
-            Record("CreateBackup", table.Arn);
             return new CreateBackupResponse { BackupDetails = Details(backup) };
         }
     }
@@ -145,7 +142,6 @@ internal sealed partial class InternalDynamoDbClient
             RequireOn("DescribeBackup", request.BackupArn);
             var backup = FindBackup(request.BackupArn);
             var snapshot = backup.Snapshot;
-            Record("DescribeBackup", backup.Arn);
             return new DescribeBackupResponse
             {
                 BackupDescription = new BackupDescription
@@ -189,7 +185,6 @@ internal sealed partial class InternalDynamoDbClient
 
             var limit = request.Limit ?? 100;
             var page = backups.Take(limit).ToList();
-            Record("ListBackups");
             return new ListBackupsResponse
             {
                 BackupSummaries = page.Select(b => new BackupSummary
@@ -222,7 +217,6 @@ internal sealed partial class InternalDynamoDbClient
 
             Store.Backups.Remove(backup.Arn);
             backup.Status = "DELETED";
-            Record("DeleteBackup", backup.Arn);
             return new DeleteBackupResponse
             {
                 BackupDescription = new BackupDescription { BackupDetails = Details(backup) },
@@ -266,7 +260,6 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             Store.Tables[name] = table;
-            Record("RestoreTableFromBackup", table.Arn);
             return new RestoreTableFromBackupResponse { TableDescription = Describe(table) };
         }
     }
@@ -361,7 +354,6 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             Store.Tables[name] = table;
-            Record("RestoreTableToPointInTime", table.Arn);
             return new RestoreTableToPointInTimeResponse { TableDescription = Describe(table) };
         }
     }
@@ -636,7 +628,6 @@ internal sealed partial class InternalDynamoDbClient
 
             resourcePolicy.Put(policy, _cloud.TimeProvider, TransitionEnd);
             _cloud.Iam.Principals.Bind(resourcePolicy.Policy);
-            Record("PutResourcePolicy", request.ResourceArn);
             return new PutResourcePolicyResponse { RevisionId = resourcePolicy.Revision };
         }
     }
@@ -655,7 +646,6 @@ internal sealed partial class InternalDynamoDbClient
                 throw new DynamoDbException("PolicyNotFoundException", $"Resource-based policy not found for the provided ResourceArn: {request.ResourceArn}");
             }
 
-            Record("GetResourcePolicy", request.ResourceArn);
             return new GetResourcePolicyResponse { Policy = _cloud.Iam.Principals.Shown(policy), RevisionId = revision };
         }
     }
@@ -672,7 +662,6 @@ internal sealed partial class InternalDynamoDbClient
             // Deleting a policy that isn't there is a no-op success, with no revision to report.
             var revision = resourcePolicy.Revision;
             resourcePolicy.Set(null, _cloud.TimeProvider);
-            Record("DeleteResourcePolicy", request.ResourceArn);
             return new DeleteResourcePolicyResponse { RevisionId = revision };
         }
     }
@@ -752,7 +741,6 @@ internal sealed partial class InternalDynamoDbClient
             var table = ExistingTable(request.TableName!);
             Authorize(table, "DescribeContributorInsights", IndexArn(table, request.IndexName));
             var setting = ContributorInsights(table, request.IndexName);
-            Record("DescribeContributorInsights", table.Arn);
             return new DescribeContributorInsightsResponse
             {
                 TableName = table.Name,
@@ -781,7 +769,6 @@ internal sealed partial class InternalDynamoDbClient
 
             setting.Start(enable, request.ContributorInsightsMode ?? "ACCESSED_AND_THROTTLED_KEYS", TransitionEnd);
             setting.LastUpdate = Now;
-            Record("UpdateContributorInsights", table.Arn);
             return new UpdateContributorInsightsResponse
             {
                 TableName = table.Name,
@@ -819,7 +806,6 @@ internal sealed partial class InternalDynamoDbClient
 
             var page = summaries.Skip(start).Take(request.MaxResults is > 0 and var max ? max : int.MaxValue).ToList();
             var end = start + page.Count;
-            Record("ListContributorInsights");
             return new ListContributorInsightsResponse
             {
                 ContributorInsightsSummaries = page,

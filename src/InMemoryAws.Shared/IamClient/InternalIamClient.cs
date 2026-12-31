@@ -19,9 +19,11 @@ internal sealed partial class InternalIamClient : IamClientBase
     private readonly IamStore _store;
     private readonly AwsCaller _caller;
     private readonly IamAuthorizer _authorizer;
+    private readonly ApiCall? _call;
 
-    public InternalIamClient(InMemoryAwsCloud cloud, AwsCaller caller)
+    public InternalIamClient(InMemoryAwsCloud cloud, AwsCaller caller, ApiCall? call = null)
     {
+        _call = call;
         _cloud = cloud;
         _store = cloud.Iam;
         _caller = caller;
@@ -38,13 +40,14 @@ internal sealed partial class InternalIamClient : IamClientBase
     /// </summary>
     private void Authorize(string action, string resource, string? label = null, List<Tag>? resourceTags = null, Action<IamRequestContext>? describe = null)
     {
+        _call?.Needs("iam:" + action, resource);
         if (_caller.Principal is null && _caller.Session is null)
         {
             return;
         }
 
         if (_caller.Session is { Kind: not IamSessionKind.AssumedRole }
-            && _cloud.Refuses(_caller.Arn, "iam:" + action, resource, "because credentials from GetSessionToken and GetFederationToken can't call IAM"))
+            && _cloud.Refuses(_caller.Arn, "iam:" + action, resource, "because credentials from GetSessionToken and GetFederationToken can't call IAM", _call))
         {
             // Without MFA, credentials from GetSessionToken and GetFederationToken can't call IAM at all.
             throw new AwsServiceException("The security token included in the request is invalid")
@@ -62,7 +65,7 @@ internal sealed partial class InternalIamClient : IamClientBase
         }
 
         describe?.Invoke(request);
-        if (_authorizer.Refusal(request) is { } reason && _cloud.Refuses(_caller.Arn, "iam:" + action, resource, reason))
+        if (_authorizer.Refusal(request) is { } reason && _cloud.Refuses(_caller.Arn, "iam:" + action, resource, reason, _call))
         {
             throw IamErrors.AccessDeniedWithDetails(
                 $"User: {_caller.Arn} is not authorized to perform: iam:{action} on resource: {label ?? resource} {reason}");

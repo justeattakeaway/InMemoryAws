@@ -8,6 +8,7 @@ using Amazon.IdentityManagement.Model;
 using Amazon.Runtime;
 using Amazon.Runtime.Internal;
 using Amazon.S3.Model;
+using Microsoft.Extensions.Time.Testing;
 using Shouldly;
 using Tag = Amazon.S3.Model.Tag;
 
@@ -26,7 +27,10 @@ public sealed class EveryOperationIsAuthorizedTests
     private const string Partner = "aws.partner/example.com/orders";
     private const string Bucket = "a-bucket";
 
-    private readonly InMemoryAwsCloud _cloud = new() { IamEnforcement = IamEnforcement.Strict };
+    /// <summary>One time for every cloud, as a stream's ARN holds the time it was made.</summary>
+    private static readonly FakeTimeProvider Clock = new(DateTimeOffset.UtcNow);
+
+    private readonly InMemoryAwsCloud _cloud = new() { IamEnforcement = IamEnforcement.Strict, UsageTrackingEnabled = true, TimeProvider = Clock };
     private string _streamArn = string.Empty;
     private string _subscriptionArn = string.Empty;
 
@@ -82,6 +86,62 @@ public sealed class EveryOperationIsAuthorizedTests
         "UpdateObjectEncryption: NotImplemented",
         "WriteGetObjectResponse: MethodNotAllowed",
     ]);
+
+    [Test]
+    public async Task SqsAsksTheSameOfTheRootUser() => await AsksTheSameOfTheRootUser((cloud, credentials) => cloud.CreateSqsClient(credentials));
+
+    [Test]
+    public async Task SnsAsksTheSameOfTheRootUser() => await AsksTheSameOfTheRootUser((cloud, credentials) => cloud.CreateSnsClient(credentials));
+
+    [Test]
+    public async Task EventBridgeAsksTheSameOfTheRootUser() => await AsksTheSameOfTheRootUser((cloud, credentials) => cloud.CreateEventBridgeClient(credentials));
+
+    [Test]
+    public async Task DynamoDbAsksTheSameOfTheRootUser() => await AsksTheSameOfTheRootUser((cloud, credentials) => cloud.CreateDynamoDbClient(credentials));
+
+    [Test]
+    public async Task DynamoDbStreamsAsksTheSameOfTheRootUser() => await AsksTheSameOfTheRootUser((cloud, credentials) => cloud.CreateDynamoDbStreamsClient(credentials));
+
+    [Test]
+    public async Task S3AsksTheSameOfTheRootUser() => await AsksTheSameOfTheRootUser((cloud, credentials) => cloud.CreateS3Client(credentials));
+
+    [Test]
+    public async Task IamAsksTheSameOfTheRootUser() => await AsksTheSameOfTheRootUser((cloud, credentials) => cloud.CreateIamClient(credentials),
+    [
+        // They act on the user that calls them when they name none, and the root user isn't one.
+        "CreateAccessKeyAsync", "GetUserAsync", "ListAccessKeysAsync",
+    ]);
+
+    /// <summary>
+    /// What usage tracking records that an operation needs is what a user is refused it for, though nothing is
+    /// refused to the root user, but for <paramref name="others"/>. Each request gets a cloud of its own, as the root user's change it.
+    /// </summary>
+    private static async Task AsksTheSameOfTheRootUser<T>(Func<InMemoryAwsCloud, AWSCredentials, T> create, string[]? others = null)
+        where T : AmazonServiceClient
+    {
+        var differences = new List<string>();
+        foreach (var operation in Operations(typeof(T)).Where(operation => others?.Contains(operation.Name) != true))
+        {
+            var ofUser = await NeededAsync(asRoot: false);
+            var ofRoot = await NeededAsync(asRoot: true);
+            if (ofUser != ofRoot)
+            {
+                differences.Add($"{operation.Name}: {ofUser}, but of the root user {ofRoot}");
+            }
+
+            async Task<string> NeededAsync(bool asRoot)
+            {
+                var test = new EveryOperationIsAuthorizedTests();
+                var alice = await test.PowerlessUserAsync();
+                using var client = create(test._cloud, asRoot ? new BasicAWSCredentials(test._cloud.CurrentAccountId, "any") : alice);
+                test._cloud.UsageTracker.Clear();
+                await test.AnswerAsync(client, operation);
+                return string.Join(", ", test._cloud.UsageTracker.Operations.Select(made => $"{made.Action} takes {(made.Permissions is [var first, ..] ? first : null)}"));
+            }
+        }
+
+        differences.ShouldBeEmpty();
+    }
 
     /// <summary>Every operation refuses the caller, but for <paramref name="others"/>, which answer something else.</summary>
     private async Task RefusesAllBut<T>(Func<AWSCredentials, T> create, string[] others)

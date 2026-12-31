@@ -159,19 +159,34 @@ internal static class DashboardApi
             RecentOperations = cloud.UsageTrackingEnabled
                 ? cloud.UsageTracker.Operations
                     .OrderByDescending(o => o.Timestamp)
-                    .Take(200)
+                    .Take(MaxShown)
                     .Select(o => new OperationInfo
                     {
                         Service = o.Service,
                         Action = o.Action,
                         ResourceArn = o.ResourceArn,
                         Timestamp = o.Timestamp,
-                        Success = o.Success
+                        Success = o.Success,
+                        ErrorCode = o.ErrorCode,
+                        Principal = o.Principal,
+                        Authorization = o.Authorization,
+                        AuthorizationReason = o.AuthorizationReason,
                     })
                     .ToList()
-                : null
+                : null,
+
+            IamEnforcement = cloud.IamEnforcement,
+            IamAudit = cloud.IamAudit.Entries
+                .OrderByDescending(entry => entry.LastSeen)
+                .Take(MaxShown)
+                .ToList(),
+            IamAuditCount = cloud.IamAudit.Entries.Count,
+            IamAuditDropped = cloud.IamAudit.DroppedCount,
         };
     }
+
+    /// <summary>The most operations, or audit entries, the dashboard shows: the latest.</summary>
+    private const int MaxShown = 200;
 
     public static IResult DeleteMessage(CloudRegistry registry, string? account, string? region, string queueName, string messageId)
     {
@@ -184,7 +199,7 @@ internal static class DashboardApi
 
         if (queue.RemoveMessage(messageId))
         {
-            cloud.RecordOperation("Dashboard", "DeleteMessage", queue.Arn);
+            cloud.RecordOperation(DashboardService, "DeleteMessage", queue.Arn);
             return Results.NoContent();
         }
 
@@ -208,6 +223,7 @@ internal static class DashboardApi
                 SourceArn = queue.Arn
             });
 
+            cloud.RecordOperation(DashboardService, "StartMessageMoveTask", queue.Arn);
             return Results.Json(
                 new RedriveResponse { TaskHandle = response.TaskHandle! },
                 DashboardJsonContext.Default.RedriveResponse);
@@ -234,6 +250,7 @@ internal static class DashboardApi
                 TaskHandle = taskHandle
             });
 
+            cloud.RecordOperation(DashboardService, "CancelMessageMoveTask", cloud.MoveTasks.TryGetValue(taskHandle, out var task) ? task.SourceArn : null);
             return Results.NoContent();
         }
         catch (AwsServiceException ex)
@@ -241,6 +258,9 @@ internal static class DashboardApi
             return Results.BadRequest(ex.Message);
         }
     }
+
+    /// <summary>The service that what is done from the dashboard is recorded under.</summary>
+    private const string DashboardService = "Dashboard";
 
     /// <summary>The message group the dashboard publishes to a FIFO topic in.</summary>
     private const string DashboardMessageGroupId = "dashboard";
@@ -280,6 +300,7 @@ internal static class DashboardApi
             return Results.BadRequest(ex.Message);
         }
 
+        cloud.RecordOperation(DashboardService, "Publish", topic.Arn);
         return Results.Json(
             new PublishTopicResponse { MessageId = response.MessageId! },
             DashboardJsonContext.Default.PublishTopicResponse);
@@ -318,6 +339,10 @@ internal static class DashboardApi
         public required List<SubscriptionInfo> Subscriptions { get; init; }
         public required List<MoveTaskInfo> MoveTasks { get; init; }
         public List<OperationInfo>? RecentOperations { get; init; }
+        public required IamEnforcement IamEnforcement { get; init; }
+        public required List<IamAuditEntry> IamAudit { get; init; }
+        public required int IamAuditCount { get; init; }
+        public required long IamAuditDropped { get; init; }
     }
 
     internal sealed class QueueInfo
@@ -374,6 +399,10 @@ internal static class DashboardApi
         public string? ResourceArn { get; init; }
         public required DateTimeOffset Timestamp { get; init; }
         public required bool Success { get; init; }
+        public string? ErrorCode { get; init; }
+        public string? Principal { get; init; }
+        public required ApiAuthorization Authorization { get; init; }
+        public string? AuthorizationReason { get; init; }
     }
 
     internal sealed class PublishTopicRequest

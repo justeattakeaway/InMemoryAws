@@ -57,7 +57,6 @@ internal sealed partial class InternalSnsClient
             }));
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.AddPermission, topic.Arn);
         return new AddPermissionResponse().SetCommonProperties();
     }
 
@@ -96,7 +95,6 @@ internal sealed partial class InternalSnsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.RemovePermission, topic.Arn);
         return new RemovePermissionResponse().SetCommonProperties();
     }
 
@@ -112,7 +110,6 @@ internal sealed partial class InternalSnsClient
             tags = topic.Tags.Select(t => new Tag { Key = t.Key, Value = t.Value }).ToList();
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.ListTagsForResource, request.ResourceArn);
         return new ListTagsForResourceResponse
         {
             Tags = tags
@@ -137,7 +134,6 @@ internal sealed partial class InternalSnsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.TagResource, request.ResourceArn);
         return new TagResourceResponse().SetCommonProperties();
     }
 
@@ -155,7 +151,6 @@ internal sealed partial class InternalSnsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.UntagResource, request.ResourceArn);
         return new UntagResourceResponse().SetCommonProperties();
     }
 

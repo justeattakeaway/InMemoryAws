@@ -51,11 +51,12 @@ internal static partial class SqsWireProtocol
 #endif
         WireResponse response;
         Exception? failure = null;
+        string? requestId = null;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             client.Access?.Authenticate();
-            var requestId = await TryDispatchQueryAsync(action, parameters, client, output, cancellationToken).ConfigureAwait(false);
+            requestId = await TryDispatchQueryAsync(action, parameters, client, output, cancellationToken).ConfigureAwait(false);
             response = requestId is not null
                 ? new WireResponse(HttpStatusCode.OK, QueryContentType, requestId)
                 : WriteQueryError(output, "InvalidAction", $"The action {action} is not valid for this endpoint.", HttpStatusCode.BadRequest);
@@ -83,6 +84,11 @@ internal static partial class SqsWireProtocol
             failure = ex;
             output.ResetWrittenCount();
             response = WriteQueryError(output, "InternalFailure", ex.Message, HttpStatusCode.InternalServerError);
+        }
+
+        if (requestId is not null || failure is not null)
+        {
+            client.Access?.Call?.Complete(AwsServiceName.Sqs, action, failure);
         }
 
 #if NET

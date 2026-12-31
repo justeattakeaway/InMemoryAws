@@ -364,10 +364,13 @@ public sealed class InMemoryAwsCloud
     /// <param name="action">The action, with its service prefix, if the refusal is of one.</param>
     /// <param name="resource">The resource's ARN, if there is one.</param>
     /// <param name="reason">Why, as the end of AWS's refusal.</param>
-    internal bool Refuses(string principal, string? action, string? resource, string reason)
+    /// <param name="call">The request it is refused to, when that is its caller's doing and the cloud tracks usage.</param>
+    internal bool Refuses(string principal, string? action, string? resource, string reason, ApiCall? call = null)
     {
+        var refuses = IamEnforcement == IamEnforcement.Strict;
         IamAudit.Record(principal, action, resource, reason, TimeProvider.GetUtcNow());
-        return IamEnforcement == IamEnforcement.Strict;
+        call?.Refused(reason, refuses);
+        return refuses;
     }
 
     /// <summary>
@@ -432,8 +435,9 @@ public sealed class InMemoryAwsCloud
 
     /// <summary>
     /// Gets or sets whether API usage tracking is enabled.
-    /// When enabled, all API operations are recorded for later analysis.
-    /// Disabled by default; set to true to enable tracking.
+    /// When enabled, all API operations are recorded for later analysis: whether each succeeded, who made it and
+    /// which IAM permissions it took. Disabled by default; set to true to enable tracking.
+    /// <see cref="IamAudit"/> records what IAM refuses whether or not this is enabled.
     /// </summary>
     /// <value>True if usage tracking is enabled; otherwise, false.</value>
     public bool UsageTrackingEnabled { get; set; }
@@ -622,26 +626,24 @@ public sealed class InMemoryAwsCloud
         LazyInitializer.EnsureInitialized(ref _s3, static () => new S3.S3Store())!;
 
     /// <summary>
-    /// Records an API operation if usage tracking is enabled.
+    /// Records something done to the cloud other than by an API request (which <see cref="ApiCall"/> records), if
+    /// usage tracking is enabled.
     /// </summary>
-    /// <param name="service">The AWS service name (e.g., "sqs" or "sns").</param>
-    /// <param name="action">The API action name (e.g., "SendMessage").</param>
-    /// <param name="resourceArn">The ARN of the resource accessed, if applicable.</param>
-    /// <param name="success">Whether the operation completed successfully.</param>
-    internal void RecordOperation(string service, string action, string? resourceArn = null, bool success = true)
+    /// <param name="service">What did it.</param>
+    /// <param name="action">What it did.</param>
+    /// <param name="resourceArn">The ARN of the resource it did it to, if there is one.</param>
+    internal void RecordOperation(string service, string action, string? resourceArn = null)
     {
-        if (!UsageTrackingEnabled)
+        if (UsageTrackingEnabled)
         {
-            return;
+            UsageTracker.RecordOperation(new ApiOperation
+            {
+                Service = service,
+                Action = action,
+                ResourceArn = resourceArn,
+                Timestamp = TimeProvider.GetUtcNow(),
+                Success = true,
+            });
         }
-
-        UsageTracker.RecordOperation(new ApiOperation
-        {
-            Service = service,
-            Action = action,
-            ResourceArn = resourceArn,
-            Timestamp = TimeProvider.GetUtcNow(),
-            Success = success
-        });
     }
 }

@@ -49,6 +49,9 @@ internal sealed class S3WireRequest
         PathKind = Bucket is null ? S3PathKind.Service : Key is null ? S3PathKind.Bucket : S3PathKind.Object;
     }
 
+    /// <summary>The request as usage tracking records it; <see langword="null"/> when the cloud doesn't.</summary>
+    public ApiCall? Call { get; set; }
+
     /// <summary>The HTTP method, upper case.</summary>
     public string Method { get; }
 

@@ -16,6 +16,15 @@ public static class AwsServiceName
 
     /// <summary>Amazon DynamoDB (and DynamoDB Streams, whose IAM actions share the prefix).</summary>
     public const string DynamoDb = "dynamodb";
+
+    /// <summary>Amazon Simple Storage Service.</summary>
+    public const string S3 = "s3";
+
+    /// <summary>AWS Identity and Access Management.</summary>
+    public const string Iam = "iam";
+
+    /// <summary>AWS Security Token Service.</summary>
+    public const string Sts = "sts";
 }
 
 /// <summary>

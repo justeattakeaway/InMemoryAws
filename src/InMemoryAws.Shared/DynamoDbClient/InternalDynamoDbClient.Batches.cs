@@ -181,8 +181,6 @@ internal sealed partial class InternalDynamoDbClient
                 {
                     capacity!.Add(consumed);
                 }
-
-                Record("BatchGetItem", table.Arn);
             }
 
             return new BatchGetItemResponse
@@ -467,8 +465,6 @@ internal sealed partial class InternalDynamoDbClient
                 {
                     AddCollectionMetric(metrics!, table, metric);
                 }
-
-                Record("BatchWriteItem", table.Arn);
             }
 
             List<ConsumedCapacity>? capacity = null;
@@ -680,7 +676,6 @@ internal sealed partial class InternalDynamoDbClient
 
             for (var i = 0; i < resolved.Count; i++)
             {
-                Record("TransactGetItems", resolved[i].Table.Arn);
             }
 
             List<ConsumedCapacity>? capacity = null;
@@ -922,8 +917,6 @@ internal sealed partial class InternalDynamoDbClient
                 {
                     AddCollectionMetric(metrics!, write.Table, metric);
                 }
-
-                Record("TransactWriteItems", write.Table.Arn);
             }
 
             if (request.ClientRequestToken is { } requestToken)

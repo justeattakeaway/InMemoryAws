@@ -1,85 +1,115 @@
-using System.Collections.Concurrent;
 using System.Text.Json;
 
 namespace InMemoryAws;
 
 /// <summary>
-/// Tracks API operations executed against the in-memory AWS cloud.
+/// Tracks API operations executed against the in-memory AWS cloud, whichever service and caller they are for.
 /// Provides methods to query usage and generate IAM policy documents.
 /// </summary>
 public sealed class ApiUsageTracker
 {
-    private ConcurrentBag<ApiOperation> _operations = [];
+    private readonly object _gate = new();
+    private readonly Queue<ApiOperation> _operations = new();
+    private int? _maxOperations;
 
     /// <summary>
-    /// Gets all recorded operations.
+    /// Gets all recorded operations, in the order they ended.
     /// </summary>
-    public IReadOnlyList<ApiOperation> Operations => [.. _operations];
+    public IReadOnlyList<ApiOperation> Operations
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _operations.ToArray();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets how many operations are kept: once there are more, the oldest are forgotten, and nothing
+    /// here counts them. <see langword="null"/>, the default, keeps them all, so set it on a cloud that runs for long.
+    /// </summary>
+    public int? MaxOperations
+    {
+        get => _maxOperations;
+        set
+        {
+            if (value < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value));
+            }
+
+            lock (_gate)
+            {
+                _maxOperations = value;
+                Trim();
+            }
+        }
+    }
 
     /// <summary>
     /// Records an API operation.
     /// </summary>
     internal void RecordOperation(ApiOperation operation)
     {
-        _operations.Add(operation);
+        lock (_gate)
+        {
+            _operations.Enqueue(operation);
+            Trim();
+        }
+    }
+
+    private void Trim()
+    {
+        while (_operations.Count > _maxOperations)
+        {
+            _operations.Dequeue();
+        }
     }
 
     /// <summary>
-    /// Gets all unique actions that were used, in IAM format (e.g., "sqs:SendMessage").
+    /// Gets all unique IAM actions that were used (e.g., "sqs:SendMessage", for SendMessageBatch too).
     /// </summary>
     /// <returns>A collection of unique action strings.</returns>
-    public IEnumerable<string> GetUsedActions()
-    {
-        return _operations
-            .Select(op => $"{op.Service}:{op.Action}")
-            .Distinct()
-            .OrderBy(a => a);
-    }
+    public IEnumerable<string> GetUsedActions() =>
+        Permissions().Select(permission => permission.Action).Distinct().OrderBy(action => action, StringComparer.Ordinal);
 
     /// <summary>
     /// Gets all unique resource ARNs that were accessed.
     /// </summary>
     /// <returns>A collection of unique resource ARN strings.</returns>
-    public IEnumerable<string> GetAccessedResources()
-    {
-        return _operations
-            .Where(op => op.ResourceArn is not null)
-            .Select(op => op.ResourceArn!)
-            .Distinct()
-            .OrderBy(a => a);
-    }
+    public IEnumerable<string> GetAccessedResources() => Resources(Permissions());
 
     /// <summary>
-    /// Gets all unique actions for a specific service (e.g., "sqs" or "sns").
+    /// Gets all unique IAM actions of a specific service (e.g., "sqs" or "sns").
     /// </summary>
     /// <param name="service">The service name to filter by.</param>
     /// <returns>A collection of unique action strings for the specified service.</returns>
-    public IEnumerable<string> GetUsedActionsForService(string service)
-    {
-        return _operations
-            .Where(op => op.Service.Equals(service, StringComparison.OrdinalIgnoreCase))
-            .Select(op => $"{op.Service}:{op.Action}")
-            .Distinct()
-            .OrderBy(a => a);
-    }
+    public IEnumerable<string> GetUsedActionsForService(string service) =>
+        GetUsedActions().Where(action => IsOf(service, action));
 
     /// <summary>
     /// Gets all unique resource ARNs for a specific service (e.g., "sqs" or "sns").
     /// </summary>
     /// <param name="service">The service name to filter by.</param>
     /// <returns>A collection of unique resource ARN strings for the specified service.</returns>
-    public IEnumerable<string> GetAccessedResourcesForService(string service)
-    {
-        return _operations
-            .Where(op => op.Service.Equals(service, StringComparison.OrdinalIgnoreCase) && op.ResourceArn is not null)
-            .Select(op => op.ResourceArn!)
-            .Distinct()
-            .OrderBy(a => a);
-    }
+    public IEnumerable<string> GetAccessedResourcesForService(string service) =>
+        Resources(Permissions().Where(permission => IsOf(service, permission.Action)));
+
+    private IEnumerable<ApiPermission> Permissions() => Operations.SelectMany(operation => operation.Permissions);
+
+    private static IOrderedEnumerable<string> Resources(IEnumerable<ApiPermission> permissions) =>
+        permissions.Select(permission => permission.Resource).Where(ApiPermission.IsOneResource).Distinct().OrderBy(arn => arn, StringComparer.Ordinal);
+
+    private static bool IsOf(string service, string action) => string.Equals(ServiceOf(action), service, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The service prefix of an action: <c>sqs</c> of <c>sqs:SendMessage</c>.</summary>
+    private static string ServiceOf(string action) => action.Substring(0, action.IndexOf(':', StringComparison.Ordinal));
 
     /// <summary>
-    /// Generates a minimal IAM policy JSON document covering all observed API usage.
-    /// Groups actions by service and includes all accessed resources.
+    /// Generates a minimal IAM policy JSON document covering all observed API usage, whoever made it: attached to a
+    /// user or role, it lets them do the same (see <see cref="GenerateIamStatements"/>).
     /// </summary>
     /// <returns>A JSON string representing an IAM policy document.</returns>
     public string GenerateIamPolicyJson()
@@ -127,45 +157,47 @@ public sealed class ApiUsageTracker
     /// Useful for programmatic manipulation of the policy.
     /// </summary>
     /// <returns>A list of IAM statement objects.</returns>
+    /// <remarks>
+    /// A statement holds actions of one service that were used on the same resources, so no action is allowed on a
+    /// resource it wasn't used on, except that an S3 object stands for every object of its bucket.
+    /// </remarks>
     public IReadOnlyList<IamStatement> GenerateIamStatements()
     {
-        var statements = new List<IamStatement>();
-
-#pragma warning disable CA1308 // Normalize strings to uppercase - IAM service names are lowercase by convention
-        var serviceGroups = _operations
-            .GroupBy(op => op.Service.ToLowerInvariant())
-            .OrderBy(g => g.Key);
-#pragma warning restore CA1308
-
-        foreach (var serviceGroup in serviceGroups)
+        var resourcesOf = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+        foreach (var permission in Permissions())
         {
-            var actions = serviceGroup
-                .Select(op => $"{op.Service}:{op.Action}")
-                .Distinct()
-                .OrderBy(a => a)
-                .ToList();
-
-            var resources = serviceGroup
-                .Where(op => op.ResourceArn is not null)
-                .Select(op => op.ResourceArn!)
-                .Distinct()
-                .OrderBy(r => r)
-                .ToList();
-
-            if (resources.Count == 0)
+            if (!resourcesOf.TryGetValue(permission.Action, out var resources))
             {
-                resources.Add("*");
+                resourcesOf.Add(permission.Action, resources = new SortedSet<string>(StringComparer.Ordinal));
             }
 
-            statements.Add(new IamStatement
-            {
-                Effect = "Allow",
-                Actions = actions,
-                Resources = resources
-            });
+            resources.Add(InPolicy(permission.Resource));
         }
 
-        return statements;
+        return
+        [
+            .. resourcesOf
+                .GroupBy(used => (ServiceOf(used.Key), string.Join("\n", used.Value)), used => used)
+                .OrderBy(statement => statement.Key.Item1, StringComparer.Ordinal)
+                .Select(statement => new IamStatement
+                {
+                    Effect = "Allow",
+                    Actions = [.. statement.Select(used => used.Key)],
+                    Resources = [.. statement.First().Value],
+                }),
+        ];
+    }
+
+    /// <summary>The resource a policy names to allow an action on <paramref name="resource"/>.</summary>
+    private static string InPolicy(string resource)
+    {
+        const string bucketPrefix = "arn:aws:s3:::";
+        if (resource.StartsWith(bucketPrefix, StringComparison.Ordinal) && resource.IndexOf('/', StringComparison.Ordinal) is var slash and >= 0)
+        {
+            return resource.Remove(slash + 1) + "*";
+        }
+
+        return ApiPermission.IsPrefix(resource) ? resource + "*" : resource;
     }
 
     /// <summary>
@@ -173,8 +205,10 @@ public sealed class ApiUsageTracker
     /// </summary>
     public void Clear()
     {
-        // ConcurrentBag.Clear() is not available in netstandard2.0, so we replace the bag
-        _operations = [];
+        lock (_gate)
+        {
+            _operations.Clear();
+        }
     }
 }
 

@@ -126,7 +126,6 @@ internal sealed partial class InternalSnsClient
             EnsureMatchesExistingTopic(existing, request);
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.CreateTopic, topicArn);
         return new CreateTopicResponse
         {
             TopicArn = topicArn
@@ -197,7 +196,6 @@ internal sealed partial class InternalSnsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.DeleteTopic, request.TopicArn);
         return new DeleteTopicResponse().SetCommonProperties();
     }
 
@@ -229,7 +227,6 @@ internal sealed partial class InternalSnsClient
         attributes[SnsTopicAttributes.EffectiveDeliveryPolicy] = SnsTopicAttributes.EffectiveDeliveryPolicyFor(
             attributes.TryGetValue(SnsTopicAttributes.DeliveryPolicy, out var deliveryPolicy) ? deliveryPolicy : null);
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.GetTopicAttributes, topic.Arn);
         return new GetTopicAttributesResponse
         {
             Attributes = attributes
@@ -245,7 +242,6 @@ internal sealed partial class InternalSnsClient
             _resources.Topics.Values.Select(t => t.Arn),
             request.NextToken);
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.ListTopics);
         return new ListTopicsResponse
         {
             Topics = items.Select(arn => new Topic { TopicArn = arn }).ToList(),
@@ -302,7 +298,6 @@ internal sealed partial class InternalSnsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.SetTopicAttributes, topic.Arn);
         return new SetTopicAttributesResponse().SetCommonProperties();
     }
 

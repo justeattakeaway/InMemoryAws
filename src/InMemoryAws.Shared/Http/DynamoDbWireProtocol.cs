@@ -163,6 +163,11 @@ internal static class DynamoDbWireProtocol
             response = Error(output, "InternalServerError", ex.Message, HttpStatusCode.InternalServerError, null, gzip);
         }
 
+        if (isOperation)
+        {
+            access?.Call?.Complete(AwsServiceName.DynamoDb, operation, failure);
+        }
+
 #if NET
         WireTracing.Complete(activity, response.Status, failure);
 #endif

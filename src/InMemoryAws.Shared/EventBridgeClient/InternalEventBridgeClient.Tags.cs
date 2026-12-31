@@ -14,7 +14,6 @@ internal sealed partial class InternalEventBridgeClient
 
         ResolveTags(request.ResourceARN, write: true).Add(request.Tags);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "TagResource", request.ResourceARN);
         return new TagResourceResponse().SetCommonProperties();
     }
 
@@ -25,7 +24,6 @@ internal sealed partial class InternalEventBridgeClient
 
         ResolveTags(request.ResourceARN, write: true).Remove(request.TagKeys);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "UntagResource", request.ResourceARN);
         return new UntagResourceResponse().SetCommonProperties();
     }
 
@@ -36,7 +34,6 @@ internal sealed partial class InternalEventBridgeClient
 
         var tags = ResolveTags(request.ResourceARN, write: false).ToList();
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "ListTagsForResource", request.ResourceARN);
         return new ListTagsForResourceResponse { Tags = tags }.SetCommonProperties();
     }
 

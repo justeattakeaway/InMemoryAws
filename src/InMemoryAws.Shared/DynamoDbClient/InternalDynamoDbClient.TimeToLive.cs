@@ -54,7 +54,6 @@ internal sealed partial class InternalDynamoDbClient
                 }
             }
 
-            Record("UpdateTimeToLive", table.Arn);
             return new UpdateTimeToLiveResponse
             {
                 TimeToLiveSpecification = new TimeToLiveSpecification { Enabled = enable, AttributeName = specification.AttributeName },
@@ -90,7 +89,6 @@ internal sealed partial class InternalDynamoDbClient
             Require("DescribeTimeToLive", TableName(request.TableName!));
             var table = ExistingTable(request.TableName!);
             Authorize(table, "DescribeTimeToLive");
-            Record("DescribeTimeToLive", table.Arn);
             return new DescribeTimeToLiveResponse
             {
                 TimeToLiveDescription = table.TimeToLiveEnabled

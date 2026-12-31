@@ -87,11 +87,17 @@ internal static class S3RequestAuthentication
     private static Credential? KnownKey(InMemoryAwsCloud cloud, S3WireRequest request, Credential named, string? securityToken)
     {
         var accessKey = named.AccessKey;
+        if (request.Call is { } call)
+        {
+            // Unless its caller turns out to be known.
+            call.Principal = accessKey;
+        }
+
         try
         {
             if (cloud.HasIssuedCredentials && AwsCallerResolver.Identify(cloud, accessKey, securityToken, named.Region, request.SourceIp) is { } issued)
             {
-                return named with { Secret = issued.Secret, Access = new CallerAccess(cloud, issued.Caller) };
+                return named with { Secret = issued.Secret, Access = new CallerAccess(cloud, issued.Caller, request.Call) };
             }
         }
         catch (AwsCredentialsException refused)
@@ -110,7 +116,7 @@ internal static class S3RequestAuthentication
             return named with { Secret = secret };
         }
 
-        return !IsExpressSession(cloud, request, accessKey) && AwsCallerResolver.Refuses(cloud, accessKey) ? throw InvalidAccessKeyId(accessKey) : null;
+        return !IsExpressSession(cloud, request, accessKey) && AwsCallerResolver.Refuses(cloud, accessKey, request.Call) ? throw InvalidAccessKeyId(accessKey) : null;
     }
 
     /// <summary>

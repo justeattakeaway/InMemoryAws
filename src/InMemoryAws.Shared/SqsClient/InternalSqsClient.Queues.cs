@@ -32,7 +32,6 @@ internal sealed partial class InternalSqsClient
         {
             // An existing name is only reused when everything asked for matches the queue as it is now.
             EnsureMatchesExistingQueue(existingQueue, requestedAttributes, request.Tags);
-            _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.CreateQueue, existingQueue.Arn);
             return new CreateQueueResponse { QueueUrl = existingQueue.Url }.SetCommonProperties();
         }
 
@@ -80,8 +79,6 @@ internal sealed partial class InternalSqsClient
             EnsureMatchesExistingQueue(winner, requestedAttributes, request.Tags);
             return new CreateQueueResponse { QueueUrl = winner.Url }.SetCommonProperties();
         }
-
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.CreateQueue, queue.Arn);
 
         var response = new CreateQueueResponse
         {
@@ -187,7 +184,6 @@ internal sealed partial class InternalSqsClient
             throw new InternalQueueDoesNotExistException();
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.DeleteQueue, removedQueue.Arn);
         return new DeleteQueueResponse().SetCommonProperties();
     }
 
@@ -204,13 +200,12 @@ internal sealed partial class InternalSqsClient
         {
             Authorize(queue, SqsActionName.GetQueueUrl);
         }
-        catch (AwsServiceException) when (Access is not null)
+        catch (AwsServiceException) when (Access is { IsRoot: false })
         {
             // SQS doesn't tell a caller that may not look the name up whether there is such a queue.
             throw new InternalQueueDoesNotExistException("The specified queue does not exist or you do not have access to it.");
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.GetQueueUrl, queue.Arn);
         return new GetQueueUrlResponse { QueueUrl = queue.Url }.SetCommonProperties();
     }
 
@@ -254,7 +249,6 @@ internal sealed partial class InternalSqsClient
             request.MaxResults ?? 1000,
             request.NextToken);
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.ListQueues);
         return new ListQueuesResponse
         {
             QueueUrls = items,
@@ -315,7 +309,6 @@ internal sealed partial class InternalSqsClient
             request.MaxResults ?? 1000,
             request.NextToken);
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.ListDeadLetterSourceQueues);
         return new ListDeadLetterSourceQueuesResponse
         {
             QueueUrls = items,
@@ -341,7 +334,6 @@ internal sealed partial class InternalSqsClient
 
         queue.Purge();
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.PurgeQueue, queue.Arn);
         return new PurgeQueueResponse().SetCommonProperties();
     }
 }

@@ -122,7 +122,6 @@ internal sealed partial class InternalDynamoDbClient
 
             var forward = request.ScanIndexForward ?? true;
             var result = ReadQuery(plan, keyCondition, forward, start);
-            Record("Query", plan.Table.Arn);
             return new QueryResponse
             {
                 Items = result.Items,
@@ -203,7 +202,6 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             var result = ReadScan(plan, start, request.Segment, request.TotalSegments);
-            Record("Scan", plan.Table.Arn);
             return new ScanResponse
             {
                 Items = result.Items,

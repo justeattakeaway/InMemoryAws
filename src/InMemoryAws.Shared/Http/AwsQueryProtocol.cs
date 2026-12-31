@@ -20,13 +20,24 @@ internal static class AwsQueryProtocol
     /// its response and answers the request id, or null for an operation the service doesn't have. Only
     /// cancellation escapes: every failure is answered in the protocol.
     /// </summary>
+    /// <param name="cloud">The cloud the request is for.</param>
+    /// <param name="service">The service's name.</param>
+    /// <param name="prefix">The service's prefix in IAM's actions, by which its usage is recorded.</param>
+    /// <param name="xmlNamespace">The namespace of its responses.</param>
+    /// <param name="version">Its API's version.</param>
+    /// <param name="parameters">The request.</param>
+    /// <param name="output">Where the response is written.</param>
+    /// <param name="dispatch">Runs an operation by its name, telling the request's record, if it has one, who makes it and what it needs.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
     public static WireResponse Handle(
+        InMemoryAwsCloud cloud,
         string service,
+        string prefix,
         string xmlNamespace,
         string version,
         Dictionary<string, string> parameters,
         ArrayBufferWriter<byte> output,
-        Func<string, string?> dispatch,
+        Func<string, ApiCall?, string?> dispatch,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -38,12 +49,14 @@ internal static class AwsQueryProtocol
 #if NET
         using var activity = WireTracing.Start(service, action);
 #endif
+        var call = ApiCall.Begin(cloud);
         WireResponse response;
         Exception? failure = null;
+        string? requestId = null;
         try
         {
             var stated = parameters.TryGetValue("Version", out var sent) ? sent : version;
-            var requestId = stated == version ? dispatch(action) : null;
+            requestId = stated == version ? dispatch(action, call) : null;
             response = requestId is not null
                 ? new WireResponse(HttpStatusCode.OK, ContentType, requestId)
                 : Error(output, xmlNamespace, "InvalidAction", $"Could not find operation {action} for version {stated}", HttpStatusCode.BadRequest);
@@ -67,11 +80,15 @@ internal static class AwsQueryProtocol
             response = Error(output, xmlNamespace, "InternalFailure", ex.Message, HttpStatusCode.InternalServerError);
         }
 
+        if (requestId is not null || failure is not null)
+        {
+            call?.Complete(prefix, action, failure);
+        }
+
 #if NET
         WireTracing.Complete(activity, response.Status, failure);
 #else
         _ = service;
-        _ = failure;
 #endif
         return response;
     }

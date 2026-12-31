@@ -24,11 +24,17 @@ internal static partial class StsWireProtocol
         ArrayBufferWriter<byte> output,
         CancellationToken cancellationToken = default) =>
         AwsQueryProtocol.Handle(
+            cloud,
             "STS",
+            AwsServiceName.Sts,
             XmlNamespace,
             Version,
             parameters,
             output,
-            action => TryDispatch(action, new QueryParameters(parameters), new InternalStsClient(cloud, AwsCallerResolver.Resolve(cloud, request, namesDeleted: action == "GetCallerIdentity")), output),
+            (action, call) =>
+            {
+                var caller = AwsCallerResolver.Resolve(cloud, request, namesDeleted: action == "GetCallerIdentity", call);
+                return TryDispatch(action, new QueryParameters(parameters), new InternalStsClient(cloud, caller, call), output);
+            },
             cancellationToken);
 }

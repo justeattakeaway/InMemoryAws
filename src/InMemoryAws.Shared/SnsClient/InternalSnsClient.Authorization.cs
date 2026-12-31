@@ -7,7 +7,7 @@ namespace InMemoryAws;
 /// <summary>Topic policies, enforced for callers.</summary>
 internal sealed partial class InternalSnsClient
 {
-    /// <summary>What the request's caller may do; <see langword="null"/> when it is the account's root user, or made no HTTP request.</summary>
+    /// <summary>What the request's caller may do; <see langword="null"/> when it is the account's root user (unless the cloud tracks usage), or made no HTTP request.</summary>
     internal CallerAccess? Access { get; init; }
 
     /// <summary>
@@ -37,7 +37,10 @@ internal sealed partial class InternalSnsClient
 
                 describe?.Invoke(context);
             });
-            return;
+            if (!Access.IsRoot)
+            {
+                return;
+            }
         }
 
         var policy = topic.GetParsedPolicy();
@@ -83,11 +86,11 @@ internal sealed partial class InternalSnsClient
         }
 
         var name = "SNS:" + action;
-        if (access.Refusal(name, resource, policy, context =>
+        if (access.Refusal("sns:" + action, resource, policy, context =>
             {
                 context.SetResourceTags(tags);
                 describe?.Invoke(context);
-            }) is { } refusal)
+            }, name) is { } refusal)
         {
             throw Unauthorized(access.Denied(name, resource, refusal));
         }

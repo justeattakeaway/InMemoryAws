@@ -52,7 +52,6 @@ internal sealed partial class InternalEventBridgeClient
         managedRule.PutTargets([new Target { Id = archive.ManagedRuleName, Arn = archive.Arn }]);
         eventBus.Rules[managedRule.Name] = managedRule;
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "CreateArchive", archive.Arn);
         return new CreateArchiveResponse
         {
             ArchiveArn = archive.Arn,
@@ -68,7 +67,6 @@ internal sealed partial class InternalEventBridgeClient
 
         var archive = GetArchive(request.ArchiveName);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DescribeArchive", archive.Arn);
         return new DescribeArchiveResponse
         {
             ArchiveArn = archive.Arn,
@@ -116,7 +114,6 @@ internal sealed partial class InternalEventBridgeClient
             archive.KmsKeyIdentifier = request.KmsKeyIdentifier.Length == 0 ? null : request.KmsKeyIdentifier;
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "UpdateArchive", archive.Arn);
         return new UpdateArchiveResponse
         {
             ArchiveArn = archive.Arn,
@@ -139,7 +136,6 @@ internal sealed partial class InternalEventBridgeClient
             eventBus.Rules.TryRemove(archive.ManagedRuleName, out _);
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DeleteArchive", archive.Arn);
         return new DeleteArchiveResponse().SetCommonProperties();
     }
 
@@ -158,7 +154,6 @@ internal sealed partial class InternalEventBridgeClient
         var (page, nextToken) = new PaginatedList<ArchiveResource>(archives)
             .GetPage(a => a.Name, ArchiveListLimit(request.Limit), request.NextToken);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "ListArchives");
         return new ListArchivesResponse
         {
             Archives = [.. page.Select(a => new Archive
@@ -226,7 +221,6 @@ internal sealed partial class InternalEventBridgeClient
         }
         replay.Start();
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "StartReplay", replay.Arn);
         return new StartReplayResponse
         {
             ReplayArn = replay.Arn,
@@ -242,7 +236,6 @@ internal sealed partial class InternalEventBridgeClient
 
         var replay = GetReplay(request.ReplayName);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DescribeReplay", replay.Arn);
         return new DescribeReplayResponse
         {
             ReplayName = replay.Name,
@@ -277,7 +270,6 @@ internal sealed partial class InternalEventBridgeClient
             };
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "CancelReplay", replay.Arn);
         return new CancelReplayResponse
         {
             ReplayArn = replay.Arn,
@@ -305,7 +297,6 @@ internal sealed partial class InternalEventBridgeClient
         var (page, nextToken) = new PaginatedList<ReplayResource>(replays)
             .GetPage(r => r.Name, ArchiveListLimit(request.Limit), request.NextToken);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "ListReplays");
         return new ListReplaysResponse
         {
             Replays = [.. page.Select(r => new Replay

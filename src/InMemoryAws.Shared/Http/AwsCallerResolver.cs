@@ -28,10 +28,27 @@ internal static class AwsCallerResolver
     /// <param name="cloud">The cloud the request is for.</param>
     /// <param name="request">The request.</param>
     /// <param name="namesDeleted">Whether a session of a user or role deleted a moment ago still works, as it does for GetCallerIdentity.</param>
-    public static AwsCaller Resolve(InMemoryAwsCloud cloud, AwsSignedRequest request, bool namesDeleted = false)
+    /// <param name="call">The request as usage tracking records it, which this tells who made it.</param>
+    public static AwsCaller Resolve(InMemoryAwsCloud cloud, AwsSignedRequest request, bool namesDeleted = false, ApiCall? call = null)
+    {
+        var signature = SignatureOf(request);
+        if (call is not null)
+        {
+            call.Principal = signature?.AccessKeyId;
+        }
+
+        var caller = Resolve(cloud, request, signature, namesDeleted, call);
+        if (call is not null)
+        {
+            call.Principal = caller.Arn;
+        }
+
+        return caller;
+    }
+
+    private static AwsCaller Resolve(InMemoryAwsCloud cloud, AwsSignedRequest request, Signature? signature, bool namesDeleted, ApiCall? call)
     {
         var region = request.Region ?? cloud.CurrentRegion;
-        var signature = SignatureOf(request);
         if (signature is null || Identify(cloud, signature.AccessKeyId, signature.SecurityToken, region, request.SourceIp, namesDeleted) is not { } known)
         {
             if (signature is not null)
@@ -40,7 +57,7 @@ internal static class AwsCallerResolver
                 {
                     Verify(request, signature, secret);
                 }
-                else if (Refuses(cloud, signature.AccessKeyId))
+                else if (Refuses(cloud, signature.AccessKeyId, call))
                 {
                     throw new AwsCredentialsException(AwsCredentialsFault.UnknownKey);
                 }
@@ -58,10 +75,10 @@ internal static class AwsCallerResolver
     /// Whether a request signed with <paramref name="accessKeyId"/>, which the cloud didn't issue, is refused for it.
     /// Asked once of each request, as it may be recorded.
     /// </summary>
-    public static bool Refuses(InMemoryAwsCloud cloud, string accessKeyId) =>
+    public static bool Refuses(InMemoryAwsCloud cloud, string accessKeyId, ApiCall? call) =>
         cloud.SecretAccessKeys?.ContainsKey(accessKeyId) != true
         && !NamesAccount(cloud, accessKeyId)
-        && cloud.Refuses(accessKeyId, null, null, "because the cloud issued no such access key");
+        && cloud.Refuses(accessKeyId, null, null, "because the cloud issued no such access key", call);
 
     /// <summary>
     /// Whether a key is the account's id, alone or with a suffix: a DynamoDB client made without credentials signs

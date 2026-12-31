@@ -69,7 +69,6 @@ internal sealed partial class InternalEventBridgeClient
             throw new InternalResourceAlreadyExistsException($"Event bus {name} already exists.");
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "CreateEventBus", arn);
         return new CreateEventBusResponse
         {
             EventBusArn = arn,
@@ -102,7 +101,6 @@ internal sealed partial class InternalEventBridgeClient
             _resources.EventBuses.TryRemove(name, out _);
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DeleteEventBus");
         return new DeleteEventBusResponse().SetCommonProperties();
     }
 
@@ -131,7 +129,6 @@ internal sealed partial class InternalEventBridgeClient
             };
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DescribeEventBus", eventBus.Arn);
         return response.SetCommonProperties();
     }
 
@@ -175,7 +172,6 @@ internal sealed partial class InternalEventBridgeClient
             }
         }).ToList();
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "ListEventBuses");
         return new ListEventBusesResponse
         {
             EventBuses = buses,
@@ -232,7 +228,6 @@ internal sealed partial class InternalEventBridgeClient
             };
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "UpdateEventBus", eventBus.Arn);
         return response.SetCommonProperties();
     }
 

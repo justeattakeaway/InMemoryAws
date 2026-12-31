@@ -7,7 +7,7 @@ namespace InMemoryAws.S3;
 /// </summary>
 internal sealed partial class InternalS3Client
 {
-    /// <summary>What the request's caller may do; <see langword="null"/> when it is the account's root user, or made no HTTP request.</summary>
+    /// <summary>What the request's caller may do; <see langword="null"/> when it is the account's root user (unless the cloud tracks usage), or made no HTTP request.</summary>
     internal CallerAccess? Access { get; set; }
 
     /// <summary>The object tags a request carries in its body, for operations that send them there.</summary>

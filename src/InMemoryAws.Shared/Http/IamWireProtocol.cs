@@ -24,14 +24,16 @@ internal static partial class IamWireProtocol
         ArrayBufferWriter<byte> output,
         CancellationToken cancellationToken = default) =>
         AwsQueryProtocol.Handle(
+            cloud,
             "IAM",
+            AwsServiceName.Iam,
             XmlNamespace,
             Version,
             parameters,
             output,
-            action =>
+            (action, call) =>
             {
-                var client = new InternalIamClient(cloud, AwsCallerResolver.Resolve(cloud, request));
+                var client = new InternalIamClient(cloud, AwsCallerResolver.Resolve(cloud, request, call: call), call);
                 lock (cloud.Iam.Gate)
                 {
                     return TryDispatch(action, new QueryParameters(parameters), client, output);

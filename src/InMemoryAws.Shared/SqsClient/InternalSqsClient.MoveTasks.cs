@@ -73,7 +73,6 @@ internal sealed partial class InternalSqsClient
         _cloud.MoveTasks.TryAdd(moveTask.TaskHandle, moveTask);
         moveTask.Start(_cloud);
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.StartMessageMoveTask, sourceQueue.Arn);
         return new StartMessageMoveTaskResponse
         {
             TaskHandle = moveTask.TaskHandle
@@ -132,7 +131,6 @@ internal sealed partial class InternalSqsClient
             throw SqsRequestValidation.InvalidParameterValue("Only active tasks can be cancelled.");
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.CancelMessageMoveTask, task.SourceArn);
         return new CancelMessageMoveTaskResponse
         {
             ApproximateNumberOfMessagesMoved = task.ApproximateNumberOfMessagesMoved
@@ -170,7 +168,6 @@ internal sealed partial class InternalSqsClient
                 ApproximateNumberOfMessagesToMove = t.ApproximateNumberOfMessagesToMove
             });
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.ListMessageMoveTasks, request.SourceArn);
         return new ListMessageMoveTasksResponse
         {
             Results = tasks.ToList()

@@ -274,7 +274,6 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             Store.Tables[name] = table;
-            Record("CreateTable", arn);
             return new CreateTableResponse { TableDescription = Describe(table) };
         }
     }
@@ -633,7 +632,6 @@ internal sealed partial class InternalDynamoDbClient
             Require("DescribeTable", TableName(request.TableName!));
             var table = ExistingTable(request.TableName!);
             Authorize(table, "DescribeTable");
-            Record("DescribeTable", table.Arn);
             return new DescribeTableResponse { Table = Describe(table) };
         }
     }
@@ -650,7 +648,6 @@ internal sealed partial class InternalDynamoDbClient
                 .Where(n => request.ExclusiveStartTableName is null || string.CompareOrdinal(n, request.ExclusiveStartTableName) > 0)
                 .ToList();
             var page = names.Take(limit).ToList();
-            Record("ListTables");
             return new ListTablesResponse
             {
                 TableNames = page,
@@ -699,7 +696,6 @@ internal sealed partial class InternalDynamoDbClient
             // The deleting table's answer leaves its global indexes out.
             description.GlobalSecondaryIndexes = null;
             StartDeleting(Store, table);
-            Record("DeleteTable", table.Arn);
             return new DeleteTableResponse { TableDescription = description };
         }
     }
@@ -945,7 +941,6 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             replicaUpdates?.Invoke();
-            Record("UpdateTable", table.Arn);
             table.Replication?.Settle(_cloud.TimeProvider.GetUtcNow());
             table.Settle(_cloud.TimeProvider.GetUtcNow());
             var description = Describe(table);
@@ -1339,7 +1334,6 @@ internal sealed partial class InternalDynamoDbClient
                 SetTag(resourceTags, tag.Key!, tag.Value ?? string.Empty);
             }
 
-            Record("TagResource", request.ResourceArn);
             return new TagResourceResponse();
         }
     }
@@ -1351,7 +1345,6 @@ internal sealed partial class InternalDynamoDbClient
             var resourceTags = TagsOfResource(request.ResourceArn, "UntagResource", context => context.Set("aws:TagKeys", request.TagKeys ?? []));
             var keys = new HashSet<string>(request.TagKeys ?? [], StringComparer.Ordinal);
             resourceTags.RemoveAll(t => keys.Contains(t.Key));
-            Record("UntagResource", request.ResourceArn);
             return new UntagResourceResponse();
         }
     }
@@ -1361,7 +1354,6 @@ internal sealed partial class InternalDynamoDbClient
         lock (Store.Gate)
         {
             var resourceTags = TagsOfResource(request.ResourceArn, "ListTagsOfResource");
-            Record("ListTagsOfResource", request.ResourceArn);
             return new ListTagsOfResourceResponse
             {
                 Tags = resourceTags.Select(t => new Tag { Key = t.Key, Value = t.Value }).ToList(),
@@ -1380,7 +1372,6 @@ internal sealed partial class InternalDynamoDbClient
     public DescribeLimitsResponse DescribeLimits(DescribeLimitsRequest request)
     {
         RequireUnlocked("DescribeLimits", "*");
-        Record("DescribeLimits");
         return new DescribeLimitsResponse
         {
             AccountMaxReadCapacityUnits = AccountMaxCapacityUnits,
@@ -1393,7 +1384,6 @@ internal sealed partial class InternalDynamoDbClient
     public DescribeEndpointsResponse DescribeEndpoints(DescribeEndpointsRequest request)
     {
         RequireUnlocked("DescribeEndpoints", "*");
-        Record("DescribeEndpoints");
         return new DescribeEndpointsResponse
         {
             Endpoints = [new Model.Endpoint { Address = $"dynamodb.{Region}.amazonaws.com", CachePeriodInMinutes = 1440 }],

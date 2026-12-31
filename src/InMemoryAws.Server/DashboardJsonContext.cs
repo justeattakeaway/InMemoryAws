@@ -6,6 +6,7 @@ namespace InMemoryAws.Server;
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    UseStringEnumConverter = true,
     WriteIndented = false)]
 [JsonSerializable(typeof(CloudState))]
 [JsonSerializable(typeof(QueueMessages))]

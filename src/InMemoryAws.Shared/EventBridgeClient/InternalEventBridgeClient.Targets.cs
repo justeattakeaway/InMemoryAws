@@ -30,7 +30,6 @@ internal sealed partial class InternalEventBridgeClient
 
         rule.PutTargets(targets);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "PutTargets", rule.Arn);
         return new PutTargetsResponse
         {
             FailedEntryCount = 0,
@@ -48,7 +47,6 @@ internal sealed partial class InternalEventBridgeClient
         ThrowIfManagedRule(rule, request.Force);
         rule.RemoveTargets(request.Ids ?? []);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "RemoveTargets", rule.Arn);
         return new RemoveTargetsResponse
         {
             FailedEntryCount = 0,
@@ -64,7 +62,6 @@ internal sealed partial class InternalEventBridgeClient
         var rule = GetRule(request.EventBusName, request.Rule);
         var targets = EventBridgePage.Take(rule.Targets, request.Limit, request.NextToken, out var nextToken);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "ListTargetsByRule", rule.Arn);
         return new ListTargetsByRuleResponse { Targets = targets, NextToken = nextToken }.SetCommonProperties();
     }
 
@@ -81,7 +78,6 @@ internal sealed partial class InternalEventBridgeClient
             .ToList();
         var names = EventBridgePage.Take(matching, request.Limit, request.NextToken, out var nextToken);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "ListRuleNamesByTarget");
         return new ListRuleNamesByTargetResponse { RuleNames = names, NextToken = nextToken }.SetCommonProperties();
     }
 }

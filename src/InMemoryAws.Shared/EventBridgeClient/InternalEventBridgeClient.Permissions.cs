@@ -61,7 +61,6 @@ internal sealed partial class InternalEventBridgeClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "PutPermission", eventBus.Arn);
         return new PutPermissionResponse().SetCommonProperties();
     }
 
@@ -87,7 +86,6 @@ internal sealed partial class InternalEventBridgeClient
             EditPolicy(eventBus, removeAll ? null : WithoutStatement(eventBus, request.StatementId));
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "RemovePermission", eventBus.Arn);
         return new RemovePermissionResponse().SetCommonProperties();
     }
 
@@ -107,7 +105,10 @@ internal sealed partial class InternalEventBridgeClient
         if (Access is not null)
         {
             RequirePutEvents(entries ?? []);
-            return;
+            if (!Access.IsRoot)
+            {
+                return;
+            }
         }
 
         var callerArn = $"arn:aws:iam::{_cloud.CurrentAccountId}:root";

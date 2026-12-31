@@ -83,7 +83,6 @@ internal sealed class InternalDynamoDbStreamsClient
 
             var limit = request.Limit ?? 100;
             var page = streams.Take(limit).ToList();
-            _cloud.RecordOperation(AwsServiceName.DynamoDb, "ListStreams");
             return new ListStreamsResponse
             {
                 Streams = page.Select(s => new Stream { StreamArn = s.Arn, TableName = s.TableName, StreamLabel = s.Label }).ToList(),
@@ -120,7 +119,6 @@ internal sealed class InternalDynamoDbStreamsClient
                 keySchema.Add(new KeySchemaElement { AttributeName = stream.KeySchema.Sort.Name, KeyType = "RANGE" });
             }
 
-            _cloud.RecordOperation(AwsServiceName.DynamoDb, "DescribeStream", stream.Arn);
             return new DescribeStreamResponse
             {
                 StreamDescription = new StreamDescription
@@ -187,7 +185,6 @@ internal sealed class InternalDynamoDbStreamsClient
                     throw DynamoDbErrors.Validation($"Invalid ShardIteratorType: {request.ShardIteratorType}");
             }
 
-            _cloud.RecordOperation(AwsServiceName.DynamoDb, "GetShardIterator", stream.Arn);
             return new GetShardIteratorResponse { ShardIterator = Iterator(stream, position) };
         }
     }
@@ -259,7 +256,6 @@ internal sealed class InternalDynamoDbStreamsClient
             var limit = request.Limit ?? 1000;
             var records = WithinPageSize(stream.From(position, limit));
             var next = position + records.Count;
-            _cloud.RecordOperation(AwsServiceName.DynamoDb, "GetRecords", stream.Arn);
             return new GetRecordsResponse
             {
                 Records = records.Select(r => ToRecord(stream, r)).ToList(),

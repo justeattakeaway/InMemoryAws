@@ -31,7 +31,6 @@ internal sealed partial class InternalDynamoDbClient
 
             RequireStatement(statement, request.ReturnConsumedCapacity);
             var table = ActiveTable(statement.Table);
-            Record("PartiQL" + StatementVerb(statement), table.Arn);
             if (statement is PartiQLSelect select)
             {
                 return Select(table, select, request);
@@ -738,8 +737,6 @@ internal sealed partial class InternalDynamoDbClient
                         AddVectorWriteBytes(vectorBytes, table, write.Before, write.After);
                         responses.Add(new BatchStatementResponse { TableName = table.Name, Item = write.Returned });
                     }
-
-                    Record("BatchExecuteStatement", table.Arn);
                 }
                 catch (DynamoDbException ex) when (ex.ErrorCode == "ValidationException")
                 {
@@ -886,7 +883,6 @@ internal sealed partial class InternalDynamoDbClient
                     var matched = item is not null && (select.Where is null || select.Where.Evaluate(item));
                     responses.Add(new ItemResponse { Item = matched ? (select.Projection is null ? item : ProjectStatement(item!, select.Projection)) : null });
                     readUnits[table] = (readUnits.TryGetValue(table, out var running) ? running : 0) + ReadUnits(table.BilledSize(item), consistent: true, transactional: true);
-                    Record("ExecuteTransaction", table.Arn);
                 }
 
                 var readCapacity = readUnits.Select(u => Consumed(request.ReturnConsumedCapacity, u.Key, u.Value, write: false, transactional: true)).Where(c => c is not null).Select(c => c!).ToList();
@@ -927,7 +923,6 @@ internal sealed partial class InternalDynamoDbClient
                     AddIndexWriteUnits(indexUnits, write.Table, write.Before, write.After);
                     AddVectorWriteBytes(vectorBytes, write.Table, write.Before, write.After);
                 }
-                Record("ExecuteTransaction", write.Table.Arn);
             }
 
             if (request.ClientRequestToken is { } requestToken)

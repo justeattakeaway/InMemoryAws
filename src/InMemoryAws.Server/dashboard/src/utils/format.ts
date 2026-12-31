@@ -25,7 +25,7 @@ export function formatTime(timestamp: string): string {
   } as Intl.DateTimeFormatOptions);
 }
 
-export function simplifyArn(arn: string | null): string {
+export function simplifyArn(arn: string | null | undefined): string {
   if (!arn) return "\u2014";
   const parts = arn.split(":");
   return parts[parts.length - 1];

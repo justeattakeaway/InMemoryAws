@@ -50,7 +50,6 @@ internal sealed partial class InternalSqsClient
             attributes[InternalQueueAttributeName.Policy] = _cloud.Iam.Principals.Shown(policy);
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.GetQueueAttributes, queue.Arn);
         return new GetQueueAttributesResponse
         {
             Attributes = attributes
@@ -172,7 +171,6 @@ internal sealed partial class InternalSqsClient
             queue.FifoDelaySecondsChanged(_cloud.TimeProvider);
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.SetQueueAttributes, queue.Arn);
         return new SetQueueAttributesResponse
         {
             HttpStatusCode = HttpStatusCode.OK

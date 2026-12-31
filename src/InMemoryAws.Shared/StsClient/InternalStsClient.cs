@@ -21,9 +21,11 @@ internal sealed class InternalStsClient : StsClientBase
     private readonly IamStore _store;
     private readonly AwsCaller _caller;
     private readonly IamAuthorizer _authorizer;
+    private readonly ApiCall? _call;
 
-    public InternalStsClient(InMemoryAwsCloud cloud, AwsCaller caller)
+    public InternalStsClient(InMemoryAwsCloud cloud, AwsCaller caller, ApiCall? call = null)
     {
+        _call = call;
         _cloud = cloud;
         _store = cloud.Iam;
         _caller = caller;
@@ -94,10 +96,11 @@ internal sealed class InternalStsClient : StsClientBase
         }
 
         var arn = $"arn:aws:sts::{_caller.AccountId}:federated-user/{request.Name}";
+        _call?.Needs("sts:GetFederationToken", arn);
         lock (_store.Gate)
         {
             if (_authorizer.Refusal(Tagged(_authorizer.Request("sts:GetFederationToken", arn), tags, [])) is { } reason
-                && _cloud.Refuses(_caller.Arn, "sts:GetFederationToken", arn, reason))
+                && _cloud.Refuses(_caller.Arn, "sts:GetFederationToken", arn, reason, _call))
             {
                 throw IamErrors.AccessDeniedWithDetails(
                     Unauthorized("sts:GetFederationToken", arn) + (IamAuthorizer.IsExplicit(reason) ? " with an explicit deny" : string.Empty));
@@ -135,7 +138,7 @@ internal sealed class InternalStsClient : StsClientBase
 
         var packed = PackedSize([request.Policy], arns, requested);
         if (_caller.Session is { Kind: IamSessionKind.Federated }
-            && _cloud.Refuses(_caller.Arn, "sts:AssumeRole", request.RoleArn, "because roles may not be assumed by federated users"))
+            && _cloud.Refuses(_caller.Arn, "sts:AssumeRole", request.RoleArn, "because roles may not be assumed by federated users", _call))
         {
             throw IamErrors.AccessDenied("Roles may not be assumed by federated users");
         }
@@ -169,6 +172,7 @@ internal sealed class InternalStsClient : StsClientBase
 
             foreach (var action in actions)
             {
+                _call?.Needs(action, request.RoleArn!);
                 var asked = Tagged(_authorizer.Request(action, request.RoleArn), tags, transitive)
                     .Set("sts:RoleSessionName", request.RoleSessionName)
                     .Set("sts:ExternalId", request.ExternalId)
@@ -197,7 +201,7 @@ internal sealed class InternalStsClient : StsClientBase
                 // deny it when that names the caller.
                 var refusal = trusted ? _authorizer.Refusal(asked, grant) : "because the role's trust policy doesn't allow it";
                 // A role that isn't there can't be assumed, whatever the cloud enforces.
-                if (refusal is not null && (role is null || _cloud.Refuses(_caller.Arn, action, request.RoleArn, refusal)))
+                if (refusal is not null && (role is null || _cloud.Refuses(_caller.Arn, action, request.RoleArn, refusal, _call)))
                 {
                     // STS points a user at the details of what its own policies refuse, but neither a role's session
                     // nor a caller only the trust policy refuses.
@@ -339,7 +343,7 @@ internal sealed class InternalStsClient : StsClientBase
     {
         var action = "sts:" + operation;
         if (_authorizer.Refusal(_authorizer.Request(action, "*"), IamGrant.Role) is { } reason && IamAuthorizer.IsExplicit(reason)
-            && _cloud.Refuses(_caller.Arn, action, "*", reason))
+            && _cloud.Refuses(_caller.Arn, action, "*", reason, _call))
         {
             throw IamErrors.AccessDenied($"User: {_caller.Arn} is not authorized to perform: {action} {reason}");
         }
