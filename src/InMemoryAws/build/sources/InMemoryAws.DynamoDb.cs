@@ -20,7 +20,7 @@ namespace InMemoryAws
         /// <returns>The client.</returns>
         public static AmazonDynamoDBClient CreateDynamoDbClient(this InMemoryAwsCloud cloud)
         {
-            return CreateDynamoDbClient(cloud, null, null);
+            return CreateDynamoDbClient(cloud, (AWSCredentials)null, null, null);
         }
 
         /// <summary>
@@ -40,7 +40,26 @@ namespace InMemoryAws
         /// <exception cref="ArgumentException"><paramref name="region"/> isn't a region name.</exception>
         public static AmazonDynamoDBClient CreateDynamoDbClient(this InMemoryAwsCloud cloud, string region, Action<AmazonDynamoDBConfig> configure = null)
         {
-            return new AmazonDynamoDBClient(new DynamoDbClientCredentials(), ConfigureForCloud(cloud, new AmazonDynamoDBConfig(), AwsServiceType.DynamoDb, region, configure));
+            return CreateDynamoDbClient(cloud, (AWSCredentials)null, region, configure);
+        }
+
+        /// <summary>
+        /// Creates a DynamoDB client that sends its requests to <paramref name="cloud"/>, signed with
+        /// <paramref name="credentials"/>. Those of an access key the cloud's IAM created, or of a session its STS
+        /// gave, act as that user or session, allowed what its policies allow; any others act as the account's root user.
+        /// </summary>
+        /// <param name="cloud">The cloud.</param>
+        /// <param name="credentials">
+        /// The credentials, such as a <c>BasicAWSCredentials</c> or <c>SessionAWSCredentials</c>; or
+        /// <see langword="null"/> to sign nothing.
+        /// </param>
+        /// <param name="region">The client's region, or <see langword="null"/> for the cloud's <c>CurrentRegion</c>.</param>
+        /// <param name="configure">Changes the client's config once it points at the cloud; or <see langword="null"/>.</param>
+        /// <returns>The client.</returns>
+        /// <exception cref="ArgumentException"><paramref name="region"/> isn't a region name.</exception>
+        public static AmazonDynamoDBClient CreateDynamoDbClient(this InMemoryAwsCloud cloud, AWSCredentials credentials, string region = null, Action<AmazonDynamoDBConfig> configure = null)
+        {
+            return new AmazonDynamoDBClient(credentials ?? new DynamoDbClientCredentials(), ConfigureForCloud(cloud, new AmazonDynamoDBConfig(), AwsServiceType.DynamoDb, region, configure));
         }
 
         /// <summary>

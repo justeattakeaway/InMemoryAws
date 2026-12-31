@@ -16,18 +16,21 @@ namespace InMemoryAws.Http;
 /// </summary>
 internal static class AwsCallerResolver
 {
+    /// <summary>
+    /// How long STS still names a user or role that was deleted to a session of it. On AWS a deletion takes a
+    /// while to reach STS; every other operation refuses such a session at once.
+    /// </summary>
+    private static readonly TimeSpan DeletionDelay = TimeSpan.FromSeconds(10);
+
     /// <summary>Who made <paramref name="request"/>; refuses one signed with an issued key that is wrong or no longer works.</summary>
     /// <param name="cloud">The cloud the request is for.</param>
     /// <param name="request">The request.</param>
-    /// <param name="nameOnly">
-    /// Whether the request only asks who its caller is, which STS answers for the credentials of a role or
-    /// user that has since been deleted too. Nothing else accepts them.
-    /// </param>
-    public static AwsCaller Resolve(InMemoryAwsCloud cloud, AwsSignedRequest request, bool nameOnly = false)
+    /// <param name="namesDeleted">Whether a session of a user or role deleted a moment ago still works, as it does for GetCallerIdentity.</param>
+    public static AwsCaller Resolve(InMemoryAwsCloud cloud, AwsSignedRequest request, bool namesDeleted = false)
     {
         var region = request.Region ?? cloud.CurrentRegion;
         var signature = SignatureOf(request);
-        if (signature is null || !cloud.Iam.Issued(signature.AccessKeyId))
+        if (signature is null || Identify(cloud, signature.AccessKeyId, signature.SecurityToken, region, request.SourceIp, namesDeleted) is not { } known)
         {
             if (signature is not null && cloud.SecretAccessKeys?.TryGetValue(signature.AccessKeyId, out var secret) == true)
             {
@@ -37,54 +40,84 @@ internal static class AwsCallerResolver
             return AwsCaller.Root(cloud.CurrentAccountId, request.SourceIp, region);
         }
 
-        lock (cloud.Iam.Gate)
+        Verify(request, signature, known.Secret);
+        NoteUse(cloud, known.Caller, signature.AccessKeyId, signature.Service);
+        return known.Caller;
+    }
+
+    /// <summary>
+    /// Whose access key <paramref name="accessKeyId"/> is, and the secret a request signed with it must have used;
+    /// <see langword="null"/> for a key the cloud didn't issue. Refuses one that no longer works.
+    /// </summary>
+    public static (AwsCaller Caller, string Secret)? Identify(
+        InMemoryAwsCloud cloud, string accessKeyId, string? securityToken, string region, IPAddress sourceIp, bool namesDeleted = false)
+    {
+        var store = cloud.Iam;
+        if (!store.Issued(accessKeyId))
         {
-            var store = cloud.Iam;
-            if (store.AccessKeys.TryGetValue(signature.AccessKeyId, out var key))
+            return null;
+        }
+
+        lock (store.Gate)
+        {
+            if (store.AccessKeys.TryGetValue(accessKeyId, out var key))
             {
                 if (!key.IsActive || !store.Exists(key.User))
                 {
-                    throw Refused("InvalidClientTokenId", InvalidTokenMessage + ".");
+                    throw new AwsCredentialsException(AwsCredentialsFault.UnknownKey);
                 }
 
-                Verify(request, signature, key.Secret);
-                key.LastUsed = store.Now;
-                key.LastUsedRegion = region;
-                key.LastUsedService = signature.Service;
-                return AwsCaller.Of(cloud.CurrentAccountId, key.User, request.SourceIp, region);
+                return (AwsCaller.Of(cloud.CurrentAccountId, key.User, sourceIp, region), key.Secret);
             }
 
-            if (!store.Sessions.TryGetValue(signature.AccessKeyId, out var session)
-                || (!nameOnly && session.Principal is { } principal && !store.Exists(principal))
-                || !string.Equals(signature.SecurityToken, session.Token, StringComparison.Ordinal))
+            if (!store.Sessions.TryGetValue(accessKeyId, out var session))
             {
-                throw InvalidToken();
+                // A deleted key of a user's, or a session that ended long ago.
+                throw new AwsCredentialsException(accessKeyId.StartsWith(IamIds.LongTermKeyPrefix, StringComparison.Ordinal)
+                    ? AwsCredentialsFault.UnknownKey
+                    : AwsCredentialsFault.InvalidToken);
+            }
+
+            if (!string.Equals(securityToken, session.Token, StringComparison.Ordinal))
+            {
+                throw new AwsCredentialsException(AwsCredentialsFault.InvalidToken);
+            }
+
+            if (session.Principal is { } principal
+                && !store.Exists(principal)
+                && !(namesDeleted && principal.Deleted + DeletionDelay > store.Now))
+            {
+                throw new AwsCredentialsException(AwsCredentialsFault.UnknownKey);
             }
 
             if (session.Expiration <= store.Now)
             {
-                throw Refused("ExpiredToken", "The security token included in the request is expired");
+                throw new AwsCredentialsException(AwsCredentialsFault.Expired);
             }
 
-            Verify(request, signature, session.Secret);
-            if (session.Principal is IamRole role)
-            {
-                role.LastUsed = store.Now;
-                role.LastUsedRegion = region;
-            }
-
-            return AwsCaller.Of(cloud.CurrentAccountId, session, request.SourceIp, region);
+            return (AwsCaller.Of(cloud.CurrentAccountId, session, sourceIp, region), session.Secret);
         }
     }
 
-    /// <summary>AWS ends it with a period for a long-term access key, and without one for temporary credentials.</summary>
-    private const string InvalidTokenMessage = "The security token included in the request is invalid";
-
-    private static AwsServiceException InvalidToken() =>
-        Refused("InvalidClientTokenId", InvalidTokenMessage);
-
-    private static AwsServiceException Refused(string code, string message) =>
-        new(message) { ErrorCode = code, StatusCode = HttpStatusCode.Forbidden };
+    /// <summary>Records that a key, or a session's role, was used, which IAM reports.</summary>
+    public static void NoteUse(InMemoryAwsCloud cloud, AwsCaller caller, string accessKeyId, string service)
+    {
+        var store = cloud.Iam;
+        lock (store.Gate)
+        {
+            if (store.AccessKeys.TryGetValue(accessKeyId, out var key))
+            {
+                key.LastUsed = store.Now;
+                key.LastUsedRegion = caller.Region;
+                key.LastUsedService = service;
+            }
+            else if (caller.Principal is IamRole role)
+            {
+                role.LastUsed = store.Now;
+                role.LastUsedRegion = caller.Region;
+            }
+        }
+    }
 
     /// <summary>
     /// Checks a signature made with <paramref name="secret"/>. The request's time isn't checked: a cloud on a
@@ -106,9 +139,7 @@ internal static class AwsCallerResolver
         var key = SigV4.SigningKey(secret, signature.Date, signature.Region, signature.Service);
         if (!string.Equals(S3.S3Checksums.Hex(SigV4.Hmac(key, toSign)), signature.Value, StringComparison.OrdinalIgnoreCase))
         {
-            throw Refused(
-                "SignatureDoesNotMatch",
-                "The request signature we calculated does not match the signature you provided. Check your AWS Secret Access Key and signing method. Consult the service documentation for details.");
+            throw new AwsCredentialsException(AwsCredentialsFault.SignatureMismatch);
         }
     }
 

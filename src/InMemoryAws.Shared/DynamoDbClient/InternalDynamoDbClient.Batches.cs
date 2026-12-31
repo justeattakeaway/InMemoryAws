@@ -65,6 +65,14 @@ internal sealed partial class InternalDynamoDbClient
 
         lock (Store.Gate)
         {
+            if (Access is not null)
+            {
+                foreach (var (_, name, keys, projection) in plans)
+                {
+                    RequireRead("BatchGetItem", name, keys.Keys ?? [], projection, keys.AttributesToGet, request.ReturnConsumedCapacity);
+                }
+            }
+
             var responses = new Dictionary<string, List<Dictionary<string, DynamoValue>>>(plans.Count, StringComparer.Ordinal);
             var unprocessed = new Dictionary<string, KeysAndAttributes>(StringComparer.Ordinal);
             var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
@@ -318,6 +326,18 @@ internal sealed partial class InternalDynamoDbClient
 
         lock (Store.Gate)
         {
+            if (Access is not null)
+            {
+                foreach (var table in writes.GroupBy(write => write.Name, StringComparer.Ordinal))
+                {
+                    Require("BatchWriteItem", table.Key, null, new RequestedItems
+                    {
+                        Items = table.Select(write => write.Item ?? write.Key),
+                        ReturnConsumedCapacity = request.ReturnConsumedCapacity,
+                    });
+                }
+            }
+
             var planned = new List<(DynamoTable Table, DynamoKey Key, Dictionary<string, DynamoValue>? Item, long ItemSize, bool IsRefused)>(writes.Count);
             var unprocessed = new Dictionary<string, List<WriteRequest>>(StringComparer.Ordinal);
             var refusedCount = 0;
@@ -600,6 +620,14 @@ internal sealed partial class InternalDynamoDbClient
 
         lock (Store.Gate)
         {
+            if (Access is not null)
+            {
+                foreach (var (get, name, projection) in plans)
+                {
+                    RequireRead("GetItem", name, [get.Key], projection, null, request.ReturnConsumedCapacity, "TransactGetItems");
+                }
+            }
+
             var resolved = new List<(DynamoTable Table, DynamoKey Key, IReadOnlyList<DocumentPath>? Projection)>(plans.Count);
             for (var i = 0; i < plans.Count; i++)
             {
@@ -750,6 +778,14 @@ internal sealed partial class InternalDynamoDbClient
 
         lock (Store.Gate)
         {
+            if (Access is not null)
+            {
+                foreach (var action in actions)
+                {
+                    RequireWrite(action.PolicyAction, action.Name, action.Item ?? action.Key, action.Condition, action.Update, action.ReturnValuesOnConditionCheckFailure, request.ReturnConsumedCapacity, "TransactWriteItems");
+                }
+            }
+
             var now = request.ClientRequestToken is not null ? _cloud.TimeProvider.GetUtcNow() : default;
             string? fingerprint = null;
             if (request.ClientRequestToken is { } token)

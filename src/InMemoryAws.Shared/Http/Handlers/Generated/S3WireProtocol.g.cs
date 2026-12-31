@@ -5332,7 +5332,16 @@ internal static partial class S3WireProtocol
             }
             case "SelectObjectContent":
             {
-                throw S3Errors.NotImplemented("SelectObjectContent");
+                var input = new SelectObjectContentRequest();
+                input.Bucket = request.Bucket;
+                input.Key = request.Key;
+                input.SSECustomerAlgorithm = request.Header("x-amz-server-side-encryption-customer-algorithm");
+                input.SSECustomerKey = request.Header("x-amz-server-side-encryption-customer-key");
+                input.SSECustomerKeyMD5 = request.Header("x-amz-server-side-encryption-customer-key-MD5");
+                input.ExpectedBucketOwner = request.Header("x-amz-expected-bucket-owner");
+                // Body members (Expression, ExpressionType, RequestProgress, InputSerialization, OutputSerialization, ScanRange) are not bound.
+                client.SelectObjectContent(input);
+                return;
             }
             case "UpdateBucketMetadataAnnotationTableConfiguration":
             {

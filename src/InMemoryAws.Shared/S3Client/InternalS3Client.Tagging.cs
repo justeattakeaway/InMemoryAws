@@ -10,6 +10,7 @@ internal sealed partial class InternalS3Client
     {
         var tags = request.Tagging?.TagSet ?? throw S3Errors.MalformedXml();
         CheckObjectTags(tags);
+        _bodyTags = tags;
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);

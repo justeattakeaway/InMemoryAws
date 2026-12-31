@@ -15,6 +15,19 @@ internal enum IamDecision
     Denied,
 }
 
+/// <summary>Whom a policy on a resource lets make a request, which decides what else has a say in it.</summary>
+internal enum IamGrant
+{
+    /// <summary>Nobody, or the caller's account, which leaves it to that account's identity policies.</summary>
+    None,
+
+    /// <summary>The caller's role: no identity policy is needed, but its boundary and session policies still cap it.</summary>
+    Role,
+
+    /// <summary>The caller itself, or everyone: only a Deny can still refuse it.</summary>
+    Caller,
+}
+
 /// <summary>
 /// A policy document, read once into the statements IAM evaluates. The document is one IAM accepted
 /// (<see cref="IamPolicyValidation"/>); a statement it nonetheless can't evaluate allows nothing.
@@ -89,13 +102,12 @@ internal sealed class IamPolicyDocument
     }
 
     /// <summary>
-    /// What a policy on a resource (a role's trust policy) says about the request.
-    /// <paramref name="namesCaller"/> tells whether an Allow admits the caller itself: one that names only
-    /// the caller's account leaves it to that account's identity policies.
+    /// What a policy on a resource (a queue's, or a role's trust policy) says about the request.
+    /// <paramref name="grant"/> tells whom its Allow names.
     /// </summary>
-    public IamDecision EvaluateAsResource(IamRequestContext request, out bool namesCaller)
+    public IamDecision EvaluateAsResource(IamRequestContext request, out IamGrant grant)
     {
-        namesCaller = false;
+        grant = IamGrant.None;
         var decision = IamDecision.NotStated;
         foreach (var statement in _statements)
         {
@@ -107,11 +119,18 @@ internal sealed class IamPolicyDocument
 
             if (statement.IsDeny)
             {
+                grant = IamGrant.None;
                 return IamDecision.Denied;
             }
 
             decision = IamDecision.Allowed;
-            namesCaller |= match == PrincipalMatch.Caller;
+            var named = match switch
+            {
+                PrincipalMatch.Caller => IamGrant.Caller,
+                PrincipalMatch.Role => IamGrant.Role,
+                _ => IamGrant.None,
+            };
+            grant = named > grant ? named : grant;
         }
 
         return decision;
@@ -240,7 +259,10 @@ internal sealed class IamPolicyDocument
         /// <summary>The statement names the caller's account.</summary>
         Account,
 
-        /// <summary>The statement names the caller, its role, its service, or everyone.</summary>
+        /// <summary>The statement names the role the caller is a session of.</summary>
+        Role,
+
+        /// <summary>The statement names the caller, its service, or everyone.</summary>
         Caller,
     }
 
@@ -274,11 +296,32 @@ internal sealed class IamPolicyDocument
                 return Match(Principals, request);
             }
 
-            // NotPrincipal excepts exactly whom it names: the caller, or its whole account.
-            return NotPrincipals is not null && Match(NotPrincipals, request) == PrincipalMatch.None
-                ? PrincipalMatch.Caller
-                : PrincipalMatch.None;
+            return NotPrincipals is not null && !Excepts(NotPrincipals, request) ? PrincipalMatch.Caller : PrincipalMatch.None;
         }
+
+        /// <summary>
+        /// Whether <c>NotPrincipal</c> excepts the caller. A Deny excepts one only if every level of it is named: a
+        /// session along with its role and (but on S3) its account.
+        /// </summary>
+        private bool Excepts(Dictionary<string, List<string>> principals, IamRequestContext request)
+        {
+            if (!IsDeny || request.Service is not null || !principals.TryGetValue("AWS", out var named) || named.Contains("*"))
+            {
+                return Match(principals, request) != PrincipalMatch.None;
+            }
+
+            if (request.CallerNames.Count == 0)
+            {
+                return false;
+            }
+
+            return named.Exists(value => request.CallerNames.Contains(value, StringComparer.Ordinal))
+                && (request.RoleNames.Count == 0 || named.Exists(value => request.RoleNames.Contains(value, StringComparer.Ordinal)))
+                && (request.ExceptsWithoutAccount || named.Exists(value => NamesAccount(value, request)));
+        }
+
+        private static bool NamesAccount(string value, IamRequestContext request) =>
+            request.PrincipalAccount is { } account && (value == account || value == $"arn:aws:iam::{account}:root");
 
         private static PrincipalMatch Match(Dictionary<string, List<string>> principals, IamRequestContext request)
         {
@@ -297,13 +340,16 @@ internal sealed class IamPolicyDocument
             var match = PrincipalMatch.None;
             foreach (var value in named)
             {
-                if (value == "*" || request.PrincipalNames.Contains(value, StringComparer.Ordinal))
+                if (value == "*" || request.CallerNames.Contains(value, StringComparer.Ordinal))
                 {
                     return PrincipalMatch.Caller;
                 }
 
-                if (request.PrincipalAccount is { } account
-                    && (value == account || value == $"arn:aws:iam::{account}:root"))
+                if (request.RoleNames.Contains(value, StringComparer.Ordinal))
+                {
+                    match = PrincipalMatch.Role;
+                }
+                else if (match == PrincipalMatch.None && NamesAccount(value, request))
                 {
                     match = PrincipalMatch.Account;
                 }

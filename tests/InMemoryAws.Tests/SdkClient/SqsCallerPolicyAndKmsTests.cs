@@ -97,7 +97,7 @@ public sealed class SqsCallerPolicyAndKmsTests
         {
             ["Effect"] = "Deny",
             ["Principal"] = "*",
-            ["Action"] = new JsonArray("sqs:ReceiveMessage", "sqs:Delete*"),
+            ["Action"] = new JsonArray("sqs:ReceiveMessage", "sqs:DeleteQueue"),
             ["Resource"] = arn,
         }) });
 

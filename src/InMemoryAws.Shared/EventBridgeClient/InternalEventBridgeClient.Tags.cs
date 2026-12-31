@@ -10,6 +10,7 @@ internal sealed partial class InternalEventBridgeClient
     public TagResourceResponse TagResource(TagResourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("TagResource", request.ResourceARN ?? "*", describe: context => context.SetRequestTags(TagPairs(request.Tags)));
 
         ResolveTags(request.ResourceARN, write: true).Add(request.Tags);
 
@@ -20,6 +21,7 @@ internal sealed partial class InternalEventBridgeClient
     public UntagResourceResponse UntagResource(UntagResourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("UntagResource", request.ResourceARN ?? "*", describe: context => context.Set("aws:TagKeys", request.TagKeys ?? []));
 
         ResolveTags(request.ResourceARN, write: true).Remove(request.TagKeys);
 
@@ -30,6 +32,7 @@ internal sealed partial class InternalEventBridgeClient
     public ListTagsForResourceResponse ListTagsForResource(ListTagsForResourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListTagsForResource", request.ResourceARN ?? "*");
 
         var tags = ResolveTags(request.ResourceARN, write: false).ToList();
 

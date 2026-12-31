@@ -100,6 +100,16 @@ internal sealed partial class InternalS3Client
                 throw S3Errors.AccessDenied();
             }
 
+            _bodyTags = tags;
+            if (!bucket.IsDirectory)
+            {
+                Require(bucket, "PutObject", $"{bucket.Arn}/{key}");
+                if (tags.Count > 0)
+                {
+                    Require(bucket, "PutObjectTagging", $"{bucket.Arn}/{key}");
+                }
+            }
+
             var version = new S3ObjectVersion
             {
                 Key = key,
@@ -176,7 +186,7 @@ internal sealed partial class InternalS3Client
     /// </summary>
     private void CheckPostPolicy(S3WireRequest request, PostForm form, string policy, int fileSize)
     {
-        if (S3RequestAuthentication.KnownCredential(_cloud, form.Field("x-amz-credential")) is { } known
+        if (S3RequestAuthentication.KnownCredential(_cloud, form.Field("x-amz-credential"), form.Field("x-amz-security-token"), request.SourceIp) is { } known
             && form.Field("x-amz-signature") is { } signature)
         {
             var key = SigV4.SigningKey(known.Secret, known.Date, known.Region, known.Service);
@@ -190,6 +200,8 @@ internal sealed partial class InternalS3Client
                     ("StringToSign", policy),
                     ("SignatureProvided", signature));
             }
+
+            Access = known.Access;
         }
 
         JsonElement document;

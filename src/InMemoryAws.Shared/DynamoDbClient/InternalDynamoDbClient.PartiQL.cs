@@ -29,6 +29,7 @@ internal sealed partial class InternalDynamoDbClient
                 throw refusal;
             }
 
+            RequireStatement(statement, request.ReturnConsumedCapacity);
             var table = ActiveTable(statement.Table);
             Record("PartiQL" + StatementVerb(statement), table.Arn);
             if (statement is PartiQLSelect select)
@@ -646,6 +647,16 @@ internal sealed partial class InternalDynamoDbClient
                     continue;
                 }
 
+                try
+                {
+                    RequireStatement(statement, request.ReturnConsumedCapacity);
+                }
+                catch (DynamoDbException refusal) when (refusal.ErrorCode == "AccessDeniedException")
+                {
+                    responses.Add(new BatchStatementResponse { Error = new BatchStatementError { Code = "AccessDenied", Message = refusal.Message } });
+                    continue;
+                }
+
                 if (FindTable(statement.Table) is not { Status: not "CREATING" } table)
                 {
                     responses.Add(new BatchStatementResponse { Error = new BatchStatementError { Code = "ResourceNotFound", Message = DynamoDbErrors.RequestedResourceNotFound } });
@@ -787,6 +798,11 @@ internal sealed partial class InternalDynamoDbClient
         var reads = statements.Count > 0 && statements[0].Statement.IsRead;
         lock (Store.Gate)
         {
+            foreach (var (_, statement) in statements)
+            {
+                RequireStatement(statement, request.ReturnConsumedCapacity, "ExecuteTransaction");
+            }
+
             var now = _cloud.TimeProvider.GetUtcNow();
             string? fingerprint = null;
             if (request.ClientRequestToken is { } token)

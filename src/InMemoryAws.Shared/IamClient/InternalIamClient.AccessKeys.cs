@@ -18,7 +18,7 @@ internal sealed partial class InternalIamClient
             User = user,
             CreateDate = _store.Now,
         };
-        _store.AccessKeys[key.Id] = key;
+        _store.Add(key);
         return new CreateAccessKeyResponse
         {
             AccessKey = new AccessKey

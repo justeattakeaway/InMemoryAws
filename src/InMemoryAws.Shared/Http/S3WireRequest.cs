@@ -1,4 +1,5 @@
 #pragma warning disable CA1308 // S3 writes metadata names and checksum algorithms in lower case.
+using System.Net;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
@@ -73,6 +74,9 @@ internal sealed class S3WireRequest
 
     /// <summary>The body, decoded from <c>aws-chunked</c> when it was sent so.</summary>
     public ReadOnlyMemory<byte> Body { get; private set; }
+
+    /// <summary>The address the request came from.</summary>
+    public IPAddress SourceIp { get; init; } = IPAddress.Loopback;
 
     /// <summary>The region the request was signed for or sent to, when it names one.</summary>
     public string? Region { get; init; }

@@ -50,7 +50,7 @@ internal sealed partial class InternalIamClient
             Id = IamIds.NewRoleId(),
             Arn = arn,
             CreateDate = _store.Now,
-            TrustPolicy = IamPolicyDocument.Parse(IamTrustPolicyText.Normalize(request.AssumeRolePolicyDocument!)),
+            TrustPolicy = IamTrustPolicyText.Normalize(request.AssumeRolePolicyDocument!),
             Description = request.Description is { Length: > 0 } description ? description : null,
             MaxSessionDuration = request.MaxSessionDuration ?? DefaultSessionDuration,
             MaxSigninSessionDuration = request.MaxSigninSessionDuration ?? DefaultSessionDuration,
@@ -58,7 +58,7 @@ internal sealed partial class InternalIamClient
             Tags = request.Tags ?? [],
         };
         _store.Roles[key] = role;
-        _store.Recall(role);
+        _store.Principals.Bind(role.TrustPolicy);
         var created = Described(role);
         // CreateRole repeats the document as it was sent; the others answer IAM's own rendering of it.
         created.AssumeRolePolicyDocument = Encoded(request.AssumeRolePolicyDocument!);
@@ -118,7 +118,8 @@ internal sealed partial class InternalIamClient
         CheckModifiable(role);
         CheckTrustPolicyForm(request.PolicyDocument!);
         IamPolicyValidation.CheckTrust(request.PolicyDocument!, PrincipalExists);
-        role.TrustPolicy = IamPolicyDocument.Parse(IamTrustPolicyText.Normalize(request.PolicyDocument!));
+        role.TrustPolicy = IamTrustPolicyText.Normalize(request.PolicyDocument!);
+        _store.Principals.Bind(role.TrustPolicy);
         return new UpdateAssumeRolePolicyResponse();
     }
 
@@ -134,7 +135,7 @@ internal sealed partial class InternalIamClient
 
         CheckNoPolicies(role);
         _store.Roles.Remove(key);
-        _store.Forget(role);
+        role.Deleted = _store.Now;
         return new DeleteRoleResponse();
     }
 
@@ -179,34 +180,25 @@ internal sealed partial class InternalIamClient
     /// Whether a trust policy's principal is there: a user or role of this account must be. One of another
     /// account is taken as it is, since the cloud can't look.
     /// </summary>
-    private bool PrincipalExists(string principal)
-    {
-        if (!Arn.TryParse(principal, out var arn) || arn.Service != "iam" || arn.Account != AccountId || arn.Resource == "root")
-        {
-            return true;
-        }
-
-        var name = IamStore.Key(arn.Resource.Substring(arn.Resource.LastIndexOf('/') + 1));
-        return arn.Resource.StartsWith("user/", StringComparison.Ordinal)
-            ? _store.Users.TryGetValue(name, out var user) && user.Arn == principal
-            : _store.Roles.TryGetValue(name, out var role) && role.Arn == principal;
-    }
+    private bool PrincipalExists(string principal) =>
+        !Arn.TryParse(principal, out var arn) || arn.Service != "iam" || arn.Account != AccountId || arn.Resource == "root"
+            || _store.Principals.IdOf(principal) is not null;
 
     /// <summary>A role as a listing shows it, without its boundary, tags and last use.</summary>
-    private static Role Listed(IamRole role) => new()
+    private Role Listed(IamRole role) => new()
     {
         Path = role.Path,
         RoleName = role.Name,
         RoleId = role.Id,
         Arn = role.Arn,
         CreateDate = role.CreateDate,
-        AssumeRolePolicyDocument = Encoded(role.TrustPolicy),
+        AssumeRolePolicyDocument = Encoded(_store.Principals.Shown(role.TrustPolicy)),
         Description = role.Description,
         MaxSessionDuration = role.MaxSessionDuration,
         MaxSigninSessionDuration = role.MaxSigninSessionDuration,
     };
 
-    private static Role Described(IamRole role)
+    private Role Described(IamRole role)
     {
         var shown = Listed(role);
         shown.PermissionsBoundary = Boundary(role);

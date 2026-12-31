@@ -54,6 +54,7 @@ internal static partial class SqsWireProtocol
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
+            client.Access?.Authenticate();
             var requestId = await TryDispatchQueryAsync(action, parameters, client, output, cancellationToken).ConfigureAwait(false);
             response = requestId is not null
                 ? new WireResponse(HttpStatusCode.OK, QueryContentType, requestId)

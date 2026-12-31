@@ -38,7 +38,6 @@ internal sealed partial class InternalIamClient
             Tags = request.Tags ?? [],
         };
         _store.Users[key] = user;
-        _store.Recall(user);
         return new CreateUserResponse { User = Described(user) };
     }
 
@@ -104,7 +103,7 @@ internal sealed partial class InternalIamClient
         }
 
         _store.Users.Remove(IamStore.Key(user.Name));
-        _store.Forget(user);
+        user.Deleted = _store.Now;
         return new DeleteUserResponse();
     }
 

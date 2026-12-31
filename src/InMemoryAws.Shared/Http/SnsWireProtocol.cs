@@ -46,6 +46,7 @@ internal static partial class SnsWireProtocol
         Exception? failure = null;
         try
         {
+            client.Access?.Authenticate();
             var requestId = TryDispatch(action, parsed, client, output);
             response = requestId is not null
                 ? new WireResponse(HttpStatusCode.OK, ContentType, requestId)

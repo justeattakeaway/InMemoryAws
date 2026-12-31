@@ -174,21 +174,28 @@ internal sealed class InternalStsClient : StsClientBase
                     asked.Set("iam:ResourceTag/" + tag.Key, tag.Value).Set("aws:ResourceTag/" + tag.Key, tag.Value);
                 }
 
-                // STS doesn't tell a role that isn't there from one that doesn't trust the caller. A source
-                // identity the caller carries, rather than states, isn't what the refusal names.
-                var refused = Unauthorized(request.SourceIdentity is null && action == "sts:SetSourceIdentity" ? "sts:AssumeRole" : action, request.RoleArn!);
-                var namesCaller = false;
-                if (role?.TrustPolicy.EvaluateAsResource(asked, out namesCaller) != IamDecision.Allowed)
-                {
-                    throw IamErrors.AccessDenied(refused);
-                }
+                // STS doesn't tell a role that isn't there from one that doesn't trust the caller. When the
+                // caller carries a source identity it doesn't state, the refusal of either of AssumeRole and
+                // SetSourceIdentity names the other.
+                var refused = Unauthorized(
+                    (request.SourceIdentity is null && carried is not null, action) switch
+                    {
+                        (true, "sts:AssumeRole") => "sts:SetSourceIdentity",
+                        (true, "sts:SetSourceIdentity") => "sts:AssumeRole",
+                        _ => action,
+                    },
+                    request.RoleArn!);
+                var grant = IamGrant.None;
+                var trusted = role is not null
+                    && _store.Principals.Evaluated(role.TrustPolicy).EvaluateAsResource(asked, out grant) == IamDecision.Allowed;
 
                 // Its own policies must allow it when the trust policy names only the account, and must not
                 // deny it when that names the caller.
-                if (_authorizer.Refusal(asked, granted: namesCaller) is not null)
+                if (!trusted || _authorizer.Refusal(asked, grant) is not null)
                 {
-                    // STS points a user at the details of its refusal, not a role's session.
-                    throw _caller.Session is { Kind: IamSessionKind.AssumedRole }
+                    // STS points a user at the details of what its own policies refuse, but neither a role's session
+                    // nor a caller only the trust policy refuses.
+                    throw _caller.Session is { Kind: IamSessionKind.AssumedRole } || _authorizer.Refusal(asked, IamGrant.None) is null
                         ? IamErrors.AccessDenied(refused)
                         : IamErrors.AccessDeniedWithDetails(refused);
                 }
@@ -325,7 +332,7 @@ internal sealed class InternalStsClient : StsClientBase
     private void CheckNotDenied(string operation)
     {
         var action = "sts:" + operation;
-        if (_authorizer.Refusal(_authorizer.Request(action, "*"), granted: true) is { } reason && IamAuthorizer.IsExplicit(reason))
+        if (_authorizer.Refusal(_authorizer.Request(action, "*"), IamGrant.Role) is { } reason && IamAuthorizer.IsExplicit(reason))
         {
             throw IamErrors.AccessDenied($"User: {_caller.Arn} is not authorized to perform: {action} {reason}");
         }

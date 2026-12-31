@@ -23,6 +23,7 @@ internal sealed partial class InternalEventBridgeClient
     public ActivateEventSourceResponse ActivateEventSource(ActivateEventSourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ActivateEventSource", EventsArn($"event-source/{request.Name}"));
         ValidateEventSourceName(request.Name, "name");
         throw EventSourceOrBusNotFound(request.Name!);
     }
@@ -30,6 +31,7 @@ internal sealed partial class InternalEventBridgeClient
     public DeactivateEventSourceResponse DeactivateEventSource(DeactivateEventSourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DeactivateEventSource", EventsArn($"event-source/{request.Name}"));
         ValidateEventSourceName(request.Name, "name");
         throw EventSourceOrBusNotFound(request.Name!);
     }
@@ -37,6 +39,7 @@ internal sealed partial class InternalEventBridgeClient
     public DescribeEventSourceResponse DescribeEventSource(DescribeEventSourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DescribeEventSource", EventsArn($"event-source/{request.Name}"));
         ValidateEventSourceName(request.Name, "name");
         throw new InternalResourceNotFoundException($"Event source {request.Name} does not exist.");
     }
@@ -44,6 +47,7 @@ internal sealed partial class InternalEventBridgeClient
     public ListEventSourcesResponse ListEventSources(ListEventSourcesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListEventSources", EventsArn("event-source/*"));
         var violations = new List<string>();
         CheckPattern(violations, request.NamePrefix, "namePrefix", EventSourceNamePrefixPattern, maxLength: 256);
         ThrowIfViolations(violations);
@@ -56,6 +60,7 @@ internal sealed partial class InternalEventBridgeClient
     public CreatePartnerEventSourceResponse CreatePartnerEventSource(CreatePartnerEventSourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("CreatePartnerEventSource", EventsArn($"event-source/{request.Name}"));
         var violations = new List<string>();
         CheckPattern(violations, request.Name, "name", EventSourceNamePattern, maxLength: 256);
         CheckPattern(violations, request.Account, "account", AccountIdPattern, maxLength: 12, minLength: 12);
@@ -66,6 +71,7 @@ internal sealed partial class InternalEventBridgeClient
     public DeletePartnerEventSourceResponse DeletePartnerEventSource(DeletePartnerEventSourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DeletePartnerEventSource", EventsArn($"event-source/{request.Name}"));
         var violations = new List<string>();
         CheckPattern(violations, request.Name, "name", EventSourceNamePattern, maxLength: 256);
         CheckPattern(violations, request.Account, "account", AccountIdPattern, maxLength: 12, minLength: 12);
@@ -76,6 +82,7 @@ internal sealed partial class InternalEventBridgeClient
     public DescribePartnerEventSourceResponse DescribePartnerEventSource(DescribePartnerEventSourceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DescribePartnerEventSource", EventsArn($"event-source/{request.Name}"));
         ValidateEventSourceName(request.Name, "name");
         throw NotPartnerNamespace(request.Name!);
     }
@@ -83,6 +90,7 @@ internal sealed partial class InternalEventBridgeClient
     public ListPartnerEventSourcesResponse ListPartnerEventSources(ListPartnerEventSourcesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListPartnerEventSources", EventsArn("event-source/*"));
         var violations = new List<string>();
         CheckPattern(violations, request.NamePrefix, "namePrefix", PartnerEventSourceNamePrefixPattern, maxLength: 256);
         ThrowIfViolations(violations);
@@ -92,6 +100,7 @@ internal sealed partial class InternalEventBridgeClient
     public ListPartnerEventSourceAccountsResponse ListPartnerEventSourceAccounts(ListPartnerEventSourceAccountsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListPartnerEventSourceAccounts", EventsArn("event-source/*"));
         ValidateEventSourceName(request.EventSourceName, "eventSourceName");
         throw NotPartnerNamespace(request.EventSourceName!);
     }
@@ -99,6 +108,7 @@ internal sealed partial class InternalEventBridgeClient
     public PutPartnerEventsResponse PutPartnerEvents(PutPartnerEventsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("PutPartnerEvents", EventsArn("event-source/*"));
         var entries = request.Entries ?? [];
         if (entries.Count is 0 or > 20)
         {

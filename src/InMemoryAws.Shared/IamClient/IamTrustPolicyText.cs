@@ -20,10 +20,6 @@ internal static class IamTrustPolicyText
     public static string Normalize(string document) =>
         Write(document, value => AwsAccountId.IsValid(value) ? $"arn:aws:iam::{value}:root" : value);
 
-    /// <summary>The policy with one <c>AWS</c> principal changed to another.</summary>
-    public static string ReplacePrincipal(string document, string from, string to) =>
-        Write(document, value => value == from ? to : value);
-
     private static string Write(string document, Func<string, string> principal)
     {
         using var parsed = JsonDocument.Parse(document);

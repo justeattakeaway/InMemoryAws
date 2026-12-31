@@ -415,6 +415,9 @@ public sealed class InMemoryAwsCloud
     private IamStore? _iam;
 
     /// <summary>IAM's users, groups, roles and policies, and the credentials issued for them, which every region shares.</summary>
+    /// <summary>Whether IAM or STS ever issued an access key, which a request must be signed with to be anyone but the root user.</summary>
+    internal bool HasIssuedCredentials => _iam?.HasIssued == true;
+
     internal IamStore Iam => LazyInitializer.EnsureInitialized(ref _iam, () => new IamStore(this))!;
 
     private ApiUsageTracker? _usageTracker;

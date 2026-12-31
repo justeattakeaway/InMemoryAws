@@ -179,7 +179,7 @@ internal sealed partial class InternalSqsClient
         // unsigned requests are attributed to the cloud's CurrentAccountId. The queue stamps
         // SentTimestamp when it accepts the message (SqsQueueResource.AcceptSent).
         attributes ??= [];
-        attributes[InternalMessageSystemAttributeName.SenderId] = (Caller ?? SqsCaller.Unsigned).SenderId(_cloud);
+        attributes[InternalMessageSystemAttributeName.SenderId] = Access?.Caller.UserId ?? (Caller ?? SqsCaller.Unsigned).SenderId(_cloud);
 
         var message = new Message
         {

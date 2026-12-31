@@ -175,6 +175,7 @@ internal sealed partial class InternalSnsClient
         // confirmation can't be unsubscribed (DeleteTopic removes it).
         if (_resources.Subscriptions.TryGetValue(request.SubscriptionArn, out var subscription))
         {
+            Authorize(subscription.Topic, SnsActionName.Unsubscribe);
             if (subscription.PendingConfirmation)
             {
                 throw new InternalInvalidParameterException(
@@ -193,6 +194,7 @@ internal sealed partial class InternalSnsClient
         ArgumentNullException.ThrowIfNull(request);
 
         var subscription = GetSubscriptionByArn(request.SubscriptionArn);
+        Authorize(subscription.Topic, SnsActionName.GetSubscriptionAttributes);
 
         var attributes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -244,6 +246,7 @@ internal sealed partial class InternalSnsClient
         ArgumentNullException.ThrowIfNull(request);
 
         var subscription = GetSubscriptionByArn(request.SubscriptionArn);
+        Authorize(subscription.Topic, SnsActionName.SetSubscriptionAttributes);
         if (request.AttributeName is null || !SettableSubscriptionAttributes.Contains(request.AttributeName))
         {
             throw new InternalInvalidParameterException("Invalid parameter: AttributeName");
@@ -260,6 +263,7 @@ internal sealed partial class InternalSnsClient
     public ListSubscriptionsResponse ListSubscriptions(ListSubscriptionsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require(SnsActionName.ListSubscriptions, AnyResource);
 
         var (items, nextToken) = ListSubscriptionPage(_resources.Subscriptions.Values, request.NextToken);
 
@@ -292,6 +296,11 @@ internal sealed partial class InternalSnsClient
     public ConfirmSubscriptionResponse ConfirmSubscription(ConfirmSubscriptionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+
+        if (Access is not null && request.TopicArn is { Length: > 0 } topicArn)
+        {
+            Require(SnsActionName.ConfirmSubscription, topicArn, _cloud.TryGetTopicByArn(topicArn, out var confirmed) ? confirmed : null);
+        }
 
         // A token is only good for the topic it was issued for: any other TopicArn, well formed or
         // not, refuses the token rather than the ARN.

@@ -92,6 +92,7 @@ internal sealed partial class InternalS3Client
 
         lock (Store.Gate)
         {
+            RequireOnAccount("s3express:CreateBucket", $"arn:aws:s3express:{Region}:{_cloud.CurrentAccountId}:bucket/{name}");
             if (Store.Buckets.TryGetValue(name, out var existing))
             {
                 throw existing.OwnerId == OwnerId ? S3Errors.BucketAlreadyOwnedByYou(name) : S3Errors.BucketAlreadyExists(name);
@@ -119,6 +120,7 @@ internal sealed partial class InternalS3Client
 
         lock (Store.Gate)
         {
+            RequireOnAccount("s3express:ListAllMyDirectoryBuckets", $"arn:aws:s3express:{Region}:{_cloud.CurrentAccountId}:*");
             var after = DecodeToken(request.ContinuationToken);
             var buckets = Store.Buckets.Values
                 .Where(b => b.OwnerId == OwnerId && b.IsDirectory && b.Region == Region)

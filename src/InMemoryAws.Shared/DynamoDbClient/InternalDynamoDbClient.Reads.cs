@@ -100,6 +100,11 @@ internal sealed partial class InternalDynamoDbClient
 
         lock (Store.Gate)
         {
+            if (Access is not null)
+            {
+                RequireSearch("Query", name, request.IndexName, comparisons, request.Select, projection, request.AttributesToGet, filter, request.ReturnConsumedCapacity);
+            }
+
             var plan = Plan("Query", name, request.IndexName, request.Select, projection, request.AttributesToGet, filter, request.Limit, request.ConsistentRead, request.ReturnConsumedCapacity, request.FilterExpression ?? (request.QueryFilter is { Count: > 0 } ? "QueryFilter" : null));
             var keyCondition = KeyCondition.Resolve(comparisons, plan.OrderSchema, plan.Table.DeclaredType);
             CheckFilterHasNoKeys(plan, filter);
@@ -180,6 +185,11 @@ internal sealed partial class InternalDynamoDbClient
 
         lock (Store.Gate)
         {
+            if (Access is not null)
+            {
+                RequireSearch("Scan", name, request.IndexName, [], request.Select, projection, request.AttributesToGet, filter, request.ReturnConsumedCapacity);
+            }
+
             var plan = Plan("Scan", name, request.IndexName, request.Select, projection, request.AttributesToGet, filter, request.Limit, request.ConsistentRead, request.ReturnConsumedCapacity, request.FilterExpression ?? (request.ScanFilter is { Count: > 0 } ? "ScanFilter" : null));
             CheckFilterKeyPathsScalar(plan, filter);
             var start = StartKey(plan, request.ExclusiveStartKey, scan: true);

@@ -55,6 +55,7 @@ internal sealed partial class InternalSnsClient
                 ["Action"] = actions,
                 ["Resource"] = topic.Arn
             }).ToJson();
+            BindPolicyPrincipals(topic);
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.AddPermission, topic.Arn);
@@ -93,6 +94,7 @@ internal sealed partial class InternalSnsClient
                 && policy.HasStatement(request.Label))
             {
                 topic.Attributes[SnsTopicAttributes.Policy] = policy.WithoutStatement(request.Label).ToJson();
+                BindPolicyPrincipals(topic);
             }
         }
 
@@ -105,6 +107,7 @@ internal sealed partial class InternalSnsClient
         ArgumentNullException.ThrowIfNull(request);
 
         var topic = GetTaggableTopic(request.ResourceArn);
+        Authorize(topic, SnsActionName.ListTagsForResource);
         List<Tag> tags;
         lock (topic.SubscriptionGate)
         {
@@ -123,6 +126,7 @@ internal sealed partial class InternalSnsClient
         ArgumentNullException.ThrowIfNull(request);
 
         var topic = GetTaggableTopic(request.ResourceArn);
+        Authorize(topic, SnsActionName.TagResource, describe: Tagging(request.Tags));
         SnsTagValidation.ValidateTags(request.Tags, "tags");
 
         lock (topic.SubscriptionGate)
@@ -144,6 +148,7 @@ internal sealed partial class InternalSnsClient
         ArgumentNullException.ThrowIfNull(request);
 
         var topic = GetTaggableTopic(request.ResourceArn);
+        Authorize(topic, SnsActionName.UntagResource, describe: context => context.Set("aws:TagKeys", request.TagKeys ?? []));
         lock (topic.SubscriptionGate)
         {
             foreach (var tagKey in request.TagKeys ?? [])

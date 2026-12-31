@@ -28,6 +28,7 @@ internal sealed partial class InternalSnsClient
     public GetSMSAttributesResponse GetSMSAttributes(GetSMSAttributesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("GetSMSAttributes", AnyResource);
 
         var requested = request.Attributes ?? [];
         if (requested.FirstOrDefault(name => !SmsAttributeNames.Contains(name)) is { } unknown)
@@ -51,6 +52,7 @@ internal sealed partial class InternalSnsClient
     public SetSMSAttributesResponse SetSMSAttributes(SetSMSAttributesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("SetSMSAttributes", AnyResource);
 
         var requested = request.Attributes ?? [];
         foreach (var (name, value) in requested)
@@ -90,6 +92,7 @@ internal sealed partial class InternalSnsClient
     public CheckIfPhoneNumberIsOptedOutResponse CheckIfPhoneNumberIsOptedOut(CheckIfPhoneNumberIsOptedOutRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("CheckIfPhoneNumberIsOptedOut", AnyResource);
 
         var number = ValidPhoneNumber(request.PhoneNumber);
         var sms = _resources.Sms;
@@ -106,6 +109,7 @@ internal sealed partial class InternalSnsClient
     public OptInPhoneNumberResponse OptInPhoneNumber(OptInPhoneNumberRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("OptInPhoneNumber", AnyResource);
 
         var number = ValidPhoneNumber(request.PhoneNumber);
         var sms = _resources.Sms;
@@ -121,6 +125,7 @@ internal sealed partial class InternalSnsClient
     public ListPhoneNumbersOptedOutResponse ListPhoneNumbersOptedOut(ListPhoneNumbersOptedOutRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListPhoneNumbersOptedOut", AnyResource);
 
         var sms = _resources.Sms;
         List<string> numbers;
@@ -136,6 +141,8 @@ internal sealed partial class InternalSnsClient
 
     public GetSMSSandboxAccountStatusResponse GetSMSSandboxAccountStatus(GetSMSSandboxAccountStatusRequest request)
     {
+        Require("GetSMSSandboxAccountStatus", AnyResource);
+
         _cloud.RecordOperation(AwsServiceName.Sns, "GetSMSSandboxAccountStatus");
         return new GetSMSSandboxAccountStatusResponse { IsInSandbox = true }.SetCommonProperties();
     }
@@ -143,6 +150,7 @@ internal sealed partial class InternalSnsClient
     public ListOriginationNumbersResponse ListOriginationNumbers(ListOriginationNumbersRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListOriginationNumbers", AnyResource);
 
         ValidateMaxResults(request.MaxResults, 30);
 
@@ -160,6 +168,7 @@ internal sealed partial class InternalSnsClient
     public CreateSMSSandboxPhoneNumberResponse CreateSMSSandboxPhoneNumber(CreateSMSSandboxPhoneNumberRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("CreateSMSSandboxPhoneNumber", AnyResource);
 
         // SNS relays the SMS service's refusal, request id and all.
         var number = request.PhoneNumber ?? string.Empty;
@@ -195,6 +204,7 @@ internal sealed partial class InternalSnsClient
     public VerifySMSSandboxPhoneNumberResponse VerifySMSSandboxPhoneNumber(VerifySMSSandboxPhoneNumberRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("VerifySMSSandboxPhoneNumber", AnyResource);
 
         var sms = _resources.Sms;
         lock (sms.Gate)
@@ -225,6 +235,7 @@ internal sealed partial class InternalSnsClient
     public DeleteSMSSandboxPhoneNumberResponse DeleteSMSSandboxPhoneNumber(DeleteSMSSandboxPhoneNumberRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DeleteSMSSandboxPhoneNumber", AnyResource);
 
         var sms = _resources.Sms;
         lock (sms.Gate)
@@ -242,6 +253,7 @@ internal sealed partial class InternalSnsClient
     public ListSMSSandboxPhoneNumbersResponse ListSMSSandboxPhoneNumbers(ListSMSSandboxPhoneNumbersRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListSMSSandboxPhoneNumbers", AnyResource);
 
         ValidateMaxResults(request.MaxResults, MaxSandboxPage);
 

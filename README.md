@@ -32,7 +32,7 @@ It comes in two flavours that share the same in-memory cloud (`InMemoryAwsCloud`
 | **EventBridge** | Event buses, rules with [event patterns](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-event-patterns.html), `PutEvents` routing to SQS (standard and FIFO), SNS and event bus targets, input transformers, target dead-letter queues, scheduled rules, archives and replays, connections and API destinations (HTTP calls through the cloud's `HttpClient`, with auth, rate limits and retries), global endpoints (replication without health-check failover), tags, `TestEventPattern`. See [EventBridge](#eventbridge). |
 | **DynamoDB** | Tables with global and local secondary indexes, item reads and writes, condition, update, projection, filter and key-condition expressions (and the legacy `Expected`/`QueryFilter`/`AttributeUpdates` parameters), Query and Scan (paging, parallel scan), batches, transactions with idempotency tokens, PartiQL, DynamoDB Streams, time to live, on-demand backups and restores (including point in time), tags, resource policies, consumed capacity, vector indexes and `SearchVectors`. See [DynamoDB](#dynamodb). |
 | **S3** | Buckets (general purpose and directory buckets), objects with metadata, ranges, conditional reads and writes, multipart uploads, copies, renames and appends, flexible checksums (CRC32, CRC32C, CRC64NVME, SHA-1, SHA-256), versioning and delete markers, listing (v1, v2, versions, uploads), tagging, Object Lock, ACLs and Object Ownership, bucket policies (explicit denies enforced) and Block Public Access, presigned URLs and POST uploads, CORS, website hosting, lifecycle, replication, default encryption and SSE-C, storage classes and restores, event notifications to SQS, SNS and EventBridge, S3 Metadata configurations, object annotations, and the bucket configurations S3 only stores (metrics, analytics, inventory, Intelligent-Tiering, logging, acceleration, request payment, ABAC). See [S3](#s3). |
-| **IAM** | Users, groups, roles and instance profiles, managed policies with versions, inline policies, permissions boundaries, access keys, tags, over 400 of the policies AWS publishes, and policy evaluation for requests to IAM and STS themselves. See [IAM and STS](#iam-and-sts). |
+| **IAM** | Users, groups, roles and instance profiles, managed policies with versions, inline policies, permissions boundaries, access keys, tags, over 400 of the policies AWS publishes, and policy evaluation for requests to every service. See [IAM and STS](#iam-and-sts). |
 | **STS** | `AssumeRole` (trust policies, session policies, session tags, source identity, role chaining), `GetSessionToken`, `GetFederationToken`, `GetScopedCredentials`, `GetCallerIdentity` and `GetAccessKeyInfo`. |
 
 SNS data protection policies, and subscriptions over other protocols (`sms`, `application`, `lambda`, `firehose`), throw `NotSupportedException`. DynamoDB operations for features of other services (S3 exports and imports, Kinesis destinations, auto scaling) answer `UnknownOperationException`. S3's `SelectObjectContent`, `WriteGetObjectResponse` (Object Lambda), `UpdateObjectEncryption` (KMS keys) and the deprecated metadata-table operations answer `NotImplemented`, as do the IAM and STS operations not listed above (MFA devices, login profiles, SAML and OIDC providers, the policy simulator, reports, ...).
@@ -78,7 +78,7 @@ dotnet add package AWSSDK.SQS
 | `AWSSDK.IdentityManagement` | `CreateIamClient()` |
 | `AWSSDK.SecurityToken` | `CreateStsClient()` |
 
-Each `Create...Client()` also takes a region, and a callback for the rest of the client's config (see [Regions](#regions)):
+Each `Create...Client()` also takes a region, and a callback for the rest of the client's config (see [Regions](#regions)), or the credentials to sign with (see [IAM and STS](#iam-and-sts)):
 
 ```csharp
 using var sqs = cloud.CreateSqsClient("eu-west-1");
@@ -255,10 +255,10 @@ public IAmazonSQS GetSqsClient(RegionEndpoint region) => cloud.CreateSqsClient(r
 
 ### SQS callers, queue policies and SSE-KMS
 
-SQS doesn't evaluate the policies of [IAM](#iam-and-sts) users and roles yet, but SDK clients are answered according to how they sign their requests:
+A request signed with credentials the cloud issued is held to the policies of its [IAM](#iam-and-sts) user or role. Other SDK clients are answered according to how they sign their requests:
 
-- **`SenderId`.** A request signed with an access key is stamped with the cloud's `CurrentUserId` (default `AIDAIOSFODNN7EXAMPLE`), as SQS stamps the sender's IAM user id. An access key that is a 12-digit account id signs as that account's root user, whose id is the account id. Unsigned requests, which is what `CreateSqsClient()` sends, keep the account id.
-- **Queue policies.** Explicit `Deny` statements in a queue's `Policy` are enforced for SDK clients and refused with `AccessDenied`, as SQS does. `Allow` statements are not evaluated, so a queue with no policy, or one that only allows, behaves as before. A statement whose condition uses an operator the library does not evaluate is skipped. As on SQS, a bare account-id principal reads back as `arn:aws:iam::<account>:root`, and setting `Policy` to `""` removes it.
+- **`SenderId`.** A request signed with an access key is stamped with the cloud's `CurrentUserId` (default `AIDAIOSFODNN7EXAMPLE`), as SQS stamps the sender's IAM user id (with credentials the cloud issued, it is their user's or session's own id). An access key that is a 12-digit account id signs as that account's root user, whose id is the account id. Unsigned requests, which is what `CreateSqsClient()` sends, keep the account id.
+- **Queue policies.** Explicit `Deny` statements in a queue's `Policy` are enforced for SDK clients and refused with `AccessDenied`, as SQS does. `Allow` statements are not evaluated, so a queue with no policy, or one that only allows, behaves as before. A statement whose condition uses an operator the library does not evaluate is skipped. As on SQS, a bare account-id principal reads back as `arn:aws:iam::<account>:root`, and setting `Policy` to `""` removes it. A policy over SQS's limits is refused, and so is one naming an action SQS doesn't have or a partial wildcard such as `sqs:Send*` (`sqs:*` is fine).
 - **SSE-KMS.** By default every KMS key is taken to exist. Set `KmsKeyAliases` on the cloud to check aliases as SQS does: a key id, a key ARN or an AWS-managed alias (`alias/aws/sqs`) still sends normally, but any other alias must be listed, or `SendMessage` fails with `KMS.NotFoundException`. An unsigned request that the queue's policy only admits through a `"Principal": "*"` grant is anonymous, and is refused on an SSE-KMS queue.
 
 ### SNS filter policies
@@ -449,8 +449,18 @@ Who a request acts as depends on what it is signed with:
 | An access key from `CreateAccessKey` | That user, allowed what its policies allow |
 | Credentials from `AssumeRole`, `GetSessionToken` or `GetFederationToken` | That session, allowed what its role's or user's policies and its session policies allow, until it expires |
 
-- **Only IAM and STS enforce these policies so far.** The other services serve every caller as before, whatever its policies say.
+- Every service enforces these policies, on every operation. Each `Create...Client()` takes credentials as `CreateIamClient` does, so you can test that your code works with the permissions its role has:
+
+  ```csharp
+  using Amazon.SecurityToken.Model;
+
+  using var sts = cloud.CreateStsClient();
+  var session = await sts.AssumeRoleAsync(new AssumeRoleRequest { RoleArn = roleArn, RoleSessionName = "test" });
+  using var sqs = cloud.CreateSqsClient(session.Credentials); // may do what the role may
+  ```
+- The policies on queues, topics, event buses, tables and buckets are evaluated together with the caller's own: they can allow what those don't, and a `Deny` in either wins. The root user is refused only by an explicit `Deny`.
 - Identity policies, group policies, permissions boundaries, session policies, trust policies, conditions and policy variables are evaluated as IAM does, and a refusal names the kind of policy that caused it. The signature of a request made with credentials the cloud issued is checked.
+- Once the cloud has any user or role, a policy on a queue, topic, table or bucket must name principals that exist, and an EventBridge rule's role must be one EventBridge can assume. Until then the cloud takes any ARN, as before. S3 replication with a role the cloud has copies only what that role allows.
 - Changes take effect at once, where AWS takes a few seconds. Credentials expire on the cloud's `TimeProvider`.
 - AWS's own policies (`arn:aws:iam::aws:policy/...`) are a copy of the common ones. One that is missing is `NoSuchEntity`. About a quarter come without their document: a request that only such a policy could allow is not refused.
 - A role can be assumed only in its own account.

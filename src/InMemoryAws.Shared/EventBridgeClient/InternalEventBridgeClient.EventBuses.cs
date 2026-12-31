@@ -24,6 +24,7 @@ internal sealed partial class InternalEventBridgeClient
     public CreateEventBusResponse CreateEventBus(CreateEventBusRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        RequireOnBus("CreateEventBus", request.Name, request.Tags);
 
         var name = request.Name ?? "";
         var violations = new List<string>();
@@ -82,6 +83,7 @@ internal sealed partial class InternalEventBridgeClient
     public DeleteEventBusResponse DeleteEventBus(DeleteEventBusRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        RequireOnBus("DeleteEventBus", request.Name);
 
         var name = ExtractBusName(request.Name);
         if (string.Equals(name, DefaultBusName, StringComparison.Ordinal))
@@ -107,6 +109,7 @@ internal sealed partial class InternalEventBridgeClient
     public DescribeEventBusResponse DescribeEventBus(DescribeEventBusRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        RequireOnBus("DescribeEventBus", request.Name);
 
         EnsureNotAwsNamespace(ExtractBusName(request.Name));
         var eventBus = ResolveBus(request.Name);
@@ -121,7 +124,7 @@ internal sealed partial class InternalEventBridgeClient
                 Description = eventBus.Description,
                 KmsKeyIdentifier = eventBus.KmsKeyIdentifier,
                 DeadLetterConfig = eventBus.DeadLetterConfig,
-                Policy = eventBus.Policy,
+                Policy = ShownPolicy(eventBus),
                 LogConfig = eventBus.LogConfig,
                 CreationTime = eventBus.CreationTime?.UtcDateTime,
                 LastModifiedTime = eventBus.LastModifiedTime?.UtcDateTime
@@ -135,6 +138,7 @@ internal sealed partial class InternalEventBridgeClient
     public ListEventBusesResponse ListEventBuses(ListEventBusesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListEventBuses", EventsArn("event-bus/*"));
 
         var limit = request.Limit ?? MaxListEventBusesLimit;
         if (limit is < 1 or > MaxListEventBusesLimit)
@@ -164,7 +168,7 @@ internal sealed partial class InternalEventBridgeClient
                     Name = b.Name,
                     Arn = b.Arn,
                     Description = b.Description,
-                    Policy = b.Policy,
+                    Policy = ShownPolicy(b),
                     CreationTime = b.CreationTime?.UtcDateTime,
                     LastModifiedTime = b.LastModifiedTime?.UtcDateTime
                 };
@@ -182,6 +186,7 @@ internal sealed partial class InternalEventBridgeClient
     public UpdateEventBusResponse UpdateEventBus(UpdateEventBusRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        RequireOnBus("UpdateEventBus", request.Name);
 
         var violations = new List<string>();
         AddDescriptionViolation(request.Description, violations);
@@ -302,6 +307,9 @@ internal sealed partial class InternalEventBridgeClient
             throw new InternalValidationException($"{count} detected: {string.Join("; ", violations)}");
         }
     }
+
+    /// <summary>The bus's policy as EventBridge shows it: a principal nobody is any more by its unique id.</summary>
+    private string? ShownPolicy(EventBusResource bus) => bus.Policy is { } policy ? _cloud.Iam.Principals.Shown(policy) : null;
 
     private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
 

@@ -139,7 +139,7 @@ public sealed class CreateClientInRegionTests
     public async Task NoRegionIsTheCloudsCurrentRegion()
     {
         var cloud = new InMemoryAwsCloud { CurrentRegion = "ap-southeast-2" };
-        using var sqs = cloud.CreateSqsClient(null!);
+        using var sqs = cloud.CreateSqsClient((string)null!);
 
         (await sqs.CreateQueueAsync("orders")).QueueUrl.ShouldBe("https://sqs.ap-southeast-2.amazonaws.com/000000000000/orders");
         sqs.Config.AuthenticationRegion.ShouldBe("ap-southeast-2");

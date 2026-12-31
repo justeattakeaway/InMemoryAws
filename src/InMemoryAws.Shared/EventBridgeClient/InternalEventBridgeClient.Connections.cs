@@ -19,6 +19,7 @@ internal sealed partial class InternalEventBridgeClient
     public CreateConnectionResponse CreateConnection(CreateConnectionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("CreateConnection", ConnectionArn(request.Name));
         var violations = new List<string>();
         CheckPattern(violations, request.Name, "name", ResourceNamePattern, maxLength: 64);
         CheckEnum(violations, request.AuthorizationType, "authorizationType", ConnectionAuthorizationTypes, required: true);
@@ -97,6 +98,7 @@ internal sealed partial class InternalEventBridgeClient
     public DescribeConnectionResponse DescribeConnection(DescribeConnectionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DescribeConnection", ConnectionArn(request.Name));
         var connection = GetConnection(request.Name, "describe");
         DescribeConnectionResponse response;
         lock (connection.Gate)
@@ -151,6 +153,7 @@ internal sealed partial class InternalEventBridgeClient
     public UpdateConnectionResponse UpdateConnection(UpdateConnectionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("UpdateConnection", ConnectionArn(request.Name));
         var violations = new List<string>();
         CheckEnum(violations, request.AuthorizationType, "authorizationType", ConnectionAuthorizationTypes, required: false);
         CheckPatternIfSet(violations, request.KmsKeyIdentifier, "kmsKeyIdentifier", KmsKeyIdentifierPattern, maxLength: 2048, minLength: 0);
@@ -221,6 +224,7 @@ internal sealed partial class InternalEventBridgeClient
     public DeauthorizeConnectionResponse DeauthorizeConnection(DeauthorizeConnectionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DeauthorizeConnection", ConnectionArn(request.Name));
         var connection = GetConnection(request.Name, "deauthorize");
         DeauthorizeConnectionResponse response;
         lock (connection.Gate)
@@ -251,6 +255,7 @@ internal sealed partial class InternalEventBridgeClient
     public DeleteConnectionResponse DeleteConnection(DeleteConnectionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DeleteConnection", ConnectionArn(request.Name));
         var connection = GetConnection(request.Name, "delete");
         if (!_resources.EventBridgeConnections.TryRemove(connection.Name, out _))
         {
@@ -279,6 +284,7 @@ internal sealed partial class InternalEventBridgeClient
     public ListConnectionsResponse ListConnections(ListConnectionsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListConnections", EventsArn("connection/*"));
         var violations = new List<string>();
         if (request.NamePrefix is not null)
         {
@@ -328,6 +334,7 @@ internal sealed partial class InternalEventBridgeClient
     public CreateApiDestinationResponse CreateApiDestination(CreateApiDestinationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("CreateApiDestination", ApiDestinationArn(request.Name));
         var violations = new List<string>();
         CheckPattern(violations, request.Name, "name", ResourceNamePattern, maxLength: 64);
         CheckApiDestinationDescription(violations, request.Description);
@@ -374,6 +381,7 @@ internal sealed partial class InternalEventBridgeClient
     public DescribeApiDestinationResponse DescribeApiDestination(DescribeApiDestinationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DescribeApiDestination", ApiDestinationArn(request.Name));
         var destination = GetApiDestination(request.Name, "describe");
         var settings = destination.Settings;
         _cloud.RecordOperation(AwsServiceName.EventBridge, "DescribeApiDestination", destination.Arn);
@@ -395,6 +403,7 @@ internal sealed partial class InternalEventBridgeClient
     public UpdateApiDestinationResponse UpdateApiDestination(UpdateApiDestinationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("UpdateApiDestination", ApiDestinationArn(request.Name));
         var violations = new List<string>();
         CheckApiDestinationDescription(violations, request.Description);
         if (request.ConnectionArn is not null)
@@ -447,6 +456,7 @@ internal sealed partial class InternalEventBridgeClient
     public DeleteApiDestinationResponse DeleteApiDestination(DeleteApiDestinationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DeleteApiDestination", ApiDestinationArn(request.Name));
         if (request.Name is null || !_resources.EventBridgeApiDestinations.TryRemove(request.Name, out var destination))
         {
             throw ApiDestinationNotFound(request.Name, "delete");
@@ -459,6 +469,7 @@ internal sealed partial class InternalEventBridgeClient
     public ListApiDestinationsResponse ListApiDestinations(ListApiDestinationsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListApiDestinations", EventsArn("api-destination/*"));
         var violations = new List<string>();
         if (request.NamePrefix is not null)
         {

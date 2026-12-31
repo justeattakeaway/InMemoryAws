@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Xml.Linq;
+using InMemoryAws.Iam;
 using InMemoryAws.S3.Model;
 
 namespace InMemoryAws.S3;
@@ -17,8 +18,9 @@ namespace InMemoryAws.S3;
 /// replicated again. A version encrypted with a KMS key is selected only by a rule that opts in with
 /// <c>SseKmsEncryptedObjects</c>; its replica keeps the source's key (the cloud models no KMS). Objects written before
 /// a rule are never copied (that is S3 Batch Replication's work), and deleting a version by id is
-/// never replicated. The role is not assumed: the library models no IAM, so the role can always
-/// read the source and write the destination.
+/// never replicated. S3 acts with the configuration's role: when the cloud has it, its policies (and the
+/// destination's) must let it read the source and write the destination, or the version reports
+/// <c>FAILED</c>. A role the cloud doesn't have can do both.
 /// </remarks>
 internal sealed partial class InternalS3Client
 {
@@ -145,10 +147,12 @@ internal sealed partial class InternalS3Client
         }
 
         var completed = true;
+        var role = ReplicationRole(bucket);
         foreach (var rule in selected)
         {
             var destination = DestinationBucket(rule);
-            if (destination is null || !destination.VersioningEnabled)
+            if (destination is null || !destination.VersioningEnabled
+                || !Permits(role, "GetObjectVersionForReplication", bucket, version) || !Permits(role, "ReplicateObject", destination, version))
             {
                 completed = false;
                 continue;
@@ -165,6 +169,11 @@ internal sealed partial class InternalS3Client
             replica.RetentionMode = version.RetentionMode;
             replica.RetainUntil = version.RetainUntil;
             replica.LegalHold = version.LegalHold;
+            if (version.Tags.Count > 0 && !PermitsTags(role, bucket, destination, version))
+            {
+                replica.Tags = [];
+            }
+
             destination.Add(replica);
         }
 
@@ -202,9 +211,12 @@ internal sealed partial class InternalS3Client
             return;
         }
 
+        var role = ReplicationRole(bucket);
         foreach (var rule in SelectingRules(bucket, version))
         {
-            if (DestinationBucket(rule)?.Version(version.Key, version.VersionId) is { ReplicationStatus: "REPLICA" } replica)
+            if (DestinationBucket(rule) is { } destination
+                && destination.Version(version.Key, version.VersionId) is { ReplicationStatus: "REPLICA" } replica
+                && PermitsTags(role, bucket, destination, version))
             {
                 replica.Tags = [.. version.Tags.Select(t => new Tag { Key = t.Key, Value = t.Value })];
             }
@@ -222,7 +234,8 @@ internal sealed partial class InternalS3Client
             var replicatesMarkers = rule.Filter is null && rule.DeleteMarkerReplication is null
                 ? true
                 : rule.DeleteMarkerReplication?.Status == "Enabled";
-            if (replicatesMarkers && !HasTagFilter(rule) && DestinationBucket(rule) is { VersioningEnabled: true } destination)
+            if (replicatesMarkers && !HasTagFilter(rule) && DestinationBucket(rule) is { VersioningEnabled: true } destination
+                && Permits(ReplicationRole(bucket), "ReplicateDelete", destination, marker))
             {
                 var replica = marker.With(marker.Key, marker.VersionId, marker.LastModified);
                 replica.ReplicationStatus = "REPLICA";
@@ -230,6 +243,17 @@ internal sealed partial class InternalS3Client
             }
         }
     }
+
+    /// <summary>What S3 may do with the role the bucket's replication names; <see langword="null"/> when the cloud has no such role.</summary>
+    private CallerAccess? ReplicationRole(S3Bucket bucket) =>
+        ServiceRole.Assume(_cloud, bucket.Replication!.Role!, "s3.amazonaws.com", bucket.Region);
+
+    private static bool Permits(CallerAccess? role, string action, S3Bucket bucket, S3ObjectVersion version) =>
+        role?.Refusal("s3:" + action, $"{bucket.Arn}/{version.Key}", bucket.Policy) is null;
+
+    /// <summary>Whether the role may copy an object's tags, which S3 leaves behind when it may not.</summary>
+    private static bool PermitsTags(CallerAccess? role, S3Bucket source, S3Bucket destination, S3ObjectVersion version) =>
+        Permits(role, "GetObjectVersionTagging", source, version) && Permits(role, "ReplicateTags", destination, version);
 
     /// <summary>The enabled rules that select <paramref name="version"/>, the highest-priority one per destination.</summary>
     private static List<ReplicationRule> SelectingRules(S3Bucket bucket, S3ObjectVersion version)

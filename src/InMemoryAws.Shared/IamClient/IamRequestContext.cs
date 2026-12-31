@@ -4,6 +4,7 @@ namespace InMemoryAws.Iam;
 internal sealed class IamRequestContext
 {
     private readonly Dictionary<string, List<string>> _keys = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _multivalued = new(StringComparer.OrdinalIgnoreCase);
 
     public IamRequestContext(string action, string resource)
     {
@@ -17,8 +18,17 @@ internal sealed class IamRequestContext
     /// <summary>The ARN of the resource, or <c>*</c> for an action that has none.</summary>
     public string Resource { get; }
 
-    /// <summary>What names the caller itself in a policy's <c>AWS</c> principal: its ARN, its unique id, and a session's role.</summary>
-    public IReadOnlyList<string> PrincipalNames { get; init; } = [];
+    /// <summary>What names exactly the caller in a policy's <c>AWS</c> principal: its ARN and its unique id.</summary>
+    public IReadOnlyList<string> CallerNames { get; init; } = [];
+
+    /// <summary>What names the role of a caller that is a session of one, and so every session of it.</summary>
+    public IReadOnlyList<string> RoleNames { get; init; } = [];
+
+    /// <summary>
+    /// Whether a Deny whose <c>NotPrincipal</c> names the caller (and, for a session, its role) excepts it even
+    /// when it doesn't name the caller's account, as S3's policies do. SQS's don't, as IAM documents.
+    /// </summary>
+    public bool ExceptsWithoutAccount { get; set; }
 
     /// <summary>The caller's account, which a policy names to admit whatever principals that account lets in.</summary>
     public string? PrincipalAccount { get; init; }
@@ -37,13 +47,38 @@ internal sealed class IamRequestContext
         return this;
     }
 
-    /// <summary>Gives a condition key a set of values (none leaves it out).</summary>
+    /// <summary>Gives a multivalued condition key its values (none leaves it out).</summary>
     public IamRequestContext Set(string key, IEnumerable<string> values)
     {
         var list = values.ToList();
         if (list.Count > 0)
         {
             _keys[key] = list;
+            _multivalued.Add(key);
+        }
+
+        return this;
+    }
+
+    /// <summary>The condition keys of the tags a request puts on something.</summary>
+    public IamRequestContext SetRequestTags(IEnumerable<KeyValuePair<string, string>> tags)
+    {
+        var keys = new List<string>();
+        foreach (var tag in tags)
+        {
+            Set("aws:RequestTag/" + tag.Key, tag.Value);
+            keys.Add(tag.Key);
+        }
+
+        return Set("aws:TagKeys", keys);
+    }
+
+    /// <summary>The condition keys of the tags on the resource a request acts on.</summary>
+    public IamRequestContext SetResourceTags(IEnumerable<KeyValuePair<string, string>> tags)
+    {
+        foreach (var tag in tags)
+        {
+            Set("aws:ResourceTag/" + tag.Key, tag.Value);
         }
 
         return this;
@@ -51,6 +86,9 @@ internal sealed class IamRequestContext
 
     /// <summary>The key's values, none when the request lacks it.</summary>
     public IReadOnlyList<string> Values(string key) => _keys.TryGetValue(key, out var values) ? values : [];
+
+    /// <summary>Whether the key is multivalued, however many values it has: only the set operators match one.</summary>
+    public bool IsMultivalued(string key) => _multivalued.Contains(key);
 
     /// <summary>Every condition key the request has, with its values.</summary>
     public IEnumerable<KeyValuePair<string, List<string>>> Keys => _keys;

@@ -100,6 +100,10 @@ _Avoid_: token (which is one part of its credentials)
 The IAM policy document that belongs to a user, group or role, inline or managed, saying what it may do. Unlike a resource policy it names no principal.
 _Avoid_: permission, user policy (for the concept in general)
 
+**Service role**:
+A role an AWS service acts with on the account's behalf, such as S3's replication role. The service may do what the role may, if the role's trust policy admits it.
+_Avoid_: service-linked role (which a service creates and owns)
+
 **Trust policy**:
 The one policy a role must have, saying who may assume it.
 _Avoid_: assume-role policy (outside the parameter name)

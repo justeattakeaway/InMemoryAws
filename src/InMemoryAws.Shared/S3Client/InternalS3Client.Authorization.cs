@@ -12,9 +12,9 @@ namespace InMemoryAws.S3;
 /// <para>
 /// As for the other services' resource policies (<see cref="ResourcePolicy"/>), only explicit Deny
 /// statements are enforced: a bucket with no policy, or one that only allows, serves every request as
-/// before. The library models no IAM, so every signed request acts for the cloud's account (its root
-/// user, as <c>sts:GetCallerIdentity</c> answers). The bucket owner's root user can always read,
-/// set and delete the bucket policy, so a policy can't lock it out.
+/// before. A request signed with a key the cloud's IAM didn't issue acts for the cloud's account (its root
+/// user, as <c>sts:GetCallerIdentity</c> answers), which can always read, set and delete the bucket policy,
+/// so a policy can't lock it out. A user or role is held to its own policies as well (see <c>Require</c>).
 /// </para>
 /// <para>
 /// An unsigned request is served as the account, as the other services serve one, except where the
@@ -118,8 +118,8 @@ internal sealed partial class InternalS3Client
         ["PostObject"] = "PutObject",
     };
 
-    /// <summary>The ARN of the caller every signed request acts as: the cloud account's root user.</summary>
-    private string CallerArn => $"arn:aws:iam::{_cloud.CurrentAccountId}:root";
+    /// <summary>The ARN of the caller a signed request acts as: a user or session, else the cloud account's root user.</summary>
+    private string CallerArn => Access?.Caller.Arn ?? $"arn:aws:iam::{_cloud.CurrentAccountId}:root";
 
     /// <summary>
     /// Whether the request carries a signature: a SigV4 (or SigV2) <c>Authorization</c> header, or a
@@ -150,7 +150,11 @@ internal sealed partial class InternalS3Client
             throw S3Errors.AccessDenied("Anonymous users cannot invoke requests against Requester Pays buckets. Please authenticate.");
         }
 
-        if (!OwnerPolicyActions.Contains(action))
+        if (Access is not null)
+        {
+            Require(bucket, operation, action, resource, request);
+        }
+        else if (!OwnerPolicyActions.Contains(action))
         {
             DenyExplicitly(bucket, action, resource);
         }
@@ -198,6 +202,13 @@ internal sealed partial class InternalS3Client
         {
             DenyExplicitly(source, sourceVersionId is null ? "GetObject" : "GetObjectVersion", $"{source.Arn}/{sourceKey}");
             var version = sourceVersionId is null ? source.Current(sourceKey) : source.Version(sourceKey, sourceVersionId);
+
+            // Copying an object's tags reads them.
+            if (Access is not null && request.Operation == "CopyObject" && version is { Tags.Count: > 0 } && request.Header("x-amz-tagging-directive") != "REPLACE")
+            {
+                Require(source, sourceVersionId is null ? "GetObjectTagging" : "GetObjectVersionTagging", $"{source.Arn}/{sourceKey}");
+            }
+
             if (version is { IsDeleteMarker: false })
             {
                 CheckCopySourceSseCustomerKey(version, request);
@@ -220,10 +231,17 @@ internal sealed partial class InternalS3Client
     /// <summary>
     /// Refuses the request when the bucket policy explicitly denies <c>s3:</c><paramref name="action"/>
     /// on <paramref name="resource"/> to the caller. <paramref name="deleteEntry"/> is the DeleteObjects
-    /// entry being authorized, whose own ETag is its <c>s3:if-match</c>.
+    /// entry being authorized, whose own ETag is its <c>s3:if-match</c>. A caller the cloud's IAM knows is
+    /// refused unless its own policies or the bucket's allow it.
     /// </summary>
     private void DenyExplicitly(S3Bucket bucket, string action, string resource, Model.ObjectIdentifier? deleteEntry = null)
     {
+        if (Access is not null)
+        {
+            Require(bucket, action, resource, deleteEntry);
+            return;
+        }
+
         if (DeniedExplicitly(bucket, action, resource, out var anonymous, deleteEntry))
         {
             throw S3Errors.AccessDenied(
@@ -253,11 +271,13 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// The refusal of a read of a key the bucket doesn't hold: <c>NoSuchKey</c> only to a caller who
-    /// may list the bucket; one the bucket policy denies <c>s3:ListBucket</c> learns nothing about
+    /// may list the bucket; one refused <c>s3:ListBucket</c> learns nothing about
     /// which keys exist and is answered <c>AccessDenied</c> (403).
     /// </summary>
     private S3Exception MissingKey(S3Bucket bucket, string key) =>
-        DeniedExplicitly(bucket, "ListBucket", bucket.Arn, out _) ? S3Errors.AccessDenied() : S3Errors.NoSuchKey(key);
+        (Access is null ? DeniedExplicitly(bucket, "ListBucket", bucket.Arn, out _) : Refusal(bucket, "ListBucket", bucket.Arn) is not null)
+            ? S3Errors.AccessDenied()
+            : S3Errors.NoSuchKey(key);
 
     /// <summary>
     /// Refuses an unsigned request that the bucket opens to everyone only through a grant Block Public

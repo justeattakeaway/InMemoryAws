@@ -29,6 +29,6 @@ internal static partial class StsWireProtocol
             Version,
             parameters,
             output,
-            action => TryDispatch(action, new QueryParameters(parameters), new InternalStsClient(cloud, AwsCallerResolver.Resolve(cloud, request, nameOnly: action == "GetCallerIdentity")), output),
+            action => TryDispatch(action, new QueryParameters(parameters), new InternalStsClient(cloud, AwsCallerResolver.Resolve(cloud, request, namesDeleted: action == "GetCallerIdentity")), output),
             cancellationToken);
 }

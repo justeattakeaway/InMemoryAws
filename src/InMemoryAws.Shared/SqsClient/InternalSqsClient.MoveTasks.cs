@@ -17,6 +17,8 @@ internal sealed partial class InternalSqsClient
             throw new InternalResourceNotFoundException("Source queue not found.");
         }
 
+        AuthorizeMove(sourceQueue, request.DestinationArn);
+
         if (_cloud.MoveTasks.Values
                 .Any(t => t.SourceArn.Equals(request.SourceArn, StringComparison.OrdinalIgnoreCase) && t.Status == MoveTaskStatus.Running))
         {
@@ -78,6 +80,41 @@ internal sealed partial class InternalSqsClient
         }.SetCommonProperties();
     }
 
+    /// <summary>
+    /// Moving messages takes the permissions to do it by hand: to receive and delete them, and to send them where
+    /// they go, which without a destination is each queue the source is the dead-letter queue of.
+    /// </summary>
+    private void AuthorizeMove(SqsQueueResource source, string? destinationArn)
+    {
+        if (Access is null)
+        {
+            return;
+        }
+
+        Require(SqsActionName.StartMessageMoveTask, source.Arn, source);
+        Require(SqsActionName.ReceiveMessage, source.Arn, source);
+        Require(SqsActionName.DeleteMessage, source.Arn, source);
+        Require(SqsActionName.GetQueueAttributes, source.Arn, source);
+        if (destinationArn is not null)
+        {
+            Require(SqsActionName.SendMessage, destinationArn, FindQueueByArn(destinationArn));
+            return;
+        }
+
+        foreach (var origin in Queues.Values.Where(q => string.Equals(q.DeadLetterTargetArn, source.Arn, StringComparison.Ordinal)))
+        {
+            Require(SqsActionName.SendMessage, origin.Arn, origin);
+        }
+    }
+
+    private void AuthorizeOnSource(string action, string sourceArn)
+    {
+        if (Access is not null)
+        {
+            Require(action, sourceArn, FindQueueByArn(sourceArn));
+        }
+    }
+
     public CancelMessageMoveTaskResponse CancelMessageMoveTask(CancelMessageMoveTaskRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -86,6 +123,8 @@ internal sealed partial class InternalSqsClient
         {
             throw new InternalResourceNotFoundException("Task does not exist.");
         }
+
+        AuthorizeOnSource(SqsActionName.CancelMessageMoveTask, task.SourceArn);
 
         // Only a running task can be cancelled; one that has settled keeps its status.
         if (!task.TryCancel())
@@ -109,6 +148,8 @@ internal sealed partial class InternalSqsClient
             throw SqsRequestValidation.InvalidParameterValue(
                 "Value for parameter MaxResults is invalid. Reason: You must enter a number that's between 1 and 10.");
         }
+
+        AuthorizeOnSource(SqsActionName.ListMessageMoveTasks, request.SourceArn!);
 
         // Most recent first; SQS returns only the latest task unless MaxResults asks for more.
         var tasks = _cloud.MoveTasks.Values

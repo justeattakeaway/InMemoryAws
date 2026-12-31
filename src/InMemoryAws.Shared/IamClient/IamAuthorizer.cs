@@ -29,9 +29,8 @@ internal sealed class IamAuthorizer
         var request = new IamRequestContext(action, resource)
         {
             PrincipalAccount = _caller.AccountId,
-            PrincipalNames = role is null
-                ? [_caller.Arn, _caller.Principal?.Id ?? _caller.AccountId]
-                : [_caller.Arn, role.Arn, role.Id],
+            CallerNames = [_caller.Arn, _caller.UserId],
+            RoleNames = role is null ? [] : [role.Arn, role.Id],
         }
             .Set("aws:userid", _caller.UserId)
             .Set("aws:username", _caller.User?.Name)
@@ -67,15 +66,15 @@ internal sealed class IamAuthorizer
     /// policy allows the iam:GetUser action</c>); <see langword="null"/> when it may.
     /// </summary>
     /// <param name="request">The request.</param>
-    /// <param name="granted">Whether a policy on the resource already admits the caller, so that its own policies need only not deny.</param>
-    public string? Refusal(IamRequestContext request, bool granted = false)
+    /// <param name="grant">Whom a policy on the resource already admits, so that the caller's own policies need only not deny.</param>
+    public string? Refusal(IamRequestContext request, IamGrant grant = IamGrant.None)
     {
         if (_caller.Principal is not { } principal)
         {
-            return SessionRefusal(request);
+            return Limited(SessionRefusal(request), grant);
         }
 
-        var allowed = granted;
+        var allowed = grant != IamGrant.None;
         var unknown = false;
         foreach (var (policy, arn) in PoliciesOf(principal))
         {
@@ -114,8 +113,12 @@ internal sealed class IamAuthorizer
             return $"because no identity-based policy allows the {request.Action} action";
         }
 
-        return scoped ?? (bounded == IamDecision.Allowed ? null : $"because no permissions boundary allows the {request.Action} action");
+        return Limited(scoped ?? (bounded == IamDecision.Allowed ? null : $"because no permissions boundary allows the {request.Action} action"), grant);
     }
+
+    /// <summary>A cap that allows nothing doesn't refuse what a policy on the resource grants the caller by name.</summary>
+    private static string? Limited(string? refusal, IamGrant grant) =>
+        refusal is not null && grant == IamGrant.Caller && !IsExplicit(refusal) ? null : refusal;
 
     /// <summary>Whether a <see cref="Refusal"/> comes of a statement that denies the request, not of the lack of one that allows it.</summary>
     public static bool IsExplicit(string refusal) => refusal.StartsWith("with ", StringComparison.Ordinal);

@@ -409,6 +409,11 @@ internal sealed partial class InternalDynamoDbClient
 
         lock (Store.Gate)
         {
+            if (Access is not null)
+            {
+                RequireSearch("SearchVectors", name, request.IndexName, [], null, projection, null, condition, request.ReturnConsumedCapacity);
+            }
+
             var table = ActiveTable(name);
             Authorize(table, "SearchVectors", IndexArn(table, request.IndexName));
 

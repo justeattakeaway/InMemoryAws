@@ -1,6 +1,7 @@
 #pragma warning disable CS8600, CS8601, CS8602, CS8604 // Nullable warnings - internal POCOs use nullable properties but values are set at runtime
 
 using InMemoryAws.EventBridge.Model;
+using InMemoryAws.Iam;
 
 namespace InMemoryAws;
 
@@ -10,6 +11,13 @@ internal sealed partial class InternalEventBridgeClient
     public PutRuleResponse PutRule(PutRuleRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (request.RoleArn is { Length: > 1600 } longRole)
+        {
+            throw new InternalValidationException(
+                $"1 validation error detected: Value '{longRole}' at 'roleArn' failed to satisfy constraint: Member must have length less than or equal to 1600");
+        }
+
+        AuthorizePutRule(request);
 
         // A missing bus is reported before anything wrong with the rule itself.
         var eventBus = ResolveBus(request.EventBusName);
@@ -29,6 +37,11 @@ internal sealed partial class InternalEventBridgeClient
         if (hasSchedule && !string.Equals(eventBus.Name, DefaultBusName, StringComparison.Ordinal))
         {
             throw new InternalValidationException("ScheduleExpression is supported only on the default event bus.");
+        }
+
+        if (!string.IsNullOrEmpty(request.RoleArn) && !ServiceRole.IsAssumable(_cloud, request.RoleArn!, SqsServiceDelivery.EventsPrincipal))
+        {
+            throw new InternalValidationException($"Provided role '{request.RoleArn}' cannot be assumed by principal '{SqsServiceDelivery.EventsPrincipal}'.");
         }
 
         var arn = RuleArn(eventBus.Name, request.Name);
@@ -69,6 +82,7 @@ internal sealed partial class InternalEventBridgeClient
     public DeleteRuleResponse DeleteRule(DeleteRuleRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        RequireOnRule("DeleteRule", request.EventBusName, request.Name);
 
         // Deleting a rule that does not exist succeeds. A rule another service manages (an archive's)
         // can be deleted only with Force, which also waives the check that it has no targets.
@@ -86,6 +100,7 @@ internal sealed partial class InternalEventBridgeClient
     public DescribeRuleResponse DescribeRule(DescribeRuleRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        RequireOnRule("DescribeRule", request.EventBusName, request.Name);
 
         var rule = GetRule(request.EventBusName, request.Name);
 
@@ -107,6 +122,7 @@ internal sealed partial class InternalEventBridgeClient
     public EnableRuleResponse EnableRule(EnableRuleRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        RequireOnRule("EnableRule", request.EventBusName, request.Name);
         var rule = GetRule(request.EventBusName, request.Name);
         ThrowIfManagedRule(rule);
         rule.State = "ENABLED";
@@ -117,6 +133,7 @@ internal sealed partial class InternalEventBridgeClient
     public DisableRuleResponse DisableRule(DisableRuleRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        RequireOnRule("DisableRule", request.EventBusName, request.Name);
         var rule = GetRule(request.EventBusName, request.Name);
         ThrowIfManagedRule(rule);
         rule.State = "DISABLED";
@@ -127,6 +144,7 @@ internal sealed partial class InternalEventBridgeClient
     public ListRulesResponse ListRules(ListRulesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListRules", EventsArn("rule/*"));
 
         var eventBus = ResolveBus(request.EventBusName);
         var matching = eventBus.Rules.Values

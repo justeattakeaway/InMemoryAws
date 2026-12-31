@@ -66,6 +66,9 @@ internal static class SnsTopicAttributes
         ContentBasedDeduplication, FifoThroughputScope, ArchivePolicy,
     };
 
+    /// <summary>Whether <paramref name="name"/> holds the ARN of a role SNS logs deliveries with.</summary>
+    public static bool IsFeedbackRole(string name) => FeedbackRoleAttributes.Contains(name);
+
     /// <summary>
     /// Whether <paramref name="name"/> is an attribute <c>SetTopicAttributes</c> accepts on a topic
     /// that is (or isn't) FIFO. <c>FifoTopic</c> is fixed when the topic is created.

@@ -71,6 +71,7 @@ internal sealed partial class InternalSqsClient
 
         queue.Attributes ??= [];
         queue.Attributes[InternalQueueAttributeName.Policy] = policy.WithStatement(newStatement).ToJson();
+        StorePolicy(queue.Attributes);
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.AddPermission, queue.Arn);
         return new AddPermissionResponse().SetCommonProperties();
@@ -111,6 +112,7 @@ internal sealed partial class InternalSqsClient
         if (remaining.StatementCount > 0)
         {
             queue.Attributes[InternalQueueAttributeName.Policy] = remaining.ToJson();
+            StorePolicy(queue.Attributes);
         }
         else
         {
@@ -125,7 +127,7 @@ internal sealed partial class InternalSqsClient
     /// Stores a just-written <c>Policy</c> as SQS does: an empty one removes the attribute, and a
     /// bare account-id principal reads back as the account's root ARN.
     /// </summary>
-    private static void StorePolicy(Dictionary<string, string> attributes)
+    private void StorePolicy(Dictionary<string, string> attributes)
     {
         if (!attributes.TryGetValue(InternalQueueAttributeName.Policy, out var policy))
         {
@@ -138,7 +140,19 @@ internal sealed partial class InternalSqsClient
         }
         else
         {
-            attributes[InternalQueueAttributeName.Policy] = ResourcePolicy.Normalize(ResourcePolicyKind.Queue, policy);
+            var stored = ResourcePolicy.Normalize(ResourcePolicyKind.Queue, policy);
+            attributes[InternalQueueAttributeName.Policy] = stored;
+            _cloud.Iam.Principals.Bind(stored);
+        }
+    }
+
+    /// <summary>Refuses a <c>Policy</c> naming a user or role that the cloud's IAM doesn't have.</summary>
+    private void CheckPolicyPrincipals(Dictionary<string, string> attributes)
+    {
+        if (attributes.TryGetValue(InternalQueueAttributeName.Policy, out var policy)
+            && _cloud.Iam.Principals.Missing(policy, _cloud.CurrentAccountId) is not null)
+        {
+            throw SqsQueueValidation.InvalidAttributeValue(InternalQueueAttributeName.Policy);
         }
     }
 }

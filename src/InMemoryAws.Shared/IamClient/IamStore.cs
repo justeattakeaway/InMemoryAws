@@ -14,12 +14,15 @@ internal sealed class IamStore
     /// </summary>
     private readonly HashSet<string> _retiredKeys = new(StringComparer.Ordinal);
 
-    /// <summary>The unique ids of deleted users and roles, by the ARN they had.</summary>
-    private readonly Dictionary<string, string> _deletedPrincipals = new(StringComparer.Ordinal);
-
     private DateTime _nextSweep;
 
-    public IamStore(InMemoryAwsCloud cloud) => _cloud = cloud;
+    private volatile bool _hasIssued;
+
+    public IamStore(InMemoryAwsCloud cloud)
+    {
+        _cloud = cloud;
+        Principals = new IamPolicyPrincipals(this);
+    }
 
     /// <summary>Guards everything in the store.</summary>
     public object Gate { get; } = new();
@@ -39,6 +42,9 @@ internal sealed class IamStore
 
     public Dictionary<string, IamSession> Sessions { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Whom the policies on resources name.</summary>
+    public IamPolicyPrincipals Principals { get; }
+
     /// <summary>The time on the cloud's clock, in the whole seconds IAM and STS keep.</summary>
     public DateTime Now
     {
@@ -54,9 +60,18 @@ internal sealed class IamStore
     public static string Key(string name) => name.ToLowerInvariant();
 #pragma warning restore CA1308
 
+    /// <summary>Whether the cloud ever issued an access key.</summary>
+    public bool HasIssued => _hasIssued;
+
     /// <summary>Whether the cloud issued <paramref name="accessKeyId"/>, whether or not it still works.</summary>
     public bool Issued(string accessKeyId)
     {
+        // Asked of every signed request, so a cloud whose IAM and STS go unused doesn't take the lock.
+        if (!HasIssued)
+        {
+            return false;
+        }
+
         lock (Gate)
         {
             return AccessKeys.ContainsKey(accessKeyId) || Sessions.ContainsKey(accessKeyId) || _retiredKeys.Contains(accessKeyId);
@@ -80,6 +95,13 @@ internal sealed class IamStore
 
     /// <summary>Every user, group and role.</summary>
     public IEnumerable<IamIdentity> Identities => Users.Values.Concat<IamIdentity>(Groups.Values).Concat(Roles.Values);
+
+    /// <summary>Keeps a new access key.</summary>
+    public void Add(IamAccessKey key)
+    {
+        AccessKeys[key.Id] = key;
+        _hasIssued = true;
+    }
 
     /// <summary>Deletes an access key, and remembers that it was one.</summary>
     public void Retire(IamAccessKey key)
@@ -112,36 +134,6 @@ internal sealed class IamStore
         }
 
         Sessions[session.AccessKeyId] = session;
-    }
-
-    /// <summary>
-    /// Rewrites the trust policies that name a user or role being deleted to name its unique id instead, as
-    /// IAM does.
-    /// </summary>
-    public void Forget(IamPrincipal principal)
-    {
-        _deletedPrincipals[principal.Arn] = principal.Id;
-        RenamePrincipal(principal.Arn, principal.Id);
-    }
-
-    /// <summary>Has the trust policies that named a deleted user or role name the new one that has its ARN.</summary>
-    public void Recall(IamPrincipal principal)
-    {
-        if (_deletedPrincipals.TryGetValue(principal.Arn, out var id))
-        {
-            _deletedPrincipals.Remove(principal.Arn);
-            RenamePrincipal(id, principal.Arn);
-        }
-    }
-
-    private void RenamePrincipal(string from, string to)
-    {
-        foreach (var role in Roles.Values)
-        {
-            if (role.TrustPolicy.Text.Contains(from, StringComparison.Ordinal))
-            {
-                role.TrustPolicy = IamPolicyDocument.Parse(IamTrustPolicyText.ReplacePrincipal(role.TrustPolicy.Text, from, to));
-            }
-        }
+        _hasIssued = true;
     }
 }

@@ -45,6 +45,11 @@ internal sealed partial class InternalSqsClient
             }
         }
 
+        if (attributes.TryGetValue(InternalQueueAttributeName.Policy, out var policy))
+        {
+            attributes[InternalQueueAttributeName.Policy] = _cloud.Iam.Principals.Shown(policy);
+        }
+
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.GetQueueAttributes, queue.Arn);
         return new GetQueueAttributesResponse
         {
@@ -143,6 +148,7 @@ internal sealed partial class InternalSqsClient
         queue.Attributes ??= [];
         SqsQueueValidation.ValidateAttributes(request.Attributes, queue.IsFifo, creating: false, current: queue.Attributes);
         SqsQueueValidation.ValidateRedriveAllowPolicyRegion(request.Attributes, queue.Region);
+        CheckPolicyPrincipals(request.Attributes);
         if (request.Attributes.TryGetValue(InternalQueueAttributeName.RedrivePolicy, out var redrivePolicy))
         {
             ValidateRedrivePolicy(queue, redrivePolicy);

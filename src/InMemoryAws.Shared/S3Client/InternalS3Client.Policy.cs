@@ -20,6 +20,11 @@ internal sealed partial class InternalS3Client
             var bucket = GetBucket(request.Bucket);
             var text = request.Policy ?? string.Empty;
             ValidateBucketPolicy(bucket, text);
+            if (_cloud.Iam.Principals.Missing(text, _cloud.CurrentAccountId) is not null)
+            {
+                throw MalformedPolicy("Invalid principal in policy");
+            }
+
             if (bucket.PublicAccessBlock?.BlockPublicPolicy == true
                 && ResourcePolicy.Parse(ResourcePolicyKind.Bucket, text)?.IsPublic() == true)
             {
@@ -29,6 +34,7 @@ internal sealed partial class InternalS3Client
             }
 
             bucket.Policy = text;
+            _cloud.Iam.Principals.Bind(text);
             return new PutBucketPolicyOutput();
         }
     }
@@ -38,7 +44,7 @@ internal sealed partial class InternalS3Client
         lock (Store.Gate)
         {
             var bucket = GetBucket(request.Bucket);
-            return new GetBucketPolicyOutput { Policy = bucket.Policy ?? throw NoSuchBucketPolicy(bucket) };
+            return new GetBucketPolicyOutput { Policy = _cloud.Iam.Principals.Shown(bucket.Policy ?? throw NoSuchBucketPolicy(bucket)) };
         }
     }
 

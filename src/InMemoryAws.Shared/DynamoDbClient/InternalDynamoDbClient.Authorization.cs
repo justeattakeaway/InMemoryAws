@@ -17,15 +17,20 @@ internal sealed partial class InternalDynamoDbClient
     /// <para>
     /// As for SQS queues and EventBridge buses (<see cref="ResourcePolicy"/>), only explicit Deny
     /// statements are enforced: a table with no policy, or one that only allows, serves every
-    /// request as before. The library does not see who sends a DynamoDB request, so every request
-    /// acts for the cloud's account (its root user), over TLS and with no <c>aws:SourceIp</c>, as
-    /// EventBridge's PutEvents does. Of DynamoDB's condition keys only <c>dynamodb:LeadingKeys</c> is
+    /// request as before. This is for a request by a caller the cloud's IAM doesn't know, which acts
+    /// for the cloud's account (its root user), over TLS and with no <c>aws:SourceIp</c>, as in
+    /// EventBridge's PutEvents; any other was decided on before (<see cref="RequireOn"/>). Of DynamoDB's condition keys only <c>dynamodb:LeadingKeys</c> is
     /// passed, by the operations on one item: they give its key, or the item, as
     /// <paramref name="keyed"/>. A statement conditioned on any other, or on it elsewhere, is skipped.
     /// </para>
     /// </remarks>
     private void Authorize(DynamoTable table, string action, string? resourceArn = null, Dictionary<string, DynamoValue>? keyed = null)
     {
+        if (Access is not null)
+        {
+            return;
+        }
+
         if (table.ResourcePolicy.Policy is null && table.ResourcePolicy.PendingUntil == DateTimeOffset.MinValue)
         {
             return;
@@ -61,14 +66,7 @@ internal sealed partial class InternalDynamoDbClient
             return null;
         }
 
-        var text = partition.Type switch
-        {
-            DynamoType.S => partition.S,
-            DynamoType.N => partition.N,
-            DynamoType.B => Convert.ToBase64String(partition.B),
-            _ => null,
-        };
-        return text is null ? null : new(StringComparer.OrdinalIgnoreCase) { ["dynamodb:LeadingKeys"] = [text] };
+        return KeyText(partition) is not { } text ? null : new(StringComparer.OrdinalIgnoreCase) { ["dynamodb:LeadingKeys"] = [text] };
     }
 
     /// <summary>

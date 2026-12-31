@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Text;
 using InMemoryAws.Http;
 using InMemoryAws.Http.Handlers;
+using InMemoryAws.Iam;
 using Microsoft.AspNetCore.Http;
 
 namespace InMemoryAws.Server;
@@ -48,6 +49,9 @@ internal sealed class AwsBridgeMiddleware
             var bodyBuffer = ms.GetBuffer();
             var bodyLength = (int)ms.Length;
 
+            // What the client sent, and signed.
+            ReadOnlyMemory<byte> sentBody = bodyBuffer.AsMemory(0, bodyLength);
+
             // A GET with the parameters in the query string (e.g. an SNS SubscribeURL) is a valid
             // Query-protocol request; present the query to the handler as if it were the body.
             var parametersInUrl = bodyLength == 0 && context.Request.QueryString.HasValue;
@@ -63,7 +67,7 @@ internal sealed class AwsBridgeMiddleware
                 var hasTarget = TryGetJsonTarget(context.Request, out var targetService, out var jsonOperation);
                 if (IsS3Request(context.Request, hasTarget, mediaType))
                 {
-                    await HandleS3Async(context, ms.GetBuffer().AsMemory(0, (int)ms.Length), cloud, cancellationToken).ConfigureAwait(false);
+                    await HandleS3Async(context, sentBody, cloud, cancellationToken).ConfigureAwait(false);
                     return;
                 }
 
@@ -84,7 +88,7 @@ internal sealed class AwsBridgeMiddleware
                     if (IamOrStsProtocol(context.Request, parameters) is { } protocol)
                     {
                         using var output = PooledArrayBufferWriter.Rent();
-                        var signed = AwsSignedRequest.From(context, ms.GetBuffer().AsMemory(0, (int)ms.Length));
+                        var signed = AwsSignedRequest.From(context, sentBody);
                         var wire = protocol == IamWireProtocol.Version
                             ? IamWireProtocol.Handle(parameters, signed, cloud, output.Writer, cancellationToken)
                             : StsWireProtocol.Handle(parameters, signed, cloud, output.Writer, cancellationToken);
@@ -92,11 +96,11 @@ internal sealed class AwsBridgeMiddleware
                     }
                     else if (SqsWireProtocol.IsSqsQueryRequest(parameters, context.Request.Headers.Authorization.ToString()))
                     {
-                        await HandleSqsQueryAsync(context, bodyBuffer.AsMemory(0, bodyLength), parameters, cloud, cancellationToken).ConfigureAwait(false);
+                        await HandleSqsQueryAsync(context, bodyBuffer.AsMemory(0, bodyLength), sentBody, parameters, cloud, cancellationToken).ConfigureAwait(false);
                     }
                     else
                     {
-                        await HandleSnsAsync(context, bodyBuffer.AsMemory(0, bodyLength), cloud, cancellationToken).ConfigureAwait(false);
+                        await HandleSnsAsync(context, bodyBuffer.AsMemory(0, bodyLength), sentBody, cloud, cancellationToken).ConfigureAwait(false);
                     }
                 }
                 else if (hasTarget || SqsWireProtocol.IsJson(mediaType))
@@ -105,7 +109,7 @@ internal sealed class AwsBridgeMiddleware
                 }
                 else
                 {
-                    await HandleSnsAsync(context, bodyBuffer.AsMemory(0, bodyLength), cloud, cancellationToken).ConfigureAwait(false);
+                    await HandleSnsAsync(context, bodyBuffer.AsMemory(0, bodyLength), sentBody, cloud, cancellationToken).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)
@@ -149,7 +153,11 @@ internal sealed class AwsBridgeMiddleware
         else
         {
             using var output = PooledArrayBufferWriter.Rent();
-            var client = new InternalSqsClient(cloud, AwsRequestRegion.FromHttpContext(context)) { Caller = SqsCaller.FromHttpContext(context) };
+            var client = new InternalSqsClient(cloud, AwsRequestRegion.FromHttpContext(context))
+            {
+                Caller = SqsCaller.FromHttpContext(context),
+                Access = CallerAccess.Of(cloud, context, body.AsMemory(0, bodyLength)),
+            };
             var wire = await SqsWireProtocol.HandleJsonAsync(operation, body.AsMemory(0, bodyLength), client, output.Writer, cancellationToken).ConfigureAwait(false);
             await WriteAsync(context, wire, output.Writer, cancellationToken).ConfigureAwait(false);
         }
@@ -160,17 +168,18 @@ internal sealed class AwsBridgeMiddleware
         HttpContext context, string operation, ReadOnlyMemory<byte> body, InMemoryAwsCloud cloud, CancellationToken cancellationToken)
     {
         using var output = PooledArrayBufferWriter.Rent();
-        var client = new InternalEventBridgeClient(cloud, AwsRequestRegion.FromHttpContext(context));
+        var client = new InternalEventBridgeClient(cloud, AwsRequestRegion.FromHttpContext(context)) { Access = CallerAccess.Of(cloud, context, body) };
         var wire = EventBridgeWireProtocol.Handle(operation, body, client, output.Writer, cancellationToken);
         await WriteAsync(context, wire, output.Writer, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>An SNS request (see <see cref="SnsWireProtocol"/>).</summary>
-    private static async Task HandleSnsAsync(HttpContext context, ReadOnlyMemory<byte> parameters, InMemoryAwsCloud cloud, CancellationToken cancellationToken)
+    private static async Task HandleSnsAsync(HttpContext context, ReadOnlyMemory<byte> parameters, ReadOnlyMemory<byte> sentBody, InMemoryAwsCloud cloud, CancellationToken cancellationToken)
     {
         using var output = PooledArrayBufferWriter.Rent();
         var client = new InternalSnsClient(cloud, AwsRequestRegion.FromHttpContext(context))
         {
+            Access = CallerAccess.Of(cloud, context, sentBody),
             TraceHeader = context.Request.Headers.TryGetValue(SnsTracing.HeaderName, out var trace) ? trace.ToString() : null,
         };
         var wire = SnsWireProtocol.Handle(parameters, client, output.Writer, cancellationToken);
@@ -217,6 +226,7 @@ internal sealed class AwsBridgeMiddleware
                 cloud,
                 AwsRequestRegion.FromHttpContext(context),
                 context.Request.Headers.AcceptEncoding.ToString(),
+                CallerAccess.Of(cloud, context, body),
                 output.Writer,
                 cancellationToken);
         await WriteAsync(context, wire, output.Writer, cancellationToken).ConfigureAwait(false);
@@ -318,6 +328,7 @@ internal sealed class AwsBridgeMiddleware
         var wireRequest = new S3WireRequest(request.Method, request.Host.Host, path, query, headers, body)
         {
             Region = AwsRequestRegion.FromHttpContext(context),
+            SourceIp = AwsSignedRequest.SourceOf(context),
             SecureTransport = request.IsHttps,
         };
         var wire = S3WireProtocol.Handle(wireRequest, cloud, cancellationToken);
@@ -347,7 +358,7 @@ internal sealed class AwsBridgeMiddleware
 
     /// <summary>An SQS request over the AWS Query protocol: form-encoded parameters, an XML response.</summary>
     private static async Task HandleSqsQueryAsync(
-        HttpContext context, ReadOnlyMemory<byte> body, Dictionary<string, string> parameters, InMemoryAwsCloud cloud, CancellationToken cancellationToken)
+        HttpContext context, ReadOnlyMemory<byte> body, ReadOnlyMemory<byte> sentBody, Dictionary<string, string> parameters, InMemoryAwsCloud cloud, CancellationToken cancellationToken)
     {
         if (SqsWireProtocol.IsTooLarge(body.Span, isForm: true))
         {
@@ -356,7 +367,11 @@ internal sealed class AwsBridgeMiddleware
         }
 
         using var output = PooledArrayBufferWriter.Rent();
-        var client = new InternalSqsClient(cloud, AwsRequestRegion.FromHttpContext(context)) { Caller = SqsCaller.FromHttpContext(context) };
+        var client = new InternalSqsClient(cloud, AwsRequestRegion.FromHttpContext(context))
+        {
+            Caller = SqsCaller.FromHttpContext(context),
+            Access = CallerAccess.Of(cloud, context, sentBody),
+        };
         var wire = await SqsWireProtocol.HandleQueryAsync(parameters, client, output.Writer, cancellationToken).ConfigureAwait(false);
         await WriteAsync(context, wire, output.Writer, cancellationToken).ConfigureAwait(false);
     }

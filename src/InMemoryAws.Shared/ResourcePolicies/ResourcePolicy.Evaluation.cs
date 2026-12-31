@@ -42,9 +42,9 @@ internal sealed partial class ResourcePolicy
         IPAddress? SourceIp)
     {
         /// <summary>
-        /// Whether <see cref="PrincipalArn"/> is the caller's exact identity. Usually it is not: the
-        /// library models no IAM, so a caller acts for its account's root user while the code it
-        /// stands in for runs as some user or role of that account. A statement that depends on which
+        /// Whether <see cref="PrincipalArn"/> is the caller's exact identity. Usually it is not: a
+        /// caller signed in with a key the cloud didn't issue acts for its account's root user, while the code
+        /// it stands in for runs as some user or role of that account. A statement that depends on which
         /// user or role is calling (one naming such a principal, or conditioned on
         /// <c>aws:PrincipalArn</c>, <c>aws:PrincipalType</c> or <c>aws:userid</c>) then cannot be
         /// evaluated, and is skipped. True when the caller is the root user, as an SQS request signed

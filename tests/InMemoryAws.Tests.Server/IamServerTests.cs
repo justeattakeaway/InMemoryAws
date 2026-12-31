@@ -1,11 +1,16 @@
 using System.Net;
 using System.Net.Sockets;
+using Amazon.DynamoDBv2;
+using Amazon.EventBridge;
+using Amazon.EventBridge.Model;
 using Amazon.IdentityManagement;
 using Amazon.IdentityManagement.Model;
 using Amazon.Runtime;
+using Amazon.S3;
+using Amazon.SQS;
 using Amazon.SecurityToken;
 using Amazon.SecurityToken.Model;
-using Amazon.SQS;
+using Amazon.SimpleNotificationService;
 using InMemoryAws.Server;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -64,6 +69,38 @@ public sealed class IamServerTests : IAsyncDisposable
         identity.Arn.ShouldBe($"arn:aws:iam::{Account}:user/alice");
         (await session.GetCallerIdentityAsync(new GetCallerIdentityRequest())).Account.ShouldBe(Account);
         (await sqs.CreateQueueAsync("orders")).QueueUrl.ShouldBe($"{_url}/{Account}/orders");
+    }
+
+    [Test]
+    public async Task EveryServiceHoldsAnIssuedKeyToItsPolicies()
+    {
+        var account = new BasicAWSCredentials(Account, "any");
+        using var root = Iam(account);
+        using var rootSqs = new AmazonSQSClient(account, new AmazonSQSConfig { ServiceURL = _url, MaxErrorRetry = 0 });
+        var url = (await rootSqs.CreateQueueAsync("orders")).QueueUrl;
+        await root.CreateUserAsync(new CreateUserRequest("alice"));
+        await root.PutUserPolicyAsync(new PutUserPolicyRequest("alice", "send",
+            """{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sqs:SendMessage","Resource":"*"}]}"""));
+        var key = (await root.CreateAccessKeyAsync(new CreateAccessKeyRequest { UserName = "alice" })).AccessKey;
+        var alice = new BasicAWSCredentials(key.AccessKeyId, key.SecretAccessKey);
+        using var sqs = new AmazonSQSClient(alice, new AmazonSQSConfig { ServiceURL = _url, MaxErrorRetry = 0 });
+        using var sns = new AmazonSimpleNotificationServiceClient(alice, new AmazonSimpleNotificationServiceConfig { ServiceURL = _url, MaxErrorRetry = 0 });
+        using var events = new AmazonEventBridgeClient(alice, new AmazonEventBridgeConfig { ServiceURL = _url, MaxErrorRetry = 0 });
+        using var dynamo = new AmazonDynamoDBClient(alice, new AmazonDynamoDBConfig { ServiceURL = _url, MaxErrorRetry = 0 });
+        using var s3 = new AmazonS3Client(alice, new AmazonS3Config { ServiceURL = _url, ForcePathStyle = true, MaxErrorRetry = 0 });
+
+        await sqs.SendMessageAsync(url, "hello");
+
+        var refused = new AmazonServiceException[]
+        {
+            await Should.ThrowAsync<AmazonSQSException>(() => sqs.ReceiveMessageAsync(url)),
+            await Should.ThrowAsync<AmazonSimpleNotificationServiceException>(() => sns.ListTopicsAsync()),
+            await Should.ThrowAsync<AmazonEventBridgeException>(() => events.ListRulesAsync(new ListRulesRequest())),
+            await Should.ThrowAsync<AmazonDynamoDBException>(() => dynamo.ListTablesAsync()),
+            await Should.ThrowAsync<AmazonS3Exception>(() => s3.ListBucketsAsync()),
+        };
+        refused.Select(error => error.ErrorCode).ShouldBe(
+            ["AccessDenied", "AuthorizationError", "AccessDeniedException", "AccessDeniedException", "AccessDenied"]);
     }
 
     [Test]

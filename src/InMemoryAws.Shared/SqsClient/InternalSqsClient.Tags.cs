@@ -16,7 +16,7 @@ internal sealed partial class InternalSqsClient
         {
             throw new InternalQueueDoesNotExistException();
         }
-        Authorize(queue, SqsActionName.TagQueue);
+        Authorize(queue, SqsActionName.TagQueue, context => context.SetRequestTags(request.Tags ?? []));
 
         SqsQueueValidation.ValidateTags(request.Tags);
 
@@ -48,7 +48,7 @@ internal sealed partial class InternalSqsClient
         {
             throw new InternalQueueDoesNotExistException();
         }
-        Authorize(queue, SqsActionName.UntagQueue);
+        Authorize(queue, SqsActionName.UntagQueue, context => context.Set("aws:TagKeys", request.TagKeys ?? []));
 
         if (request.TagKeys is not { Count: > 0 })
         {

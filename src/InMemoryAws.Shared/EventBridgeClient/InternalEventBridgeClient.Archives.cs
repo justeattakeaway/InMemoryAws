@@ -17,6 +17,7 @@ internal sealed partial class InternalEventBridgeClient
     public CreateArchiveResponse CreateArchive(CreateArchiveRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("CreateArchive", EventsArn($"archive/{request.ArchiveName}"));
 
         var eventPattern = string.IsNullOrEmpty(request.EventPattern) ? null : request.EventPattern;
         EventBridgeEventPattern.ValidateArchivePattern(eventPattern);
@@ -63,6 +64,7 @@ internal sealed partial class InternalEventBridgeClient
     public DescribeArchiveResponse DescribeArchive(DescribeArchiveRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DescribeArchive", EventsArn($"archive/{request.ArchiveName}"));
 
         var archive = GetArchive(request.ArchiveName);
 
@@ -86,6 +88,7 @@ internal sealed partial class InternalEventBridgeClient
     public UpdateArchiveResponse UpdateArchive(UpdateArchiveRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("UpdateArchive", EventsArn($"archive/{request.ArchiveName}"));
 
         var archive = GetArchive(request.ArchiveName);
         if (request.EventPattern is not null)
@@ -125,6 +128,7 @@ internal sealed partial class InternalEventBridgeClient
     public DeleteArchiveResponse DeleteArchive(DeleteArchiveRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DeleteArchive", EventsArn($"archive/{request.ArchiveName}"));
 
         if (request.ArchiveName is null || !_resources.EventBridgeArchives.TryRemove(request.ArchiveName, out var archive))
         {
@@ -142,6 +146,7 @@ internal sealed partial class InternalEventBridgeClient
     public ListArchivesResponse ListArchives(ListArchivesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListArchives", EventsArn("archive/*"));
 
         EnsureAtMostOneListFilter("ListArchives", request.NamePrefix, request.EventSourceArn, request.State);
         var stateMatches = string.IsNullOrEmpty(request.State) || string.Equals(request.State, ArchiveResource.Enabled, StringComparison.Ordinal);
@@ -173,6 +178,7 @@ internal sealed partial class InternalEventBridgeClient
     public StartReplayResponse StartReplay(StartReplayRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("StartReplay", EventsArn($"replay/{request.ReplayName}"));
 
         var archiveName = ArnResourceName(request.EventSourceArn, "archive/");
         if (!_resources.EventBridgeArchives.TryGetValue(archiveName, out var archive))
@@ -232,6 +238,7 @@ internal sealed partial class InternalEventBridgeClient
     public DescribeReplayResponse DescribeReplay(DescribeReplayRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DescribeReplay", EventsArn($"replay/{request.ReplayName}"));
 
         var replay = GetReplay(request.ReplayName);
 
@@ -259,6 +266,7 @@ internal sealed partial class InternalEventBridgeClient
     public CancelReplayResponse CancelReplay(CancelReplayRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("CancelReplay", EventsArn($"replay/{request.ReplayName}"));
 
         var replay = GetReplay(request.ReplayName);
         if (!replay.TryCancel())
@@ -280,6 +288,7 @@ internal sealed partial class InternalEventBridgeClient
     public ListReplaysResponse ListReplays(ListReplaysRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListReplays", EventsArn("replay/*"));
 
         EnsureAtMostOneListFilter("ListReplays", request.NamePrefix, request.EventSourceArn, request.State);
         if (!string.IsNullOrEmpty(request.EventSourceArn)

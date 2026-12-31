@@ -10,6 +10,7 @@ internal sealed partial class InternalEventBridgeClient
     public PutTargetsResponse PutTargets(PutTargetsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        AuthorizePutTargets(request);
 
         // Every refusal is for the whole request (none is a FailedEntries row), and leaves the rule as it was.
         var targets = request.Targets ?? [];
@@ -40,6 +41,7 @@ internal sealed partial class InternalEventBridgeClient
     public RemoveTargetsResponse RemoveTargets(RemoveTargetsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        RequireOnRule("RemoveTargets", request.EventBusName, request.Rule);
 
         // Ids the rule does not hold are ignored, not reported as failed entries.
         var rule = GetRule(request.EventBusName, request.Rule);
@@ -57,6 +59,7 @@ internal sealed partial class InternalEventBridgeClient
     public ListTargetsByRuleResponse ListTargetsByRule(ListTargetsByRuleRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        RequireOnRule("ListTargetsByRule", request.EventBusName, request.Rule);
 
         var rule = GetRule(request.EventBusName, request.Rule);
         var targets = EventBridgePage.Take(rule.Targets, request.Limit, request.NextToken, out var nextToken);
@@ -68,6 +71,7 @@ internal sealed partial class InternalEventBridgeClient
     public ListRuleNamesByTargetResponse ListRuleNamesByTarget(ListRuleNamesByTargetRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListRuleNamesByTarget", EventsArn("rule/*"));
 
         var eventBus = ResolveBus(request.EventBusName);
         var matching = eventBus.Rules.Values

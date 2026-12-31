@@ -69,6 +69,7 @@ internal sealed partial class InternalEventBridgeClient
     public TestEventPatternResponse TestEventPattern(TestEventPatternRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("TestEventPattern", "*");
 
         EventBridgeEventPattern.ValidateTestPattern(request.EventPattern);
         var @event = EventBridgeTestEvent.Parse(request.Event);

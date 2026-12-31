@@ -43,10 +43,7 @@ internal static partial class S3WireProtocol
         var preflight = request.Method == "OPTIONS" && request.PathKind != S3PathKind.Service;
         try
         {
-            if (!preflight)
-            {
-                S3RequestAuthentication.Check(request, cloud);
-            }
+            var access = preflight ? null : S3RequestAuthentication.Check(request, cloud);
 
             S3ChunkedBody.Decode(request);
 
@@ -89,7 +86,7 @@ internal static partial class S3WireProtocol
 #if NET
             activity = WireTracing.Start("S3", operation);
 #endif
-            var client = new InternalS3Client(cloud, request.Region) { Request = request, RequestId = requestId };
+            var client = new InternalS3Client(cloud, request.Region) { Request = request, RequestId = requestId, Access = access };
             if (operation == "PreflightRequest")
             {
                 client.AnswerPreflight(response);

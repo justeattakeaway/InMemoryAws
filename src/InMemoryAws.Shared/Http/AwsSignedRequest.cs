@@ -90,6 +90,13 @@ internal sealed class AwsSignedRequest
         };
     }
 #else
+    /// <summary>The address a request the server received came from.</summary>
+    public static IPAddress SourceOf(HttpContext context)
+    {
+        var remote = context.Connection.RemoteIpAddress ?? IPAddress.Loopback;
+        return remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote;
+    }
+
     /// <summary>The request the server received.</summary>
     public static AwsSignedRequest From(HttpContext context, ReadOnlyMemory<byte> body)
     {
@@ -101,7 +108,6 @@ internal sealed class AwsSignedRequest
             headers[header.Key] = header.Value.ToString();
         }
 
-        var remote = context.Connection.RemoteIpAddress ?? IPAddress.Loopback;
         return new AwsSignedRequest(
             request.Method,
             (request.PathBase + request.Path).ToUriComponent(),
@@ -109,7 +115,7 @@ internal sealed class AwsSignedRequest
             headers,
             body)
         {
-            SourceIp = remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote,
+            SourceIp = SourceOf(context),
             Region = AwsRequestRegion.FromHttpContext(context),
         };
     }

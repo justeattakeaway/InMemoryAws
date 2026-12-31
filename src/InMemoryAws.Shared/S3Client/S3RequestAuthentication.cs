@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using InMemoryAws.Http;
+using InMemoryAws.Iam;
 
 namespace InMemoryAws.S3;
 
@@ -15,7 +16,9 @@ namespace InMemoryAws.S3;
 /// Runs before the <c>aws-chunked</c> body is decoded, on the request exactly as it was sent. A request
 /// signed by an access key the cloud doesn't know, or not signed at all, is served without these
 /// checks, so tests and applications can sign with any credentials. The trailer signature of a signed
-/// streaming upload (<c>STREAMING-AWS4-HMAC-SHA256-PAYLOAD-TRAILER</c>) is not checked.
+/// streaming upload (<c>STREAMING-AWS4-HMAC-SHA256-PAYLOAD-TRAILER</c>) is not checked. Nor is the time of a
+/// request signed with a key the cloud's IAM or STS issued: a cloud on a test's clock would refuse every client on
+/// the real one.
 /// </remarks>
 internal static class S3RequestAuthentication
 {
@@ -32,8 +35,11 @@ internal static class S3RequestAuthentication
     private const string SignatureMismatchMessage =
         "The request signature we calculated does not match the signature you provided. Check your key and signing method.";
 
-    /// <summary>Checks <paramref name="request"/>; refuses it with the <see cref="S3Exception"/> S3 answers.</summary>
-    public static void Check(S3WireRequest request, InMemoryAwsCloud cloud)
+    /// <summary>
+    /// Checks <paramref name="request"/>; refuses it with the <see cref="S3Exception"/> S3 answers. Returns what its
+    /// caller may do when it is signed with a key the cloud issued, and null for any other.
+    /// </summary>
+    public static CallerAccess? Check(S3WireRequest request, InMemoryAwsCloud cloud)
     {
         CheckSseCustomerTransport(request);
         CheckPayloadHash(request);
@@ -41,30 +47,71 @@ internal static class S3RequestAuthentication
         var now = cloud.TimeProvider.GetUtcNow().UtcDateTime;
         if (request.Query("X-Amz-Algorithm") is not null || request.Query("X-Amz-Credential") is not null)
         {
-            CheckPresigned(request, cloud, now);
+            return CheckPresigned(request, cloud, now);
         }
-        else if (request.Header("Authorization") is { } authorization
-            && authorization.StartsWith(Algorithm + " ", StringComparison.Ordinal))
-        {
-            CheckAuthorizationHeader(request, cloud, authorization, now);
-        }
+
+        return request.Header("Authorization") is { } authorization && authorization.StartsWith(Algorithm + " ", StringComparison.Ordinal)
+            ? CheckAuthorizationHeader(request, cloud, authorization, now)
+            : null;
     }
 
     /// <summary>
     /// The secret of the access key a SigV4 credential (<c>AKID/date/region/service/aws4_request</c>)
-    /// names, and the credential's parts; null when the credential is malformed or the cloud doesn't
-    /// know the key.
+    /// names, the credential's parts, and what its caller may do if the cloud issued the key; null when the
+    /// credential is malformed or the cloud doesn't know the key. Refuses an issued key that no longer works.
     /// </summary>
-    public static (string Secret, string AccessKey, string Date, string Region, string Service)? KnownCredential(InMemoryAwsCloud cloud, string? credential)
+    public static Credential? KnownCredential(InMemoryAwsCloud cloud, string? credential, string? securityToken, IPAddress sourceIp)
     {
-        var parts = credential?.Split('/');
-        if (parts is not { Length: 5 } || parts[4] != "aws4_request"
-            || cloud.SecretAccessKeys is not { } secrets || !secrets.TryGetValue(parts[0], out var secret))
+        if (credential?.Split('/') is not { Length: 5 } parts || parts[4] != "aws4_request")
         {
             return null;
         }
 
-        return (secret, parts[0], parts[1], parts[2], parts[3]);
+        try
+        {
+            if (cloud.HasIssuedCredentials && AwsCallerResolver.Identify(cloud, parts[0], securityToken, parts[2], sourceIp) is { } issued)
+            {
+                return new Credential(issued.Secret, parts[0], parts[1], parts[2], parts[3], new CallerAccess(cloud, issued.Caller));
+            }
+        }
+        catch (AwsCredentialsException refused)
+        {
+            throw refused.Fault switch
+            {
+                AwsCredentialsFault.Expired => new S3Exception("ExpiredToken", "The provided token has expired.", HttpStatusCode.BadRequest),
+                AwsCredentialsFault.InvalidToken =>
+                    new S3Exception("InvalidToken", "The provided token is malformed or otherwise invalid.", HttpStatusCode.BadRequest),
+                _ => new S3Exception(
+                    "InvalidAccessKeyId",
+                    "The AWS Access Key Id you provided does not exist in our records.",
+                    HttpStatusCode.Forbidden,
+                    ("AWSAccessKeyId", parts[0])),
+            };
+        }
+
+        return cloud.SecretAccessKeys is { } secrets && secrets.TryGetValue(parts[0], out var secret)
+            ? new Credential(secret, parts[0], parts[1], parts[2], parts[3], Access: null)
+            : null;
+    }
+
+    /// <summary>A SigV4 credential whose secret the cloud knows, and what its caller may do (null for the root user).</summary>
+    public sealed record Credential(string Secret, string AccessKey, string Date, string Region, string Service, CallerAccess? Access);
+
+    /// <summary>
+    /// A signature missing one of its parts isn't checked, but credentials written so must not make the holder of
+    /// an issued key the root user.
+    /// </summary>
+    private static CallerAccess? Unreadable(Credential known) => known.Access is null ? null : throw S3Errors.AccessDenied();
+
+    /// <summary>What the caller of a request whose signature is right may do.</summary>
+    private static CallerAccess? Accepted(InMemoryAwsCloud cloud, Credential known)
+    {
+        if (known.Access is { } access)
+        {
+            AwsCallerResolver.NoteUse(cloud, access.Caller, known.AccessKey, known.Service);
+        }
+
+        return known.Access;
     }
 
     /// <summary>
@@ -145,21 +192,21 @@ internal static class S3RequestAuthentication
     /// A request signed in its <c>Authorization</c> header: its time must be within 15 minutes of the
     /// cloud's clock, its signature must match, and so must a hashed payload and each chunk signature.
     /// </summary>
-    private static void CheckAuthorizationHeader(S3WireRequest request, InMemoryAwsCloud cloud, string authorization, DateTime now)
+    private static CallerAccess? CheckAuthorizationHeader(S3WireRequest request, InMemoryAwsCloud cloud, string authorization, DateTime now)
     {
         var (credential, signedHeaders, signature) = SigV4.ParseAuthorization(authorization);
-        if (KnownCredential(cloud, credential) is not { } known || signedHeaders is null || signature is null)
+        if (KnownCredential(cloud, credential, request.Header("x-amz-security-token"), request.SourceIp) is not { } known)
         {
-            return;
+            return null;
         }
 
         var amzDate = request.Header("x-amz-date");
-        if (amzDate is null || !SigV4.TryParseAmzDate(amzDate, out var requestTime))
+        if (signedHeaders is null || signature is null || amzDate is null || !SigV4.TryParseAmzDate(amzDate, out var requestTime))
         {
-            return;
+            return Unreadable(known);
         }
 
-        if (Math.Abs((requestTime - now).TotalMilliseconds) > MaxAllowedSkewMilliseconds)
+        if (known.Access is null && Math.Abs((requestTime - now).TotalMilliseconds) > MaxAllowedSkewMilliseconds)
         {
             throw new S3Exception(
                 "RequestTimeTooSkewed",
@@ -193,13 +240,15 @@ internal static class S3RequestAuthentication
         {
             VerifyChunkSignatures(request, known.AccessKey, key, amzDate, scope, signature);
         }
+
+        return Accepted(cloud, known);
     }
 
     /// <summary>
     /// A presigned URL: its expiry may be at most a week; it must not have expired on the cloud's
     /// clock; and its signature must match.
     /// </summary>
-    private static void CheckPresigned(S3WireRequest request, InMemoryAwsCloud cloud, DateTime now)
+    private static CallerAccess? CheckPresigned(S3WireRequest request, InMemoryAwsCloud cloud, DateTime now)
     {
         var expiresText = request.Query("X-Amz-Expires");
         int? expires = int.TryParse(expiresText, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) ? seconds : null;
@@ -211,15 +260,19 @@ internal static class S3RequestAuthentication
                 HttpStatusCode.BadRequest);
         }
 
+        if (KnownCredential(cloud, request.Query("X-Amz-Credential"), request.Query("X-Amz-Security-Token"), request.SourceIp) is not { } known)
+        {
+            return null;
+        }
+
         if (request.Query("X-Amz-Algorithm") != Algorithm
-            || KnownCredential(cloud, request.Query("X-Amz-Credential")) is not { } known
             || request.Query("X-Amz-Date") is not { } amzDate
             || !SigV4.TryParseAmzDate(amzDate, out var signedAt)
             || request.Query("X-Amz-SignedHeaders") is not { } signedHeaders
             || request.Query("X-Amz-Signature") is not { } signature
             || expires is not { } lifetime)
         {
-            return;
+            return Unreadable(known);
         }
 
         var expiry = signedAt.AddSeconds(lifetime);
@@ -239,6 +292,7 @@ internal static class S3RequestAuthentication
         var payloadHash = request.Query("X-Amz-Content-Sha256") ?? "UNSIGNED-PAYLOAD";
         VerifySignature(request, known.AccessKey, key, amzDate, scope, signedHeaders, signature, payloadHash, presigned: true);
         RefuseUnsignedAmzHeaders(request, signedHeaders);
+        return Accepted(cloud, known);
     }
 
     /// <summary>

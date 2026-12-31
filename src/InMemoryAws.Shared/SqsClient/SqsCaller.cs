@@ -14,7 +14,8 @@ namespace InMemoryAws;
 /// with (none for an unsigned request) and the address it came from.
 /// </summary>
 /// <remarks>
-/// The library models no IAM. Every signed request acts for an account (the account root): the
+/// A request signed with an access key the cloud issued is its user's or session's, whose policies
+/// decide on it (<see cref="Iam.CallerAccess"/>). Any other signed request acts for an account (the account root): the
 /// account named by an access key that is a 12-digit account id, as the server uses them to pick
 /// an account, and otherwise the cloud's own account. An unsigned request, which is what
 /// <c>CreateSqsClient()</c> sends, is served as the queue's owner, as it always has been.

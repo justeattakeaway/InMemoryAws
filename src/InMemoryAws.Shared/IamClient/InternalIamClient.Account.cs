@@ -71,7 +71,7 @@ internal sealed partial class InternalIamClient
         RoleId = role.Id,
         Arn = role.Arn,
         CreateDate = role.CreateDate,
-        AssumeRolePolicyDocument = Encoded(role.TrustPolicy),
+        AssumeRolePolicyDocument = Encoded(_store.Principals.Shown(role.TrustPolicy)),
         InstanceProfileList = _store.InstanceProfiles.Values
             .Where(profile => profile.Role == IamStore.Key(role.Name))
             .Select(profile => Described(profile, withTags: false))

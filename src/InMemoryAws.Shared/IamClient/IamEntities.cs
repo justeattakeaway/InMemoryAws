@@ -31,6 +31,9 @@ internal abstract class IamIdentity
 /// <summary>An identity that signs requests: a user or a role, which can be tagged and bounded.</summary>
 internal abstract class IamPrincipal : IamIdentity
 {
+    /// <summary>When it was deleted, if it was.</summary>
+    public DateTime? Deleted { get; set; }
+
     public List<Tag> Tags { get; set; } = [];
 
     /// <summary>The managed policy that caps what the principal's own policies can allow.</summary>
@@ -54,8 +57,8 @@ internal sealed class IamRole : IamPrincipal
 {
     public override string Kind => "role";
 
-    /// <summary>Who may assume the role.</summary>
-    public required IamPolicyDocument TrustPolicy { get; set; }
+    /// <summary>Who may assume the role (see <see cref="IamPolicyPrincipals"/> for whom it names).</summary>
+    public required string TrustPolicy { get; set; }
 
     public string? Description { get; set; }
 

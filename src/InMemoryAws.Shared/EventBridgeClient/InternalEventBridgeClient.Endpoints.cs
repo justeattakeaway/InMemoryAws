@@ -17,6 +17,8 @@ internal sealed partial class InternalEventBridgeClient
     public CreateEndpointResponse CreateEndpoint(CreateEndpointRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("CreateEndpoint", EventsArn($"endpoint/{request.Name}"));
+        RequirePassRole(request.RoleArn);
         var violations = new List<string>();
         CheckPattern(violations, request.Name, "name", EndpointNamePattern, maxLength: 64);
         CheckDescription(violations, request.Description);
@@ -67,6 +69,7 @@ internal sealed partial class InternalEventBridgeClient
     public DescribeEndpointResponse DescribeEndpoint(DescribeEndpointRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DescribeEndpoint", EventsArn($"endpoint/{request.Name}"));
         var violations = new List<string>();
         CheckPattern(violations, request.Name, "name", EndpointNamePattern, maxLength: 64);
         ThrowIfViolations(violations);
@@ -94,6 +97,8 @@ internal sealed partial class InternalEventBridgeClient
     public UpdateEndpointResponse UpdateEndpoint(UpdateEndpointRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("UpdateEndpoint", EventsArn($"endpoint/{request.Name}"));
+        RequirePassRole(request.RoleArn);
         var violations = new List<string>();
         CheckPattern(violations, request.Name, "name", EndpointNamePattern, maxLength: 64);
         CheckDescription(violations, request.Description);
@@ -141,6 +146,7 @@ internal sealed partial class InternalEventBridgeClient
     public DeleteEndpointResponse DeleteEndpoint(DeleteEndpointRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DeleteEndpoint", EventsArn($"endpoint/{request.Name}"));
         var violations = new List<string>();
         CheckPattern(violations, request.Name, "name", EndpointNamePattern, maxLength: 64);
         ThrowIfViolations(violations);
@@ -153,6 +159,7 @@ internal sealed partial class InternalEventBridgeClient
     public ListEndpointsResponse ListEndpoints(ListEndpointsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListEndpoints", EventsArn("endpoint/*"));
         var violations = new List<string>();
         if (request.NamePrefix is not null)
         {

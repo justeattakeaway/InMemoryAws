@@ -80,7 +80,8 @@ internal sealed class IamCondition
         {
             "FORALLVALUES" => actual.All(Satisfies),
             "FORANYVALUE" => actual.Any(Satisfies),
-            _ => actual.Count == 1 ? Satisfies(actual[0]) : null,
+            // Without a set operator a multivalued key never matches, a negated operator included.
+            _ => !request.IsMultivalued(_key) && Satisfies(actual[0]),
         };
 
         bool Satisfies(string value) => expected.Exists(pattern => matches(pattern, value)) != negated;

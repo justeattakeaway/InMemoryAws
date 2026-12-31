@@ -43,6 +43,7 @@ internal sealed partial class InternalSnsClient
     public CreatePlatformApplicationResponse CreatePlatformApplication(CreatePlatformApplicationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("CreatePlatformApplication", AnyResource);
 
         if (string.IsNullOrEmpty(request.Name))
         {
@@ -80,6 +81,7 @@ internal sealed partial class InternalSnsClient
     public GetPlatformApplicationAttributesResponse GetPlatformApplicationAttributes(GetPlatformApplicationAttributesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("GetPlatformApplicationAttributes", request.PlatformApplicationArn ?? AnyResource);
 
         var application = GetPlatformApplication(request.PlatformApplicationArn);
         Dictionary<string, string> attributes;
@@ -97,6 +99,7 @@ internal sealed partial class InternalSnsClient
     public SetPlatformApplicationAttributesResponse SetPlatformApplicationAttributes(SetPlatformApplicationAttributesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("SetPlatformApplicationAttributes", request.PlatformApplicationArn ?? AnyResource);
 
         var application = GetPlatformApplication(request.PlatformApplicationArn);
         var requested = request.Attributes ?? [];
@@ -134,6 +137,7 @@ internal sealed partial class InternalSnsClient
     public DeletePlatformApplicationResponse DeletePlatformApplication(DeletePlatformApplicationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DeletePlatformApplication", request.PlatformApplicationArn ?? AnyResource);
 
         // Deleting an application that doesn't exist succeeds, as on AWS. Its endpoints go with it.
         SnsArn.Parse(request.PlatformApplicationArn, "PlatformApplicationArn");
@@ -146,6 +150,7 @@ internal sealed partial class InternalSnsClient
     public ListPlatformApplicationsResponse ListPlatformApplications(ListPlatformApplicationsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListPlatformApplications", AnyResource);
 
         var (arns, nextToken) = SnsPagination.Page(_resources.PlatformApplications.Keys, request.NextToken,
             invalidTokenMessage: "Invalid parameter: NextToken Reason: token is invalid or expired");
@@ -174,6 +179,7 @@ internal sealed partial class InternalSnsClient
     public CreatePlatformEndpointResponse CreatePlatformEndpoint(CreatePlatformEndpointRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("CreatePlatformEndpoint", request.PlatformApplicationArn ?? AnyResource);
 
         var application = GetPlatformApplication(request.PlatformApplicationArn);
         if (string.IsNullOrEmpty(request.Token))
@@ -234,6 +240,7 @@ internal sealed partial class InternalSnsClient
     public GetEndpointAttributesResponse GetEndpointAttributes(GetEndpointAttributesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("GetEndpointAttributes", request.EndpointArn ?? AnyResource);
 
         var endpoint = GetPlatformEndpoint(request.EndpointArn);
         Dictionary<string, string> attributes;
@@ -249,6 +256,7 @@ internal sealed partial class InternalSnsClient
     public SetEndpointAttributesResponse SetEndpointAttributes(SetEndpointAttributesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("SetEndpointAttributes", request.EndpointArn ?? AnyResource);
 
         var endpoint = GetPlatformEndpoint(request.EndpointArn);
         if (request.Attributes?.GetValueOrDefault("CustomUserData") is { } customUserData
@@ -275,6 +283,7 @@ internal sealed partial class InternalSnsClient
     public DeleteEndpointResponse DeleteEndpoint(DeleteEndpointRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DeleteEndpoint", request.EndpointArn ?? AnyResource);
 
         // Deleting an endpoint that doesn't exist succeeds, as on AWS.
         var parts = SnsArn.Parse(request.EndpointArn, "EndpointArn");
@@ -306,6 +315,7 @@ internal sealed partial class InternalSnsClient
     public ListEndpointsByPlatformApplicationResponse ListEndpointsByPlatformApplication(ListEndpointsByPlatformApplicationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListEndpointsByPlatformApplication", request.PlatformApplicationArn ?? AnyResource);
 
         var application = GetPlatformApplication(request.PlatformApplicationArn);
         List<Endpoint> endpoints;

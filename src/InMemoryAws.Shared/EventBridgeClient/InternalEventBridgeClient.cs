@@ -1,5 +1,7 @@
 #pragma warning disable CS8600, CS8601, CS8602, CS8604 // Nullable warnings - internal POCOs use nullable properties but values are set at runtime
 
+using InMemoryAws.Iam;
+
 namespace InMemoryAws;
 
 /// <summary>
@@ -31,6 +33,9 @@ internal sealed partial class InternalEventBridgeClient
         _cloud = cloud;
         _resources = cloud.Region(region);
     }
+
+    /// <summary>What the request's caller may do; <see langword="null"/> when it is the account's root user, or made no HTTP request.</summary>
+    internal CallerAccess? Access { get; init; }
 
     private EventBusResource ResolveBus(string? nameOrArn)
     {

@@ -49,6 +49,7 @@ internal static partial class EventBridgeWireProtocol
         Exception? failure = null;
         try
         {
+            client.Access?.Authenticate(json: true);
             var requestId = TryDispatch(operation, body, client, output);
             response = requestId is not null
                 ? new WireResponse(HttpStatusCode.OK, ContentType, requestId)

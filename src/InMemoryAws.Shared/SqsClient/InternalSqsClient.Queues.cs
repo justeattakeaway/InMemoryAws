@@ -16,6 +16,7 @@ internal sealed partial class InternalSqsClient
         var requestedAttributes = request.Attributes ?? [];
         SqsQueueValidation.ValidateAttributes(requestedAttributes, fifo, creating: true, current: new Dictionary<string, string>());
         SqsQueueValidation.ValidateRedriveAllowPolicyRegion(requestedAttributes, _region);
+        CheckPolicyPrincipals(requestedAttributes);
         if (request.Tags is { Count: > 0 })
         {
             SqsQueueValidation.ValidateTags(request.Tags);
@@ -24,6 +25,8 @@ internal sealed partial class InternalSqsClient
                 throw SqsQueueValidation.TooManyTags(request.QueueName!);
             }
         }
+
+        AuthorizeCreate(request);
 
         if (Queues.TryGetValue(request.QueueName!, out var existingQueue))
         {
@@ -86,6 +89,22 @@ internal sealed partial class InternalSqsClient
         };
 
         return response.SetCommonProperties();
+    }
+
+    /// <summary>Creating a queue with tags takes the permission to tag it too.</summary>
+    private void AuthorizeCreate(CreateQueueRequest request)
+    {
+        if (Access is null)
+        {
+            return;
+        }
+
+        var arn = QueueArn(request.QueueName!);
+        Require(SqsActionName.CreateQueue, arn, describe: context => context.SetRequestTags(request.Tags ?? []));
+        if (request.Tags is { Count: > 0 } tags)
+        {
+            Require(SqsActionName.TagQueue, arn, describe: context => context.SetRequestTags(tags));
+        }
     }
 
     /// <summary>
@@ -180,7 +199,17 @@ internal sealed partial class InternalSqsClient
         {
             throw new InternalQueueDoesNotExistException();
         }
-        Authorize(queue, SqsActionName.GetQueueUrl);
+
+        try
+        {
+            Authorize(queue, SqsActionName.GetQueueUrl);
+        }
+        catch (AwsServiceException) when (Access is not null)
+        {
+            // SQS doesn't tell a caller that may not look the name up whether there is such a queue.
+            throw new InternalQueueDoesNotExistException("The specified queue does not exist or you do not have access to it.");
+        }
+
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.GetQueueUrl, queue.Arn);
         return new GetQueueUrlResponse { QueueUrl = queue.Url }.SetCommonProperties();
     }
@@ -195,6 +224,7 @@ internal sealed partial class InternalSqsClient
                 "Value for parameter MaxResults is invalid. Reason: MaxResults must be an integer between 1 and 1000.");
         }
 
+        Require(SqsActionName.ListQueues, QueueArn());
         var prefix = request.QueueNamePrefix ?? string.Empty;
         if (request.NextToken is { Length: > 0 } requestToken)
         {
