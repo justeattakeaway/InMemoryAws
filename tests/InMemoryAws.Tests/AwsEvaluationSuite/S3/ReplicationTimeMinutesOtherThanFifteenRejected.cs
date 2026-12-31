@@ -25,7 +25,7 @@ public sealed class ReplicationTimeMinutesOtherThanFifteenRejected
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);
         var s3 = ctx.S3;
         // The role outlives both buckets: the source's replication configuration names it. The check
-        // creates it (and its inline policy) only to name it here; the cloud models no IAM.
+        // creates it (and its inline policy) only to name it here; S3 never assumes it in this check.
         var role = ctx.RoleArn(FidelityContext.UniqueName("sim2real-rtc-role-"));
         var source = await VersionedBucket(ctx, s3, "sim2real-rtc-src-");
         var destination = await VersionedBucket(ctx, s3, "sim2real-rtc-dst-");

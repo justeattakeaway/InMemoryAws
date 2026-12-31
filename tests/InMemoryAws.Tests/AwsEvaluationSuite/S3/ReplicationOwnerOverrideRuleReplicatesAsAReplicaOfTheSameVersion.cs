@@ -33,11 +33,9 @@ public sealed class ReplicationOwnerOverrideRuleReplicatesAsAReplicaOfTheSameVer
         // sts:GetCallerIdentity only gives the partition: the caller is the account's root user.
         var partition = ctx.CallerArn.Split(':')[1];
 
-        // The check creates an IAM role (and its inline policy) only to name it here; the cloud models no IAM.
-        var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-s3-aco-"));
-
         var source = await MakeBucket(ctx, s3, "sim2real-behav-aco-src-");
         var target = await MakeBucket(ctx, s3, "sim2real-behav-aco-dst-");
+        var roleArn = await S3Fidelity.ReplicationRole(ctx, FidelityContext.UniqueName("sim2real-behav-s3-aco-"), source, [target], writes: ["s3:ReplicateObject", "s3:ReplicateDelete", "s3:ReplicateTags", "s3:ObjectOwnerOverrideToBucketOwner"]);
         var dstArn = $"arn:{partition}:s3:::{target}";
 
         await S3Fidelity.PutReplication(s3, source, roleArn, new ReplicationRule

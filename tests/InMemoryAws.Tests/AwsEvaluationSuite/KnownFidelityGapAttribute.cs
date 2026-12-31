@@ -13,20 +13,6 @@ public enum FidelityGap
     Other,
 
     /// <summary>
-    /// A queue or topic whose policy grants EventBridge nothing still receives EventBridge's
-    /// deliveries, kept deliberately as for SNS: most test setups add no policy. A policy that
-    /// denies EventBridge, or admits it only for other rules, is enforced.
-    /// </summary>
-    EventBridgeUngrantedTargets,
-
-    /// <summary>
-    /// A queue whose policy grants SNS nothing (or that has no policy at all) still receives SNS's
-    /// deliveries, kept deliberately: most test setups add no policy. A policy that denies SNS, or
-    /// admits it only for other topics, is enforced.
-    /// </summary>
-    SnsUngrantedQueues,
-
-    /// <summary>
     /// <c>aws:SecureTransport</c> is always true, so a policy denying plain HTTP refuses nothing: the
     /// library stands in for the services' HTTPS endpoints even when its server listens on plain HTTP,
     /// and a deny-unless-TLS guardrail (CDK's <c>enforceSSL</c>) must not lock its clients out.

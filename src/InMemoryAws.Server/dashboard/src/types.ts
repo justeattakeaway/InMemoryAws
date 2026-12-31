@@ -8,6 +8,21 @@ export interface CloudState {
   subscriptions: SubscriptionInfo[];
   moveTasks: MoveTaskInfo[];
   recentOperations: OperationInfo[] | null;
+  iamEnforcement: "Audit" | "Strict";
+  iamAudit: IamAuditEntry[];
+  iamAuditCount: number;
+  iamAuditDropped: number;
+}
+
+/** Something IAM refused, or would if it were enforced. */
+export interface IamAuditEntry {
+  principal: string;
+  action?: string;
+  resource?: string;
+  reason: string;
+  count: number;
+  firstSeen: string;
+  lastSeen: string;
 }
 
 export interface MoveTaskInfo {
@@ -64,7 +79,11 @@ export interface MessageInfo {
 export interface OperationInfo {
   service: string;
   action: string;
-  resourceArn: string | null;
+  resourceArn?: string;
   timestamp: string;
   success: boolean;
+  errorCode?: string;
+  principal?: string;
+  authorization: "Allowed" | "WouldBeRefused" | "Refused";
+  authorizationReason?: string;
 }

@@ -26,7 +26,7 @@ public sealed class ReplicationRuleWithBothPrefixAndFilterRejected
         var s3 = ctx.S3;
         var source = await VersionedBucket(ctx, "sim2real-mixsrc-");
         var dest = await VersionedBucket(ctx, "sim2real-mixdst-");
-        // The check creates an IAM role S3 can assume only to name it here; the cloud models no IAM.
+        // The check creates an IAM role S3 can assume only to name it here; S3 never assumes it in this check.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-mixrep-"));
         var targetArn = $"arn:aws:s3:::{dest}";
 

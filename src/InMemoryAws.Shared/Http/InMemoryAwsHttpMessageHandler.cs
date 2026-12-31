@@ -2,6 +2,7 @@
 using System.Buffers;
 using System.Net;
 using System.Text;
+using InMemoryAws.Iam;
 #if NETSTANDARD2_0
 using InMemoryAws.Http.Internal;
 #endif
@@ -34,6 +35,7 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
         _cloud = cloud;
         _serviceType = serviceType is AwsServiceType.Sqs or AwsServiceType.Sns or AwsServiceType.EventBridge
             or AwsServiceType.DynamoDb or AwsServiceType.DynamoDbStreams or AwsServiceType.S3
+            or AwsServiceType.Iam or AwsServiceType.Sts
             ? serviceType
             : throw new NotSupportedException($"Service type {serviceType} is not supported.");
     }
@@ -64,6 +66,11 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
             return SendSnsAsync(request, cancellationToken);
         }
 
+        if (_serviceType is AwsServiceType.Iam or AwsServiceType.Sts)
+        {
+            return SendIamOrStsAsync(request, cancellationToken);
+        }
+
         return SendEventBridgeAsync(request, cancellationToken);
     }
 
@@ -83,7 +90,7 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
     {
         using var body = await PooledRequestBody.ReadAsync(request.Content, cancellationToken).ConfigureAwait(false);
         using var output = PooledArrayBufferWriter.Rent();
-        var client = new InternalEventBridgeClient(_cloud, AwsRequestRegion.FromRequest(request));
+        var client = new InternalEventBridgeClient(_cloud, AwsRequestRegion.FromRequest(request)) { Access = CallerAccess.Of(_cloud, request, body.Memory) };
         var wire = EventBridgeWireProtocol.Handle(
             EventBridgeWireProtocol.OperationFromTarget(TargetOf(request)), body.Memory, client, output.Writer, cancellationToken);
         return ToHttpResponse(wire, output.Writer);
@@ -129,10 +136,30 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
         using var output = PooledArrayBufferWriter.Rent();
         var client = new InternalSnsClient(_cloud, AwsRequestRegion.FromRequest(request))
         {
+            Access = CallerAccess.Of(_cloud, request, body.Memory),
             TraceHeader = request.Headers.TryGetValues(SnsTracing.HeaderName, out var trace) ? trace.FirstOrDefault() : null,
         };
         var wire = SnsWireProtocol.Handle(parameters, client, output.Writer, cancellationToken);
         return ToHttpResponse(wire, output.Writer);
+    }
+
+    /// <summary>
+    /// Serves an IAM request through <see cref="IamWireProtocol"/>, or an STS one through
+    /// <see cref="StsWireProtocol"/>. A GET, such as a presigned <c>GetCallerIdentity</c>, has its
+    /// parameters in the URL.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendIamOrStsAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        using var body = await PooledRequestBody.ReadAsync(request.Content, cancellationToken).ConfigureAwait(false);
+        var signed = AwsSignedRequest.From(request, body.Memory);
+        var parameters = QueryStringParser.Parse(body.Memory.Length > 0 ? body.Memory.Span : Encoding.UTF8.GetBytes(signed.Query));
+        using var output = PooledArrayBufferWriter.Rent();
+        var wire = _serviceType == AwsServiceType.Iam
+            ? IamWireProtocol.Handle(parameters, signed, _cloud, output.Writer, cancellationToken)
+            : StsWireProtocol.Handle(parameters, signed, _cloud, output.Writer, cancellationToken);
+        var response = ToHttpResponse(wire, output.Writer);
+        response.Headers.Date = _cloud.TimeProvider.GetUtcNow();
+        return response;
     }
 
     private static readonly System.Net.Http.Headers.MediaTypeHeaderValue SqsJsonContentType = new(SqsWireProtocol.JsonContentType);
@@ -219,7 +246,11 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
         {
             // A GET carries its Query parameters in the URL rather than the body.
             var parameters = QueryStringParser.Parse(body.Memory.Length > 0 ? body.Memory.Span : Encoding.UTF8.GetBytes(query.TrimStart('?')));
-            var client = new InternalSqsClient(_cloud, AwsRequestRegion.FromRequest(request)) { Caller = SqsCaller.FromRequest(request) };
+            var client = new InternalSqsClient(_cloud, AwsRequestRegion.FromRequest(request))
+            {
+                Caller = SqsCaller.FromRequest(request),
+                Access = CallerAccess.Of(_cloud, request, body.Memory),
+            };
             return await SendSqsQueryAsync(parameters, client, cancellationToken).ConfigureAwait(false);
         }
 
@@ -235,7 +266,11 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
         }
 
         using var output = PooledArrayBufferWriter.Rent();
-        var jsonClient = new InternalSqsClient(_cloud, AwsRequestRegion.FromRequest(request)) { Caller = SqsCaller.FromRequest(request) };
+        var jsonClient = new InternalSqsClient(_cloud, AwsRequestRegion.FromRequest(request))
+            {
+                Caller = SqsCaller.FromRequest(request),
+                Access = CallerAccess.Of(_cloud, request, body.Memory),
+            };
         var wire = await SqsWireProtocol.HandleJsonAsync(operationName, body.Memory, jsonClient, output.Writer, cancellationToken).ConfigureAwait(false);
         return ToHttpResponse(wire, output.Writer);
     }
@@ -279,6 +314,7 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
                 _cloud,
                 AwsRequestRegion.FromParts(authorization, query, uri is { IsAbsoluteUri: true } ? uri.Host : null),
                 AwsRequestRegion.GetSingleOrJoinedHeader(request, "Accept-Encoding"),
+                CallerAccess.Of(_cloud, request, body),
                 output.Writer,
                 cancellationToken);
         return ToHttpResponse(wire, output.Writer);

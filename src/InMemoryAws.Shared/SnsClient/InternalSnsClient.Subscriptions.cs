@@ -155,7 +155,6 @@ internal sealed partial class InternalSnsClient
             }
         });
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.Subscribe, request.TopicArn);
         return new SubscribeResponse
         {
             // AWS only hands back the ARN of an unconfirmed subscription when asked to.
@@ -175,6 +174,7 @@ internal sealed partial class InternalSnsClient
         // confirmation can't be unsubscribed (DeleteTopic removes it).
         if (_resources.Subscriptions.TryGetValue(request.SubscriptionArn, out var subscription))
         {
+            Authorize(subscription.Topic, SnsActionName.Unsubscribe);
             if (subscription.PendingConfirmation)
             {
                 throw new InternalInvalidParameterException(
@@ -184,7 +184,6 @@ internal sealed partial class InternalSnsClient
             subscription.Topic.Unsubscribe(subscription);
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.Unsubscribe, request.SubscriptionArn);
         return new UnsubscribeResponse().SetCommonProperties();
     }
 
@@ -193,6 +192,7 @@ internal sealed partial class InternalSnsClient
         ArgumentNullException.ThrowIfNull(request);
 
         var subscription = GetSubscriptionByArn(request.SubscriptionArn);
+        Authorize(subscription.Topic, SnsActionName.GetSubscriptionAttributes);
 
         var attributes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -232,7 +232,6 @@ internal sealed partial class InternalSnsClient
             attributes[SnsSubscriptionAttributes.ReplayStatus] = subscription.ReplayStatus;
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.GetSubscriptionAttributes, subscription.SubscriptionArn);
         return new GetSubscriptionAttributesResponse
         {
             Attributes = attributes
@@ -244,6 +243,7 @@ internal sealed partial class InternalSnsClient
         ArgumentNullException.ThrowIfNull(request);
 
         var subscription = GetSubscriptionByArn(request.SubscriptionArn);
+        Authorize(subscription.Topic, SnsActionName.SetSubscriptionAttributes);
         if (request.AttributeName is null || !SettableSubscriptionAttributes.Contains(request.AttributeName))
         {
             throw new InternalInvalidParameterException("Invalid parameter: AttributeName");
@@ -253,17 +253,16 @@ internal sealed partial class InternalSnsClient
         subscription.Topic.UpdateSubscription(subscription, s =>
             ApplySubscriptionAttribute(s.Topic, s, request.AttributeName, request.AttributeValue, atSubscribe: false));
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.SetSubscriptionAttributes, subscription.SubscriptionArn);
         return new SetSubscriptionAttributesResponse().SetCommonProperties();
     }
 
     public ListSubscriptionsResponse ListSubscriptions(ListSubscriptionsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require(SnsActionName.ListSubscriptions, AnyResource);
 
         var (items, nextToken) = ListSubscriptionPage(_resources.Subscriptions.Values, request.NextToken);
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.ListSubscriptions);
         return new ListSubscriptionsResponse
         {
             Subscriptions = items,
@@ -281,7 +280,6 @@ internal sealed partial class InternalSnsClient
             topic.Subscriptions,
             request.NextToken);
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.ListSubscriptionsByTopic, request.TopicArn);
         return new ListSubscriptionsByTopicResponse
         {
             Subscriptions = items,
@@ -292,6 +290,11 @@ internal sealed partial class InternalSnsClient
     public ConfirmSubscriptionResponse ConfirmSubscription(ConfirmSubscriptionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+
+        if (Access is not null && request.TopicArn is { Length: > 0 } topicArn)
+        {
+            Require(SnsActionName.ConfirmSubscription, topicArn, _cloud.TryGetTopicByArn(topicArn, out var confirmed) ? confirmed : null);
+        }
 
         // A token is only good for the topic it was issued for: any other TopicArn, well formed or
         // not, refuses the token rather than the ARN.
@@ -304,7 +307,6 @@ internal sealed partial class InternalSnsClient
             throw new InternalInvalidParameterException("Invalid parameter: Token");
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.ConfirmSubscription, subscription.SubscriptionArn);
         return new ConfirmSubscriptionResponse
         {
             SubscriptionArn = subscription.SubscriptionArn

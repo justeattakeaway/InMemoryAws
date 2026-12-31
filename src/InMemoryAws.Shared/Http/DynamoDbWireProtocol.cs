@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using InMemoryAws.DynamoDb;
 using InMemoryAws.Http.Handlers;
+using InMemoryAws.Iam;
 #if NETSTANDARD2_0
 using InMemoryAws.Http.Internal;
 #endif
@@ -53,7 +54,7 @@ internal static class DynamoDbWireProtocol
     /// <remarks>
     /// DynamoDB and DynamoDB Streams share this one protocol, and the target names which of the two
     /// a request is for, so this builds the client itself. <paramref name="acceptEncoding"/> is the
-    /// request's <c>Accept-Encoding</c> header.
+    /// request's <c>Accept-Encoding</c> header, and <paramref name="access"/> what its caller may do.
     /// </remarks>
     public static WireResponse Handle(
         string? target,
@@ -61,6 +62,7 @@ internal static class DynamoDbWireProtocol
         InMemoryAwsCloud cloud,
         string? region,
         string? acceptEncoding,
+        CallerAccess? access,
         ArrayBufferWriter<byte> output,
         CancellationToken cancellationToken)
     {
@@ -81,6 +83,7 @@ internal static class DynamoDbWireProtocol
                 throw new InternalUnknownOperationException();
             }
 
+            access?.Authenticate(json: true);
             var reader = new Utf8JsonReader(body.Length == 0 ? "{}"u8 : body.Span, ReaderOptions);
             try
             {
@@ -101,12 +104,12 @@ internal static class DynamoDbWireProtocol
                     if (isStreams)
                     {
                         DynamoDbStreamsOperationDispatcher.Dispatch(
-                            operation, ref reader, new InternalDynamoDbStreamsClient(cloud, region), pooledWriter.Writer);
+                            operation, ref reader, new InternalDynamoDbStreamsClient(cloud, region) { Access = access }, pooledWriter.Writer);
                     }
                     else
                     {
                         DynamoDbOperationDispatcher.Dispatch(
-                            operation, ref reader, new InternalDynamoDbClient(cloud, region), pooledWriter.Writer);
+                            operation, ref reader, new InternalDynamoDbClient(cloud, region) { Access = access }, pooledWriter.Writer);
                     }
 
                     if (reader.Read())
@@ -158,6 +161,11 @@ internal static class DynamoDbWireProtocol
         {
             failure = ex;
             response = Error(output, "InternalServerError", ex.Message, HttpStatusCode.InternalServerError, null, gzip);
+        }
+
+        if (isOperation)
+        {
+            access?.Call?.Complete(AwsServiceName.DynamoDb, operation, failure);
         }
 
 #if NET

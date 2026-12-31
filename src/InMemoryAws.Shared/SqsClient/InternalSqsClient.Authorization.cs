@@ -1,4 +1,5 @@
 using System.Net;
+using InMemoryAws.Iam;
 
 namespace InMemoryAws;
 
@@ -12,6 +13,9 @@ internal sealed partial class InternalSqsClient
     /// client, which is never subject to a queue's policy.
     /// </summary>
     internal SqsCaller? Caller { get; init; }
+
+    /// <summary>What the request's caller may do; <see langword="null"/> when it is the account's root user (unless the cloud tracks usage), or made no HTTP request.</summary>
+    internal CallerAccess? Access { get; init; }
 
     /// <summary>
     /// Refuses the request when the queue's policy explicitly denies <paramref name="action"/> to
@@ -28,9 +32,21 @@ internal sealed partial class InternalSqsClient
     /// the request meets that grant's conditions: such a request is the anonymous access the grant
     /// exists for. Anonymous callers cannot use a KMS key, so SQS refuses them on an SSE-KMS queue.
     /// </para>
+    /// <para>
+    /// A caller the cloud's IAM knows is held to its own policies as well (<see cref="Require"/>).
+    /// </para>
     /// </remarks>
-    private void Authorize(SqsQueueResource queue, string action)
+    private void Authorize(SqsQueueResource queue, string action, Action<IamRequestContext>? describe = null)
     {
+        if (Access is not null)
+        {
+            Require(action, queue.Arn, queue, describe);
+            if (!Access.IsRoot)
+            {
+                return;
+            }
+        }
+
         if (Caller is null
             || ResourcePolicy.Parse(ResourcePolicyKind.Queue, queue.Attributes?.GetValueOrDefault(InternalQueueAttributeName.Policy)) is not { } policy)
         {
@@ -63,6 +79,41 @@ internal sealed partial class InternalSqsClient
                 "Access to the resource The specified queue does not exist or you do not have access to it. is denied.");
         }
     }
+
+    /// <summary>
+    /// Refuses the request unless the policies of a caller the cloud's IAM knows, and that of the
+    /// <paramref name="queue"/> it acts on, if any, let it do <paramref name="action"/>.
+    /// </summary>
+    private void Require(string action, string resource, SqsQueueResource? queue = null, Action<IamRequestContext>? describe = null)
+    {
+        if (Access is not { } access)
+        {
+            return;
+        }
+
+#pragma warning disable CA1308 // SQS names the action in lower case.
+        var name = "sqs:" + action.ToLowerInvariant();
+#pragma warning restore CA1308
+        var refusal = access.Refusal("sqs:" + action, resource, queue?.Attributes?.GetValueOrDefault(InternalQueueAttributeName.Policy), context =>
+        {
+            if (queue is not null)
+            {
+                lock (queue.TagsLock)
+                {
+                    context.SetResourceTags(queue.Tags ?? []);
+                }
+            }
+
+            describe?.Invoke(context);
+        }, name);
+        if (refusal is not null)
+        {
+            throw AccessDenied(access.Denied(name, resource, refusal));
+        }
+    }
+
+    /// <summary>The ARN of a queue of this region, or with no <paramref name="name"/> the resource of ListQueues.</summary>
+    private string QueueArn(string name = "") => $"arn:aws:sqs:{_region}:{_cloud.CurrentAccountId}:{name}";
 
     private static AwsServiceException AccessDenied(string message) => new(message)
     {

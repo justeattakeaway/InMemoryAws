@@ -27,7 +27,7 @@ public sealed class ReplicationTimeOfSixteenMinutesRejected
 
         var src = await VersionedBucket(ctx, s3, "sim2real-rt16-src-");
         var dst = await VersionedBucket(ctx, s3, "sim2real-rt16-dst-");
-        // The check creates an IAM role (and its inline policy) only to name it here; the cloud models no IAM.
+        // The check creates an IAM role (and its inline policy) only to name it here; S3 never assumes it in this check.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-rt16-role-"));
 
         Task Put(int minutes) => S3Fidelity.PutReplication(s3, src, roleArn, Rule(dst, minutes));

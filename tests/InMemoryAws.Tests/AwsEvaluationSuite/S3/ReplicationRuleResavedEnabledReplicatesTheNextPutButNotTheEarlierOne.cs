@@ -26,10 +26,9 @@ public sealed class ReplicationRuleResavedEnabledReplicatesTheNextPutButNotTheEa
     {
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);
         var s3 = ctx.S3;
-        // The check creates an IAM role S3 can assume only to name it here; the cloud models no IAM.
-        var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-rpl-role-"));
         var dest = await VersionedBucket(ctx, "sim2real-rpl-dst-");
         var source = await VersionedBucket(ctx, "sim2real-rpl-src-");
+        var roleArn = await S3Fidelity.ReplicationRole(ctx, FidelityContext.UniqueName("sim2real-rpl-role-"), source, [dest]);
 
         await S3Fidelity.PutReplication(s3, source, roleArn, Rule(dest, ReplicationRuleStatus.Disabled));
         var saved = await StoredStatuses(s3, source);

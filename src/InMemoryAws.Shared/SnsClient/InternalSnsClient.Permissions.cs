@@ -47,17 +47,16 @@ internal sealed partial class InternalSnsClient
                 actions.Add((JsonNode?)$"SNS:{action}");
             }
 
-            topic.Attributes[SnsTopicAttributes.Policy] = policy.WithStatement(new JsonObject
+            EditPolicy(topic, policy.WithStatement(new JsonObject
             {
                 ["Sid"] = request.Label,
                 ["Effect"] = "Allow",
                 ["Principal"] = new JsonObject { ["AWS"] = principals },
                 ["Action"] = actions,
                 ["Resource"] = topic.Arn
-            }).ToJson();
+            }));
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.AddPermission, topic.Arn);
         return new AddPermissionResponse().SetCommonProperties();
     }
 
@@ -92,11 +91,10 @@ internal sealed partial class InternalSnsClient
             if (ResourcePolicy.Parse(ResourcePolicyKind.Topic, topic.Attributes.GetValueOrDefault(SnsTopicAttributes.Policy)) is { } policy
                 && policy.HasStatement(request.Label))
             {
-                topic.Attributes[SnsTopicAttributes.Policy] = policy.WithoutStatement(request.Label).ToJson();
+                EditPolicy(topic, policy.WithoutStatement(request.Label));
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.RemovePermission, topic.Arn);
         return new RemovePermissionResponse().SetCommonProperties();
     }
 
@@ -105,13 +103,13 @@ internal sealed partial class InternalSnsClient
         ArgumentNullException.ThrowIfNull(request);
 
         var topic = GetTaggableTopic(request.ResourceArn);
+        Authorize(topic, SnsActionName.ListTagsForResource);
         List<Tag> tags;
         lock (topic.SubscriptionGate)
         {
             tags = topic.Tags.Select(t => new Tag { Key = t.Key, Value = t.Value }).ToList();
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.ListTagsForResource, request.ResourceArn);
         return new ListTagsForResourceResponse
         {
             Tags = tags
@@ -123,6 +121,7 @@ internal sealed partial class InternalSnsClient
         ArgumentNullException.ThrowIfNull(request);
 
         var topic = GetTaggableTopic(request.ResourceArn);
+        Authorize(topic, SnsActionName.TagResource, describe: Tagging(request.Tags));
         SnsTagValidation.ValidateTags(request.Tags, "tags");
 
         lock (topic.SubscriptionGate)
@@ -135,7 +134,6 @@ internal sealed partial class InternalSnsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.TagResource, request.ResourceArn);
         return new TagResourceResponse().SetCommonProperties();
     }
 
@@ -144,6 +142,7 @@ internal sealed partial class InternalSnsClient
         ArgumentNullException.ThrowIfNull(request);
 
         var topic = GetTaggableTopic(request.ResourceArn);
+        Authorize(topic, SnsActionName.UntagResource, describe: context => context.Set("aws:TagKeys", request.TagKeys ?? []));
         lock (topic.SubscriptionGate)
         {
             foreach (var tagKey in request.TagKeys ?? [])
@@ -152,8 +151,16 @@ internal sealed partial class InternalSnsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.UntagResource, request.ResourceArn);
         return new UntagResourceResponse().SetCommonProperties();
+    }
+
+    /// <summary>Stores a policy a permission was added to or removed from, whose principals stay whom they were.</summary>
+    private void EditPolicy(SnsTopicResource topic, ResourcePolicy edited)
+    {
+        var previous = topic.Attributes.GetValueOrDefault(SnsTopicAttributes.Policy);
+        var stored = edited.ToJson();
+        topic.Attributes[SnsTopicAttributes.Policy] = stored;
+        _cloud.Iam.Principals.Rebind(previous, stored);
     }
 
     /// <summary>The topic a tag request names, or SNS's <c>ResourceNotFound</c>.</summary>

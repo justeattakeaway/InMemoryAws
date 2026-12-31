@@ -29,8 +29,8 @@ internal sealed partial class InternalDynamoDbClient
                 throw refusal;
             }
 
+            RequireStatement(statement, request.ReturnConsumedCapacity);
             var table = ActiveTable(statement.Table);
-            Record("PartiQL" + StatementVerb(statement), table.Arn);
             if (statement is PartiQLSelect select)
             {
                 return Select(table, select, request);
@@ -646,6 +646,16 @@ internal sealed partial class InternalDynamoDbClient
                     continue;
                 }
 
+                try
+                {
+                    RequireStatement(statement, request.ReturnConsumedCapacity);
+                }
+                catch (DynamoDbException refusal) when (refusal.ErrorCode == "AccessDeniedException")
+                {
+                    responses.Add(new BatchStatementResponse { Error = new BatchStatementError { Code = "AccessDenied", Message = refusal.Message } });
+                    continue;
+                }
+
                 if (FindTable(statement.Table) is not { Status: not "CREATING" } table)
                 {
                     responses.Add(new BatchStatementResponse { Error = new BatchStatementError { Code = "ResourceNotFound", Message = DynamoDbErrors.RequestedResourceNotFound } });
@@ -727,8 +737,6 @@ internal sealed partial class InternalDynamoDbClient
                         AddVectorWriteBytes(vectorBytes, table, write.Before, write.After);
                         responses.Add(new BatchStatementResponse { TableName = table.Name, Item = write.Returned });
                     }
-
-                    Record("BatchExecuteStatement", table.Arn);
                 }
                 catch (DynamoDbException ex) when (ex.ErrorCode == "ValidationException")
                 {
@@ -787,6 +795,11 @@ internal sealed partial class InternalDynamoDbClient
         var reads = statements.Count > 0 && statements[0].Statement.IsRead;
         lock (Store.Gate)
         {
+            foreach (var (_, statement) in statements)
+            {
+                RequireStatement(statement, request.ReturnConsumedCapacity, "ExecuteTransaction");
+            }
+
             var now = _cloud.TimeProvider.GetUtcNow();
             string? fingerprint = null;
             if (request.ClientRequestToken is { } token)
@@ -870,7 +883,6 @@ internal sealed partial class InternalDynamoDbClient
                     var matched = item is not null && (select.Where is null || select.Where.Evaluate(item));
                     responses.Add(new ItemResponse { Item = matched ? (select.Projection is null ? item : ProjectStatement(item!, select.Projection)) : null });
                     readUnits[table] = (readUnits.TryGetValue(table, out var running) ? running : 0) + ReadUnits(table.BilledSize(item), consistent: true, transactional: true);
-                    Record("ExecuteTransaction", table.Arn);
                 }
 
                 var readCapacity = readUnits.Select(u => Consumed(request.ReturnConsumedCapacity, u.Key, u.Value, write: false, transactional: true)).Where(c => c is not null).Select(c => c!).ToList();
@@ -911,7 +923,6 @@ internal sealed partial class InternalDynamoDbClient
                     AddIndexWriteUnits(indexUnits, write.Table, write.Before, write.After);
                     AddVectorWriteBytes(vectorBytes, write.Table, write.Before, write.After);
                 }
-                Record("ExecuteTransaction", write.Table.Arn);
             }
 
             if (request.ClientRequestToken is { } requestToken)

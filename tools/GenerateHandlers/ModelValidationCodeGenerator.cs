@@ -24,11 +24,21 @@ internal sealed class ModelValidationCodeGenerator
     private readonly SortedSet<string> _structures = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _patternFields = new(StringComparer.Ordinal);
     private readonly IReadOnlySet<string> _uncheckedPatterns;
+
+    /// <summary>Shapes of text whose longest length the service checks in a way of its own.</summary>
+    public IReadOnlySet<string> UncheckedMaxima { get; init; } = new HashSet<string>();
+
+    /// <summary>Whether <c>\w</c> and <c>\d</c> match ASCII alone, as they do in the Java AWS checks patterns with.</summary>
+    public bool AsciiClasses { get; init; }
+
     private readonly IReadOnlyDictionary<string, string[]> _enumOrder;
     private int _lambda;
 
     /// <summary>The operations whose input is validated, by name, with their input shape.</summary>
     public IReadOnlyDictionary<string, string> ValidatedOperations { get; }
+
+    /// <summary>The class whose <c>Missing</c> and <c>Clause</c> word a broken constraint.</summary>
+    public string ClausesClass { get; init; } = "AwsValidation";
 
     /// <param name="serviceChecked">
     /// Operations the service validates in its own way (EventBridge's PutEvents fails an entry in
@@ -98,7 +108,7 @@ internal sealed class ModelValidationCodeGenerator
 
     private string TypeOf(string name) => Shape(name).GetProperty("type").GetString()!;
 
-    private string ClassName(string shapeName) => _classNames.TryGetValue(shapeName, out var name) ? name : shapeName;
+    private string ClassName(string shapeName) => _classNames.TryGetValue(shapeName, out var name) ? name : PascalCase(shapeName);
 
     private static IEnumerable<(string Name, string Shape)> Members(JsonElement structure) =>
         structure.TryGetProperty("members", out var members)
@@ -175,7 +185,7 @@ internal sealed class ModelValidationCodeGenerator
             // Compiled on first use, each on its own; anchored with \z, as AWS matches the whole value.
             var backing = "_" + char.ToLowerInvariant(field[0]) + field[1..];
             code.AppendLine($"    private static System.Text.RegularExpressions.Regex? {backing};");
-            code.AppendLine($"    private static System.Text.RegularExpressions.Regex {field} => {backing} ??= new({ShapeJsonCodeGenerator.Literal("^(?:" + ShapeJsonCodeGenerator.DotNetPattern(pattern) + @")\z")}, System.Text.RegularExpressions.RegexOptions.CultureInvariant);");
+            code.AppendLine($"    private static System.Text.RegularExpressions.Regex {field} => {backing} ??= new({ShapeJsonCodeGenerator.Literal("^(?:" + (AsciiClasses ? Ascii(ShapeJsonCodeGenerator.DotNetPattern(pattern)) : ShapeJsonCodeGenerator.DotNetPattern(pattern)) + @")\z")}, System.Text.RegularExpressions.RegexOptions.CultureInvariant);");
         }
 
         code.AppendLine("}");
@@ -207,7 +217,7 @@ internal sealed class ModelValidationCodeGenerator
             {
                 code.AppendLine($"            if ({property} is null)");
                 code.AppendLine("            {");
-                code.AppendLine("                violations.Add(AwsValidation.Missing(memberPath));");
+                code.AppendLine($"                violations.Add({ClausesClass}.Missing(memberPath));");
                 code.AppendLine("            }");
             }
 
@@ -247,26 +257,26 @@ internal sealed class ModelValidationCodeGenerator
                 if (min is not null)
                 {
                     code.AppendLine($"{indent}if ({value}.Length < {(long)min})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({value}, {pathVariable}, \"Member must have length greater than or equal to {(long)min}\"));");
+                    code.AppendLine($"{indent}    violations.Add({ClausesClass}.Clause({value}, {pathVariable}, \"Member must have length greater than or equal to {(long)min}\"));");
                 }
 
-                if (max is not null)
+                if (max is not null && !UncheckedMaxima.Contains(shapeName))
                 {
                     code.AppendLine($"{indent}if ({value}.Length > {(long)max})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({value}, {pathVariable}, \"Member must have length less than or equal to {(long)max}\"));");
+                    code.AppendLine($"{indent}    violations.Add({ClausesClass}.Clause({value}, {pathVariable}, \"Member must have length less than or equal to {(long)max}\"));");
                 }
 
                 if (Pattern(shapeName) is { } pattern)
                 {
                     code.AppendLine($"{indent}if (!{PatternField(pattern)}.IsMatch({value}))");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({value}, {pathVariable}, {ShapeJsonCodeGenerator.Literal("Member must satisfy regular expression pattern: " + pattern)}));");
+                    code.AppendLine($"{indent}    violations.Add({ClausesClass}.Clause({value}, {pathVariable}, {ShapeJsonCodeGenerator.Literal("Member must satisfy regular expression pattern: " + pattern)}));");
                 }
 
                 if (shape.TryGetProperty("enum", out var values))
                 {
                     var names = EnumValues(shapeName, values);
                     code.AppendLine($"{indent}if ({string.Join(" && ", names.Select(n => $"!string.Equals({value}, {ShapeJsonCodeGenerator.Literal(n)}, StringComparison.Ordinal)"))})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({value}, {pathVariable}, {ShapeJsonCodeGenerator.Literal("Member must satisfy enum value set: [" + string.Join(", ", names) + "]")}));");
+                    code.AppendLine($"{indent}    violations.Add({ClausesClass}.Clause({value}, {pathVariable}, {ShapeJsonCodeGenerator.Literal("Member must satisfy enum value set: [" + string.Join(", ", names) + "]")}));");
                 }
 
                 break;
@@ -274,13 +284,13 @@ internal sealed class ModelValidationCodeGenerator
                 if (min is not null)
                 {
                     code.AppendLine($"{indent}if ({value} < {ShapeJsonCodeGenerator.Number(min.Value)})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({Render(shapeName, value)}, {pathVariable}, \"Member must have value greater than or equal to {ShapeJsonCodeGenerator.Number(min.Value)}\"));");
+                    code.AppendLine($"{indent}    violations.Add({ClausesClass}.Clause({Render(shapeName, value)}, {pathVariable}, \"Member must have value greater than or equal to {ShapeJsonCodeGenerator.Number(min.Value)}\"));");
                 }
 
                 if (max is not null)
                 {
                     code.AppendLine($"{indent}if ({value} > {ShapeJsonCodeGenerator.Number(max.Value)})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({Render(shapeName, value)}, {pathVariable}, \"Member must have value less than or equal to {ShapeJsonCodeGenerator.Number(max.Value)}\"));");
+                    code.AppendLine($"{indent}    violations.Add({ClausesClass}.Clause({Render(shapeName, value)}, {pathVariable}, \"Member must have value less than or equal to {ShapeJsonCodeGenerator.Number(max.Value)}\"));");
                 }
 
                 break;
@@ -291,13 +301,13 @@ internal sealed class ModelValidationCodeGenerator
                     // An absent optional list reads as an empty one.
                     var guard = optional ? $"{value}.Count > 0 && " : "";
                     code.AppendLine($"{indent}if ({guard}{value}.Count < {(long)min})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({Render(shapeName, value)}, {pathVariable}, \"Member must have length greater than or equal to {(long)min}\"));");
+                    code.AppendLine($"{indent}    violations.Add({ClausesClass}.Clause({Render(shapeName, value)}, {pathVariable}, \"Member must have length greater than or equal to {(long)min}\"));");
                 }
 
                 if (max is not null)
                 {
                     code.AppendLine($"{indent}if ({value}.Count > {(long)max})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({Render(shapeName, value)}, {pathVariable}, \"Member must have length less than or equal to {(long)max}\"));");
+                    code.AppendLine($"{indent}    violations.Add({ClausesClass}.Clause({Render(shapeName, value)}, {pathVariable}, \"Member must have length less than or equal to {(long)max}\"));");
                 }
 
                 var memberShape = ListMember(shapeName);
@@ -314,7 +324,7 @@ internal sealed class ModelValidationCodeGenerator
                         code.AppendLine($"{indent}{{");
                         code.AppendLine($"{indent}    if ({Violates(memberShape, scalar)})");
                         code.AppendLine($"{indent}    {{");
-                        code.AppendLine($"{indent}        violations.Add(AwsValidation.Clause({Render(shapeName, value)}, {pathVariable}, {ShapeJsonCodeGenerator.Literal("Member must satisfy constraint: [" + string.Join(", ", requirements) + "]")}));");
+                        code.AppendLine($"{indent}        violations.Add({ClausesClass}.Clause({Render(shapeName, value)}, {pathVariable}, {ShapeJsonCodeGenerator.Literal("Member must satisfy constraint: [" + string.Join(", ", requirements) + "]")}));");
                         code.AppendLine($"{indent}        break;");
                         code.AppendLine($"{indent}    }}");
                         code.AppendLine($"{indent}}}");
@@ -345,13 +355,13 @@ internal sealed class ModelValidationCodeGenerator
                 {
                     var guard = optional ? $"{value}.Count > 0 && " : "";
                     code.AppendLine($"{indent}if ({guard}{value}.Count < {(long)min})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({Render(shapeName, value)}, {pathVariable}, \"Member must have length greater than or equal to {(long)min}\"));");
+                    code.AppendLine($"{indent}    violations.Add({ClausesClass}.Clause({Render(shapeName, value)}, {pathVariable}, \"Member must have length greater than or equal to {(long)min}\"));");
                 }
 
                 if (max is not null)
                 {
                     code.AppendLine($"{indent}if ({value}.Count > {(long)max})");
-                    code.AppendLine($"{indent}    violations.Add(AwsValidation.Clause({Render(shapeName, value)}, {pathVariable}, \"Member must have length less than or equal to {(long)max}\"));");
+                    code.AppendLine($"{indent}    violations.Add({ClausesClass}.Clause({Render(shapeName, value)}, {pathVariable}, \"Member must have length less than or equal to {(long)max}\"));");
                 }
 
                 // AWS reports a key or a scalar value that breaks its shape's constraints once for
@@ -373,7 +383,7 @@ internal sealed class ModelValidationCodeGenerator
                     code.AppendLine($"{indent}{{");
                     code.AppendLine($"{indent}    if ({Violates(partShape, item)})");
                     code.AppendLine($"{indent}    {{");
-                    code.AppendLine($"{indent}        violations.Add(AwsValidation.Clause({Render(shapeName, value)}, {pathVariable}, {ShapeJsonCodeGenerator.Literal(label + " must satisfy constraint: [" + string.Join(", ", requirements) + "]")}));");
+                    code.AppendLine($"{indent}        violations.Add({ClausesClass}.Clause({Render(shapeName, value)}, {pathVariable}, {ShapeJsonCodeGenerator.Literal(label + " must satisfy constraint: [" + string.Join(", ", requirements) + "]")}));");
                     code.AppendLine($"{indent}        break;");
                     code.AppendLine($"{indent}    }}");
                     code.AppendLine($"{indent}}}");
@@ -521,6 +531,28 @@ internal sealed class ModelValidationCodeGenerator
     /// <summary>The pattern the service enforces on a string shape, if any.</summary>
     private string? Pattern(string shapeName) =>
         !_uncheckedPatterns.Contains(shapeName) && Shape(shapeName).TryGetProperty("pattern", out var pattern) ? pattern.GetString() : null;
+
+    /// <summary><paramref name="pattern"/> with <c>\w</c> and <c>\d</c> spelled out, in or outside a character class.</summary>
+    private static string Ascii(string pattern)
+    {
+        var result = new StringBuilder(pattern.Length);
+        var inClass = false;
+        for (var i = 0; i < pattern.Length; i++)
+        {
+            if (pattern[i] == '\\' && i + 1 < pattern.Length)
+            {
+                var range = pattern[i + 1] switch { 'w' => "a-zA-Z0-9_", 'd' => "0-9", _ => null };
+                result.Append(range is null ? pattern.Substring(i, 2) : inClass ? range : $"[{range}]");
+                i++;
+                continue;
+            }
+
+            inClass = pattern[i] switch { '[' => true, ']' => false, _ => inClass };
+            result.Append(pattern[i]);
+        }
+
+        return result.ToString();
+    }
 
     private string PatternField(string pattern)
     {

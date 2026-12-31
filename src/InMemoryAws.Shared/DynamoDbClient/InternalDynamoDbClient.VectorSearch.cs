@@ -409,6 +409,11 @@ internal sealed partial class InternalDynamoDbClient
 
         lock (Store.Gate)
         {
+            if (Access is not null)
+            {
+                RequireSearch("SearchVectors", name, request.IndexName, [], null, projection, null, condition, request.ReturnConsumedCapacity);
+            }
+
             var table = ActiveTable(name);
             Authorize(table, "SearchVectors", IndexArn(table, request.IndexName));
 
@@ -459,7 +464,6 @@ internal sealed partial class InternalDynamoDbClient
                 results.Add(new SearchResultItem { Item = returned, Score = score });
             }
 
-            Record("SearchVectors", table.Arn);
             return new SearchVectorsResponse
             {
                 SearchResults = results,

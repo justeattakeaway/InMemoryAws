@@ -33,7 +33,6 @@ public sealed partial class QueuePolicyDenyAndMissingAllowBothDeadLetterAsNoReso
     [Test]
     [DisplayName("events.queue-policy-deny-and-missing-allow-both-dead-letter-as-no-resource-without-retries")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
-    [KnownFidelityGap(FidelityGap.EventBridgeUngrantedTargets, "Kept deliberately: the queue whose policy denies EventBridge dead-letters as NO_RESOURCE, but the queue with no policy still receives the event; AWS dead-letters it too")]
     public async Task Run(CancellationToken cancellationToken)
     {
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);

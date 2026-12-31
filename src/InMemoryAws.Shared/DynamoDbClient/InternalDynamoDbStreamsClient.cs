@@ -1,3 +1,4 @@
+using InMemoryAws.Iam;
 using InMemoryAws.DynamoDbStreams.Model;
 using Stream = InMemoryAws.DynamoDbStreams.Model.Stream;
 
@@ -20,6 +21,9 @@ internal sealed class InternalDynamoDbStreamsClient
         _resources = cloud.Region(region);
     }
 
+    /// <summary>What the request's caller may do; <see langword="null"/> when it is the account's root user, or made no HTTP request.</summary>
+    internal CallerAccess? Access { get; init; }
+
     private DynamoDbStore Store => _resources.DynamoDb;
 
     /// <summary>The store, under its lock, with what DynamoDB Streams no longer keeps forgotten.</summary>
@@ -27,6 +31,30 @@ internal sealed class InternalDynamoDbStreamsClient
     {
         Store.TrimStreams(_cloud.TimeProvider.GetUtcNow());
         return Store;
+    }
+
+    /// <summary>
+    /// Refuses the request with <c>AccessDeniedException</c> unless the policies of a caller the cloud's IAM
+    /// knows, and the stream's own, if any, let it do <paramref name="action"/>.
+    /// </summary>
+    private void Require(string action, string? streamArn)
+    {
+        if (Access is not { } access)
+        {
+            return;
+        }
+
+        var resource = string.IsNullOrEmpty(streamArn) ? "*" : streamArn!;
+        var stream = Store.Streams.TryGetValue(resource, out var found) ? found : null;
+        var name = "dynamodb:" + action;
+        if (access.Refusal(
+                name,
+                resource,
+                stream?.ResourcePolicy.Applied(_cloud.TimeProvider.GetUtcNow()).Policy,
+                context => context.SetResourceTags(stream?.Tags ?? [])) is { } refusal)
+        {
+            throw DynamoDbErrors.AccessDenied(access.Denied(name, resource, refusal));
+        }
     }
 
     private DynamoStream FindStream(string? arn) =>
@@ -43,6 +71,7 @@ internal sealed class InternalDynamoDbStreamsClient
 
         lock (Store.Gate)
         {
+            Require("ListStreams", $"arn:aws:dynamodb:{_resources.Region}:{_cloud.CurrentAccountId}:table/{request.TableName ?? "*"}/stream/*");
             var streams = TrimmedStore().Streams.Values
                 .Where(s => request.TableName is null || string.Equals(s.TableName, request.TableName, StringComparison.Ordinal))
                 .OrderBy(s => s.Arn, StringComparer.Ordinal)
@@ -54,7 +83,6 @@ internal sealed class InternalDynamoDbStreamsClient
 
             var limit = request.Limit ?? 100;
             var page = streams.Take(limit).ToList();
-            _cloud.RecordOperation(AwsServiceName.DynamoDb, "ListStreams");
             return new ListStreamsResponse
             {
                 Streams = page.Select(s => new Stream { StreamArn = s.Arn, TableName = s.TableName, StreamLabel = s.Label }).ToList(),
@@ -68,6 +96,7 @@ internal sealed class InternalDynamoDbStreamsClient
         lock (Store.Gate)
         {
             TrimmedStore();
+            Require("DescribeStream", request.StreamArn);
             var stream = FindStream(request.StreamArn);
             var enabling = stream.EnablingUntil is { } enablingUntil && _cloud.TimeProvider.GetUtcNow() < enablingUntil;
             var shards = new List<Shard>();
@@ -90,7 +119,6 @@ internal sealed class InternalDynamoDbStreamsClient
                 keySchema.Add(new KeySchemaElement { AttributeName = stream.KeySchema.Sort.Name, KeyType = "RANGE" });
             }
 
-            _cloud.RecordOperation(AwsServiceName.DynamoDb, "DescribeStream", stream.Arn);
             return new DescribeStreamResponse
             {
                 StreamDescription = new StreamDescription
@@ -112,6 +140,8 @@ internal sealed class InternalDynamoDbStreamsClient
     {
         lock (Store.Gate)
         {
+            Require("GetShardIterator", request.StreamArn);
+
             // GetShardIterator words a missing stream without naming it.
             var stream = request.StreamArn is not null && TrimmedStore().Streams.TryGetValue(request.StreamArn, out var found)
                 ? found
@@ -155,7 +185,6 @@ internal sealed class InternalDynamoDbStreamsClient
                     throw DynamoDbErrors.Validation($"Invalid ShardIteratorType: {request.ShardIteratorType}");
             }
 
-            _cloud.RecordOperation(AwsServiceName.DynamoDb, "GetShardIterator", stream.Arn);
             return new GetShardIteratorResponse { ShardIterator = Iterator(stream, position) };
         }
     }
@@ -212,6 +241,7 @@ internal sealed class InternalDynamoDbStreamsClient
         lock (Store.Gate)
         {
             TrimmedStore();
+            Require("GetRecords", parts[0]);
             var stream = FindStream(parts[0]);
             if (_cloud.TimeProvider.GetUtcNow() - DateTimeOffset.FromUnixTimeMilliseconds(issued) > IteratorLifetime)
             {
@@ -226,7 +256,6 @@ internal sealed class InternalDynamoDbStreamsClient
             var limit = request.Limit ?? 1000;
             var records = WithinPageSize(stream.From(position, limit));
             var next = position + records.Count;
-            _cloud.RecordOperation(AwsServiceName.DynamoDb, "GetRecords", stream.Arn);
             return new GetRecordsResponse
             {
                 Records = records.Select(r => ToRecord(stream, r)).ToList(),

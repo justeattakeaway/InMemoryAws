@@ -35,6 +35,7 @@
 
     <ItemGroup>
         <Compile Include="..\InMemoryAws.Shared\**\*.cs" Link="%(RecursiveDir)%(Filename)%(Extension)" />
+        <EmbeddedResource Include="..\InMemoryAws.Shared\IamClient\AwsManagedPolicies.json" LogicalName="AwsManagedPolicies.json" />
     </ItemGroup>
 
     <ItemGroup>

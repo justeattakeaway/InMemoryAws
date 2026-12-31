@@ -26,7 +26,7 @@ public sealed class ReplicationMetricsEventThresholdOtherThanFifteenMinutesRejec
         var source = await VersionedBucket(ctx, s3, "sim2real-rtc-src-");
         var dest = await VersionedBucket(ctx, s3, "sim2real-rtc-dst-");
 
-        // The check creates an IAM role (and its inline policy) only to name it here; the cloud models no IAM.
+        // The check creates an IAM role (and its inline policy) only to name it here; S3 never assumes it in this check.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-rtc-role-"));
 
         // One threshold on each side of 15, so refusing only shorter or only longer windows fails.

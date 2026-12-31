@@ -1,4 +1,5 @@
 #pragma warning disable CA1308 // S3 writes metadata names and checksum algorithms in lower case.
+using System.Net;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
@@ -48,6 +49,9 @@ internal sealed class S3WireRequest
         PathKind = Bucket is null ? S3PathKind.Service : Key is null ? S3PathKind.Bucket : S3PathKind.Object;
     }
 
+    /// <summary>The request as usage tracking records it; <see langword="null"/> when the cloud doesn't.</summary>
+    public ApiCall? Call { get; set; }
+
     /// <summary>The HTTP method, upper case.</summary>
     public string Method { get; }
 
@@ -74,11 +78,32 @@ internal sealed class S3WireRequest
     /// <summary>The body, decoded from <c>aws-chunked</c> when it was sent so.</summary>
     public ReadOnlyMemory<byte> Body { get; private set; }
 
+    /// <summary>The address the request came from.</summary>
+    public IPAddress SourceIp { get; init; } = IPAddress.Loopback;
+
     /// <summary>The region the request was signed for or sent to, when it names one.</summary>
     public string? Region { get; init; }
 
     /// <summary>Whether the request came over TLS: S3 refuses an SSE-C key sent over plain HTTP. (Policies see <c>aws:SecureTransport</c> as always true.)</summary>
     public bool SecureTransport { get; init; } = true;
+
+    /// <summary>The token of the S3 Express session the request is signed with, in a header or a presigned URL; null when it names none.</summary>
+    public string? ExpressSessionToken
+    {
+        get
+        {
+            const string name = "x-amz-s3session-token";
+            foreach (var parameter in _query)
+            {
+                if (string.Equals(parameter.Key, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return parameter.Value ?? string.Empty;
+                }
+            }
+
+            return Header(name);
+        }
+    }
 
     /// <summary>The operation the router chose; null before routing, or when none matches.</summary>
     public string? Operation { get; set; }

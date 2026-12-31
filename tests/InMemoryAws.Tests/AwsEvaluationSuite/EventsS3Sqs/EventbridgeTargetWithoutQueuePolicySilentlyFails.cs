@@ -20,7 +20,6 @@ public sealed class EventbridgeTargetWithoutQueuePolicySilentlyFails
     [Test]
     [DisplayName("events__s3__sqs.eventbridge-target-without-queue-policy-silently-fails")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
-    [KnownFidelityGap(FidelityGap.EventBridgeUngrantedTargets, "Kept deliberately: a queue with no policy still receives EventBridge deliveries, as most test setups add none; AWS refuses a queue that grants events.amazonaws.com nothing")]
     public async Task Run(CancellationToken cancellationToken)
     {
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);

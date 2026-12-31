@@ -27,12 +27,10 @@ public sealed class ReplicationCarriesALaterTagChangeToTheExistingReplica
         var s3 = ctx.S3;
         const string partition = "aws";
 
-        // The check creates an IAM role (and its inline policy) only to name it here, waits for it and
-        // assumes it once to see it is usable; the cloud models no IAM, so the role is a stand-in.
         var role = FidelityContext.UniqueName("sim2real-repl-");
-        var roleArn = ctx.RoleArn(role);
         var source = await MakeBucket(ctx, s3, "sim2real-repl-src-");
         var dest = await MakeBucket(ctx, s3, "sim2real-repl-dst-");
+        var roleArn = await S3Fidelity.ReplicationRole(ctx, role, source, [dest], writes: ["s3:ReplicateObject", "s3:ReplicateTags"]);
         var dstArn = $"arn:{partition}:s3:::{dest}";
 
         var rule = new ReplicationRule

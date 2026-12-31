@@ -36,7 +36,7 @@ public sealed class BucketReplicationLifecycle
             });
         }
 
-        // The check creates an IAM role S3 can assume only to name it here; the cloud models no IAM.
+        // The check creates an IAM role S3 can assume only to name it here; S3 never assumes it in this check.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-repl-role-"));
         var ruleId = FidelityContext.UniqueName("rule-");
         var clock = FidelityTime.StartNew();

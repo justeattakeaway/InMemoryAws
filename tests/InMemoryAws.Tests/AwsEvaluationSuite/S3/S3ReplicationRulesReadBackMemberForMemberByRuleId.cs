@@ -24,8 +24,8 @@ public sealed class S3ReplicationRulesReadBackMemberForMemberByRuleId
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);
         var s3 = ctx.S3;
 
-        // The check creates an IAM role (and its inline policy) first only to name it here; the cloud
-        // models no IAM.
+        // The check creates an IAM role (and its inline policy) first only to name it here; S3 never
+        // assumes it in this check.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-repl-role-"));
         var partition = roleArn.Split(':')[1];
 

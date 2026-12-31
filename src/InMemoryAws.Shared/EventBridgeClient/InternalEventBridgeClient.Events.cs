@@ -47,7 +47,6 @@ internal sealed partial class InternalEventBridgeClient
             results.Add(new PutEventsResultEntry { EventId = eventId });
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "PutEvents");
         return new PutEventsResponse
         {
             FailedEntryCount = failed,
@@ -69,12 +68,12 @@ internal sealed partial class InternalEventBridgeClient
     public TestEventPatternResponse TestEventPattern(TestEventPatternRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("TestEventPattern", "*");
 
         EventBridgeEventPattern.ValidateTestPattern(request.EventPattern);
         var @event = EventBridgeTestEvent.Parse(request.Event);
 
         var result = EventBridgeEventPattern.Matches(request.EventPattern, @event);
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "TestEventPattern");
         return new TestEventPatternResponse { Result = result }.SetCommonProperties();
     }
 }

@@ -196,7 +196,7 @@ namespace SyncEvaluationSuite
             }
 
             var before = upstream.Directories(previousPin);
-            string[] services = ["sqs", "sns", "events", "eventbridgev2", "dynamodb", "dynamodbstreams"];
+            string[] services = ["sqs", "sns", "events", "eventbridgev2", "dynamodb", "dynamodbstreams", "s3", "iam", "sts"];
             return upstream.Directories(pin)
                 .Where(directory => !before.Contains(directory) && !tracked.Contains(directory))
                 .Where(directory => directory.Split("__").Intersect(services, StringComparer.Ordinal).Any())

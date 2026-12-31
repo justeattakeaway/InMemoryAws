@@ -17,6 +17,7 @@ internal sealed partial class InternalEventBridgeClient
     public CreateArchiveResponse CreateArchive(CreateArchiveRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("CreateArchive", EventsArn($"archive/{request.ArchiveName}"));
 
         var eventPattern = string.IsNullOrEmpty(request.EventPattern) ? null : request.EventPattern;
         EventBridgeEventPattern.ValidateArchivePattern(eventPattern);
@@ -51,7 +52,6 @@ internal sealed partial class InternalEventBridgeClient
         managedRule.PutTargets([new Target { Id = archive.ManagedRuleName, Arn = archive.Arn }]);
         eventBus.Rules[managedRule.Name] = managedRule;
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "CreateArchive", archive.Arn);
         return new CreateArchiveResponse
         {
             ArchiveArn = archive.Arn,
@@ -63,10 +63,10 @@ internal sealed partial class InternalEventBridgeClient
     public DescribeArchiveResponse DescribeArchive(DescribeArchiveRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DescribeArchive", EventsArn($"archive/{request.ArchiveName}"));
 
         var archive = GetArchive(request.ArchiveName);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DescribeArchive", archive.Arn);
         return new DescribeArchiveResponse
         {
             ArchiveArn = archive.Arn,
@@ -86,6 +86,7 @@ internal sealed partial class InternalEventBridgeClient
     public UpdateArchiveResponse UpdateArchive(UpdateArchiveRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("UpdateArchive", EventsArn($"archive/{request.ArchiveName}"));
 
         var archive = GetArchive(request.ArchiveName);
         if (request.EventPattern is not null)
@@ -113,7 +114,6 @@ internal sealed partial class InternalEventBridgeClient
             archive.KmsKeyIdentifier = request.KmsKeyIdentifier.Length == 0 ? null : request.KmsKeyIdentifier;
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "UpdateArchive", archive.Arn);
         return new UpdateArchiveResponse
         {
             ArchiveArn = archive.Arn,
@@ -125,6 +125,7 @@ internal sealed partial class InternalEventBridgeClient
     public DeleteArchiveResponse DeleteArchive(DeleteArchiveRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DeleteArchive", EventsArn($"archive/{request.ArchiveName}"));
 
         if (request.ArchiveName is null || !_resources.EventBridgeArchives.TryRemove(request.ArchiveName, out var archive))
         {
@@ -135,13 +136,13 @@ internal sealed partial class InternalEventBridgeClient
             eventBus.Rules.TryRemove(archive.ManagedRuleName, out _);
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DeleteArchive", archive.Arn);
         return new DeleteArchiveResponse().SetCommonProperties();
     }
 
     public ListArchivesResponse ListArchives(ListArchivesRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListArchives", EventsArn("archive/*"));
 
         EnsureAtMostOneListFilter("ListArchives", request.NamePrefix, request.EventSourceArn, request.State);
         var stateMatches = string.IsNullOrEmpty(request.State) || string.Equals(request.State, ArchiveResource.Enabled, StringComparison.Ordinal);
@@ -153,7 +154,6 @@ internal sealed partial class InternalEventBridgeClient
         var (page, nextToken) = new PaginatedList<ArchiveResource>(archives)
             .GetPage(a => a.Name, ArchiveListLimit(request.Limit), request.NextToken);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "ListArchives");
         return new ListArchivesResponse
         {
             Archives = [.. page.Select(a => new Archive
@@ -173,6 +173,7 @@ internal sealed partial class InternalEventBridgeClient
     public StartReplayResponse StartReplay(StartReplayRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("StartReplay", EventsArn($"replay/{request.ReplayName}"));
 
         var archiveName = ArnResourceName(request.EventSourceArn, "archive/");
         if (!_resources.EventBridgeArchives.TryGetValue(archiveName, out var archive))
@@ -220,7 +221,6 @@ internal sealed partial class InternalEventBridgeClient
         }
         replay.Start();
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "StartReplay", replay.Arn);
         return new StartReplayResponse
         {
             ReplayArn = replay.Arn,
@@ -232,10 +232,10 @@ internal sealed partial class InternalEventBridgeClient
     public DescribeReplayResponse DescribeReplay(DescribeReplayRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DescribeReplay", EventsArn($"replay/{request.ReplayName}"));
 
         var replay = GetReplay(request.ReplayName);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DescribeReplay", replay.Arn);
         return new DescribeReplayResponse
         {
             ReplayName = replay.Name,
@@ -259,6 +259,7 @@ internal sealed partial class InternalEventBridgeClient
     public CancelReplayResponse CancelReplay(CancelReplayRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("CancelReplay", EventsArn($"replay/{request.ReplayName}"));
 
         var replay = GetReplay(request.ReplayName);
         if (!replay.TryCancel())
@@ -269,7 +270,6 @@ internal sealed partial class InternalEventBridgeClient
             };
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "CancelReplay", replay.Arn);
         return new CancelReplayResponse
         {
             ReplayArn = replay.Arn,
@@ -280,6 +280,7 @@ internal sealed partial class InternalEventBridgeClient
     public ListReplaysResponse ListReplays(ListReplaysRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListReplays", EventsArn("replay/*"));
 
         EnsureAtMostOneListFilter("ListReplays", request.NamePrefix, request.EventSourceArn, request.State);
         if (!string.IsNullOrEmpty(request.EventSourceArn)
@@ -296,7 +297,6 @@ internal sealed partial class InternalEventBridgeClient
         var (page, nextToken) = new PaginatedList<ReplayResource>(replays)
             .GetPage(r => r.Name, ArchiveListLimit(request.Limit), request.NextToken);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "ListReplays");
         return new ListReplaysResponse
         {
             Replays = [.. page.Select(r => new Replay

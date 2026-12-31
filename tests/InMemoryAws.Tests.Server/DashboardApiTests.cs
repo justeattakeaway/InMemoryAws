@@ -117,6 +117,59 @@ public class DashboardApiTests
         home.Regions.ShouldBe(["us-east-1"]);
     }
 
+    [Test]
+    public void GetIamAudit_AnswersAnAccountsEntriesAndClearIamAuditForgetsThem()
+    {
+        const string other = "111122223333";
+        var registry = new CloudRegistry(AccountId, "us-east-1", new Uri("http://localhost:4566"));
+        registry.GetOrCreate(other).Refuses("test", null, null, "because the cloud issued no such access key").ShouldBeFalse();
+
+        IReadOnlyList<IamAuditEntry> Audit(string? account) => DashboardApi.GetIamAudit(registry, account)
+            .ShouldBeOfType<JsonHttpResult<IReadOnlyList<IamAuditEntry>>>().Value!;
+
+        Audit(null).ShouldBeEmpty();
+        Audit(other).ShouldHaveSingleItem().Principal.ShouldBe("test");
+        DashboardApi.ClearIamAudit(registry, other).ShouldBeOfType<NoContent>();
+        Audit(other).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void GetState_ShowsWhoCalledAndWhatIamMadeOfIt()
+    {
+        var registry = new CloudRegistry(AccountId, "us-east-1", new Uri("http://localhost:4566"));
+        var cloud = registry.DefaultCloud;
+        var call = ApiCall.Begin(cloud).ShouldNotBeNull();
+        call.Principal = "arn:aws:iam::000000000000:user/alice";
+        call.Needs("sqs:ListQueues", "*");
+        cloud.Refuses(call.Principal, "sqs:ListQueues", "*", "because of a test", call).ShouldBeFalse();
+        call.Complete("sqs", "ListQueues", failure: null);
+
+        var state = DashboardApi.GetState(registry, AccountId, null)
+            .ShouldBeOfType<JsonHttpResult<DashboardApi.CloudState>>().Value!;
+
+        var operation = state.RecentOperations.ShouldNotBeNull().ShouldHaveSingleItem();
+        operation.Principal.ShouldBe(call.Principal);
+        operation.Success.ShouldBeTrue();
+        operation.Authorization.ShouldBe(ApiAuthorization.WouldBeRefused);
+        operation.AuthorizationReason.ShouldBe("because of a test");
+        state.IamEnforcement.ShouldBe(IamEnforcement.Audit);
+        state.IamAuditCount.ShouldBe(1);
+        state.IamAudit.ShouldHaveSingleItem().Action.ShouldBe("sqs:ListQueues");
+    }
+
+    [Test]
+    public void ACloudKeepsOnlyItsLatestOperations()
+    {
+        var cloud = new CloudRegistry(AccountId, "us-east-1", new Uri("http://localhost:4566")).DefaultCloud;
+        for (var i = 0; i <= CloudRegistry.MaxOperations; i++)
+        {
+            ApiCall.Begin(cloud).ShouldNotBeNull().Complete("sqs", $"Operation{i}", failure: null);
+        }
+
+        cloud.UsageTracker.Operations.Count.ShouldBe(CloudRegistry.MaxOperations);
+        cloud.UsageTracker.Operations[0].Action.ShouldBe("Operation1");
+    }
+
     private static (CloudRegistry Registry, InternalSqsClient Sqs, string QueueUrl) CreateFifoQueue(string queueName)
     {
         var registry = new CloudRegistry(AccountId, "us-east-1", new Uri("http://localhost:4566"));

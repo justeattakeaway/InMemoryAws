@@ -8,7 +8,7 @@ namespace InMemoryAws.DynamoDb;
 /// stream, and the text it then stores.
 /// </summary>
 /// <remarks>
-/// Principals are not resolved: IAM is not emulated, so a policy naming a user or role that does
+/// Principals are not resolved: DynamoDB doesn't look them up in the cloud's IAM, so a policy naming a user or role that does
 /// not exist is attached as AWS would attach it once that identity exists.
 /// </remarks>
 internal static class DynamoResourcePolicyDocument

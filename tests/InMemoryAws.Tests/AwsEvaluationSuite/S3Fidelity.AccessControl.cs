@@ -290,7 +290,7 @@ public static partial class S3Fidelity
 
     /// <summary>
     /// The unique id <c>iam:CreateRole</c> answers as <c>Role.RoleId</c> (<c>AROA</c> and 17 more
-    /// characters), for a check that creates a role only to name its id in a policy: IAM is not emulated,
+    /// characters), for a check that creates a role only to name its id in a policy: the role isn't created,
     /// and S3 never resolves the id.
     /// </summary>
     public static string RoleId()

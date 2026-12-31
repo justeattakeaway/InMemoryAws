@@ -22,7 +22,6 @@ public sealed class SqsSubscriberWithoutAQueuePolicyIsCountedButDeliveryBlocked
     [Test]
     [DisplayName("sns__sqs.sqs-subscriber-without-a-queue-policy-is-counted-but-delivery-blocked")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
-    [KnownFidelityGap(FidelityGap.SnsUngrantedQueues, "Kept deliberately: a queue with no policy still receives SNS deliveries, so the policy-less subscriber is not blocked")]
     public async Task Run(CancellationToken cancellationToken)
     {
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);

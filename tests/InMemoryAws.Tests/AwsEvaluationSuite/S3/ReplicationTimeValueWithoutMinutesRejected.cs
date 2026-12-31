@@ -33,7 +33,7 @@ public sealed class ReplicationTimeValueWithoutMinutesRejected
         var source = await ReplicationRefusals.NewVersionedBucket(ctx, s3, "sim2real-rtv-src-", Check);
         var target = await ReplicationRefusals.NewVersionedBucket(ctx, s3, "sim2real-rtv-dst-", Check);
 
-        // The check creates an IAM role (and its inline policy) only to name it here; the cloud models no IAM.
+        // The check creates an IAM role (and its inline policy) only to name it here; S3 never assumes it in this check.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-rtv-"));
 
         // The SDK only serialises integers, so this client empties the Minutes element before signing.

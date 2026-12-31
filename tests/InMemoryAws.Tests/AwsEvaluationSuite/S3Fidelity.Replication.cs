@@ -25,6 +25,33 @@ public static partial class S3Fidelity
         Destination = new ReplicationDestination { BucketArn = destinationArn },
     };
 
+    /// <summary>What most checks let their replication role do to the objects of the source bucket.</summary>
+    private static readonly string[] ReplicationReads = ["s3:GetObjectVersionForReplication", "s3:GetObjectVersionAcl", "s3:GetObjectVersionTagging"];
+
+    /// <summary>What most checks let their replication role do to the objects of the destination bucket.</summary>
+    private static readonly string[] ReplicationWrites = ["s3:ReplicateObject", "s3:ReplicateDelete", "s3:ReplicateTags"];
+
+    /// <summary>
+    /// The IAM role a check has S3 replicate <paramref name="source"/> to <paramref name="destinations"/> with: S3 may
+    /// assume it, and it may do what the check's inline policy says, which is the same in most of them. Answers its ARN.
+    /// </summary>
+    public static Task<string> ReplicationRole(
+        FidelityContext ctx, string roleName, string source, string[] destinations, string[]? reads = null, string[]? writes = null, string? condition = null)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        static string List(IEnumerable<string> values) => string.Join(", ", values.Select(value => $"\"{value}\""));
+        return ctx.ServiceRole(
+            roleName,
+            "s3.amazonaws.com",
+            $$"""
+            {"Version": "2012-10-17", "Statement": [
+              {"Effect": "Allow", "Action": ["s3:GetReplicationConfiguration", "s3:ListBucket"], "Resource": "arn:aws:s3:::{{source}}"},
+              {"Effect": "Allow", "Action": [{{List(reads ?? ReplicationReads)}}], "Resource": "arn:aws:s3:::{{source}}/*"},
+              {"Effect": "Allow", "Action": [{{List(writes ?? ReplicationWrites)}}], "Resource": [{{List(destinations.Select(bucket => $"arn:aws:s3:::{bucket}/*"))}}]}]}
+            """,
+            condition);
+    }
+
     /// <summary><c>s3.put_bucket_replication(Bucket=source, ReplicationConfiguration={"Role": role, "Rules": rules})</c>.</summary>
     public static Task PutReplication(IAmazonS3 s3, string source, string role, params ReplicationRule[] rules)
     {

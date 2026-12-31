@@ -279,7 +279,7 @@ internal sealed class RestXmlCodeGenerator
             {
                 if (IsEventStream(ShapeOf(member)))
                 {
-                    // SelectObjectContent's event stream: answered NotImplemented.
+                    // SelectObjectContent's event stream, which is never answered.
                     continue;
                 }
 
@@ -740,7 +740,10 @@ internal sealed class RestXmlCodeGenerator
             var output = OutputShape(operation);
             if (output is not null && IsEventStreamOutput(output))
             {
-                code.AppendLine($"                throw S3Errors.NotImplemented({Literal(name)});");
+                // Its output, an event stream, isn't written: the client refuses every request.
+                GenerateBinding(code, input);
+                code.AppendLine($"                client.{name}(input);");
+                code.AppendLine("                return;");
                 code.AppendLine("            }");
                 continue;
             }
@@ -843,7 +846,7 @@ internal sealed class RestXmlCodeGenerator
 
         if (bodyMembers.Count > 0)
         {
-            // Only SelectObjectContent, whose eventstream output is answered NotImplemented.
+            // Only SelectObjectContent, which is refused whatever it asks.
             code.AppendLine($"                // Body members ({string.Join(", ", bodyMembers)}) are not bound.");
         }
     }

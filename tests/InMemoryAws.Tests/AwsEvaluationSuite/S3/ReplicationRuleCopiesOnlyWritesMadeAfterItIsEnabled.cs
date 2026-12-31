@@ -29,11 +29,9 @@ public sealed class ReplicationRuleCopiesOnlyWritesMadeAfterItIsEnabled
         var s3 = ctx.S3;
         const string partition = "aws";
 
-        // The check creates an IAM role S3 can assume (and waits until it can be assumed) only to name
-        // it on the configuration; the cloud models no IAM, so the role is always usable.
-        var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-rlon-role-"));
         var source = await VersionedBucket(ctx, "sim2real-rlon-src-");
         var target = await VersionedBucket(ctx, "sim2real-rlon-dst-");
+        var roleArn = await S3Fidelity.ReplicationRole(ctx, FidelityContext.UniqueName("sim2real-rlon-role-"), source, [target]);
         var destArn = $"arn:{partition}:s3:::{target}";
 
         await S3Fidelity.PutReplication(s3, source, roleArn, Rule(destArn, ReplicationRuleStatus.Disabled));

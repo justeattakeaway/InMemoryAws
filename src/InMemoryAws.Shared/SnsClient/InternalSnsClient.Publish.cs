@@ -26,7 +26,6 @@ internal sealed partial class InternalSnsClient
 
         var result = topic.Publish(request, SnsTracing.ForDelivery(TraceHeader, topic.TracingConfig));
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.Publish, topic.Arn);
         return result;
     }
 
@@ -75,7 +74,6 @@ internal sealed partial class InternalSnsClient
             SnsTracing.ForDelivery(TraceHeader, topic.TracingConfig));
         result.Failed = [.. failed, .. result.Failed ?? []];
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.PublishBatch, request.TopicArn);
         return result;
     }
 }

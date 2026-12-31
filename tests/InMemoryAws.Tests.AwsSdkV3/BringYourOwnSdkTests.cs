@@ -87,6 +87,20 @@ public sealed class BringYourOwnSdkTests
 #endif
 
     [Test]
+    public async Task IamAndStsActAsWhoeverTheCredentialsAre()
+    {
+        var cloud = new InMemoryAwsCloud();
+        using var iam = cloud.CreateIamClient();
+        await iam.CreateUserAsync(new Amazon.IdentityManagement.Model.CreateUserRequest("alice"));
+        var key = (await iam.CreateAccessKeyAsync(new Amazon.IdentityManagement.Model.CreateAccessKeyRequest { UserName = "alice" })).AccessKey;
+        using var sts = cloud.CreateStsClient(new Amazon.Runtime.BasicAWSCredentials(key.AccessKeyId, key.SecretAccessKey));
+
+        var identity = await sts.GetCallerIdentityAsync(new Amazon.SecurityToken.Model.GetCallerIdentityRequest());
+
+        identity.Arn.ShouldBe("arn:aws:iam::000000000000:user/alice");
+    }
+
+    [Test]
     public async Task SnsDeliversToASubscribedQueue()
     {
         var cloud = new InMemoryAwsCloud();

@@ -20,7 +20,7 @@ namespace InMemoryAws
         /// <returns>The client.</returns>
         public static AmazonSQSClient CreateSqsClient(this InMemoryAwsCloud cloud)
         {
-            return CreateSqsClient(cloud, null, null);
+            return CreateSqsClient(cloud, (AWSCredentials)null, null, null);
         }
 
         /// <summary>
@@ -40,7 +40,26 @@ namespace InMemoryAws
         /// <exception cref="ArgumentException"><paramref name="region"/> isn't a region name.</exception>
         public static AmazonSQSClient CreateSqsClient(this InMemoryAwsCloud cloud, string region, Action<AmazonSQSConfig> configure = null)
         {
-            return new AmazonSQSClient(new AnonymousAWSCredentials(), ConfigureForCloud(cloud, new AmazonSQSConfig(), AwsServiceType.Sqs, region, configure));
+            return CreateSqsClient(cloud, (AWSCredentials)null, region, configure);
+        }
+
+        /// <summary>
+        /// Creates an SQS client that sends its requests to <paramref name="cloud"/>, signed with
+        /// <paramref name="credentials"/>. Those of an access key the cloud's IAM created, or of a session its STS
+        /// gave, act as that user or session, allowed what its policies allow; any others act as the account's root user.
+        /// </summary>
+        /// <param name="cloud">The cloud.</param>
+        /// <param name="credentials">
+        /// The credentials, such as a <c>BasicAWSCredentials</c> or <c>SessionAWSCredentials</c>; or
+        /// <see langword="null"/> to sign nothing.
+        /// </param>
+        /// <param name="region">The client's region, or <see langword="null"/> for the cloud's <c>CurrentRegion</c>.</param>
+        /// <param name="configure">Changes the client's config once it points at the cloud; or <see langword="null"/>.</param>
+        /// <returns>The client.</returns>
+        /// <exception cref="ArgumentException"><paramref name="region"/> isn't a region name.</exception>
+        public static AmazonSQSClient CreateSqsClient(this InMemoryAwsCloud cloud, AWSCredentials credentials, string region = null, Action<AmazonSQSConfig> configure = null)
+        {
+            return new AmazonSQSClient(credentials ?? new AnonymousAWSCredentials(), ConfigureForCloud(cloud, new AmazonSQSConfig(), AwsServiceType.Sqs, region, configure));
         }
     }
 }

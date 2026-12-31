@@ -32,7 +32,7 @@ public sealed class BucketReplicationRequiresVersioningRejected
             VersioningConfig = new S3BucketVersioningConfig { Status = VersionStatus.Enabled },
         });
 
-        // The check creates an IAM role S3 can assume only to name it here; the cloud models no IAM.
+        // The check creates an IAM role S3 can assume only to name it here; S3 never assumes it in this check.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-replneg-role-"));
         var rule = S3Fidelity.Rule("rule1", 1, "", $"arn:aws:s3:::{dst}");
         Task PutReplication() => S3Fidelity.PutReplication(s3, src, roleArn, rule);

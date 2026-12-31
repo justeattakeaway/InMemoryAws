@@ -24,7 +24,6 @@ internal sealed partial class InternalSqsClient
             throw error;
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.DeleteMessage, queue.Arn);
         return new DeleteMessageResponse().SetCommonProperties();
     }
 
@@ -69,7 +68,6 @@ internal sealed partial class InternalSqsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.DeleteMessageBatch, queue.Arn);
         return response.SetCommonProperties();
     }
 
@@ -90,7 +88,6 @@ internal sealed partial class InternalSqsClient
             throw error;
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.ChangeMessageVisibility, queue.Arn);
         return new ChangeMessageVisibilityResponse().SetCommonProperties();
     }
 
@@ -135,7 +132,6 @@ internal sealed partial class InternalSqsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.ChangeMessageVisibilityBatch, queue.Arn);
         return response.SetCommonProperties();
     }
 

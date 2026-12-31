@@ -51,6 +51,16 @@ public static class FidelityTime
 
     /// <summary>The virtual wall clock: <c>DateTimeOffset.UtcNow</c>.</summary>
     public static DateTimeOffset UtcNow => FidelityContext.Current.Time.GetUtcNow();
+
+    /// <summary><c>time.monotonic()</c>: virtual seconds from an arbitrary start, for deadlines.</summary>
+    public static double Monotonic()
+    {
+        var time = FidelityContext.Current.Time;
+        return time.GetTimestamp() / (double)time.TimestampFrequency;
+    }
+
+    /// <summary><c>time.time()</c>: the virtual wall clock in seconds since the epoch.</summary>
+    public static double EpochSeconds() => (UtcNow - DateTimeOffset.UnixEpoch).TotalSeconds;
 }
 
 /// <summary>Elapsed virtual time since it was created: the part of <c>Stopwatch</c> the checks use.</summary>

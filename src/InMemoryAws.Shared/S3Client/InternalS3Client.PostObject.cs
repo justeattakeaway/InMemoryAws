@@ -4,6 +4,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using InMemoryAws.Http;
+using InMemoryAws.Iam;
 using InMemoryAws.S3.Model;
 
 namespace InMemoryAws.S3;
@@ -100,6 +101,16 @@ internal sealed partial class InternalS3Client
                 throw S3Errors.AccessDenied();
             }
 
+            _bodyTags = tags;
+            if (!bucket.IsDirectory)
+            {
+                Require(bucket, "PutObject", $"{bucket.Arn}/{key}");
+                if (tags.Count > 0)
+                {
+                    Require(bucket, "PutObjectTagging", $"{bucket.Arn}/{key}");
+                }
+            }
+
             var version = new S3ObjectVersion
             {
                 Key = key,
@@ -176,11 +187,21 @@ internal sealed partial class InternalS3Client
     /// </summary>
     private void CheckPostPolicy(S3WireRequest request, PostForm form, string policy, int fileSize)
     {
-        if (S3RequestAuthentication.KnownCredential(_cloud, form.Field("x-amz-credential")) is { } known
-            && form.Field("x-amz-signature") is { } signature)
+        var token = form.Field("x-amz-security-token");
+        var sigV4 = form.Field("x-amz-credential") is not null && form.Field("x-amz-signature") is not null;
+        var known = sigV4 ? S3RequestAuthentication.KnownCredential(_cloud, request, form.Field("x-amz-credential"), token)
+            : form.Field("AWSAccessKeyId") is { } accessKey ? S3RequestAuthentication.KnownSigV2Key(_cloud, request, accessKey, token)
+            : null;
+        if (known is not null)
         {
-            var key = S3RequestAuthentication.SigningKey(known.Secret, known.Date, known.Region, known.Service);
-            if (!string.Equals(S3Checksums.Hex(S3RequestAuthentication.Hmac(key, policy)), signature, StringComparison.OrdinalIgnoreCase))
+            var signature = form.Field(sigV4 ? "x-amz-signature" : "signature") ?? string.Empty;
+            var matches = sigV4
+                ? string.Equals(
+                    S3Checksums.Hex(SigV4.Hmac(SigV4.SigningKey(known.Secret, known.Date, known.Region, known.Service), policy)),
+                    signature,
+                    StringComparison.OrdinalIgnoreCase)
+                : string.Equals(SigV2.Sign(known.Secret, policy), signature, StringComparison.Ordinal);
+            if (!matches)
             {
                 throw new S3Exception(
                     "SignatureDoesNotMatch",
@@ -190,6 +211,8 @@ internal sealed partial class InternalS3Client
                     ("StringToSign", policy),
                     ("SignatureProvided", signature));
             }
+
+            Access = known.Access ?? CallerAccess.OfRoot(_cloud, Access?.Call);
         }
 
         JsonElement document;

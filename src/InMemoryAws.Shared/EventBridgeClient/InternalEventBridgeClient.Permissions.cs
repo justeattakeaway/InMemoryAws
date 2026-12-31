@@ -18,6 +18,7 @@ internal sealed partial class InternalEventBridgeClient
     public PutPermissionResponse PutPermission(PutPermissionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        RequireOnBus("PutPermission", request.EventBusName);
 
         // The API model's constraints on the members present, checked before anything else.
         var violations = new List<string>();
@@ -47,13 +48,19 @@ internal sealed partial class InternalEventBridgeClient
         var eventBus = ResolveBus(request.EventBusName);
         lock (eventBus)
         {
-            eventBus.Policy = request.Policy
-                ?? ResourcePolicy.ParseOrEmpty(ResourcePolicyKind.EventBus, eventBus.Policy, eventBus.Arn)
+            if (request.Policy is not null)
+            {
+                eventBus.Policy = request.Policy;
+                _cloud.Iam.Principals.Bind(eventBus.Policy);
+            }
+            else
+            {
+                EditPolicy(eventBus, ResourcePolicy.ParseOrEmpty(ResourcePolicyKind.EventBus, eventBus.Policy, eventBus.Arn)
                     .WithStatement(PermissionStatement(request, eventBus.Arn))
-                    .ToJson();
+                    .ToJson());
+            }
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "PutPermission", eventBus.Arn);
         return new PutPermissionResponse().SetCommonProperties();
     }
 
@@ -61,6 +68,7 @@ internal sealed partial class InternalEventBridgeClient
     public RemovePermissionResponse RemovePermission(RemovePermissionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        RequireOnBus("RemovePermission", request.EventBusName);
 
         var removeAll = request.RemoveAllPermissions == true;
         if (removeAll && request.StatementId is not null)
@@ -75,10 +83,9 @@ internal sealed partial class InternalEventBridgeClient
         var eventBus = ResolveBus(request.EventBusName);
         lock (eventBus)
         {
-            eventBus.Policy = removeAll ? null : WithoutStatement(eventBus, request.StatementId);
+            EditPolicy(eventBus, removeAll ? null : WithoutStatement(eventBus, request.StatementId));
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "RemovePermission", eventBus.Arn);
         return new RemovePermissionResponse().SetCommonProperties();
     }
 
@@ -89,12 +96,21 @@ internal sealed partial class InternalEventBridgeClient
     /// <remarks>
     /// As for SQS queue policies (<see cref="ResourcePolicy"/>), only explicit Deny statements are
     /// enforced: a bus with no policy, or one that only allows, accepts every event as before. The
-    /// library does not see who sends an EventBridge request, so every request acts for the cloud's
-    /// account (its root user), as an unsigned SQS request does, and has no <c>aws:SourceIp</c>.
+    /// request of a caller the cloud's IAM doesn't know acts for the cloud's account (its root user), as an
+    /// unsigned SQS request does, and has no <c>aws:SourceIp</c>; <see cref="RequirePutEvents"/> decides on others.
     /// Each entry is evaluated with its own <c>events:source</c> and <c>events:detail-type</c>.
     /// </remarks>
     private void AuthorizePutEvents(List<PutEventsRequestEntry>? entries)
     {
+        if (Access is not null)
+        {
+            RequirePutEvents(entries ?? []);
+            if (!Access.IsRoot)
+            {
+                return;
+            }
+        }
+
         var callerArn = $"arn:aws:iam::{_cloud.CurrentAccountId}:root";
         foreach (var entry in entries ?? [])
         {
@@ -115,14 +131,19 @@ internal sealed partial class InternalEventBridgeClient
 
             if (policy.DeniesExplicitly(context))
             {
-                throw new AwsServiceException(
+                throw AccessDenied(
                     $"User: {callerArn} is not authorized to perform: {PutEventsAction} on resource: {eventBus.Arn} " +
-                    "with an explicit deny in a resource-based policy")
-                {
-                    ErrorCode = "AccessDeniedException"
-                };
+                    "with an explicit deny in a resource-based policy");
             }
         }
+    }
+
+    /// <summary>Stores a policy a statement was added to or removed from, whose principals stay whom they were.</summary>
+    private void EditPolicy(EventBusResource eventBus, string? edited)
+    {
+        var previous = eventBus.Policy;
+        eventBus.Policy = edited;
+        _cloud.Iam.Principals.Rebind(previous, edited);
     }
 
     private static void RequireParameter(string? value, string name)

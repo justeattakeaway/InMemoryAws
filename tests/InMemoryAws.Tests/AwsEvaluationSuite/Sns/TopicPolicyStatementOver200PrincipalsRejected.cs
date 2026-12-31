@@ -12,7 +12,7 @@ namespace InMemoryAws.Tests.AwsEvaluationSuite.Sns;
 /// <summary>sns.topic-policy-statement-over-200-principals-rejected</summary>
 /// <remarks>
 /// The Python check creates an IAM role only so that its assumed-role session ARNs can be named as
-/// principals; IAM is not emulated, so the port names the role by <see cref="FidelityContext.RoleArn"/>'s
+/// principals; nothing assumes the role, so the port names the role by <see cref="FidelityContext.RoleArn"/>'s
 /// shape and skips the retry that waits for a new role to reach the topic policy validator.
 /// </remarks>
 [Category("AwsEvaluationSuite")]

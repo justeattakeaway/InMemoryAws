@@ -12,6 +12,10 @@ const emptyState: CloudState = {
   subscriptions: [],
   moveTasks: [],
   recentOperations: [],
+  iamEnforcement: "Audit",
+  iamAudit: [],
+  iamAuditCount: 0,
+  iamAuditDropped: 0,
 };
 
 export function useSSE(account: string | null, region: string | null) {

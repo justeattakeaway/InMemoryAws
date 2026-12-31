@@ -28,10 +28,9 @@ public sealed class ReplicationTagFilterSelectsOnlyObjectsCarryingEveryTagAtUplo
     {
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);
         var s3 = ctx.S3;
-        // The check creates an IAM role S3 can assume only to name it here; the cloud models no IAM.
-        var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-repl-role-"));
         var dest = await NewBucket(ctx, "sim2real-repltag-dst-");
         var source = await NewBucket(ctx, "sim2real-repltag-src-");
+        var roleArn = await S3Fidelity.ReplicationRole(ctx, FidelityContext.UniqueName("sim2real-repl-role-"), source, [dest]);
         List<Tag> TagList() => [.. RuleTags.Select(t => new Tag { Key = t.Key, Value = t.Value })];
         var rule = new ReplicationRule
         {

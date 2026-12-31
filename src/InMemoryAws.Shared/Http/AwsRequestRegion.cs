@@ -166,7 +166,7 @@ internal static class AwsRequestRegion
     internal static string? FromHost(string host)
     {
         var labels = host.Split('.');
-        if (labels.Length >= 4 && labels[0] is "sqs" or "sns" or "events" && IsRegionName(labels[1].AsSpan()))
+        if (labels.Length >= 4 && labels[0] is "sqs" or "sns" or "events" or "sts" && IsRegionName(labels[1].AsSpan()))
         {
             return labels[1];
         }

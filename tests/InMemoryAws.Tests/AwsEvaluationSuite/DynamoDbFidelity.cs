@@ -73,7 +73,7 @@ public static class Ddb
 /// dict <c>{'S': 'a'}</c>, an item a dict of them, a set a list. Assertion messages use
 /// <see cref="Repr"/> so they read as the Python check's <c>{x!r}</c> does.
 /// </summary>
-public static class Py
+public static partial class Py
 {
     /// <summary><c>repr(value)</c>.</summary>
     public static string Repr(object? value)
@@ -228,6 +228,15 @@ public static class Py
                 break;
             case JsonElement json:
                 WriteJson(builder, json, sortKeys);
+                break;
+            case System.Text.Json.Nodes.JsonNode node:
+                WriteJson(builder, JsonSerializer.SerializeToElement(node), sortKeys);
+                break;
+            case DateTime or DateTimeOffset:
+                WriteTime(builder, value);
+                break;
+            case not null when IsSdkModel(value):
+                WriteModel(builder, value, sortKeys);
                 break;
             case IDictionary dictionary:
             {

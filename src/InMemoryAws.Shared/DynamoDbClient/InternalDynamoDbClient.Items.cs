@@ -35,6 +35,11 @@ internal sealed partial class InternalDynamoDbClient
 
         lock (Store.Gate)
         {
+            if (Access is not null)
+            {
+                RequireWrite("PutItem", name, item, condition, returnValues: request.ReturnValues, returnConsumedCapacity: request.ReturnConsumedCapacity);
+            }
+
             var table = ActiveTable(name);
             Authorize(table, "PutItem", keyed: item);
             var itemSize = DynamoValueRules.ItemSize(item);
@@ -56,7 +61,6 @@ internal sealed partial class InternalDynamoDbClient
             CheckCondition(condition, old, request.ReturnValuesOnConditionCheckFailure);
             var change = table.Put(key, item, itemSize);
             Changed(table, change);
-            Record("PutItem", table.Arn);
             var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
             return new PutItemResponse
             {
@@ -99,12 +103,16 @@ internal sealed partial class InternalDynamoDbClient
 
         lock (Store.Gate)
         {
+            if (Access is not null)
+            {
+                RequireRead("GetItem", name, [request.Key], projection, request.AttributesToGet, request.ReturnConsumedCapacity);
+            }
+
             var table = ActiveTable(name);
             Authorize(table, "GetItem", keyed: request.Key);
             var key = KeyFromKeyMap(table, request.Key!, enveloped: false);
             table.TryGetWithSize(key, out var item, out var itemSize);
             var consistent = request.ConsistentRead ?? false;
-            Record("GetItem", table.Arn);
             var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
             return new GetItemResponse
             {
@@ -140,6 +148,11 @@ internal sealed partial class InternalDynamoDbClient
 
         lock (Store.Gate)
         {
+            if (Access is not null)
+            {
+                RequireWrite("DeleteItem", name, request.Key, condition, returnValues: request.ReturnValues, returnConsumedCapacity: request.ReturnConsumedCapacity);
+            }
+
             var table = ActiveTable(name);
             Authorize(table, "DeleteItem", keyed: request.Key);
             var key = KeyFromKeyMap(table, request.Key!);
@@ -150,7 +163,6 @@ internal sealed partial class InternalDynamoDbClient
                 Changed(table, table.Delete(key));
             }
 
-            Record("DeleteItem", table.Arn);
             var wantsCapacity = request.ReturnConsumedCapacity is not (null or "NONE");
             return new DeleteItemResponse
             {
@@ -218,6 +230,11 @@ internal sealed partial class InternalDynamoDbClient
 
         lock (Store.Gate)
         {
+            if (Access is not null)
+            {
+                RequireWrite("UpdateItem", name, request.Key, condition, update, request.ReturnValues, request.ReturnConsumedCapacity);
+            }
+
             var table = ActiveTable(name);
             Authorize(table, "UpdateItem", keyed: request.Key);
             var key = KeyFromKeyMap(table, request.Key!);
@@ -284,8 +301,6 @@ internal sealed partial class InternalDynamoDbClient
                 var change = table.Put(key, updated, updatedSize);
                 Changed(table, change);
             }
-
-            Record("UpdateItem", table.Arn);
 
             Dictionary<string, DynamoValue>? returned = request.ReturnValues switch
             {

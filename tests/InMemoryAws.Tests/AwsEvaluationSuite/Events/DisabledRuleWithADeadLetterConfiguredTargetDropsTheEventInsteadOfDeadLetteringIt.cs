@@ -25,7 +25,7 @@ public sealed partial class DisabledRuleWithADeadLetterConfiguredTargetDropsTheE
     [Test]
     [DisplayName("events.disabled-rule-with-a-dead-letter-configured-target-drops-the-event-instead-of-dead-lettering-it")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
-    [KnownFidelityGap(FidelityGap.EventBridgeUngrantedTargets, "Kept deliberately: a queue with no policy still receives EventBridge deliveries, so the enabled rule's event is delivered instead of dead-lettered as NO_PERMISSIONS")]
+    [KnownFidelityGap(FidelityGap.Other, "the queue with no policy is refused, but as NO_RESOURCE, which is what events.queue-policy-deny-and-missing-allow-both-dead-letter-as-no-resource-without-retries saw AWS answer for the same target")]
     public async Task Run(CancellationToken cancellationToken)
     {
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);

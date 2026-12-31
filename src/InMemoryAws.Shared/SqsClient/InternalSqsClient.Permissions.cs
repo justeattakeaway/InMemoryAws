@@ -70,9 +70,8 @@ internal sealed partial class InternalSqsClient
         };
 
         queue.Attributes ??= [];
-        queue.Attributes[InternalQueueAttributeName.Policy] = policy.WithStatement(newStatement).ToJson();
+        EditPolicy(queue.Attributes, policy.WithStatement(newStatement));
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.AddPermission, queue.Arn);
         return new AddPermissionResponse().SetCommonProperties();
 
         static JsonNode SingleOrList(JsonArray values)
@@ -110,22 +109,30 @@ internal sealed partial class InternalSqsClient
         queue.Attributes ??= [];
         if (remaining.StatementCount > 0)
         {
-            queue.Attributes[InternalQueueAttributeName.Policy] = remaining.ToJson();
+            EditPolicy(queue.Attributes, remaining);
         }
         else
         {
             queue.Attributes.Remove(InternalQueueAttributeName.Policy);
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.RemovePermission, queue.Arn);
         return new RemovePermissionResponse().SetCommonProperties();
+    }
+
+    /// <summary>Stores a policy a permission was added to or removed from, whose principals stay whom they were.</summary>
+    private void EditPolicy(Dictionary<string, string> attributes, ResourcePolicy edited)
+    {
+        var previous = attributes.GetValueOrDefault(InternalQueueAttributeName.Policy);
+        var stored = ResourcePolicy.Normalize(ResourcePolicyKind.Queue, edited.ToJson());
+        attributes[InternalQueueAttributeName.Policy] = stored;
+        _cloud.Iam.Principals.Rebind(previous, stored);
     }
 
     /// <summary>
     /// Stores a just-written <c>Policy</c> as SQS does: an empty one removes the attribute, and a
     /// bare account-id principal reads back as the account's root ARN.
     /// </summary>
-    private static void StorePolicy(Dictionary<string, string> attributes)
+    private void StorePolicy(Dictionary<string, string> attributes)
     {
         if (!attributes.TryGetValue(InternalQueueAttributeName.Policy, out var policy))
         {
@@ -138,7 +145,19 @@ internal sealed partial class InternalSqsClient
         }
         else
         {
-            attributes[InternalQueueAttributeName.Policy] = ResourcePolicy.Normalize(ResourcePolicyKind.Queue, policy);
+            var stored = ResourcePolicy.Normalize(ResourcePolicyKind.Queue, policy);
+            attributes[InternalQueueAttributeName.Policy] = stored;
+            _cloud.Iam.Principals.Bind(stored);
+        }
+    }
+
+    /// <summary>Refuses a <c>Policy</c> naming a user or role that the cloud's IAM doesn't have.</summary>
+    private void CheckPolicyPrincipals(Dictionary<string, string> attributes, string queueArn)
+    {
+        if (attributes.TryGetValue(InternalQueueAttributeName.Policy, out var policy)
+            && _cloud.Iam.Principals.RefusesMissing(policy, queueArn))
+        {
+            throw SqsQueueValidation.InvalidAttributeValue(InternalQueueAttributeName.Policy);
         }
     }
 }

@@ -49,7 +49,7 @@ public sealed class BusToBusForwardingHappensOnceAndPreservesTheEnvelope
         var (busB, arnB) = await CreateBus(ctx);
         var (busC, arnC) = await CreateBus(ctx);
 
-        // IAM is not emulated: the role is only an ARN on the forwarding targets.
+        // Nothing assumes the role here: it is only an ARN on the forwarding targets.
         var roleArn = CreateEventsRole(ctx);
 
         var queueB = await CreateQueue(ctx);
@@ -265,7 +265,7 @@ public sealed class BusToBusForwardingHappensOnceAndPreservesTheEnvelope
 
     /// <summary>An IAM role EventBridge can assume, allowed to PutEvents on the given buses.</summary>
     /// <remarks>
-    /// IAM is not emulated: <c>iam.create_role</c> becomes <see cref="FidelityContext.RoleArn"/>, and the
+    /// Nothing assumes the role here: <c>iam.create_role</c> becomes <see cref="FidelityContext.RoleArn"/>, and the
     /// PutRolePolicy call and the role's teardown are dropped.
     /// </remarks>
     private static string CreateEventsRole(FidelityContext ctx)

@@ -28,7 +28,7 @@ public sealed class ReplicationTimeEnabledWithMetricsDisabledRejected
         var s3 = ctx.S3;
         var target = await VersionedBucket(ctx, s3, "sim2real-rtcm-dst-");
         var source = await VersionedBucket(ctx, s3, "sim2real-rtcm-src-");
-        // The check creates an IAM role (and its inline policy) only to name it here; the cloud models no IAM.
+        // The check creates an IAM role (and its inline policy) only to name it here; S3 never assumes it in this check.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-rtcm-"));
 
         var got = await Refusal(() => S3Fidelity.PutReplication(s3, source, roleArn, Rule(target, "Enabled", "Disabled")));

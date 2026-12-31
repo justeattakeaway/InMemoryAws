@@ -1,6 +1,6 @@
 # InMemoryAws
 
-An in-memory emulator of AWS SQS, SNS, EventBridge and DynamoDB, answering requests and delivering messages as those services do.
+An in-memory emulator of AWS SQS, SNS, EventBridge, DynamoDB, S3, IAM and STS, answering requests and delivering messages as those services do.
 
 ## The emulator
 
@@ -81,6 +81,44 @@ _Avoid_: queue policy, topic policy, access policy (for the concept in general);
 **Statement id**:
 The `Sid` that names one statement in a resource policy; permission operations add, replace and remove statements by it. SQS and SNS call it a label, EventBridge a statement id.
 _Avoid_: label (outside the SQS and SNS parameter name)
+
+## IAM
+
+**Caller**:
+Who a request acts as: the account's root user, an IAM user, or a session. Decided once, from the access key the request is signed with.
+_Avoid_: principal (which is what a policy names), identity
+
+**Issued credentials**:
+An access key or temporary credentials the cloud created itself, whose requests act as their user or session. Any other credentials act as the root user, or are refused when enforcement is strict.
+_Avoid_: known key, real credentials
+
+**Enforcement**:
+What a cloud does with a request IAM would refuse: audit (record it and let it through) or strict (refuse it, as AWS, and record it). An explicit Deny in a resource policy is enforced at every level.
+_Avoid_: IAM mode, IAM enabled
+
+**Audit entry**:
+One thing IAM refused, or would refuse if enforcement were strict, with who, what, why and how often. It is not a log of requests: that is usage tracking.
+_Avoid_: violation, audit event
+
+**Tracked operation**:
+One request to a cloud that tracks usage: its operation and caller, how it ended, and the permissions it took, whether or not the caller had them.
+_Avoid_: audit entry, API log
+
+**Session**:
+What temporary credentials act as until they expire: an assumed role, a user (`GetSessionToken`) or a federated user, capped by its session policies.
+_Avoid_: token (which is one part of its credentials)
+
+**Identity policy**:
+The IAM policy document that belongs to a user, group or role, inline or managed, saying what it may do. Unlike a resource policy it names no principal.
+_Avoid_: permission, user policy (for the concept in general)
+
+**Service role**:
+A role an AWS service acts with on the account's behalf, such as S3's replication role. The service may do what the role may, if the role's trust policy admits it.
+_Avoid_: service-linked role (which a service creates and owns)
+
+**Trust policy**:
+The one policy a role must have, saying who may assume it.
+_Avoid_: assume-role policy (outside the parameter name)
 
 ## DynamoDB
 

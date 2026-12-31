@@ -44,9 +44,11 @@ internal static partial class SnsWireProtocol
 #endif
         WireResponse response;
         Exception? failure = null;
+        string? requestId = null;
         try
         {
-            var requestId = TryDispatch(action, parsed, client, output);
+            client.Access?.Authenticate();
+            requestId = TryDispatch(action, parsed, client, output);
             response = requestId is not null
                 ? new WireResponse(HttpStatusCode.OK, ContentType, requestId)
                 : Error(output, "InvalidAction", $"The action {action} is not valid for this endpoint.", HttpStatusCode.BadRequest);
@@ -68,6 +70,11 @@ internal static partial class SnsWireProtocol
             failure = ex;
             output.ResetWrittenCount();
             response = Error(output, "InternalFailure", ex.Message, HttpStatusCode.InternalServerError);
+        }
+
+        if (requestId is not null || failure is not null)
+        {
+            client.Access?.Call?.Complete(AwsServiceName.Sns, action, failure);
         }
 
 #if NET

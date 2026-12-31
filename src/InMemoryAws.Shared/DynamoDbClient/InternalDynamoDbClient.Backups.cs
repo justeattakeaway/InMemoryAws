@@ -28,9 +28,9 @@ internal sealed partial class InternalDynamoDbClient
     {
         lock (Store.Gate)
         {
+            Require("DescribeContinuousBackups", TableName(request.TableName!));
             var table = TableForBackup(request.TableName);
             Authorize(table, "DescribeContinuousBackups");
-            Record("DescribeContinuousBackups", table.Arn);
             return new DescribeContinuousBackupsResponse { ContinuousBackupsDescription = ContinuousBackups(table) };
         }
     }
@@ -53,6 +53,7 @@ internal sealed partial class InternalDynamoDbClient
     {
         lock (Store.Gate)
         {
+            Require("UpdateContinuousBackups", TableName(request.TableName!));
             var table = TableForBackup(request.TableName);
             Authorize(table, "UpdateContinuousBackups");
             var specification = request.PointInTimeRecoverySpecification!;
@@ -90,7 +91,6 @@ internal sealed partial class InternalDynamoDbClient
                 log.Retention = TimeSpan.FromDays(table.PointInTimeRecoveryPeriodInDays);
             }
 
-            Record("UpdateContinuousBackups", table.Arn);
             return new UpdateContinuousBackupsResponse { ContinuousBackupsDescription = ContinuousBackups(table) };
         }
     }
@@ -99,6 +99,7 @@ internal sealed partial class InternalDynamoDbClient
     {
         lock (Store.Gate)
         {
+            Require("CreateBackup", TableName(request.TableName!));
             var table = TableForBackup(request.TableName);
             Authorize(table, "CreateBackup");
             var created = Now;
@@ -115,7 +116,6 @@ internal sealed partial class InternalDynamoDbClient
                 SizeBytes = table.SizeBytes,
             };
             Store.Backups[arn] = backup;
-            Record("CreateBackup", table.Arn);
             return new CreateBackupResponse { BackupDetails = Details(backup) };
         }
     }
@@ -139,9 +139,9 @@ internal sealed partial class InternalDynamoDbClient
     {
         lock (Store.Gate)
         {
+            RequireOn("DescribeBackup", request.BackupArn);
             var backup = FindBackup(request.BackupArn);
             var snapshot = backup.Snapshot;
-            Record("DescribeBackup", backup.Arn);
             return new DescribeBackupResponse
             {
                 BackupDescription = new BackupDescription
@@ -168,8 +168,9 @@ internal sealed partial class InternalDynamoDbClient
     {
         lock (Store.Gate)
         {
+            Require("ListBackups", request.TableName is null ? "*" : TableName(request.TableName));
             var backups = Store.Backups.Values
-                .Where(b => request.TableName is null || string.Equals(b.TableName, TableName(request.TableName), StringComparison.Ordinal))
+                .Where(b => request.TableName is null || string.Equals(b.TableName, TableName(request.TableName!), StringComparison.Ordinal))
                 .Where(b => request.TimeRangeLowerBound is null || b.CreationDateTime >= request.TimeRangeLowerBound)
                 .Where(b => request.TimeRangeUpperBound is null || b.CreationDateTime <= request.TimeRangeUpperBound)
                 .Where(b => request.BackupType is null or "USER" or "ALL")
@@ -184,7 +185,6 @@ internal sealed partial class InternalDynamoDbClient
 
             var limit = request.Limit ?? 100;
             var page = backups.Take(limit).ToList();
-            Record("ListBackups");
             return new ListBackupsResponse
             {
                 BackupSummaries = page.Select(b => new BackupSummary
@@ -208,6 +208,7 @@ internal sealed partial class InternalDynamoDbClient
     {
         lock (Store.Gate)
         {
+            RequireOn("DeleteBackup", request.BackupArn);
             var backup = FindBackup(request.BackupArn);
             if (AllTables().Any(t => t.Status == "CREATING" && string.Equals(t.Restore?.SourceBackupArn, backup.Arn, StringComparison.Ordinal)))
             {
@@ -216,7 +217,6 @@ internal sealed partial class InternalDynamoDbClient
 
             Store.Backups.Remove(backup.Arn);
             backup.Status = "DELETED";
-            Record("DeleteBackup", backup.Arn);
             return new DeleteBackupResponse
             {
                 BackupDescription = new BackupDescription { BackupDetails = Details(backup) },
@@ -230,6 +230,8 @@ internal sealed partial class InternalDynamoDbClient
         CheckTableName(name, "targetTableName");
         lock (Store.Gate)
         {
+            RequireOn("RestoreTableFromBackup", request.BackupArn);
+            Require("RestoreTableFromBackup", name);
             var backup = FindBackup(request.BackupArn);
             if (FindTable(name) is { } existing)
             {
@@ -258,7 +260,6 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             Store.Tables[name] = table;
-            Record("RestoreTableFromBackup", table.Arn);
             return new RestoreTableFromBackupResponse { TableDescription = Describe(table) };
         }
     }
@@ -314,6 +315,8 @@ internal sealed partial class InternalDynamoDbClient
 
         lock (Store.Gate)
         {
+            Require("RestoreTableToPointInTime", TableName((request.SourceTableName ?? request.SourceTableArn)!));
+            Require("RestoreTableToPointInTime", name);
             var source = TableForBackup(request.SourceTableName ?? request.SourceTableArn);
             if (!source.PointInTimeRecoveryEnabled || EarliestRestorableDateTime(source) is not { } earliest)
             {
@@ -351,7 +354,6 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             Store.Tables[name] = table;
-            Record("RestoreTableToPointInTime", table.Arn);
             return new RestoreTableToPointInTimeResponse { TableDescription = Describe(table) };
         }
     }
@@ -600,9 +602,10 @@ internal sealed partial class InternalDynamoDbClient
     {
         lock (Store.Gate)
         {
+            RequireOn("PutResourcePolicy", request.ResourceArn);
             var (table, resourcePolicy) = PolicyOf(request.ResourceArn);
 
-            // A stream's own policy is kept but not enforced.
+            // A stream's own policy is kept but not enforced for the root user.
             if (ReferenceEquals(resourcePolicy, table.ResourcePolicy))
             {
                 Authorize(table, "PutResourcePolicy");
@@ -613,6 +616,7 @@ internal sealed partial class InternalDynamoDbClient
             {
                 CheckResourcePolicySize(policy);
                 policy = DynamoResourcePolicyDocument.Validate(policy, stream: request.ResourceArn!.Contains("/stream/", StringComparison.Ordinal));
+                CheckPolicyPrincipals(policy, request.ResourceArn!);
             }
 
             CheckExpectedRevision(table.Name, resourcePolicy, request.ExpectedRevisionId);
@@ -623,7 +627,7 @@ internal sealed partial class InternalDynamoDbClient
             }
 
             resourcePolicy.Put(policy, _cloud.TimeProvider, TransitionEnd);
-            Record("PutResourcePolicy", request.ResourceArn);
+            _cloud.Iam.Principals.Bind(resourcePolicy.Policy);
             return new PutResourcePolicyResponse { RevisionId = resourcePolicy.Revision };
         }
     }
@@ -632,6 +636,7 @@ internal sealed partial class InternalDynamoDbClient
     {
         lock (Store.Gate)
         {
+            RequireOn("GetResourcePolicy", request.ResourceArn);
             var (_, resourcePolicy) = PolicyOf(request.ResourceArn);
 
             // A put still being applied isn't served yet: the policy before it is.
@@ -641,8 +646,7 @@ internal sealed partial class InternalDynamoDbClient
                 throw new DynamoDbException("PolicyNotFoundException", $"Resource-based policy not found for the provided ResourceArn: {request.ResourceArn}");
             }
 
-            Record("GetResourcePolicy", request.ResourceArn);
-            return new GetResourcePolicyResponse { Policy = policy, RevisionId = revision };
+            return new GetResourcePolicyResponse { Policy = _cloud.Iam.Principals.Shown(policy), RevisionId = revision };
         }
     }
 
@@ -650,6 +654,7 @@ internal sealed partial class InternalDynamoDbClient
     {
         lock (Store.Gate)
         {
+            RequireOn("DeleteResourcePolicy", request.ResourceArn);
             var (table, resourcePolicy) = PolicyOf(request.ResourceArn);
             CheckExpectedRevision(table.Name, resourcePolicy, request.ExpectedRevisionId);
             CheckNoPolicyUpdatePending(table.Name, resourcePolicy);
@@ -657,7 +662,6 @@ internal sealed partial class InternalDynamoDbClient
             // Deleting a policy that isn't there is a no-op success, with no revision to report.
             var revision = resourcePolicy.Revision;
             resourcePolicy.Set(null, _cloud.TimeProvider);
-            Record("DeleteResourcePolicy", request.ResourceArn);
             return new DeleteResourcePolicyResponse { RevisionId = revision };
         }
     }
@@ -733,10 +737,10 @@ internal sealed partial class InternalDynamoDbClient
     {
         lock (Store.Gate)
         {
+            Require("DescribeContributorInsights", TableName(request.TableName!), request.IndexName);
             var table = ExistingTable(request.TableName!);
             Authorize(table, "DescribeContributorInsights", IndexArn(table, request.IndexName));
             var setting = ContributorInsights(table, request.IndexName);
-            Record("DescribeContributorInsights", table.Arn);
             return new DescribeContributorInsightsResponse
             {
                 TableName = table.Name,
@@ -753,6 +757,7 @@ internal sealed partial class InternalDynamoDbClient
     {
         lock (Store.Gate)
         {
+            Require("UpdateContributorInsights", TableName(request.TableName!), request.IndexName);
             var table = ExistingTable(request.TableName!);
             Authorize(table, "UpdateContributorInsights", IndexArn(table, request.IndexName));
             var setting = ContributorInsights(table, request.IndexName);
@@ -764,7 +769,6 @@ internal sealed partial class InternalDynamoDbClient
 
             setting.Start(enable, request.ContributorInsightsMode ?? "ACCESSED_AND_THROTTLED_KEYS", TransitionEnd);
             setting.LastUpdate = Now;
-            Record("UpdateContributorInsights", table.Arn);
             return new UpdateContributorInsightsResponse
             {
                 TableName = table.Name,
@@ -779,6 +783,8 @@ internal sealed partial class InternalDynamoDbClient
     {
         lock (Store.Gate)
         {
+            // Asked of every table, even when the request names one.
+            Require("ListContributorInsights", "*");
             var tables = request.TableName is null ? AllTables() : [ExistingTable(request.TableName)];
             var summaries = tables
                 .SelectMany(t => t.ContributorInsights.Select(c => new ContributorInsightsSummary
@@ -800,7 +806,6 @@ internal sealed partial class InternalDynamoDbClient
 
             var page = summaries.Skip(start).Take(request.MaxResults is > 0 and var max ? max : int.MaxValue).ToList();
             var end = start + page.Count;
-            Record("ListContributorInsights");
             return new ListContributorInsightsResponse
             {
                 ContributorInsightsSummaries = page,
@@ -871,23 +876,44 @@ internal sealed partial class InternalDynamoDbClient
     {
         lock (Store.Gate)
         {
+            Require("DescribeKinesisStreamingDestination", TableName(request.TableName!));
             var table = ExistingTable(request.TableName!);
             Authorize(table, "DescribeKinesisStreamingDestination");
             return new DescribeKinesisStreamingDestinationResponse { TableName = table.Name, KinesisDataStreamDestinations = [] };
         }
     }
 
-    public ListExportsResponse ListExports(ListExportsRequest request) =>
-        new ListExportsResponse { ExportSummaries = [] };
+    public ListExportsResponse ListExports(ListExportsRequest request)
+    {
+        RequireUnlocked("ListExports", request.TableArn ?? TableArn("*"));
+        return new ListExportsResponse { ExportSummaries = [] };
+    }
 
-    public ListImportsResponse ListImports(ListImportsRequest request) =>
-        new ListImportsResponse { ImportSummaryList = [] };
+    public ListImportsResponse ListImports(ListImportsRequest request)
+    {
+        RequireUnlocked("ListImports", request.TableArn ?? TableArn("*"));
+        return new ListImportsResponse { ImportSummaryList = [] };
+    }
 
-    public DescribeExportResponse DescribeExport(DescribeExportRequest request) =>
+    public DescribeExportResponse DescribeExport(DescribeExportRequest request)
+    {
+        RequireUnlocked("DescribeExport", request.ExportArn);
         throw new DynamoDbException("ExportNotFoundException", $"Export not found: {request.ExportArn}");
+    }
 
-    public DescribeImportResponse DescribeImport(DescribeImportRequest request) =>
+    public DescribeImportResponse DescribeImport(DescribeImportRequest request)
+    {
+        RequireUnlocked("DescribeImport", request.ImportArn);
         throw new DynamoDbException("ImportNotFoundException", $"Import not found: Import with arn: {request.ImportArn} doesn't exist");
+    }
+
+    private void RequireUnlocked(string action, string? resourceArn)
+    {
+        lock (Store.Gate)
+        {
+            RequireOn(action, resourceArn);
+        }
+    }
 }
 
 /// <summary>

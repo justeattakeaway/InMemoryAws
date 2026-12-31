@@ -36,7 +36,7 @@ public sealed class ReplicationOwnerOverrideWithoutDestinationAccountRejected
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);
         var s3 = ctx.S3;
 
-        // The check creates an IAM role (and its inline policy) only to name it here; the cloud models no IAM.
+        // The check creates an IAM role (and its inline policy) only to name it here; S3 never assumes it in this check.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-ownover-role-"));
 
         var source = await MakeBucket(ctx, s3, "sim2real-ownover-src-");

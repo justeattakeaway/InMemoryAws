@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Text;
 using InMemoryAws.Http;
 using InMemoryAws.Http.Handlers;
+using InMemoryAws.Iam;
 using Microsoft.AspNetCore.Http;
 
 namespace InMemoryAws.Server;
@@ -9,7 +10,8 @@ namespace InMemoryAws.Server;
 /// <summary>
 /// ASP.NET Core middleware that routes each request to its service's wire protocol
 /// (<see cref="SqsWireProtocol"/>, <see cref="SnsWireProtocol"/>, <see cref="EventBridgeWireProtocol"/>,
-/// <see cref="DynamoDbWireProtocol"/>), the same ones the library's handler calls, and copies the
+/// <see cref="DynamoDbWireProtocol"/>, <see cref="S3WireProtocol"/>, <see cref="IamWireProtocol"/>,
+/// <see cref="StsWireProtocol"/>), the same ones the library's handler calls, and copies the
 /// answer onto the response.
 /// </summary>
 internal sealed class AwsBridgeMiddleware
@@ -47,6 +49,9 @@ internal sealed class AwsBridgeMiddleware
             var bodyBuffer = ms.GetBuffer();
             var bodyLength = (int)ms.Length;
 
+            // What the client sent, and signed.
+            ReadOnlyMemory<byte> sentBody = bodyBuffer.AsMemory(0, bodyLength);
+
             // A GET with the parameters in the query string (e.g. an SNS SubscribeURL) is a valid
             // Query-protocol request; present the query to the handler as if it were the body.
             var parametersInUrl = bodyLength == 0 && context.Request.QueryString.HasValue;
@@ -62,12 +67,12 @@ internal sealed class AwsBridgeMiddleware
                 var hasTarget = TryGetJsonTarget(context.Request, out var targetService, out var jsonOperation);
                 if (IsS3Request(context.Request, hasTarget, mediaType))
                 {
-                    await HandleS3Async(context, ms.GetBuffer().AsMemory(0, (int)ms.Length), cloud, cancellationToken).ConfigureAwait(false);
+                    await HandleS3Async(context, sentBody, cloud, cancellationToken).ConfigureAwait(false);
                     return;
                 }
 
                 // SQS, EventBridge and DynamoDB use the JSON protocol with an x-amz-target header, told apart
-                // by the target's prefix (AmazonSQS.*, AWSEvents.*, DynamoDB_20120810.*). SNS, and SQS too, speak the
+                // by the target's prefix (AmazonSQS.*, AWSEvents.*, DynamoDB_20120810.*). SNS, IAM, STS, and SQS too, speak the
                 // AWS Query protocol: form-encoded parameters, told apart by their API Version.
                 if (hasTarget && DynamoDbWireProtocol.IsTarget(context.Request.Headers["x-amz-target"].ToString()))
                 {
@@ -80,13 +85,22 @@ internal sealed class AwsBridgeMiddleware
                 else if (SqsWireProtocol.IsForm(mediaType) || parametersInUrl)
                 {
                     var parameters = QueryStringParser.Parse(bodyBuffer.AsSpan(0, bodyLength));
-                    if (SqsWireProtocol.IsSqsQueryRequest(parameters, context.Request.Headers.Authorization.ToString()))
+                    if (IamOrStsProtocol(context.Request, parameters) is { } protocol)
                     {
-                        await HandleSqsQueryAsync(context, bodyBuffer.AsMemory(0, bodyLength), parameters, cloud, cancellationToken).ConfigureAwait(false);
+                        using var output = PooledArrayBufferWriter.Rent();
+                        var signed = AwsSignedRequest.From(context, sentBody);
+                        var wire = protocol == IamWireProtocol.Version
+                            ? IamWireProtocol.Handle(parameters, signed, cloud, output.Writer, cancellationToken)
+                            : StsWireProtocol.Handle(parameters, signed, cloud, output.Writer, cancellationToken);
+                        await WriteAsync(context, wire, output.Writer, cancellationToken).ConfigureAwait(false);
+                    }
+                    else if (SqsWireProtocol.IsSqsQueryRequest(parameters, context.Request.Headers.Authorization.ToString()))
+                    {
+                        await HandleSqsQueryAsync(context, bodyBuffer.AsMemory(0, bodyLength), sentBody, parameters, cloud, cancellationToken).ConfigureAwait(false);
                     }
                     else
                     {
-                        await HandleSnsAsync(context, bodyBuffer.AsMemory(0, bodyLength), cloud, cancellationToken).ConfigureAwait(false);
+                        await HandleSnsAsync(context, bodyBuffer.AsMemory(0, bodyLength), sentBody, cloud, cancellationToken).ConfigureAwait(false);
                     }
                 }
                 else if (hasTarget || SqsWireProtocol.IsJson(mediaType))
@@ -95,7 +109,7 @@ internal sealed class AwsBridgeMiddleware
                 }
                 else
                 {
-                    await HandleSnsAsync(context, bodyBuffer.AsMemory(0, bodyLength), cloud, cancellationToken).ConfigureAwait(false);
+                    await HandleSnsAsync(context, bodyBuffer.AsMemory(0, bodyLength), sentBody, cloud, cancellationToken).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)
@@ -139,7 +153,11 @@ internal sealed class AwsBridgeMiddleware
         else
         {
             using var output = PooledArrayBufferWriter.Rent();
-            var client = new InternalSqsClient(cloud, AwsRequestRegion.FromHttpContext(context)) { Caller = SqsCaller.FromHttpContext(context) };
+            var client = new InternalSqsClient(cloud, AwsRequestRegion.FromHttpContext(context))
+            {
+                Caller = SqsCaller.FromHttpContext(context),
+                Access = CallerAccess.Of(cloud, context, body.AsMemory(0, bodyLength)),
+            };
             var wire = await SqsWireProtocol.HandleJsonAsync(operation, body.AsMemory(0, bodyLength), client, output.Writer, cancellationToken).ConfigureAwait(false);
             await WriteAsync(context, wire, output.Writer, cancellationToken).ConfigureAwait(false);
         }
@@ -150,17 +168,18 @@ internal sealed class AwsBridgeMiddleware
         HttpContext context, string operation, ReadOnlyMemory<byte> body, InMemoryAwsCloud cloud, CancellationToken cancellationToken)
     {
         using var output = PooledArrayBufferWriter.Rent();
-        var client = new InternalEventBridgeClient(cloud, AwsRequestRegion.FromHttpContext(context));
+        var client = new InternalEventBridgeClient(cloud, AwsRequestRegion.FromHttpContext(context)) { Access = CallerAccess.Of(cloud, context, body) };
         var wire = EventBridgeWireProtocol.Handle(operation, body, client, output.Writer, cancellationToken);
         await WriteAsync(context, wire, output.Writer, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>An SNS request (see <see cref="SnsWireProtocol"/>).</summary>
-    private static async Task HandleSnsAsync(HttpContext context, ReadOnlyMemory<byte> parameters, InMemoryAwsCloud cloud, CancellationToken cancellationToken)
+    private static async Task HandleSnsAsync(HttpContext context, ReadOnlyMemory<byte> parameters, ReadOnlyMemory<byte> sentBody, InMemoryAwsCloud cloud, CancellationToken cancellationToken)
     {
         using var output = PooledArrayBufferWriter.Rent();
         var client = new InternalSnsClient(cloud, AwsRequestRegion.FromHttpContext(context))
         {
+            Access = CallerAccess.Of(cloud, context, sentBody),
             TraceHeader = context.Request.Headers.TryGetValue(SnsTracing.HeaderName, out var trace) ? trace.ToString() : null,
         };
         var wire = SnsWireProtocol.Handle(parameters, client, output.Writer, cancellationToken);
@@ -192,6 +211,7 @@ internal sealed class AwsBridgeMiddleware
             response.Headers.ContentEncoding = "gzip";
         }
 
+        response.ContentLength = body.WrittenCount;
         await response.Body.WriteAsync(body.WrittenMemory, cancellationToken).ConfigureAwait(false);
     }
 
@@ -206,6 +226,7 @@ internal sealed class AwsBridgeMiddleware
                 cloud,
                 AwsRequestRegion.FromHttpContext(context),
                 context.Request.Headers.AcceptEncoding.ToString(),
+                CallerAccess.Of(cloud, context, body),
                 output.Writer,
                 cancellationToken);
         await WriteAsync(context, wire, output.Writer, cancellationToken).ConfigureAwait(false);
@@ -246,6 +267,23 @@ internal sealed class AwsBridgeMiddleware
             && !SqsWireProtocol.IsForm(mediaType)
             && !SqsWireProtocol.IsJson(mediaType)
             && !request.Query.ContainsKey("Action");
+    }
+
+    /// <summary>
+    /// The API version of IAM or STS when a Query request is for one of them: the service it is signed for,
+    /// or, unsigned, the <c>Version</c> it names. Null when it is for another service.
+    /// </summary>
+    private static string? IamOrStsProtocol(HttpRequest request, Dictionary<string, string> parameters)
+    {
+        var service = ScopeService(request.Headers.Authorization.ToString())
+            ?? (parameters.TryGetValue("X-Amz-Credential", out var credential) && credential.Split('/') is { Length: >= 5 } scope ? scope[3] : null);
+        return service switch
+        {
+            "iam" => IamWireProtocol.Version,
+            "sts" => StsWireProtocol.Version,
+            null => parameters.GetValueOrDefault("Version") is IamWireProtocol.Version or StsWireProtocol.Version ? parameters["Version"] : null,
+            _ => null,
+        };
     }
 
     /// <summary>The service of a SigV4 <c>Authorization</c> header's credential scope; null when it has none.</summary>
@@ -290,6 +328,7 @@ internal sealed class AwsBridgeMiddleware
         var wireRequest = new S3WireRequest(request.Method, request.Host.Host, path, query, headers, body)
         {
             Region = AwsRequestRegion.FromHttpContext(context),
+            SourceIp = AwsSignedRequest.SourceOf(context),
             SecureTransport = request.IsHttps,
         };
         var wire = S3WireProtocol.Handle(wireRequest, cloud, cancellationToken);
@@ -319,7 +358,7 @@ internal sealed class AwsBridgeMiddleware
 
     /// <summary>An SQS request over the AWS Query protocol: form-encoded parameters, an XML response.</summary>
     private static async Task HandleSqsQueryAsync(
-        HttpContext context, ReadOnlyMemory<byte> body, Dictionary<string, string> parameters, InMemoryAwsCloud cloud, CancellationToken cancellationToken)
+        HttpContext context, ReadOnlyMemory<byte> body, ReadOnlyMemory<byte> sentBody, Dictionary<string, string> parameters, InMemoryAwsCloud cloud, CancellationToken cancellationToken)
     {
         if (SqsWireProtocol.IsTooLarge(body.Span, isForm: true))
         {
@@ -328,7 +367,11 @@ internal sealed class AwsBridgeMiddleware
         }
 
         using var output = PooledArrayBufferWriter.Rent();
-        var client = new InternalSqsClient(cloud, AwsRequestRegion.FromHttpContext(context)) { Caller = SqsCaller.FromHttpContext(context) };
+        var client = new InternalSqsClient(cloud, AwsRequestRegion.FromHttpContext(context))
+        {
+            Caller = SqsCaller.FromHttpContext(context),
+            Access = CallerAccess.Of(cloud, context, sentBody),
+        };
         var wire = await SqsWireProtocol.HandleQueryAsync(parameters, client, output.Writer, cancellationToken).ConfigureAwait(false);
         await WriteAsync(context, wire, output.Writer, cancellationToken).ConfigureAwait(false);
     }
@@ -361,7 +404,10 @@ internal sealed class AwsBridgeMiddleware
             return _registry.GetOrCreate(accessKey);
         }
 
-        return _registry.DefaultCloud;
+        accessKey ??= request.Query.TryGetValue("AWSAccessKeyId", out var sigV2Key)
+            ? sigV2Key.ToString()
+            : request.Query["X-Amz-Credential"].ToString().Split('/')[0];
+        return _registry.FindIssuer(accessKey) ?? _registry.DefaultCloud;
     }
 
     internal static string? ExtractAccessKey(HttpRequest request)
@@ -372,6 +418,11 @@ internal sealed class AwsBridgeMiddleware
         if (string.IsNullOrEmpty(authHeader))
         {
             return null;
+        }
+
+        if (SigV2.ParseAuthorization(authHeader) is { } sigV2)
+        {
+            return sigV2.AccessKeyId;
         }
 
         var credentialIndex = authHeader.IndexOf("Credential=", StringComparison.Ordinal);

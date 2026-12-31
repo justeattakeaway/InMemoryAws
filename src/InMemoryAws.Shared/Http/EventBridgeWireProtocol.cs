@@ -47,9 +47,11 @@ internal static partial class EventBridgeWireProtocol
 #endif
         WireResponse response;
         Exception? failure = null;
+        string? requestId = null;
         try
         {
-            var requestId = TryDispatch(operation, body, client, output);
+            client.Access?.Authenticate(json: true);
+            requestId = TryDispatch(operation, body, client, output);
             response = requestId is not null
                 ? new WireResponse(HttpStatusCode.OK, ContentType, requestId)
                 : AwsJsonErrors.UnknownOperation(output, ErrorNamespace, ContentType, queryCompatible: false);
@@ -65,6 +67,11 @@ internal static partial class EventBridgeWireProtocol
             failure = ex;
             output.ResetWrittenCount();
             response = AwsJsonErrors.Write(output, ex, ErrorNamespace, ContentType, queryCompatible: false);
+        }
+
+        if (requestId is not null || failure is not null)
+        {
+            client.Access?.Call?.Complete(AwsServiceName.EventBridge, operation, failure);
         }
 
 #if NET

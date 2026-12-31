@@ -275,7 +275,7 @@ public sealed class ApiDestinationTimeoutRetriesAreBoundedByMaximumRetryAttempts
         BestEffort(() => ctx.Events.DeleteApiDestinationAsync(new DeleteApiDestinationRequest { Name = name }), $"delete api destination {name}");
 
     /// <summary>
-    /// IAM is not emulated: the role's ARN comes from <see cref="FidelityContext.RoleArn"/>, and its
+    /// Nothing assumes the role here: its ARN comes from <see cref="FidelityContext.RoleArn"/>, and its
     /// trust and InvokeApiDestination policies (and their cleanups) are dropped.
     /// </summary>
     private static string CreateEventsRole(FidelityContext ctx)

@@ -97,7 +97,7 @@ export function App() {
           selectSubscription={selectSubscription}
         />
       )}
-      {view === "activity" && <ActivityView state={state} />}
+      {view === "activity" && <ActivityView state={state} account={currentAccount} />}
     </>
   );
 }

@@ -5,7 +5,7 @@
 
 ## Overview
 
-This .NET library is intended to provide a simple in-memory drop-in replacement for the AWS SDK for SQS, SNS, EventBridge, DynamoDB and S3, primarily for testing (but can be used for local development too).
+This .NET library is intended to provide a simple in-memory drop-in replacement for the AWS SDK for SQS, SNS, EventBridge, DynamoDB, S3, IAM and STS, primarily for testing (but can be used for local development too).
 
 It comes in two flavours that share the same in-memory cloud (`InMemoryAwsCloud`):
 
@@ -32,8 +32,10 @@ It comes in two flavours that share the same in-memory cloud (`InMemoryAwsCloud`
 | **EventBridge** | Event buses, rules with [event patterns](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-event-patterns.html), `PutEvents` routing to SQS (standard and FIFO), SNS and event bus targets, input transformers, target dead-letter queues, scheduled rules, archives and replays, connections and API destinations (HTTP calls through the cloud's `HttpClient`, with auth, rate limits and retries), global endpoints (replication without health-check failover), tags, `TestEventPattern`. See [EventBridge](#eventbridge). |
 | **DynamoDB** | Tables with global and local secondary indexes, item reads and writes, condition, update, projection, filter and key-condition expressions (and the legacy `Expected`/`QueryFilter`/`AttributeUpdates` parameters), Query and Scan (paging, parallel scan), batches, transactions with idempotency tokens, PartiQL, DynamoDB Streams, time to live, on-demand backups and restores (including point in time), tags, resource policies, consumed capacity, vector indexes and `SearchVectors`. See [DynamoDB](#dynamodb). |
 | **S3** | Buckets (general purpose and directory buckets), objects with metadata, ranges, conditional reads and writes, multipart uploads, copies, renames and appends, flexible checksums (CRC32, CRC32C, CRC64NVME, SHA-1, SHA-256), versioning and delete markers, listing (v1, v2, versions, uploads), tagging, Object Lock, ACLs and Object Ownership, bucket policies (explicit denies enforced) and Block Public Access, presigned URLs and POST uploads, CORS, website hosting, lifecycle, replication, default encryption and SSE-C, storage classes and restores, event notifications to SQS, SNS and EventBridge, S3 Metadata configurations, object annotations, and the bucket configurations S3 only stores (metrics, analytics, inventory, Intelligent-Tiering, logging, acceleration, request payment, ABAC). See [S3](#s3). |
+| **IAM** | Users, groups, roles and instance profiles, managed policies with versions, inline policies, permissions boundaries, access keys, tags, over 400 of the policies AWS publishes, and policy evaluation for requests to every service. See [IAM and STS](#iam-and-sts). |
+| **STS** | `AssumeRole` (trust policies, session policies, session tags, source identity, role chaining), `GetSessionToken`, `GetFederationToken`, `GetScopedCredentials`, `GetCallerIdentity` and `GetAccessKeyInfo`. |
 
-SNS data protection policies, and subscriptions over other protocols (`sms`, `application`, `lambda`, `firehose`), throw `NotSupportedException`. DynamoDB operations for features of other services (S3 exports and imports, Kinesis destinations, auto scaling) answer `UnknownOperationException`. S3's `SelectObjectContent`, `WriteGetObjectResponse` (Object Lambda), `UpdateObjectEncryption` (KMS keys) and the deprecated metadata-table operations answer `NotImplemented`.
+SNS data protection policies, and subscriptions over other protocols (`sms`, `application`, `lambda`, `firehose`), throw `NotSupportedException`. DynamoDB operations for features of other services (S3 exports and imports, Kinesis destinations, auto scaling) answer `UnknownOperationException`. S3's `SelectObjectContent`, `WriteGetObjectResponse` (Object Lambda), `UpdateObjectEncryption` (KMS keys) and the deprecated metadata-table operations answer `NotImplemented`, as do the IAM and STS operations not listed above (MFA devices, login profiles, SAML and OIDC providers, the policy simulator, reports, ...).
 
 ## Why?
 
@@ -73,8 +75,10 @@ dotnet add package AWSSDK.SQS
 | `AWSSDK.DynamoDBv2` | `CreateDynamoDbClient()`, and on AWS SDK v3 `CreateDynamoDbStreamsClient()` |
 | `AWSSDK.DynamoDBStreams` (AWS SDK v4) | `CreateDynamoDbStreamsClient()` |
 | `AWSSDK.S3` | `CreateS3Client()` |
+| `AWSSDK.IdentityManagement` | `CreateIamClient()` |
+| `AWSSDK.SecurityToken` | `CreateStsClient()` |
 
-Each `Create...Client()` also takes a region, and a callback for the rest of the client's config (see [Regions](#regions)):
+Each `Create...Client()` also takes a region, and a callback for the rest of the client's config (see [Regions](#regions)), or the credentials to sign with (see [IAM and STS](#iam-and-sts)):
 
 ```csharp
 using var sqs = cloud.CreateSqsClient("eu-west-1");
@@ -251,10 +255,10 @@ public IAmazonSQS GetSqsClient(RegionEndpoint region) => cloud.CreateSqsClient(r
 
 ### SQS callers, queue policies and SSE-KMS
 
-The library models no IAM, but SDK clients are answered according to how they sign their requests:
+SDK clients are answered according to how they sign their requests, as described here for a cloud that doesn't [enforce IAM](#enforcing-iam):
 
-- **`SenderId`.** A request signed with an access key is stamped with the cloud's `CurrentUserId` (default `AIDAIOSFODNN7EXAMPLE`), as SQS stamps the sender's IAM user id. An access key that is a 12-digit account id signs as that account's root user, whose id is the account id. Unsigned requests, which is what `CreateSqsClient()` sends, keep the account id.
-- **Queue policies.** Explicit `Deny` statements in a queue's `Policy` are enforced for SDK clients and refused with `AccessDenied`, as SQS does. `Allow` statements are not evaluated, so a queue with no policy, or one that only allows, behaves as before. A statement whose condition uses an operator the library does not evaluate is skipped. As on SQS, a bare account-id principal reads back as `arn:aws:iam::<account>:root`, and setting `Policy` to `""` removes it.
+- **`SenderId`.** A request signed with an access key is stamped with the cloud's `CurrentUserId` (default `AIDAIOSFODNN7EXAMPLE`), as SQS stamps the sender's IAM user id (with credentials the cloud issued, it is their user's or session's own id). An access key that is a 12-digit account id signs as that account's root user, whose id is the account id. Unsigned requests, which is what `CreateSqsClient()` sends, keep the account id.
+- **Queue policies.** Explicit `Deny` statements in a queue's `Policy` are enforced for SDK clients and refused with `AccessDenied`, as SQS does. `Allow` statements are not evaluated unless the cloud enforces IAM, so a queue with no policy, or one that only allows, behaves as before. A statement whose condition uses an operator the library does not evaluate is skipped. As on SQS, a bare account-id principal reads back as `arn:aws:iam::<account>:root`, and setting `Policy` to `""` removes it. A policy over SQS's limits is refused, and so is one naming an action SQS doesn't have or a partial wildcard such as `sqs:Send*` (`sqs:*` is fine).
 - **SSE-KMS.** By default every KMS key is taken to exist. Set `KmsKeyAliases` on the cloud to check aliases as SQS does: a key id, a key ARN or an AWS-managed alias (`alias/aws/sqs`) still sends normally, but any other alias must be listed, or `SendMessage` fails with `KMS.NotFoundException`. An unsigned request that the queue's policy only admits through a `"Principal": "*"` grant is anonymous, and is refused on an SSE-KMS queue.
 
 ### SNS filter policies
@@ -405,7 +409,7 @@ Requests are validated and answered as S3 does, with its error codes and message
 
 Event notifications are delivered during the request that causes them: to SQS queues and SNS topics (whose policies must admit `s3.amazonaws.com`, as PutBucketNotificationConfiguration checks), and with `EventBridgeConfiguration` to the default event bus. Time-based behaviour runs on the cloud's `TimeProvider`: Object Lock retention, restores of archived objects, presigned URL expiry, CreateSession credentials, and lifecycle expiry dates in `x-amz-expiration`. Lifecycle rules, replication and inventory are validated and stored, and replication copies each write at once, but nothing transitions or expires objects in the background.
 
-Signatures aren't checked by default. To have S3 authenticate requests (SigV4 headers and presigned URLs, chunk signatures, and a 15-minute clock-skew window), give the cloud the secret of each access key whose requests it should check:
+Signatures aren't checked by default. To have S3 authenticate requests (SigV4 headers and presigned URLs, chunk signatures, a 15-minute clock-skew window, and the SigV2 signatures boto3 presigns with by default), give the cloud the secret of each access key whose requests it should check:
 
 ```csharp
 var aws = new InMemoryAwsCloud
@@ -414,7 +418,108 @@ var aws = new InMemoryAwsCloud
 };
 ```
 
-Requests signed with any other access key, and unsigned ones, are served as before.
+Requests signed with any other access key, and unsigned ones, are served as before, unless the cloud [enforces IAM](#enforcing-iam) strictly, which refuses keys it doesn't know.
+
+### IAM and STS
+
+`cloud.CreateIamClient()` and `cloud.CreateStsClient()` give real `AmazonIdentityManagementServiceClient` and `AmazonSecurityTokenServiceClient` instances. IAM is global, as on AWS: every region sees the same users, roles and policies.
+
+```csharp
+using Amazon.IdentityManagement.Model;
+using Amazon.Runtime;
+using Amazon.SecurityToken.Model;
+
+var cloud = new InMemoryAwsCloud { IamEnforcement = IamEnforcement.Strict }; // by default, refusals are only recorded
+using var root = cloud.CreateIamClient();
+await root.CreateUserAsync(new CreateUserRequest("alice"));
+await root.AttachUserPolicyAsync(new AttachUserPolicyRequest { UserName = "alice", PolicyArn = "arn:aws:iam::aws:policy/IAMReadOnlyAccess" });
+var key = (await root.CreateAccessKeyAsync(new CreateAccessKeyRequest { UserName = "alice" })).AccessKey;
+
+// Pass credentials to act as whoever they belong to.
+using var alice = cloud.CreateIamClient(new BasicAWSCredentials(key.AccessKeyId, key.SecretAccessKey));
+await alice.ListUsersAsync();                              // allowed by the policy
+await alice.CreateUserAsync(new CreateUserRequest("bob")); // throws: AccessDenied
+```
+
+Who a request acts as depends on what it is signed with:
+
+| Signed with | Acts as |
+| --- | --- |
+| Nothing (a `Create...Client()` given no credentials), the account's id, or a key in `SecretAccessKeys` | The account's root user, who may do anything |
+| An access key from `CreateAccessKey` | That user |
+| Credentials from `AssumeRole`, `GetSessionToken` or `GetFederationToken` | That session, until it expires |
+| Any other access key (`test`, say) | The root user, unless enforcement is `Strict`, which refuses it |
+
+#### Enforcing IAM
+
+The cloud's `IamEnforcement` says what happens to a request that IAM would refuse. By default (`Audit`) it is served and recorded, so adding a user or role to a cloud never breaks code that has no policies. `Strict` refuses it, as AWS does.
+
+| | `Audit` | `Strict` |
+| --- | --- | --- |
+| What a user or session may do | Anything; what its policies don't allow is recorded | What its policies, and the resource's, allow |
+| Access keys the cloud doesn't know | The root user, recorded | Refused |
+| SNS, EventBridge or S3 delivering to a queue or topic | Delivered, recorded if the policy doesn't allow it | Delivered only if the policy allows it |
+| Principals that a policy names, and roles that a service is given | Recorded if missing or not assumable | Must exist, and trust the service |
+
+At both levels, an explicit `Deny` in the policy of a queue, topic, event bus, table or bucket is enforced, and credentials the cloud issued must be right: a wrong signature, a deleted key or an expired session is refused.
+
+`Strict` is the level to test permissions with. A queue subscribed to a topic then needs a policy that lets `sns.amazonaws.com` send to it, as on AWS.
+
+To see what `Strict` would refuse before you turn it on, look in `cloud.IamAudit`:
+
+```csharp
+var cloud = new InMemoryAwsCloud();
+
+// ... run your application ...
+
+foreach (var entry in cloud.IamAudit.Entries)
+{
+    Console.WriteLine($"{entry.Count}x {entry}");
+    // 3x arn:aws:iam::000000000000:user/alice is not authorized to perform: sqs:SendMessage on resource: ...
+}
+```
+
+The same refusal is one entry with a `Count`, and `Strict` records what it refuses there too. The audit holds the first 1,000 different refusals, and `DroppedCount` counts the rest. Under `Audit` a request can get further than it would under `Strict`, and be recorded for something it would never have reached.
+
+#### What is evaluated
+
+- Every operation of every service is covered, except the IAM and STS operations the cloud doesn't implement. Each `Create...Client()` takes credentials as `CreateIamClient` does, so you can test that your code works with the permissions its role has:
+
+  ```csharp
+  using Amazon.SecurityToken.Model;
+
+  using var sts = cloud.CreateStsClient();
+  var session = await sts.AssumeRoleAsync(new AssumeRoleRequest { RoleArn = roleArn, RoleSessionName = "test" });
+  using var sqs = cloud.CreateSqsClient(session.Credentials); // may do what the role may
+  ```
+- The policies on queues, topics, event buses, tables and buckets are evaluated together with the caller's own: they can allow what those don't, and a `Deny` in either wins. The root user is refused only by a resource policy's explicit `Deny`.
+- Identity policies, group policies, permissions boundaries, session policies, trust policies, conditions and policy variables are evaluated as IAM does, and a refusal names the kind of policy that caused it. The signature of a request made with credentials the cloud issued is checked.
+- S3 replication copies only what its role allows, and PutRule refuses a role EventBridge can't assume.
+- Changes take effect at once, where AWS takes a few seconds. Credentials expire on the cloud's `TimeProvider`.
+- AWS's own policies (`arn:aws:iam::aws:policy/...`) are a copy of the common ones. One that is missing is `NoSuchEntity`. About a quarter come without their document: a request that only such a policy could allow is not refused.
+- A role can be assumed only in its own account.
+
+#### Recording every request
+
+The audit holds only refusals. To record every request to every service, with who made it, how it ended and which IAM permissions it took, turn on usage tracking. It can also write the policy that your code needs:
+
+```csharp
+var cloud = new InMemoryAwsCloud { UsageTrackingEnabled = true };
+
+// ... run your application ...
+
+foreach (var operation in cloud.UsageTracker.Operations)
+{
+    Console.WriteLine($"{operation.Principal} {operation.Service}:{operation.Action} {operation.ErrorCode ?? "OK"} {operation.Authorization}");
+    // arn:aws:iam::000000000000:user/alice sqs:SendMessageBatch OK WouldBeRefused
+}
+
+Console.WriteLine(cloud.UsageTracker.GenerateIamPolicyJson()); // allows sqs:SendMessage on the queue, ...
+```
+
+The policy covers what was asked for, whether or not it was allowed or succeeded, so set up your resources before you turn tracking on, or call `cloud.UsageTracker.Clear()` after. It names S3 objects by bucket (`arn:aws:s3:::my-bucket/*`), and has no conditions.
+
+Tracking is off by default because it keeps every operation. In a cloud that runs for long, set `cloud.UsageTracker.MaxOperations` to keep only the latest; the policy then covers only those.
 
 ### Integrating with an existing `HttpClientFactory`
 
@@ -445,7 +550,7 @@ var client = new HttpClient(handler);
 
 ## Standalone server
 
-If you'd rather run something out of process, for example for a non-.NET service or to poke at queues by hand, the same cloud is available as a small HTTP server that speaks the SQS, SNS, EventBridge, DynamoDB and S3 wire protocols. Point any AWS SDK at it with `ServiceURL = "http://localhost:5050"` and fake credentials (for S3, also `ForcePathStyle = true`, or boto3's `addressing_style: path`).
+If you'd rather run something out of process, for example for a non-.NET service or to poke at queues by hand, the same cloud is available as a small HTTP server that speaks the SQS, SNS, EventBridge, DynamoDB, S3, IAM and STS wire protocols. Point any AWS SDK at it with `ServiceURL = "http://localhost:5050"` and fake credentials (for S3, also `ForcePathStyle = true`, or boto3's `addressing_style: path`).
 
 Run it with Docker:
 
@@ -464,9 +569,12 @@ dotnet run --project src/InMemoryAws.Server -- --port 5050 --region us-east-1 --
 | `--port` | `5050` | Port to listen on. Queue URLs are generated with this base address. |
 | `--region` | `us-east-1` | Region for requests that don't name one. A request signed for another region is served from that region's resources. |
 | `--account-id` | `000000000000` | The default account. |
+| `--iam-enforcement` | `audit` | What happens to a request IAM would refuse, in every account: `audit` records it, `strict` refuses it (see [Enforcing IAM](#enforcing-iam)). |
 
-The server is multi-account: if the access key ID in a request's `Authorization` header is a 12-digit number, that account gets its own isolated cloud, created on first use. This mirrors the LocalStack convention and lets parallel test runs share one server without seeing each other's queues or tables.
+The server is multi-account: if the access key ID in a request's `Authorization` header is a 12-digit number, that account gets its own isolated cloud, created on first use. An access key or session that an account's IAM or STS issued is served from that account too. This mirrors the LocalStack convention and lets parallel test runs share one server without seeing each other's queues or tables.
+
+With `--iam-enforcement strict`, sign as an account's root user with its id as the access key: any other key the server didn't issue is refused. `GET /_ui/api/iam-audit` answers what IAM refused, or with `audit` would have refused, as JSON, and `DELETE` clears it (add `?account=` for an account other than the default).
 
 ### Dashboard
 
-The server hosts a dashboard at `http://localhost:5050/_ui` that updates live as your application runs. It shows every queue, topic and subscription for the selected account and region with a graph of how they're wired together, lets you peek at pending and in-flight messages, delete or redrive them, publish a message to a topic, and shows a feed of recent API calls so you can see exactly which operations your code made.
+The server hosts a dashboard at `http://localhost:5050/_ui` that updates live as your application runs. It shows every queue, topic and subscription for the selected account and region with a graph of how they're wired together, lets you peek at pending and in-flight messages, delete or redrive them, publish a message to a topic, and shows a feed of the latest API calls (the server keeps 1,000 an account), with who made each one, how it ended and whether IAM allows it. The **IAM audit** tab lists what IAM refused, or would refuse with `--iam-enforcement strict`.

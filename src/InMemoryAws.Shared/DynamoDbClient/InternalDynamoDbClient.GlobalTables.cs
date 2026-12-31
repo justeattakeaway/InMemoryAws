@@ -20,30 +20,58 @@ internal sealed partial class InternalDynamoDbClient
         "One or more parameter values were invalid: DynamoDB global tables version 2017.11.29 is not supported. "
         + "We recommend using DynamoDB global tables version 2019.11.21, instead of version 2017.11.29 (Legacy).";
 
-    public CreateGlobalTableResponse CreateGlobalTable(CreateGlobalTableRequest request) =>
+    public CreateGlobalTableResponse CreateGlobalTable(CreateGlobalTableRequest request)
+    {
+        RequireOnGlobalTable("CreateGlobalTable", request.GlobalTableName);
         throw DynamoDbErrors.Validation(LegacyGlobalTablesVersion);
+    }
 
-    public UpdateGlobalTableResponse UpdateGlobalTable(UpdateGlobalTableRequest request) =>
-        request.ReplicaUpdates?.Any(update => update.Create is not null) == true
-            ? throw DynamoDbErrors.Validation(LegacyGlobalTablesVersion)
-            : throw GlobalTableNotFound(request.GlobalTableName!);
+    public UpdateGlobalTableResponse UpdateGlobalTable(UpdateGlobalTableRequest request)
+    {
+        RequireOnGlobalTable("UpdateGlobalTable", request.GlobalTableName);
+        throw request.ReplicaUpdates?.Any(update => update.Create is not null) == true
+            ? DynamoDbErrors.Validation(LegacyGlobalTablesVersion)
+            : GlobalTableNotFound(request.GlobalTableName!);
+    }
 
-    public DescribeGlobalTableResponse DescribeGlobalTable(DescribeGlobalTableRequest request) =>
+    public DescribeGlobalTableResponse DescribeGlobalTable(DescribeGlobalTableRequest request)
+    {
+        RequireOnGlobalTable("DescribeGlobalTable", request.GlobalTableName);
         throw GlobalTableNotFound(request.GlobalTableName!);
+    }
 
-    public ListGlobalTablesResponse ListGlobalTables(ListGlobalTablesRequest request) =>
-        new ListGlobalTablesResponse { GlobalTables = [] };
+    public ListGlobalTablesResponse ListGlobalTables(ListGlobalTablesRequest request)
+    {
+        RequireOnGlobalTable("ListGlobalTables", "*");
+        return new ListGlobalTablesResponse { GlobalTables = [] };
+    }
 
-    public DescribeGlobalTableSettingsResponse DescribeGlobalTableSettings(DescribeGlobalTableSettingsRequest request) =>
+    public DescribeGlobalTableSettingsResponse DescribeGlobalTableSettings(DescribeGlobalTableSettingsRequest request)
+    {
+        RequireOnGlobalTable("DescribeGlobalTableSettings", request.GlobalTableName);
         throw GlobalTableSettingsNotFound(request.GlobalTableName!);
+    }
 
-    public UpdateGlobalTableSettingsResponse UpdateGlobalTableSettings(UpdateGlobalTableSettingsRequest request) =>
+    public UpdateGlobalTableSettingsResponse UpdateGlobalTableSettings(UpdateGlobalTableSettingsRequest request)
+    {
+        RequireOnGlobalTable("UpdateGlobalTableSettings", request.GlobalTableName);
         throw GlobalTableSettingsNotFound(request.GlobalTableName!);
+    }
+
+    /// <summary>A global table of the withdrawn version is a resource of its own, of no region.</summary>
+    private void RequireOnGlobalTable(string action, string? name)
+    {
+        lock (Store.Gate)
+        {
+            RequireOn(action, $"arn:aws:dynamodb::{_cloud.CurrentAccountId}:global-table/{name}");
+        }
+    }
 
     public DescribeTableReplicaAutoScalingResponse DescribeTableReplicaAutoScaling(DescribeTableReplicaAutoScalingRequest request)
     {
         lock (Store.Gate)
         {
+            Require("DescribeTableReplicaAutoScaling", TableName(request.TableName!));
             if (FindTable(TableName(request.TableName!)) is { } table)
             {
                 Authorize(table, "DescribeTableReplicaAutoScaling");
@@ -53,8 +81,15 @@ internal sealed partial class InternalDynamoDbClient
         }
     }
 
-    public UpdateTableReplicaAutoScalingResponse UpdateTableReplicaAutoScaling(UpdateTableReplicaAutoScalingRequest request) =>
+    public UpdateTableReplicaAutoScalingResponse UpdateTableReplicaAutoScaling(UpdateTableReplicaAutoScalingRequest request)
+    {
+        lock (Store.Gate)
+        {
+            Require("UpdateTableReplicaAutoScaling", TableName(request.TableName!));
+        }
+
         throw NotAGlobalTable(request.TableName!);
+    }
 
     /// <summary>DescribeGlobalTable's and UpdateGlobalTable's refusal of a name no global table has.</summary>
     private static DynamoDbException GlobalTableNotFound(string name) =>

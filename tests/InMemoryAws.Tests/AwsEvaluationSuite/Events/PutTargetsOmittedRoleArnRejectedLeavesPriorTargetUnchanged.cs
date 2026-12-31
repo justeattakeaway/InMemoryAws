@@ -27,9 +27,8 @@ public sealed class PutTargetsOmittedRoleArnRejectedLeavesPriorTargetUnchanged
         var events = ctx.Events;
         var account = ctx.Account;
 
-        // IAM is not emulated: the roles are only ARNs on the rule and target (no CreateRole/DeleteRole).
-        var ruleRoleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-rulerole-"));
-        var targetRoleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-targetrole-"));
+        var ruleRoleArn = await ctx.ServiceRole(FidelityContext.UniqueName("sim2real-behav-rulerole-"), "events.amazonaws.com");
+        var targetRoleArn = await ctx.ServiceRole(FidelityContext.UniqueName("sim2real-behav-targetrole-"), "events.amazonaws.com");
 
         var ruleName = FidelityContext.UniqueName("sim2real-behav-rule-");
         var pattern = $$"""{"source": ["{{FidelityContext.UniqueName("sim2real.rolearn.")}}"]}""";

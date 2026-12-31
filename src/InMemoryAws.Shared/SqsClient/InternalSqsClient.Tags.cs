@@ -16,7 +16,7 @@ internal sealed partial class InternalSqsClient
         {
             throw new InternalQueueDoesNotExistException();
         }
-        Authorize(queue, SqsActionName.TagQueue);
+        Authorize(queue, SqsActionName.TagQueue, context => context.SetRequestTags(request.Tags ?? []));
 
         SqsQueueValidation.ValidateTags(request.Tags);
 
@@ -35,7 +35,6 @@ internal sealed partial class InternalSqsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.TagQueue, queue.Arn);
         return new TagQueueResponse().SetCommonProperties();
     }
 
@@ -48,7 +47,7 @@ internal sealed partial class InternalSqsClient
         {
             throw new InternalQueueDoesNotExistException();
         }
-        Authorize(queue, SqsActionName.UntagQueue);
+        Authorize(queue, SqsActionName.UntagQueue, context => context.Set("aws:TagKeys", request.TagKeys ?? []));
 
         if (request.TagKeys is not { Count: > 0 })
         {
@@ -68,7 +67,6 @@ internal sealed partial class InternalSqsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.UntagQueue, queue.Arn);
         return new UntagQueueResponse().SetCommonProperties();
     }
 
@@ -89,7 +87,6 @@ internal sealed partial class InternalSqsClient
             tags = queue.Tags.ToInitializedDictionary();
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.ListQueueTags, queue.Arn);
         return new ListQueueTagsResponse
         {
             Tags = tags

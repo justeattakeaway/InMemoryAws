@@ -39,8 +39,7 @@ public sealed class S3crrObjectWrittenBeforeTheRuleIsNeverBackfilled
         var legacyBody = S3Fidelity.RepeatedBody(FidelityContext.UniqueName("legacy-"), 48);
         await s3.PutObjectAsync(new PutObjectRequest { BucketName = source, Key = legacyKey, InputStream = new MemoryStream(legacyBody) });
 
-        // The check creates the IAM role S3's replication engine assumes only to name it here; the cloud models no IAM.
-        var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-crr-role-"));
+        var roleArn = await S3Fidelity.ReplicationRole(ctx, FidelityContext.UniqueName("sim2real-behav-crr-role-"), source, [dest]);
         await S3Fidelity.EnableReplication(s3, source, roleArn, S3Fidelity.Rule("crr-everything", 1, "", $"arn:{partition}:s3:::{dest}"));
 
         // --- Control: an object written AFTER the rule crosses the boundary, and its latency sizes the

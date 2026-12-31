@@ -1,0 +1,155 @@
+using System.Net;
+using InMemoryAws.Http;
+#if ASPNETCORE
+using Microsoft.AspNetCore.Http;
+#endif
+
+namespace InMemoryAws.Iam;
+
+/// <summary>
+/// What the caller of one request may do, for a request signed with an access key the cloud issued. Every other
+/// request is the account's root user's and has none (its client's <c>Access</c> is <see langword="null"/>), so
+/// each service decides on it as it always has: only a resource policy's explicit Deny refuses it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// When the cloud tracks usage (<see cref="InMemoryAwsCloud.UsageTrackingEnabled"/>) the root user has one too, so
+/// that a service says what the request needs. It refuses nothing (<see cref="IsRoot"/>), and the service must go on
+/// to decide as if there were none.
+/// </para>
+/// <para>
+/// A service asks <see cref="Refusal"/> for each action and resource, and words the refusal its own way. It
+/// needn't know how far the cloud enforces IAM (<see cref="InMemoryAwsCloud.IamEnforcement"/>), as that decides
+/// here what is refused.
+/// </para>
+/// </remarks>
+internal sealed class CallerAccess
+{
+    private readonly InMemoryAwsCloud _cloud;
+    private readonly AwsSignedRequest? _request;
+    private AwsCaller? _caller;
+
+    private CallerAccess(InMemoryAwsCloud cloud, AwsSignedRequest request, ApiCall? call)
+    {
+        _cloud = cloud;
+        _request = request;
+        Call = call;
+    }
+
+    /// <summary>The access of a caller already identified.</summary>
+    public CallerAccess(InMemoryAwsCloud cloud, AwsCaller caller, ApiCall? call = null)
+    {
+        _cloud = cloud;
+        _caller = caller;
+        Call = call;
+        if (call is not null)
+        {
+            call.Principal = caller.Arn;
+        }
+    }
+
+    /// <summary>The request as usage tracking records it; <see langword="null"/> when the cloud doesn't.</summary>
+    public ApiCall? Call { get; }
+
+    /// <summary>Whether the caller is the root user, whom this lets do anything.</summary>
+    public bool IsRoot => _caller is { Principal: null, Session: null };
+
+    /// <summary>Who is calling, once <see cref="Authenticate"/> has established it.</summary>
+    public AwsCaller Caller => _caller ?? throw new InvalidOperationException("The request has not been authenticated.");
+
+#if !ASPNETCORE
+    /// <summary>The access of the request's caller, not yet authenticated; <see langword="null"/> for the root user, unless the cloud tracks usage.</summary>
+    public static CallerAccess? Of(InMemoryAwsCloud cloud, HttpRequestMessage request, ReadOnlyMemory<byte> body)
+    {
+        var call = ApiCall.Begin(cloud);
+        return SqsCaller.ExtractAccessKeyId(
+                AwsRequestRegion.GetSingleOrJoinedHeader(request, "Authorization"),
+                request.RequestUri is { IsAbsoluteUri: true } uri ? uri.Query : null) is { } key
+            && !ActsAsRoot(cloud, key, call)
+                ? new CallerAccess(cloud, AwsSignedRequest.From(request, body), call)
+                : OfRoot(cloud, call);
+    }
+#else
+    /// <summary>The access of the request's caller, not yet authenticated; <see langword="null"/> for the root user, unless the cloud tracks usage.</summary>
+    public static CallerAccess? Of(InMemoryAwsCloud cloud, HttpContext context, ReadOnlyMemory<byte> body)
+    {
+        var call = ApiCall.Begin(cloud);
+        return SqsCaller.ExtractAccessKeyId(context.Request.Headers.Authorization.ToString(), context.Request.QueryString.Value) is { } key
+            && !ActsAsRoot(cloud, key, call)
+                ? new CallerAccess(cloud, AwsSignedRequest.From(context, body), call)
+                : OfRoot(cloud, call);
+    }
+#endif
+
+    /// <summary>Whether a request signed with this key acts as the root user. One with a key that is refused doesn't, so that it is authenticated.</summary>
+    private static bool ActsAsRoot(InMemoryAwsCloud cloud, string key, ApiCall? call) => !(cloud.HasIssuedCredentials && cloud.Iam.Issued(key)) && !AwsCallerResolver.Refuses(cloud, key, call);
+
+    /// <summary>The root user's access, which is only there to tell <paramref name="call"/> what the request needs; <see langword="null"/> without one.</summary>
+    public static CallerAccess? OfRoot(InMemoryAwsCloud cloud, ApiCall? call) =>
+        call is null ? null : new CallerAccess(cloud, AwsCaller.Root(cloud.CurrentAccountId, IPAddress.Loopback, cloud.CurrentRegion), call);
+
+    /// <summary>
+    /// Establishes who is calling, refusing credentials that are wrong or no longer work: in DynamoDB's and
+    /// EventBridge's words when <paramref name="json"/>, else in those of the services that spoke Query.
+    /// </summary>
+    public void Authenticate(bool json = false)
+    {
+        try
+        {
+            if (_caller is null)
+            {
+                var caller = AwsCallerResolver.Resolve(_cloud, _request!, call: Call);
+                // Credentials written so that they can't be read must not make their owner the root user.
+                _caller = caller is { Principal: null, Session: null } ? throw new AwsCredentialsException(AwsCredentialsFault.SignatureMismatch) : caller;
+            }
+        }
+        catch (AwsCredentialsException refused) when (json)
+        {
+            throw refused.ForJson();
+        }
+    }
+
+    /// <summary>
+    /// Why the caller is refused <paramref name="action"/> on <paramref name="resource"/>, as the end of AWS's refusal; <see langword="null"/> when it isn't.
+    /// An explicit Deny in the resource's policy always refuses it; anything else only when enforcement is
+    /// <see cref="IamEnforcement.Strict"/>.
+    /// </summary>
+    /// <param name="action">The action with its service prefix, as IAM spells it.</param>
+    /// <param name="resource">The resource's ARN, or <c>*</c>.</param>
+    /// <param name="resourcePolicy">The text of the policy the resource holds, if any.</param>
+    /// <param name="describe">Adds the condition keys the service and the request give.</param>
+    /// <param name="wording">How the refusal names the action, if not as IAM spells it.</param>
+    public string? Refusal(string action, string resource, string? resourcePolicy = null, Action<IamRequestContext>? describe = null, string? wording = null)
+    {
+        Call?.Needs(action, resource);
+        if (IsRoot)
+        {
+            return null;
+        }
+
+        string? refusal;
+        lock (_cloud.Iam.Gate)
+        {
+            var authorizer = new IamAuthorizer(_cloud, Caller);
+            var request = authorizer.Request(wording ?? action, resource);
+            describe?.Invoke(request);
+            var grant = IamGrant.None;
+            if (!string.IsNullOrEmpty(resourcePolicy)
+                && _cloud.Iam.Principals.Evaluated(resourcePolicy!).EvaluateAsResource(request, out grant) == IamDecision.Denied)
+            {
+                const string denied = "with an explicit deny in a resource-based policy";
+                Call?.Refused(denied, enforced: true);
+                return denied;
+            }
+
+            refusal = authorizer.Refusal(request, grant);
+        }
+
+        // Recorded outside the lock, as that reads the clock, on which a test's timers can run.
+        return refusal is not null && _cloud.Refuses(Caller.Arn, action, resource, refusal, Call) ? refusal : null;
+    }
+
+    /// <summary>AWS's refusal in full, but for how it quotes the resource.</summary>
+    public string Denied(string action, string resource, string reason) =>
+        $"User: {Caller.Arn} is not authorized to perform: {action} on resource: {resource} {reason}";
+}

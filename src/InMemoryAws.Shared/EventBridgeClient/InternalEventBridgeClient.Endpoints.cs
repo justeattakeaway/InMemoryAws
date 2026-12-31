@@ -17,6 +17,8 @@ internal sealed partial class InternalEventBridgeClient
     public CreateEndpointResponse CreateEndpoint(CreateEndpointRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("CreateEndpoint", EventsArn($"endpoint/{request.Name}"));
+        RequirePassRole(request.RoleArn);
         var violations = new List<string>();
         CheckPattern(violations, request.Name, "name", EndpointNamePattern, maxLength: 64);
         CheckDescription(violations, request.Description);
@@ -51,7 +53,6 @@ internal sealed partial class InternalEventBridgeClient
         }
 
         var settings = endpoint.Settings;
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "CreateEndpoint", endpoint.Arn);
         return new CreateEndpointResponse
         {
             Name = endpoint.Name,
@@ -67,13 +68,13 @@ internal sealed partial class InternalEventBridgeClient
     public DescribeEndpointResponse DescribeEndpoint(DescribeEndpointRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DescribeEndpoint", EventsArn($"endpoint/{request.Name}"));
         var violations = new List<string>();
         CheckPattern(violations, request.Name, "name", EndpointNamePattern, maxLength: 64);
         ThrowIfViolations(violations);
 
         var endpoint = GetEndpoint(request.Name!, request.HomeRegion);
         var settings = endpoint.Settings;
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DescribeEndpoint", endpoint.Arn);
         return new DescribeEndpointResponse
         {
             Name = endpoint.Name,
@@ -94,6 +95,8 @@ internal sealed partial class InternalEventBridgeClient
     public UpdateEndpointResponse UpdateEndpoint(UpdateEndpointRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("UpdateEndpoint", EventsArn($"endpoint/{request.Name}"));
+        RequirePassRole(request.RoleArn);
         var violations = new List<string>();
         CheckPattern(violations, request.Name, "name", EndpointNamePattern, maxLength: 64);
         CheckDescription(violations, request.Description);
@@ -122,7 +125,6 @@ internal sealed partial class InternalEventBridgeClient
             endpoint.Settings = settings;
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "UpdateEndpoint", endpoint.Arn);
         return new UpdateEndpointResponse
         {
             Name = endpoint.Name,
@@ -141,18 +143,19 @@ internal sealed partial class InternalEventBridgeClient
     public DeleteEndpointResponse DeleteEndpoint(DeleteEndpointRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("DeleteEndpoint", EventsArn($"endpoint/{request.Name}"));
         var violations = new List<string>();
         CheckPattern(violations, request.Name, "name", EndpointNamePattern, maxLength: 64);
         ThrowIfViolations(violations);
 
         _resources.EventBridgeEndpoints.TryRemove(request.Name!, out _);
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "DeleteEndpoint");
         return new DeleteEndpointResponse().SetCommonProperties();
     }
 
     public ListEndpointsResponse ListEndpoints(ListEndpointsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require("ListEndpoints", EventsArn("endpoint/*"));
         var violations = new List<string>();
         if (request.NamePrefix is not null)
         {
@@ -170,7 +173,6 @@ internal sealed partial class InternalEventBridgeClient
                 .ToList();
         var page = EventBridgePage.Take(endpoints, request.MaxResults, request.NextToken, out var nextToken);
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "ListEndpoints");
         return new ListEndpointsResponse
         {
             Endpoints = [.. page.Select(endpoint =>
@@ -263,7 +265,6 @@ internal sealed partial class InternalEventBridgeClient
             results.Add(new PutEventsResultEntry { EventId = eventId });
         }
 
-        _cloud.RecordOperation(AwsServiceName.EventBridge, "PutEvents", endpoint.Arn);
         return new PutEventsResponse { FailedEntryCount = failed, Entries = results }.SetCommonProperties();
     }
 

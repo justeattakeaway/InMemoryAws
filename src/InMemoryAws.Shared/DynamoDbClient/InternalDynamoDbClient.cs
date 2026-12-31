@@ -32,8 +32,6 @@ internal sealed partial class InternalDynamoDbClient
 
     private string TableArn(string name) => $"arn:aws:dynamodb:{Region}:{_cloud.CurrentAccountId}:table/{name}";
 
-    private void Record(string action, string? arn = null) => _cloud.RecordOperation(AwsServiceName.DynamoDb, action, arn);
-
     /// <summary>
     /// The table name a <c>TableName</c> member names: a name, or a table ARN (which must be this
     /// region's and account's).

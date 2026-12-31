@@ -42,9 +42,9 @@ internal sealed partial class ResourcePolicy
         IPAddress? SourceIp)
     {
         /// <summary>
-        /// Whether <see cref="PrincipalArn"/> is the caller's exact identity. Usually it is not: the
-        /// library models no IAM, so a caller acts for its account's root user while the code it
-        /// stands in for runs as some user or role of that account. A statement that depends on which
+        /// Whether <see cref="PrincipalArn"/> is the caller's exact identity. Usually it is not: a
+        /// caller signed in with a key the cloud didn't issue acts for its account's root user, while the code
+        /// it stands in for runs as some user or role of that account. A statement that depends on which
         /// user or role is calling (one naming such a principal, or conditioned on
         /// <c>aws:PrincipalArn</c>, <c>aws:PrincipalType</c> or <c>aws:userid</c>) then cannot be
         /// evaluated, and is skipped. True when the caller is the root user, as an SQS request signed
@@ -281,10 +281,10 @@ internal sealed partial class ResourcePolicy
                 match = static (e, a) => string.Equals(e, a, StringComparison.OrdinalIgnoreCase);
                 break;
             case "IpAddress":
-                match = static (e, a) => InCidr(e, a) ?? false;
+                match = static (e, a) => PolicyPattern.InCidr(e, a) ?? false;
                 break;
             case "NotIpAddress":
-                match = static (e, a) => InCidr(e, a) ?? false;
+                match = static (e, a) => PolicyPattern.InCidr(e, a) ?? false;
                 negated = true;
                 break;
             case "Null" when !ifExists && set is null:
@@ -387,91 +387,9 @@ internal sealed partial class ResourcePolicy
         }
     }
 
-    /// <summary>Whether <paramref name="address"/> is within <paramref name="cidr"/>; <see langword="null"/> when either is malformed.</summary>
-    private static bool? InCidr(string cidr, string address)
-    {
-        var slash = cidr.IndexOf('/', StringComparison.Ordinal);
-        if (!IPAddress.TryParse(slash < 0 ? cidr : cidr[..slash], out var network)
-            || !IPAddress.TryParse(address, out var ip))
-        {
-            return null;
-        }
-
-        network = Canonical(network);
-        ip = Canonical(ip);
-        var networkBytes = network.GetAddressBytes();
-        var ipBytes = ip.GetAddressBytes();
-        var maxBits = networkBytes.Length * 8;
-        var bits = maxBits;
-        if (slash >= 0
-            && (!int.TryParse(cidr[(slash + 1)..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out bits)
-                || bits > maxBits))
-        {
-            return null;
-        }
-
-        if (networkBytes.Length != ipBytes.Length)
-        {
-            return false;
-        }
-
-        for (var i = 0; i < networkBytes.Length && bits > 0; i++, bits -= 8)
-        {
-            var mask = bits >= 8 ? 0xFF : (byte)(0xFF << (8 - bits));
-            if ((networkBytes[i] & mask) != (ipBytes[i] & mask))
-            {
-                return false;
-            }
-        }
-
-        return true;
-
-        static IPAddress Canonical(IPAddress value) => value.IsIPv4MappedToIPv6 ? value.MapToIPv4() : value;
-    }
-
     /// <summary>IAM wildcard matching: <c>*</c> matches any run of characters, <c>?</c> any one.</summary>
-    private static bool Glob(string pattern, string value, StringComparison comparison)
-    {
-        if (pattern.IndexOfAny(Wildcards) < 0)
-        {
-            return string.Equals(pattern, value, comparison);
-        }
-
-        var ignoreCase = comparison == StringComparison.OrdinalIgnoreCase;
-        int p = 0, v = 0, star = -1, resume = 0;
-        while (v < value.Length)
-        {
-            if (p < pattern.Length && (pattern[p] == '?' || CharEquals(pattern[p], value[v], ignoreCase)))
-            {
-                p++;
-                v++;
-            }
-            else if (p < pattern.Length && pattern[p] == '*')
-            {
-                star = p++;
-                resume = v;
-            }
-            else if (star >= 0)
-            {
-                p = star + 1;
-                v = ++resume;
-            }
-            else
-            {
-                return false;
-            }
-        }
-
-        while (p < pattern.Length && pattern[p] == '*')
-        {
-            p++;
-        }
-
-        return p == pattern.Length;
-
-        static bool CharEquals(char a, char b, bool ignoreCase) =>
-            a == b || (ignoreCase && char.ToUpperInvariant(a) == char.ToUpperInvariant(b));
-    }
+    private static bool Glob(string pattern, string value, StringComparison comparison) =>
+        new PolicyPattern(pattern).Matches(value, comparison == StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A policy element that may be one value or a list of them, as strings.</summary>
     private static IEnumerable<string> Values(JsonNode? node) => node switch

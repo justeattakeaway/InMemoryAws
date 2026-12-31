@@ -52,7 +52,7 @@ public sealed class BucketMetadataTableUpdateRoundtrip
         // indistinguishable from a working one unless the state actually changes, so this needs a
         // real transition rather than DISABLED -> DISABLED — which means provisioning the IAM role
         // S3 requires (real AWS rejects ENABLED with InvalidRequest if Role is absent). The check
-        // creates the role only to pass its ARN; the cloud models no IAM, so its ARN stands in.
+        // creates the role only to pass its ARN; S3 never assumes it in this check, so its ARN stands in.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-s3meta-role-"));
 
         // The role's trust policy is eventually consistent from S3's point of view -- retry

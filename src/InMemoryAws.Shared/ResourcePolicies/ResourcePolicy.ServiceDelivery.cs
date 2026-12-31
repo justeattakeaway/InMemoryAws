@@ -35,6 +35,28 @@ internal sealed partial class ResourcePolicy
         };
 
     /// <summary>
+    /// Whether the policy <paramref name="json"/> of a resource, if it has one, lets the service in
+    /// <paramref name="request"/> deliver to it: as <see cref="EvaluateServiceDelivery"/> says, and, when
+    /// enforcement is <see cref="IamEnforcement.Strict"/>, only if a statement allows it.
+    /// </summary>
+    public static ServiceDeliveryVerdict AuthorizeServiceDelivery(InMemoryAwsCloud cloud, ResourcePolicyKind kind, string? json, RequestContext request)
+    {
+        var policy = string.IsNullOrEmpty(json) ? null : Parse(kind, json);
+        var verdict = policy?.EvaluateServiceDelivery(request) ?? ServiceDeliveryVerdict.Admitted;
+        if (verdict != ServiceDeliveryVerdict.Admitted
+            // Only SNS says who owns the source, so a topic's default policy, which asks, admits no other service.
+            || policy?.GrantsServiceRequest(request with { SetsSourceOwner = request.SetsSourceOwner && request.Service == SqsServiceDelivery.SnsPrincipal }) == true)
+        {
+            return verdict;
+        }
+
+        var action = $"{kind.ActionPrefix}:{request.Action}";
+        return cloud.Refuses(request.Service!, action, request.Resource, $"because no resource-based policy allows the {action} action for {request.SourceArn}")
+            ? ServiceDeliveryVerdict.NotAllowed
+            : ServiceDeliveryVerdict.Admitted;
+    }
+
+    /// <summary>
     /// Whether the policy lets the service in <paramref name="request"/>
     /// (<see cref="RequestContext.Service"/>) make the request, such as SNS sending a topic's
     /// notification to the queue.
@@ -47,9 +69,9 @@ internal sealed partial class ResourcePolicy
     /// service: when an Allow statement names the service principal, or grants to everyone on an
     /// <c>aws:SourceArn</c>, <c>aws:SourceAccount</c> or <c>aws:SourceOwner</c> condition. A policy
     /// like that says which sources may deliver, so a source it does not admit is refused, as on
-    /// AWS. A queue whose policy says nothing about the service keeps receiving: AWS would refuse
-    /// it, but every such delivery succeeded before the library evaluated queue policies, and a
-    /// queue created in a test rarely has one.
+    /// AWS. A queue whose policy says nothing about the service keeps receiving, as a queue created
+    /// in a test rarely has one; AWS would refuse it, and so does <see cref="AuthorizeServiceDelivery"/>
+    /// when enforcement is <see cref="IamEnforcement.Strict"/>.
     /// </para>
     /// <para>
     /// As for callers, a statement the library cannot evaluate never refuses: a Deny with an

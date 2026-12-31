@@ -205,7 +205,7 @@ public sealed class ApiDestination4xxDeadLettersWithoutRetryWhile5xxIsRetriedUnt
     }
 
     /// <summary>
-    /// IAM is not emulated: the role's ARN comes from <see cref="FidelityContext.RoleArn"/>, and its
+    /// Nothing assumes the role here: its ARN comes from <see cref="FidelityContext.RoleArn"/>, and its
     /// trust and access policies (and their cleanups) are dropped.
     /// </summary>
     private static string Role(FidelityContext ctx) => ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-role-"));

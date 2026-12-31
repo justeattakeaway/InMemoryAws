@@ -43,7 +43,6 @@ internal sealed partial class InternalSqsClient
             FilterMessageAttributes(message, request.MessageAttributeNames);
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.ReceiveMessage, queue.Arn);
         return new ReceiveMessageResponse
         {
             Messages = messages.ToInitializedList(),

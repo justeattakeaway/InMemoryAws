@@ -71,12 +71,24 @@ internal sealed partial class InternalSnsClient
             else if (!name.Equals(SnsTopicAttributes.FifoTopic, StringComparison.Ordinal))
             {
                 SnsTopicAttributes.Validate(name, value, current: null, attributesReason: "Attributes Reason: ");
+                CheckFeedbackRole(name, value, attributesReason: "Attributes Reason: ");
             }
         }
 
         SnsTagValidation.ValidateTags(request.Tags, "tags");
 
         var topicArn = $"arn:aws:sns:{_resources.Region}:{_cloud.CurrentAccountId}:{request.Name}";
+        Require(SnsActionName.CreateTopic, topicArn, describe: Tagging(request.Tags));
+        if (request.Tags is { Count: > 0 })
+        {
+            Require(SnsActionName.TagResource, topicArn, describe: Tagging(request.Tags));
+        }
+
+        if (attributes.TryGetValue(SnsTopicAttributes.Policy, out var givenPolicy))
+        {
+            CheckPolicyPrincipals(givenPolicy, topicArn);
+        }
+
         var topic = new SnsTopicResource(_cloud, _resources)
         {
             Name = request.Name,
@@ -100,6 +112,7 @@ internal sealed partial class InternalSnsClient
             }
         }
 
+        BindPolicyPrincipals(topic);
         foreach (var tag in request.Tags ?? [])
         {
             topic.Tags[tag.Key] = tag.Value;
@@ -113,7 +126,6 @@ internal sealed partial class InternalSnsClient
             EnsureMatchesExistingTopic(existing, request);
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.CreateTopic, topicArn);
         return new CreateTopicResponse
         {
             TopicArn = topicArn
@@ -163,6 +175,8 @@ internal sealed partial class InternalSnsClient
         var topicName = SnsArn.TopicName(request.TopicArn);
         if (InThisRegion(request.TopicArn) && _resources.Topics.TryGetValue(topicName, out var existing))
         {
+            Authorize(existing, SnsActionName.DeleteTopic);
+
             // A topic keeping an archive can't be deleted until its ArchivePolicy is cleared.
             lock (existing.SubscriptionGate)
             {
@@ -182,7 +196,6 @@ internal sealed partial class InternalSnsClient
             }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.DeleteTopic, request.TopicArn);
         return new DeleteTopicResponse().SetCommonProperties();
     }
 
@@ -201,6 +214,11 @@ internal sealed partial class InternalSnsClient
         }
 
         var subscriptions = topic.Subscriptions;
+        if (attributes.TryGetValue(SnsTopicAttributes.Policy, out var policy))
+        {
+            attributes[SnsTopicAttributes.Policy] = _cloud.Iam.Principals.Shown(policy);
+        }
+
         attributes["TopicArn"] = topic.Arn;
         attributes["Owner"] = _cloud.CurrentAccountId;
         attributes["SubscriptionsConfirmed"] = subscriptions.Count(s => !s.PendingConfirmation).ToString(CultureInfo.InvariantCulture);
@@ -209,7 +227,6 @@ internal sealed partial class InternalSnsClient
         attributes[SnsTopicAttributes.EffectiveDeliveryPolicy] = SnsTopicAttributes.EffectiveDeliveryPolicyFor(
             attributes.TryGetValue(SnsTopicAttributes.DeliveryPolicy, out var deliveryPolicy) ? deliveryPolicy : null);
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.GetTopicAttributes, topic.Arn);
         return new GetTopicAttributesResponse
         {
             Attributes = attributes
@@ -219,12 +236,12 @@ internal sealed partial class InternalSnsClient
     public ListTopicsResponse ListTopics(ListTopicsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Require(SnsActionName.ListTopics, AnyResource);
 
         var (items, nextToken) = SnsPagination.Page(
             _resources.Topics.Values.Select(t => t.Arn),
             request.NextToken);
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.ListTopics);
         return new ListTopicsResponse
         {
             Topics = items.Select(arn => new Topic { TopicArn = arn }).ToList(),
@@ -268,14 +285,36 @@ internal sealed partial class InternalSnsClient
                     topic.Attributes.TryGetValue(name, out var current) ? current : null);
             }
 
+            CheckFeedbackRole(name, request.AttributeValue);
+            if (name.Equals(SnsTopicAttributes.Policy, StringComparison.Ordinal))
+            {
+                CheckPolicyPrincipals(request.AttributeValue, topic.Arn);
+            }
+
             topic.SetAttribute(name, request.AttributeValue, _cloud.TimeProvider.GetUtcNow());
+            if (name.Equals(SnsTopicAttributes.Policy, StringComparison.Ordinal))
+            {
+                BindPolicyPrincipals(topic);
+            }
         }
 
-        _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.SetTopicAttributes, topic.Arn);
         return new SetTopicAttributesResponse().SetCommonProperties();
     }
 
     // Helper methods
+
+    /// <summary>Refuses a topic <c>Policy</c> naming a user or role that the cloud's IAM doesn't have.</summary>
+    private void CheckPolicyPrincipals(string? policy, string topicArn)
+    {
+        if (!string.IsNullOrEmpty(policy) && _cloud.Iam.Principals.RefusesMissing(policy!, topicArn))
+        {
+            throw new InternalInvalidParameterException("Invalid parameter: Policy Error: PrincipalNotFound");
+        }
+    }
+
+    /// <summary>Has a policy just put on the topic name those who hold its principals' ARNs now.</summary>
+    private void BindPolicyPrincipals(SnsTopicResource topic) =>
+        _cloud.Iam.Principals.Bind(topic.Attributes.GetValueOrDefault(SnsTopicAttributes.Policy));
 
     /// <summary>
     /// Whether an ARN names this client's region. A topic in another region is not found here,

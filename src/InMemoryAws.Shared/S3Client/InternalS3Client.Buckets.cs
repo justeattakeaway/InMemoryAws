@@ -63,6 +63,7 @@ internal sealed partial class InternalS3Client
 
         lock (Store.Gate)
         {
+            RequireCreate(name, request);
             if (Store.Buckets.TryGetValue(name, out var existing))
             {
                 if (existing.OwnerId != OwnerId)
@@ -225,6 +226,7 @@ internal sealed partial class InternalS3Client
         var regionalView = Region != "us-east-1";
         lock (Store.Gate)
         {
+            RequireOnAccount("s3:ListAllMyBuckets", "arn:aws:s3:::*");
             var after = DecodeToken(request.ContinuationToken);
             var buckets = Store.Buckets.Values
                 .Where(b => b.OwnerId == OwnerId && !b.IsDirectory)
@@ -263,6 +265,7 @@ internal sealed partial class InternalS3Client
                 throw S3Errors.NoSuchBucket(request.Bucket);
             }
 
+            Authorize(bucket);
             // GetBucketLocation is answered from any region, and echoes a legacy EU constraint (the
             // bucket's region, which ListBuckets and HeadBucket name, is still eu-west-1).
             return new GetBucketLocationOutput

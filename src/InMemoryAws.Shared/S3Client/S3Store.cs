@@ -6,7 +6,7 @@ namespace InMemoryAws.S3;
 /// The cloud's S3: every bucket, whatever its region, because bucket names are global. Every S3
 /// operation holds <see cref="Gate"/>, so an operation sees and leaves the store whole.
 /// </summary>
-internal sealed class S3Store
+internal sealed partial class S3Store
 {
     public object Gate { get; } = new();
 

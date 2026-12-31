@@ -3,11 +3,12 @@ using System.Diagnostics.CodeAnalysis;
 #if NET
 using System.Diagnostics;
 #endif
+using InMemoryAws.Iam;
 
 namespace InMemoryAws;
 
 /// <summary>
-/// Represents an in-memory implementation of AWS services: SQS, SNS, EventBridge and DynamoDB.
+/// Represents an in-memory implementation of AWS services: SQS, SNS, EventBridge, DynamoDB, S3, IAM and STS.
 /// </summary>
 public sealed class InMemoryAwsCloud
 {
@@ -305,9 +306,9 @@ public sealed class InMemoryAwsCloud
     /// reports as a message's <c>SenderId</c> (the <c>UserId</c> <c>sts:GetCallerIdentity</c> answers).
     /// </summary>
     /// <remarks>
-    /// The cloud models no IAM users, so one id stands for every access key, except an access key
-    /// that is a 12-digit account id: that signs as the account's root user, whose user id is the
-    /// account id. Unsigned requests (as sent by <c>CreateSqsClient()</c>) report
+    /// This id stands for every access key the cloud didn't issue (those it did have their user's or
+    /// session's own id), except an access key that is a 12-digit account id: that signs as the account's
+    /// root user, whose user id is the account id. Unsigned requests (as sent by <c>CreateSqsClient()</c>) report
     /// <see cref="CurrentAccountId"/>.
     /// </remarks>
     /// <value>Defaults to <c>"AIDAIOSFODNN7EXAMPLE"</c>.</value>
@@ -337,9 +338,40 @@ public sealed class InMemoryAwsCloud
     /// refuses a mismatch (<c>SignatureDoesNotMatch</c>), refuses a request time more than 15 minutes
     /// from <see cref="TimeProvider"/>'s (<c>RequestTimeTooSkewed</c>) and a presigned URL used after
     /// it expired, and checks each chunk signature of a streamed upload. Requests signed by any other
-    /// access key are served as before. Other services don't check signatures.
+    /// access key are served as before, unless <see cref="IamEnforcement"/> is
+    /// <see cref="InMemoryAws.IamEnforcement.Strict"/>, which refuses them. IAM and STS check the signatures of these
+    /// access keys too, and those made with access keys and temporary credentials the cloud issued
+    /// itself. Other services don't check signatures.
     /// </remarks>
     public IReadOnlyDictionary<string, string>? SecretAccessKeys { get; init; }
+
+    /// <summary>
+    /// Gets or initializes whether the requests IAM would refuse are only recorded in <see cref="IamAudit"/> (the
+    /// default), or refused as on AWS.
+    /// </summary>
+    public IamEnforcement IamEnforcement { get; init; }
+
+    /// <summary>
+    /// Gets what IAM refused, or, when <see cref="IamEnforcement"/> is
+    /// <see cref="InMemoryAws.IamEnforcement.Audit"/>, would have refused.
+    /// </summary>
+    public IamAuditLog IamAudit { get; } = new();
+
+    /// <summary>
+    /// Whether what IAM would refuse is refused. Ask only once it is sure that it would be, as this records it.
+    /// </summary>
+    /// <param name="principal">Who would be refused.</param>
+    /// <param name="action">The action, with its service prefix, if the refusal is of one.</param>
+    /// <param name="resource">The resource's ARN, if there is one.</param>
+    /// <param name="reason">Why, as the end of AWS's refusal.</param>
+    /// <param name="call">The request it is refused to, when that is its caller's doing and the cloud tracks usage.</param>
+    internal bool Refuses(string principal, string? action, string? resource, string reason, ApiCall? call = null)
+    {
+        var refuses = IamEnforcement == IamEnforcement.Strict;
+        IamAudit.Record(principal, action, resource, reason, TimeProvider.GetUtcNow());
+        call?.Refused(reason, refuses);
+        return refuses;
+    }
 
     /// <summary>
     /// Gets or initializes how long DynamoDB's asynchronous changes take, measured on
@@ -403,11 +435,20 @@ public sealed class InMemoryAwsCloud
 
     /// <summary>
     /// Gets or sets whether API usage tracking is enabled.
-    /// When enabled, all API operations are recorded for later analysis.
-    /// Disabled by default; set to true to enable tracking.
+    /// When enabled, all API operations are recorded for later analysis: whether each succeeded, who made it and
+    /// which IAM permissions it took. Disabled by default; set to true to enable tracking.
+    /// <see cref="IamAudit"/> records what IAM refuses whether or not this is enabled.
     /// </summary>
     /// <value>True if usage tracking is enabled; otherwise, false.</value>
     public bool UsageTrackingEnabled { get; set; }
+
+    private IamStore? _iam;
+
+    /// <summary>Whether IAM or STS ever issued an access key, which a request must be signed with to be anyone but the root user.</summary>
+    internal bool HasIssuedCredentials => _iam?.HasIssued == true;
+
+    /// <summary>IAM's users, groups, roles and policies, and the credentials issued for them, which every region shares.</summary>
+    internal IamStore Iam => LazyInitializer.EnsureInitialized(ref _iam, () => new IamStore(this))!;
 
     private ApiUsageTracker? _usageTracker;
 
@@ -585,26 +626,24 @@ public sealed class InMemoryAwsCloud
         LazyInitializer.EnsureInitialized(ref _s3, static () => new S3.S3Store())!;
 
     /// <summary>
-    /// Records an API operation if usage tracking is enabled.
+    /// Records something done to the cloud other than by an API request (which <see cref="ApiCall"/> records), if
+    /// usage tracking is enabled.
     /// </summary>
-    /// <param name="service">The AWS service name (e.g., "sqs" or "sns").</param>
-    /// <param name="action">The API action name (e.g., "SendMessage").</param>
-    /// <param name="resourceArn">The ARN of the resource accessed, if applicable.</param>
-    /// <param name="success">Whether the operation completed successfully.</param>
-    internal void RecordOperation(string service, string action, string? resourceArn = null, bool success = true)
+    /// <param name="service">What did it.</param>
+    /// <param name="action">What it did.</param>
+    /// <param name="resourceArn">The ARN of the resource it did it to, if there is one.</param>
+    internal void RecordOperation(string service, string action, string? resourceArn = null)
     {
-        if (!UsageTrackingEnabled)
+        if (UsageTrackingEnabled)
         {
-            return;
+            UsageTracker.RecordOperation(new ApiOperation
+            {
+                Service = service,
+                Action = action,
+                ResourceArn = resourceArn,
+                Timestamp = TimeProvider.GetUtcNow(),
+                Success = true,
+            });
         }
-
-        UsageTracker.RecordOperation(new ApiOperation
-        {
-            Service = service,
-            Action = action,
-            ResourceArn = resourceArn,
-            Timestamp = TimeProvider.GetUtcNow(),
-            Success = success
-        });
     }
 }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -14,6 +15,7 @@ internal static class SqsQueueValidation
     public const int MaxTagsPerQueue = 50;
     public const int MaxPolicyStatements = 20;
     public const int MaxPermissionActions = 7;
+    private const int MaxPolicyBytes = 8_192;
     private const int MaxPolicyPrincipals = 50;
     private const int MaxPolicyConditions = 10;
     private const int MaxTagKeyLength = 128;
@@ -83,6 +85,11 @@ internal static class SqsQueueValidation
         "ListDeadLetterSourceQueues", "ListQueueTags", "PurgeQueue", "ReceiveMessage", "SendMessage",
         "CancelMessageMoveTask", "ListMessageMoveTasks", "StartMessageMoveTask",
     };
+
+    /// <summary>The actions a queue policy can name: any of SQS's, in any case. The batch operations have none of their own.</summary>
+    private static readonly HashSet<string> PolicyActions = new(
+        PermissionActions.Concat(["AddPermission", "CreateQueue", "DeleteQueue", "ListQueues", "RemovePermission", "SetQueueAttributes", "TagQueue", "UntagQueue"]),
+        StringComparer.OrdinalIgnoreCase);
 
     public static AwsServiceException InvalidAttributeName(string name) =>
         SqsRequestValidation.Error("InvalidAttributeName", $"Unknown Attribute {name}.");
@@ -160,6 +167,11 @@ internal static class SqsQueueValidation
             {
                 if (value.Length > 0)
                 {
+                    if (Encoding.UTF8.GetByteCount(value) > MaxPolicyBytes)
+                    {
+                        throw OverPolicyLimit("Submitted policy is over max allowed size.", creating);
+                    }
+
                     ValidatePolicyLimits(TryParseObject(value) ?? throw InvalidAttributeValue(name), creating);
                 }
             }
@@ -196,9 +208,8 @@ internal static class SqsQueueValidation
 
     /// <summary>
     /// SQS's quotas on a queue policy: at most 20 statements, and in each statement at most 50
-    /// distinct principals (an account's id and its root ARN are one) and 10 conditions.
-    /// SetQueueAttributes refuses too many statements as <c>OverLimit</c>, CreateQueue as
-    /// <c>InvalidParameterValue</c>.
+    /// distinct principals (an account's id and its root ARN are one), 10 conditions and 7 actions, each one
+    /// SQS has: a wildcard matches all of them (<c>sqs:*</c>) or is refused.
     /// </summary>
     private static void ValidatePolicyLimits(JsonObject policy, bool creating)
     {
@@ -210,8 +221,7 @@ internal static class SqsQueueValidation
         };
         if (statements.Count > MaxPolicyStatements)
         {
-            throw SqsRequestValidation.Error(creating ? "InvalidParameterValue" : "OverLimit",
-                $"{statements.Count} statements were found in the submitted policy, max allowed is {MaxPolicyStatements}");
+            throw OverPolicyLimit($"{statements.Count} statements were found in the submitted policy, max allowed is {MaxPolicyStatements}", creating);
         }
 
         foreach (var statement in statements)
@@ -219,7 +229,7 @@ internal static class SqsQueueValidation
             var principals = new HashSet<string>(StringComparer.Ordinal);
             foreach (var key in new[] { "Principal", "NotPrincipal" })
             {
-                foreach (var principal in PrincipalValues(statement[key]))
+                foreach (var principal in Values(statement[key]))
                 {
                     principals.Add(AwsAccountId.IsValid(principal) ? $"arn:aws:iam::{principal}:root" : principal);
                 }
@@ -236,19 +246,40 @@ internal static class SqsQueueValidation
                 : 0;
             if (conditions > MaxPolicyConditions)
             {
-                throw SqsRequestValidation.InvalidParameterValue(
-                    $"{conditions} conditions were found in a statement from the submitted policy, max allowed is {MaxPolicyConditions}");
+                throw OverPolicyLimit($"{conditions} conditions were found in a statement from the submitted policy, max allowed is {MaxPolicyConditions}", creating);
+            }
+
+            var actions = Values(statement["Action"]).ToList();
+            if (actions.Count > MaxPermissionActions)
+            {
+                throw OverPolicyLimit($"{actions.Count} actions were found in a statement from the submitted policy, max allowed is {MaxPermissionActions}", creating);
+            }
+
+            foreach (var action in actions)
+            {
+                if (!action.StartsWith("sqs:", StringComparison.OrdinalIgnoreCase) || !PolicyActions.Contains(action["sqs:".Length..]))
+                {
+                    throw InvalidAction(action);
+                }
             }
         }
 
-        static IEnumerable<string> PrincipalValues(JsonNode? principal) => principal switch
+        // A principal's values are listed by its type.
+        static IEnumerable<string> Values(JsonNode? value) => value switch
         {
-            JsonObject byType => byType.SelectMany(type => PrincipalValues(type.Value)),
-            JsonArray list => list.SelectMany(PrincipalValues),
-            JsonValue value when value.GetValueKind() == JsonValueKind.String => [value.GetValue<string>()],
+            JsonObject byType => byType.SelectMany(type => Values(type.Value)),
+            JsonArray list => list.SelectMany(Values),
+            JsonValue single when single.GetValueKind() == JsonValueKind.String => [single.GetValue<string>()],
             _ => [],
         };
     }
+
+    /// <summary>A policy past one of SQS's quotas: <c>OverLimit</c> of SetQueueAttributes, <c>InvalidParameterValue</c> of CreateQueue.</summary>
+    private static AwsServiceException OverPolicyLimit(string message, bool creating) =>
+        SqsRequestValidation.Error(creating ? "InvalidParameterValue" : "OverLimit", message);
+
+    private static AwsServiceException InvalidAction(string action) =>
+        SqsRequestValidation.InvalidParameterValue("ActionName", action, "Please refer to the appropriate WSDL for a list of valid actions.");
 
     /// <summary>Names <c>GetQueueAttributes</c> accepts: <c>All</c> and every attribute a queue can have.</summary>
     public static void ValidateAttributeNamesToGet(IEnumerable<string> names)
@@ -478,8 +509,7 @@ internal static class SqsQueueValidation
         {
             if (!PermissionActions.Contains(action))
             {
-                throw SqsRequestValidation.InvalidParameterValue("ActionName", $"SQS:{action}",
-                    "Please refer to the appropriate WSDL for a list of valid actions.");
+                throw InvalidAction($"SQS:{action}");
             }
         }
     }

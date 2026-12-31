@@ -27,9 +27,7 @@ public sealed class ReplicationV1PrefixRuleReplicatesObjectsAndUserDeleteMarkers
         var s3 = ctx.S3;
         var source = await VersionedBucket(ctx, s3, "sim2real-v1src-");
         var dest = await VersionedBucket(ctx, s3, "sim2real-v1dst-");
-        // The check creates an IAM role (and its inline policy), and waits for it to exist, only to name
-        // it here; the cloud models no IAM.
-        var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-s3v1rep-"));
+        var roleArn = await S3Fidelity.ReplicationRole(ctx, FidelityContext.UniqueName("sim2real-s3v1rep-"), source, [dest]);
 
 #pragma warning disable CS0618 // The check writes and reads the V1 schema's rule-level Prefix.
         var rule = new ReplicationRule
