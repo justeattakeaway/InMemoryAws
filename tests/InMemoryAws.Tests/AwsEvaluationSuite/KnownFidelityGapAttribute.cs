@@ -70,6 +70,13 @@ public enum FidelityGap
     /// limits of CopyObject and UploadPartCopy can't be reached, nor objects that large stored.
     /// </summary>
     S3ObjectSize,
+
+    /// <summary>
+    /// Only IAM and STS apply the policies of the IAM user or session calling them; the other services
+    /// do not look at the caller's IAM policies, permissions boundary or session policies yet, so they
+    /// refuse nothing for them.
+    /// </summary>
+    IamEnforcement,
 }
 
 /// <summary>

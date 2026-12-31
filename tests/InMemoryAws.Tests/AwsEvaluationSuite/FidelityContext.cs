@@ -2,8 +2,10 @@ using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Amazon.DynamoDBv2;
 using Amazon.EventBridge;
+using Amazon.IdentityManagement;
 using Amazon.S3;
 using Amazon.Runtime;
+using Amazon.SecurityToken;
 using Amazon.SimpleNotificationService;
 using Amazon.SQS;
 using InMemoryAws.Http;
@@ -89,6 +91,8 @@ public sealed class FidelityContext : IAsyncDisposable
     private readonly Dictionary<string, AmazonDynamoDBClient> _dynamoClients = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Amazon.DynamoDBStreams.AmazonDynamoDBStreamsClient> _streamsClients = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AmazonS3Client> _s3Clients = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, AmazonIdentityManagementServiceClient> _iamClients = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, AmazonSecurityTokenServiceClient> _stsClients = new(StringComparer.Ordinal);
     private readonly FidelityStopwatch _clock;
     private readonly TimeSpan _budget;
     private readonly CancellationTokenSource _stopPump;
@@ -110,6 +114,8 @@ public sealed class FidelityContext : IAsyncDisposable
     private readonly RequestLatencyHandler _dynamoHandler;
     private readonly RequestLatencyHandler _streamsHandler;
     private readonly RequestLatencyHandler _s3Handler;
+    private readonly RequestLatencyHandler _iamHandler;
+    private readonly RequestLatencyHandler _stsHandler;
     private readonly IDisposable _noTraceContext;
     private readonly Dictionary<object, DateTimeOffset> _delayDeadlines = [];
     private readonly ConcurrentDictionary<object, Task> _pendingWaitTasks = new();
@@ -167,6 +173,8 @@ public sealed class FidelityContext : IAsyncDisposable
         _dynamoHandler = new RequestLatencyHandler(this, AwsServiceType.DynamoDb);
         _streamsHandler = new RequestLatencyHandler(this, AwsServiceType.DynamoDbStreams);
         _s3Handler = new RequestLatencyHandler(this, AwsServiceType.S3);
+        _iamHandler = new RequestLatencyHandler(this, AwsServiceType.Iam);
+        _stsHandler = new RequestLatencyHandler(this, AwsServiceType.Sts);
         _previousSyncContext = SynchronizationContext.Current;
         _syncContext = new DeterministicSyncContext(this);
         SynchronizationContext.SetSynchronizationContext(_syncContext);
@@ -459,11 +467,12 @@ public sealed class FidelityContext : IAsyncDisposable
     /// <param name="region">The client's signing region; defaults to <see cref="Region"/>.</param>
     /// <param name="serviceUrl">An endpoint override, e.g. the scheme and host of a QueueUrl.</param>
     /// <param name="unsigned">True for <c>Config(signature_version=UNSIGNED)</c>.</param>
-    public AmazonSQSClient Client(string? region = null, string? serviceUrl = null, bool unsigned = false)
+    /// <param name="credentials">The credentials the client signs with (<c>creds=</c>).</param>
+    public AmazonSQSClient Client(string? region = null, string? serviceUrl = null, bool unsigned = false, AWSCredentials? credentials = null)
     {
         region ??= Region;
         serviceUrl ??= $"https://sqs.{region}.amazonaws.com";
-        var key = $"{region}|{serviceUrl}|{unsigned}";
+        var key = $"{region}|{serviceUrl}|{unsigned}|{CredentialsKey(credentials)}";
         if (_clients.TryGetValue(key, out var existing))
         {
             return existing;
@@ -477,10 +486,7 @@ public sealed class FidelityContext : IAsyncDisposable
             IgnoreConfiguredEndpointUrls = true,
             HttpClientFactory = new VirtualTimeHttpClientFactory(_handler),
         };
-        AWSCredentials credentials = unsigned
-            ? new AnonymousAWSCredentials()
-            : new BasicAWSCredentials("test", "test");
-        var client = new AmazonSQSClient(credentials, config);
+        var client = new AmazonSQSClient(unsigned ? new AnonymousAWSCredentials() : credentials ?? new BasicAWSCredentials("test", "test"), config);
         _clients[key] = client;
         return client;
     }
@@ -642,6 +648,7 @@ public sealed class FidelityContext : IAsyncDisposable
     /// True for a client of its own, never cached (a check's <c>ctx.client("s3", config=Config(connect_timeout=30))</c>):
     /// it holds no S3 Express session another client opened.
     /// </param>
+    /// <param name="credentials">The credentials the client signs with (<c>creds=</c>), in place of <paramref name="accessKey"/>.</param>
     public AmazonS3Client S3Client(
         string? region = null,
         bool pathStyle = false,
@@ -651,12 +658,13 @@ public sealed class FidelityContext : IAsyncDisposable
         string accessKey = "test",
         bool plainHttp = false,
         bool disableS3ExpressSessionAuth = false,
-        bool fresh = false)
+        bool fresh = false,
+        AWSCredentials? credentials = null)
     {
         region ??= Region;
         var key = fresh
             ? Guid.NewGuid().ToString("N")
-            : $"{region}|{pathStyle}|{unsigned}|{maxAttempts}|{requestChecksumCalculation}|{accessKey}|{plainHttp}|{disableS3ExpressSessionAuth}";
+            : $"{region}|{pathStyle}|{unsigned}|{maxAttempts}|{requestChecksumCalculation}|{accessKey}|{plainHttp}|{disableS3ExpressSessionAuth}|{CredentialsKey(credentials)}";
         if (_s3Clients.TryGetValue(key, out var existing))
         {
             return existing;
@@ -678,10 +686,10 @@ public sealed class FidelityContext : IAsyncDisposable
             config.RequestChecksumCalculation = calculation;
         }
 
-        AWSCredentials credentials = unsigned ? new AnonymousAWSCredentials() : new BasicAWSCredentials(accessKey, "test");
+        var signer = unsigned ? new AnonymousAWSCredentials() : credentials ?? new BasicAWSCredentials(accessKey, "test");
         var sessions = new VirtualTimeS3ExpressSessions(Time);
         config.S3ExpressCredentialProvider = sessions;
-        var client = WithoutRetryBackoff(config, () => new AmazonS3Client(credentials, config));
+        var client = WithoutRetryBackoff(config, () => new AmazonS3Client(signer, config));
         sessions.Client = client;
         _s3Clients[key] = client;
         return client;
@@ -780,6 +788,90 @@ public sealed class FidelityContext : IAsyncDisposable
         return client;
     }
 
+    /// <summary><c>ctx.client("iam")</c>: the default IAM client, the account's root user.</summary>
+    public AmazonIdentityManagementServiceClient Iam => IamClient();
+
+    /// <summary>
+    /// <c>ctx.client("iam", creds=..., config=Config(...))</c>. Clients are cached per combination, like
+    /// the runner's, and retry as the runner's do (standard mode, 3 attempts). IAM is global: it has one
+    /// endpoint, which signs for <c>us-east-1</c>.
+    /// </summary>
+    /// <param name="region">The client's region, which resolves to the same global endpoint as any other.</param>
+    /// <param name="credentials">The credentials the client signs with: an IAM user's access key, or a session's.</param>
+    /// <param name="maxAttempts">botocore's <c>max_attempts</c>: attempts in all, retries included.</param>
+    /// <param name="unsigned">True for <c>Config(signature_version=UNSIGNED)</c>.</param>
+    public AmazonIdentityManagementServiceClient IamClient(
+        string? region = null, AWSCredentials? credentials = null, int maxAttempts = 3, bool unsigned = false)
+    {
+        var key = $"{region}|{CredentialsKey(credentials)}|{maxAttempts}|{unsigned}";
+        if (_iamClients.TryGetValue(key, out var existing))
+        {
+            return existing;
+        }
+
+        var config = new AmazonIdentityManagementServiceConfig
+        {
+            RetryMode = RequestRetryMode.Standard,
+            MaxErrorRetry = Math.Max(0, maxAttempts - 1),
+            IgnoreConfiguredEndpointUrls = true,
+            HttpClientFactory = new VirtualTimeHttpClientFactory(_iamHandler),
+        };
+        if (region is null)
+        {
+            config.ServiceURL = "https://iam.amazonaws.com";
+            config.AuthenticationRegion = "us-east-1";
+        }
+        else
+        {
+            // The SDK resolves the endpoint itself, as botocore does.
+            config.RegionEndpoint = Amazon.RegionEndpoint.GetBySystemName(region);
+        }
+
+        var signer = unsigned ? new AnonymousAWSCredentials() : credentials ?? new BasicAWSCredentials("test", "test");
+        var client = WithoutRetryBackoff(config, () => new AmazonIdentityManagementServiceClient(signer, config));
+        _iamClients[key] = client;
+        return client;
+    }
+
+    /// <summary><c>ctx.client("sts")</c>: the default STS client, in <see cref="Region"/>, the account's root user.</summary>
+    public AmazonSecurityTokenServiceClient Sts => StsClient();
+
+    /// <summary>
+    /// <c>ctx.client("sts", region=..., creds=..., config=Config(...))</c>. Clients are cached per
+    /// combination, like the runner's, and retry as the runner's do (standard mode, 3 attempts).
+    /// </summary>
+    /// <param name="region">The client's region; defaults to <see cref="Region"/>.</param>
+    /// <param name="credentials">The credentials the client signs with: an IAM user's access key, or a session's.</param>
+    /// <param name="maxAttempts">botocore's <c>max_attempts</c>: attempts in all, retries included.</param>
+    /// <param name="unsigned">True for <c>Config(signature_version=UNSIGNED)</c>.</param>
+    public AmazonSecurityTokenServiceClient StsClient(string? region = null, AWSCredentials? credentials = null, int maxAttempts = 3, bool unsigned = false)
+    {
+        region ??= Region;
+        var key = $"{region}|{CredentialsKey(credentials)}|{maxAttempts}|{unsigned}";
+        if (_stsClients.TryGetValue(key, out var existing))
+        {
+            return existing;
+        }
+
+        var config = new AmazonSecurityTokenServiceConfig
+        {
+            ServiceURL = $"https://sts.{region}.amazonaws.com",
+            AuthenticationRegion = region,
+            RetryMode = RequestRetryMode.Standard,
+            MaxErrorRetry = Math.Max(0, maxAttempts - 1),
+            IgnoreConfiguredEndpointUrls = true,
+            HttpClientFactory = new VirtualTimeHttpClientFactory(_stsHandler),
+        };
+        var signer = unsigned ? new AnonymousAWSCredentials() : credentials ?? new BasicAWSCredentials("test", "test");
+        var client = WithoutRetryBackoff(config, () => new AmazonSecurityTokenServiceClient(signer, config));
+        _stsClients[key] = client;
+        return client;
+    }
+
+    /// <summary>What tells credentials apart in a client's cache key; empty for the default ones.</summary>
+    private static string CredentialsKey(AWSCredentials? credentials) =>
+        credentials?.GetCredentials() is { } keys ? $"{keys.AccessKey} {keys.SecretKey} {keys.Token}" : "";
+
     /// <summary>
     /// Creates a client whose retries don't sleep in real time (see <see cref="NoBackoffRetryPolicy"/>):
     /// <see cref="SdkCallCustomizer"/> gives the pipeline built while <paramref name="create"/> runs the
@@ -800,7 +892,7 @@ public sealed class FidelityContext : IAsyncDisposable
 
     /// <summary>
     /// A role ARN for a check that creates an IAM role only to put its ARN on a rule or target. The
-    /// cloud models no IAM: it accepts any well-formed role ARN and never assumes it.
+    /// other services accept any well-formed role ARN and never assume it, so the role isn't created.
     /// </summary>
     public string RoleArn(string roleName) => $"arn:aws:iam::{Account}:role/{roleName}";
 
@@ -812,8 +904,8 @@ public sealed class FidelityContext : IAsyncDisposable
     public static string HealthCheckArn() => $"arn:aws:route53:::healthcheck/{Guid.NewGuid()}";
 
     /// <summary>
-    /// <c>ctx.client("sts").get_caller_identity()["Arn"]</c>: the cloud models no IAM users, so every
-    /// signed caller is the account's root user (as the Python run's STS shim answers).
+    /// <c>ctx.client("sts").get_caller_identity()["Arn"]</c>: the runner's own credentials,
+    /// which are no IAM user's, so they are the account's root user.
     /// </summary>
     public string CallerArn => $"arn:aws:iam::{Account}:root";
 
@@ -856,13 +948,15 @@ public sealed class FidelityContext : IAsyncDisposable
             AwsServiceType.DynamoDb => "dynamodb",
             AwsServiceType.DynamoDbStreams => "streams.dynamodb",
             AwsServiceType.S3 => "s3",
+            AwsServiceType.Iam => "iam",
+            AwsServiceType.Sts => "sts",
             _ => "sqs",
         };
 #pragma warning disable CA2000 // The HttpClient owns and disposes the handler.
         var client = new HttpClient(new RequestLatencyHandler(this, service))
 #pragma warning restore CA2000
         {
-            BaseAddress = new Uri($"https://{host}.{Region}.amazonaws.com/"),
+            BaseAddress = new Uri(service == AwsServiceType.Iam ? "https://iam.amazonaws.com/" : $"https://{host}.{Region}.amazonaws.com/"),
         };
         OnCleanup(() =>
         {
@@ -1277,6 +1371,16 @@ public sealed class FidelityContext : IAsyncDisposable
             client.Dispose();
         }
 
+        foreach (var client in _iamClients.Values)
+        {
+            client.Dispose();
+        }
+
+        foreach (var client in _stsClients.Values)
+        {
+            client.Dispose();
+        }
+
         Cloud.HttpClient.Dispose();
         HttpEndpoints.Dispose();
 
@@ -1300,6 +1404,8 @@ public sealed class FidelityContext : IAsyncDisposable
         _dynamoHandler.Dispose();
         _streamsHandler.Dispose();
         _s3Handler.Dispose();
+        _iamHandler.Dispose();
+        _stsHandler.Dispose();
         _noTraceContext.Dispose();
     }
 

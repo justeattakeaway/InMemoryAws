@@ -1,6 +1,6 @@
-# AWS emulator evaluation suite (SQS, SNS, EventBridge, DynamoDB and S3)
+# AWS emulator evaluation suite (SQS, SNS, EventBridge, DynamoDB, S3, IAM and STS)
 
-These are C# ports of the SQS, SNS, EventBridge, DynamoDB and S3 checks in AWS's
+These are C# ports of the SQS, SNS, EventBridge, DynamoDB, S3, IAM and STS checks in AWS's
 [emulator evaluation suite](https://github.com/aws/aws-emulator-evaluation-suite), pinned at the
 commit recorded in [UPSTREAM.md](UPSTREAM.md), which lists every upstream check in the tracked
 directories and what became of it here (see [Keeping up with upstream](#keeping-up-with-upstream)). Each upstream `check_<name>.py` was verified against real AWS. Each one
@@ -23,6 +23,8 @@ compared side by side:
 | [`behavioral/s3__sns__sqs/check_<name>.py`](https://github.com/aws/aws-emulator-evaluation-suite/tree/main/behavioral/s3__sns__sqs) | `S3SnsSqs/<Name>.cs` | `s3__sns__sqs.<id>` |
 | [`behavioral/events__s3__sqs/check_<name>.py`](https://github.com/aws/aws-emulator-evaluation-suite/tree/main/behavioral/events__s3__sqs) | `EventsS3Sqs/<Name>.cs` | `events__s3__sqs.<id>` |
 | [`behavioral/events__s3/check_<name>.py`](https://github.com/aws/aws-emulator-evaluation-suite/tree/main/behavioral/events__s3) | `EventsS3/<Name>.cs` | `events__s3.<id>` |
+| [`behavioral/iam/check_<name>.py`](https://github.com/aws/aws-emulator-evaluation-suite/tree/main/behavioral/iam) | `Iam/<Name>.cs` | `iam.<id>` |
+| [`behavioral/sts/check_<name>.py`](https://github.com/aws/aws-emulator-evaluation-suite/tree/main/behavioral/sts) | `Sts/<Name>.cs` | `sts.<id>` |
 
 - **Same verdicts:** each test gets the same verdict the Python check got when it was run with boto3
   against `InMemoryAws.Server`. Of the 313 checks added in v1.0.5, 15 can't be graded there and pass
@@ -30,14 +32,15 @@ compared side by side:
   endpoint (three), an endpoint discovered by its AWS host name (two), or settings the server
   doesn't have (`DynamoDbTransitionDelay` for two, `SecretAccessKeys` for one).
 - **Real AWS clients:** tests use real `AmazonSQSClient`s, `AmazonSimpleNotificationServiceClient`s,
-  `AmazonEventBridgeClient`s, `AmazonDynamoDBClient`s, `AmazonDynamoDBStreamsClient`s and `AmazonS3Client`s over the in-memory HTTP handler, through `FidelityContext`, the C# version of the Python `ctx`.
+  `AmazonEventBridgeClient`s, `AmazonDynamoDBClient`s, `AmazonDynamoDBStreamsClient`s,
+  `AmazonS3Client`s, `AmazonIdentityManagementServiceClient`s and `AmazonSecurityTokenServiceClient`s over the in-memory HTTP handler, through `FidelityContext`, the C# version of the Python `ctx`.
 - **Exactly the check's requests:** the test run's SDK tracing adds trace context to every request
   (a `traceparent` message attribute on Publish, an `AWSTraceHeader` on SendMessage), which boto3
   doesn't, so `FidelityContext` turns that off for the whole check.
 - **Isolation:** every test gets its own `InMemoryAwsCloud`, on its own virtual clock. The cloud turns on
   the library's strict KMS mode, `KmsKeyAliases`, so it refuses unknown KMS aliases, as AWS does.
   Regions need no setting: the library always serves each region's resources separately.
-- **Left out:** checks that also need IAM, KMS, CloudFormation, CloudWatch, Lambda or STS role
+- **Left out:** checks of the other services that also need IAM, KMS, CloudFormation, CloudWatch, Lambda or STS role
   assumption are not ported, nor SNS checks about Lambda, Firehose or HTTP/S endpoints built from
   them, nor EventBridge checks
   about targets and features the library doesn't emulate (see below). A check that only reads the
@@ -177,7 +180,7 @@ request it admits in an SQS capture queue. The ports serve the same handler (`Ca
 Archives and replays are ported (31 checks): they are self-contained, need nothing outside the cloud,
 and run on the cloud's clock like everything else.
 
-IAM is not emulated, and the checks that touch it were decided one by one:
+EventBridge doesn't enforce IAM policies, and the checks that touch IAM were decided one by one:
 
 - **IAM only as setup** (9 checks): a check that creates a role only to put its ARN on a rule or
   target, and really asserts what EventBridge does with it, is ported. The port uses
@@ -387,6 +390,42 @@ The 15 known gaps:
   doesn't know is served rather than refused `InvalidAccessKeyId`, because signatures are checked
   only for the keys `SecretAccessKeys` names, so tests can sign with any key.
 
+## IAM and STS scope
+
+The IAM and STS ports cover what the library emulates of the two: users, groups, roles, instance
+profiles, managed and inline policies, permissions boundaries, tags, access keys, policy document
+validation, AssumeRole, session policies and session tags, GetSessionToken, GetFederationToken,
+GetCallerIdentity and the Query wire protocol: 467 of the 836 checks in `behavioral/iam` (306) and
+`behavioral/sts` (161). 429 pass and 38 are known gaps.
+
+`IamFidelity*.cs` hold what the ports share: clients for a user's or session's credentials, a
+refusal's parts, and form-encoded and presigned requests for what the .NET SDK hides or won't send.
+The SDK's Roslyn analyzers reject some literals the checks send on purpose (a malformed ARN, a path
+without slashes), so those values come from fields.
+
+Unlike the other services' checks, the 369 that are not ported mostly wait for this library rather
+than for another service ([UPSTREAM.md](UPSTREAM.md) gives each one's reason):
+
+- **IAM and STS operations not implemented yet** (329): the policy simulator, MFA devices, SSH keys,
+  certificates and service-specific credentials, the last-accessed, credential and account reports,
+  SAML and OIDC providers with the AssumeRole operations that use them, login profiles and the
+  password policy, service-linked roles, outbound web identity federation, workload identity,
+  delegation requests, account aliases and settings, and AssumeRoot. Port them with the feature.
+- **Another service** (40): Cognito (20), CloudFormation (9), EC2 and Systems Manager (6), Lambda
+  (2), KMS (1), CloudTrail (1) and Secrets Manager (1).
+
+The 38 known gaps:
+
+- **Other services don't ask IAM** (33, `FidelityGap.IamEnforcement`): each calls SQS or S3 as a
+  user or session its policies refuse, and is served, because only IAM and STS apply the caller's
+  identity policies so far.
+- **Unknown credentials** (2, `FidelityGap.Other`): a request that is unsigned, or signed with an
+  access key the cloud didn't issue, acts as the account's root user, so tests can sign with any key.
+- **The refusal's wording** (3, `FidelityGap.Other`): `iam.untag-policy`,
+  `sts.assume-role-session-tags-unicode-value-round-trip` and
+  `sts.assume-role-session-policy-cannot-exceed-role-permissions-denied` expect an access denial
+  without the pointer to its authorization details that the suite's other checks expect.
+
 ## Known gaps
 
 A check we don't pass yet carries `[KnownFidelityGap(FidelityGap.X, "why")]` and is skipped, so the
@@ -397,7 +436,7 @@ suite stays green. To work on a gap, run the skipped tests too:
 INMEMORYAWS_RUN_KNOWN_GAPS=1 dotnet run --project tests/InMemoryAws.Tests -c Release -- \
   --treenode-filter "/*/InMemoryAws.Tests.AwsEvaluationSuite.*/*/*"
 
-# One service: .Sqs, .Sns, .SnsSqs, .Events, .EventsSqs, .EventsSnsSqs, .DynamoDb, .DynamoDbStreams, .DynamoDbDynamoDbStreams, .S3, .S3Sqs, .S3SnsSqs, .EventsS3Sqs or .EventsS3
+# One service: .Sqs, .Sns, .SnsSqs, .Events, .EventsSqs, .EventsSnsSqs, .DynamoDb, .DynamoDbStreams, .DynamoDbDynamoDbStreams, .S3, .S3Sqs, .S3SnsSqs, .EventsS3Sqs, .EventsS3, .Iam or .Sts
 INMEMORYAWS_RUN_KNOWN_GAPS=1 dotnet run --project tests/InMemoryAws.Tests -c Release -- \
   --treenode-filter "/*/InMemoryAws.Tests.AwsEvaluationSuite.Sns/*/*"
 
