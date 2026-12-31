@@ -497,11 +497,13 @@ internal sealed partial class InternalS3Client
 
     /// <summary>
     /// Requests S3 takes only with a digest of their body (<c>Content-MD5</c> or an <c>x-amz-checksum-*</c>
-    /// header or trailer) are refused without one. A request made without HTTP is not checked.
+    /// header or trailer) are refused without one. A request made without HTTP is not checked, nor is an unsigned one:
+    /// the AWS SDK leaves the digest out of what it doesn't sign, and the cloud's clients sign nothing unless given
+    /// credentials.
     /// </summary>
     private void RequireContentDigest(string message = "Missing required header for this request: Content-MD5")
     {
-        if (Request is not { } wire || wire.Header("Content-MD5") is not null
+        if (Request is not { } wire || !IsSignedRequest || wire.Header("Content-MD5") is not null
             || wire.Headers.Keys.Any(name => name.StartsWith("x-amz-checksum-", StringComparison.OrdinalIgnoreCase) && !name.Equals("x-amz-checksum-type", StringComparison.OrdinalIgnoreCase)))
         {
             return;
