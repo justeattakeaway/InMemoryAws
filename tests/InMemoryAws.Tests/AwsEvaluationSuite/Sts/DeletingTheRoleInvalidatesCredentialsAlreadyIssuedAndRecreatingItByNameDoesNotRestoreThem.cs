@@ -27,7 +27,6 @@ public sealed class DeletingTheRoleInvalidatesCredentialsAlreadyIssuedAndRecreat
     /// </summary>
     [Test]
     [DisplayName("sts.deleting-the-role-invalidates-credentials-already-issued-and-recreating-it-by-name-does-not-restore-them")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: nor does it refuse the sessions of a deleted role")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {
@@ -47,7 +46,7 @@ public sealed class DeletingTheRoleInvalidatesCredentialsAlreadyIssuedAndRecreat
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
 
             return Succeeded;
@@ -191,7 +190,7 @@ public sealed class DeletingTheRoleInvalidatesCredentialsAlreadyIssuedAndRecreat
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
         }
 
@@ -250,7 +249,7 @@ public sealed class DeletingTheRoleInvalidatesCredentialsAlreadyIssuedAndRecreat
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
         }
 

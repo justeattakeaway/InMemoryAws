@@ -32,7 +32,7 @@ public sealed class BucketReplicationConfigLifecycle
         await EnableVersioning(s3, source);
         await EnableVersioning(s3, dest);
 
-        // The check creates an IAM role S3 can assume only to name it here; the cloud models no IAM.
+        // The check creates an IAM role S3 can assume only to name it here; the cloud checks no role it doesn't have.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-repl-role-"));
         var destArn = $"arn:aws:s3:::{dest}";
         await S3Fidelity.PollUntil(

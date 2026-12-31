@@ -31,7 +31,6 @@ public sealed class AChainedSessionOutlastsTheParentRoleAndExpiresLaterThanThePa
     /// </summary>
     [Test]
     [DisplayName("sts.a-chained-session-outlasts-the-parent-role-and-expires-later-than-the-parent-session")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: nor does it refuse the sessions of a deleted role")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {
@@ -49,7 +48,7 @@ public sealed class AChainedSessionOutlastsTheParentRoleAndExpiresLaterThanThePa
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
 
             return Succeeded;
@@ -181,7 +180,7 @@ public sealed class AChainedSessionOutlastsTheParentRoleAndExpiresLaterThanThePa
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
         }
 

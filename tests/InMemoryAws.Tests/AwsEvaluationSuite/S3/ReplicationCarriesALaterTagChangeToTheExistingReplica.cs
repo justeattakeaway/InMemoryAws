@@ -28,7 +28,7 @@ public sealed class ReplicationCarriesALaterTagChangeToTheExistingReplica
         const string partition = "aws";
 
         // The check creates an IAM role (and its inline policy) only to name it here, waits for it and
-        // assumes it once to see it is usable; the cloud models no IAM, so the role is a stand-in.
+        // assumes it once to see it is usable; the cloud checks no role it doesn't have, so the role is a stand-in.
         var role = FidelityContext.UniqueName("sim2real-repl-");
         var roleArn = ctx.RoleArn(role);
         var source = await MakeBucket(ctx, s3, "sim2real-repl-src-");

@@ -24,7 +24,7 @@ public sealed class ReplicationRuleEmptyTagKeyRejected
         // The SDK enforces the key's minimum length itself in boto3; the .NET SDK sends it as is.
         var s3 = ctx.S3;
 
-        // The check creates an IAM role S3 can assume only to name it here; the cloud models no IAM.
+        // The check creates an IAM role S3 can assume only to name it here; the cloud checks no role it doesn't have.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-s3rk-"));
 
         var src = await VersionedBucket(ctx, "sim2real-behav-s3rk-src-");

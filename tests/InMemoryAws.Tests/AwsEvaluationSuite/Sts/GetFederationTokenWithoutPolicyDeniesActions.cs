@@ -23,7 +23,6 @@ public sealed class GetFederationTokenWithoutPolicyDeniesActions
     /// </summary>
     [Test]
     [DisplayName("sts.get-federation-token-without-policy-denies-actions")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a federated session with no session policy may still list buckets")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {

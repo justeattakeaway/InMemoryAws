@@ -26,7 +26,6 @@ public sealed class TokenIssueTimeIsPresentOnlyForTheTemporaryHalfOfOneIdentity
     /// </summary>
     [Test]
     [DisplayName("sts.token-issue-time-is-present-only-for-the-temporary-half-of-one-identity")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a condition on aws:TokenIssueTime never refuses GetObject")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {
@@ -43,7 +42,7 @@ public sealed class TokenIssueTimeIsPresentOnlyForTheTemporaryHalfOfOneIdentity
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
 
             return Succeeded;
@@ -270,8 +269,7 @@ public sealed class TokenIssueTimeIsPresentOnlyForTheTemporaryHalfOfOneIdentity
         }
         catch (AmazonServiceException exc)
         {
-            headCode = exc.ErrorCode;
-            headMessage = exc.Message;
+            (headCode, headMessage) = S3Fidelity.HeadError(AwsError.From(exc));
         }
 
         // A HEAD refusal carries no body; botocore reports the status and its reason phrase.

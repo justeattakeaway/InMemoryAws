@@ -26,7 +26,7 @@ public sealed class ReplicaStorageClassDefaultsToSourceObjectClass
         var source = FidelityContext.UniqueName("sim2real-srr-src-");
         var target = FidelityContext.UniqueName("sim2real-srr-dst-");
 
-        // The check creates an IAM role (and its inline policy) only to name it here; the cloud models no IAM.
+        // The check creates an IAM role (and its inline policy) only to name it here; the cloud checks no role it doesn't have.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-srr-role-"));
         await VersionedBucket(ctx, s3, source);
         await VersionedBucket(ctx, s3, target);

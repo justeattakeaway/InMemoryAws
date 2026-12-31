@@ -35,7 +35,6 @@ public sealed class AssumeRoleTransitiveTagSurvivesRoleChaining
     /// </summary>
     [Test]
     [DisplayName("sts.assume-role-transitive-tag-survives-role-chaining")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a condition on a session tag never refuses ListBuckets")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {

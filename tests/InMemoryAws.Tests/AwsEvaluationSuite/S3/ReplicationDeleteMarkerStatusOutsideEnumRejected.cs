@@ -23,7 +23,7 @@ public sealed class ReplicationDeleteMarkerStatusOutsideEnumRejected
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);
         var s3 = ctx.S3;
 
-        // The check creates an IAM role S3 can assume only to name it here; the cloud models no IAM.
+        // The check creates an IAM role S3 can assume only to name it here; the cloud checks no role it doesn't have.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-s3dm-"));
 
         var src = await VersionedBucket(ctx, "sim2real-behav-s3dm-src-");

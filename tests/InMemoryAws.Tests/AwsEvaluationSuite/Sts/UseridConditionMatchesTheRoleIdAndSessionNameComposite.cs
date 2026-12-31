@@ -28,7 +28,6 @@ public sealed class UseridConditionMatchesTheRoleIdAndSessionNameComposite
     /// </summary>
     [Test]
     [DisplayName("sts.userid-condition-matches-the-role-id-and-session-name-composite")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a condition on aws:userid never refuses GetObject")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {
@@ -45,7 +44,7 @@ public sealed class UseridConditionMatchesTheRoleIdAndSessionNameComposite
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
 
             return Succeeded;
@@ -167,7 +166,7 @@ public sealed class UseridConditionMatchesTheRoleIdAndSessionNameComposite
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
         }
 
@@ -291,7 +290,7 @@ public sealed class UseridConditionMatchesTheRoleIdAndSessionNameComposite
             catch (AmazonServiceException exc)
             {
                 var err = exc;
-                return (err.ErrorCode, err.Message, client);
+                return (BotoCode(err), err.Message, client);
             }
 
             return (Succeeded, Succeeded, client);

@@ -32,7 +32,7 @@ public sealed class ReplicationV1OverlappingRulePrefixesRejected
         var s3 = ctx.S3;
         var source = await Bucket(ctx, s3, "sim2real-ovlsrc-");
         var dest = await Bucket(ctx, s3, "sim2real-ovldst-");
-        // The check creates an IAM role (and its inline policy) only to name it here; the cloud models no IAM.
+        // The check creates an IAM role (and its inline policy) only to name it here; the cloud checks no role it doesn't have.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-s3ovl-"));
 
         var disjoint = Config(dest, Outer, Disjoint);

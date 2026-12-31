@@ -26,7 +26,6 @@ public sealed class AssumeRoleSessionPolicyCannotExceedRolePermissions
     /// </summary>
     [Test]
     [DisplayName("sts.assume-role-session-policy-cannot-exceed-role-permissions")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a session reaches buckets its role's policy does not grant")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {

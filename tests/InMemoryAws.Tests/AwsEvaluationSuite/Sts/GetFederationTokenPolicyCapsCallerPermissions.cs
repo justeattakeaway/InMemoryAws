@@ -25,7 +25,6 @@ public sealed class GetFederationTokenPolicyCapsCallerPermissions
     /// </summary>
     [Test]
     [DisplayName("sts.get-federation-token-policy-caps-caller-permissions")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a federated session calls operations its session policy does not allow")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {
@@ -43,7 +42,7 @@ public sealed class GetFederationTokenPolicyCapsCallerPermissions
             catch (AmazonServiceException exc)
             {
                 var err = exc;
-                return (err.ErrorCode, err.Message);
+                return (BotoCode(err), err.Message);
             }
 
             return Succeeded;

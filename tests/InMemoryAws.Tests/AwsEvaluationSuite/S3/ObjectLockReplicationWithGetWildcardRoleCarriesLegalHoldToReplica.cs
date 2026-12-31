@@ -30,7 +30,7 @@ public sealed class ObjectLockReplicationWithGetWildcardRoleCarriesLegalHoldToRe
         var s3 = ctx.S3;
 
         // The check creates an IAM role S3 can assume (granted s3:Get* on the source) only to name it
-        // here; the cloud models no IAM, so the role can always read the source.
+        // here; the cloud checks no role it doesn't have, so the role can always read the source.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-olrep-role-"));
         var dest = await LockBucket(ctx, "sim2real-olrep-dst-");
         var source = await LockBucket(ctx, "sim2real-olrep-src-");

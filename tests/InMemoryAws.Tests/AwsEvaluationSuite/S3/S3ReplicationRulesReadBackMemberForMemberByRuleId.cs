@@ -25,7 +25,7 @@ public sealed class S3ReplicationRulesReadBackMemberForMemberByRuleId
         var s3 = ctx.S3;
 
         // The check creates an IAM role (and its inline policy) first only to name it here; the cloud
-        // models no IAM.
+        // checks no role it doesn't have.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-repl-role-"));
         var partition = roleArn.Split(':')[1];
 

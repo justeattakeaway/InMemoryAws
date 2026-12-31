@@ -75,7 +75,6 @@ public sealed class SessionOfADeletedRoleAgainstResourcePolicies
     /// </summary>
     [Test]
     [DisplayName("iam.session-of-a-deleted-role-against-resource-policies")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "SQS does not apply the caller's IAM policies: nor does it refuse the sessions of a deleted role")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {

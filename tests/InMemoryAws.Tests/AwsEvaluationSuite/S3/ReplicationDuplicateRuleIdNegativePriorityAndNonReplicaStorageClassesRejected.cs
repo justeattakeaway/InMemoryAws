@@ -35,7 +35,7 @@ public sealed class ReplicationDuplicateRuleIdNegativePriorityAndNonReplicaStora
         var target = await ReplicationRefusals.NewVersionedBucket(ctx, s3, "sim2real-rprio-dst-", Check);
 
         // The check creates an IAM role S3 can assume, allowed to read the source and write replicas
-        // into the target; the cloud models no IAM, so the role is a stand-in named here only.
+        // into the target; the cloud checks no role it doesn't have, so the role is a stand-in named here only.
         var role = FidelityContext.UniqueName("sim2real-rprio-");
         var roleArn = ctx.RoleArn(role);
         Ensure(roleArn == $"arn:aws:iam::{ctx.Account}:role/{role}", $"CreateRole returned the ARN {Py.Repr(roleArn)}");

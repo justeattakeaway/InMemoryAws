@@ -28,7 +28,7 @@ public sealed class ReplicationOwnerTranslationWithoutAccountRejected
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);
         var s3 = ctx.S3;
 
-        // The check creates an IAM role (and its inline policy) only to name it here; the cloud models no IAM.
+        // The check creates an IAM role (and its inline policy) only to name it here; the cloud checks no role it doesn't have.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-act-role-"));
         var origin = await MakeVersioned(ctx, s3, "sim2real-act-src-");
         var replica = await MakeVersioned(ctx, s3, "sim2real-act-dst-");

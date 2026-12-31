@@ -27,7 +27,7 @@ public sealed class ReplicationTimeWithoutStatusRejected
         var raw = ctx.S3;
         var source = await VersionedBucket(ctx, s3, "sim2real-rtcsrc-");
         var target = await VersionedBucket(ctx, s3, "sim2real-rtcdst-");
-        // The check creates an IAM role (and its inline policy) only to name it here; the cloud models no IAM.
+        // The check creates an IAM role (and its inline policy) only to name it here; the cloud checks no role it doesn't have.
         var role = ctx.RoleArn(FidelityContext.UniqueName("sim2real-rtcrole-"));
 
         var complete = S3Fidelity.RtcTime("Enabled", 15);

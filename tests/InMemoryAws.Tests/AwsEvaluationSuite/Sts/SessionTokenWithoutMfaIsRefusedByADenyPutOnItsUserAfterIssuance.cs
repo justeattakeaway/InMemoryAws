@@ -35,7 +35,6 @@ public sealed class SessionTokenWithoutMfaIsRefusedByADenyPutOnItsUserAfterIssua
     /// </summary>
     [Test]
     [DisplayName("sts.session-token-without-mfa-is-refused-by-a-deny-put-on-its-user-after-issuance")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a Deny on its user never refuses a session's ListBuckets")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {

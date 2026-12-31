@@ -33,7 +33,7 @@ public sealed class ReplicationOwnerOverrideRuleReplicatesAsAReplicaOfTheSameVer
         // sts:GetCallerIdentity only gives the partition: the caller is the account's root user.
         var partition = ctx.CallerArn.Split(':')[1];
 
-        // The check creates an IAM role (and its inline policy) only to name it here; the cloud models no IAM.
+        // The check creates an IAM role (and its inline policy) only to name it here; the cloud checks no role it doesn't have.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-s3-aco-"));
 
         var source = await MakeBucket(ctx, s3, "sim2real-behav-aco-src-");

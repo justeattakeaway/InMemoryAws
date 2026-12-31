@@ -500,11 +500,12 @@ public sealed class FidelityContext : IAsyncDisposable
     /// </summary>
     /// <param name="region">The client's signing region; defaults to <see cref="Region"/>.</param>
     /// <param name="serviceUrl">An endpoint override.</param>
-    public AmazonSimpleNotificationServiceClient SnsClient(string? region = null, string? serviceUrl = null)
+    /// <param name="credentials">The credentials the client signs with (<c>creds=</c>).</param>
+    public AmazonSimpleNotificationServiceClient SnsClient(string? region = null, string? serviceUrl = null, AWSCredentials? credentials = null)
     {
         region ??= Region;
         serviceUrl ??= $"https://sns.{region}.amazonaws.com";
-        var key = $"{region}|{serviceUrl}";
+        var key = $"{region}|{serviceUrl}|{CredentialsKey(credentials)}";
         if (_snsClients.TryGetValue(key, out var existing))
         {
             return existing;
@@ -518,7 +519,7 @@ public sealed class FidelityContext : IAsyncDisposable
             IgnoreConfiguredEndpointUrls = true,
             HttpClientFactory = new VirtualTimeHttpClientFactory(_snsHandler),
         };
-        var client = new AmazonSimpleNotificationServiceClient(new BasicAWSCredentials("test", "test"), config);
+        var client = new AmazonSimpleNotificationServiceClient(credentials ?? new BasicAWSCredentials("test", "test"), config);
         _snsClients[key] = client;
         return client;
     }
@@ -532,11 +533,12 @@ public sealed class FidelityContext : IAsyncDisposable
     /// </summary>
     /// <param name="region">The client's signing region; defaults to <see cref="Region"/>.</param>
     /// <param name="serviceUrl">An endpoint override.</param>
-    public AmazonEventBridgeClient EventsClient(string? region = null, string? serviceUrl = null)
+    /// <param name="credentials">The credentials the client signs with (<c>creds=</c>).</param>
+    public AmazonEventBridgeClient EventsClient(string? region = null, string? serviceUrl = null, AWSCredentials? credentials = null)
     {
         region ??= Region;
         serviceUrl ??= $"https://events.{region}.amazonaws.com";
-        var key = $"{region}|{serviceUrl}";
+        var key = $"{region}|{serviceUrl}|{CredentialsKey(credentials)}";
         if (_eventsClients.TryGetValue(key, out var existing))
         {
             return existing;
@@ -550,7 +552,7 @@ public sealed class FidelityContext : IAsyncDisposable
             IgnoreConfiguredEndpointUrls = true,
             HttpClientFactory = new VirtualTimeHttpClientFactory(_eventsHandler),
         };
-        var client = new AmazonEventBridgeClient(new BasicAWSCredentials("test", "test"), config);
+        var client = new AmazonEventBridgeClient(credentials ?? new BasicAWSCredentials("test", "test"), config);
         _eventsClients[key] = client;
         return client;
     }
@@ -570,11 +572,12 @@ public sealed class FidelityContext : IAsyncDisposable
     /// </param>
     /// <param name="serviceUrl">An endpoint override.</param>
     /// <param name="accessKey">The access key the client signs with (<c>creds=</c>).</param>
-    public AmazonDynamoDBClient DynamoClient(string? region = null, int maxAttempts = 3, string? serviceUrl = null, string accessKey = "test")
+    /// <param name="credentials">The credentials the client signs with, in place of <paramref name="accessKey"/>.</param>
+    public AmazonDynamoDBClient DynamoClient(string? region = null, int maxAttempts = 3, string? serviceUrl = null, string accessKey = "test", AWSCredentials? credentials = null)
     {
         region ??= Region;
         serviceUrl ??= $"https://dynamodb.{region}.amazonaws.com";
-        var key = $"{region}|{serviceUrl}|{maxAttempts}|{accessKey}";
+        var key = $"{region}|{serviceUrl}|{maxAttempts}|{accessKey}|{CredentialsKey(credentials)}";
         if (_dynamoClients.TryGetValue(key, out var existing))
         {
             return existing;
@@ -589,7 +592,7 @@ public sealed class FidelityContext : IAsyncDisposable
             IgnoreConfiguredEndpointUrls = true,
             HttpClientFactory = new VirtualTimeHttpClientFactory(_dynamoHandler),
         };
-        var client = WithoutRetryBackoff(config, () => new AmazonDynamoDBClient(new BasicAWSCredentials(accessKey, "test"), config));
+        var client = WithoutRetryBackoff(config, () => new AmazonDynamoDBClient(credentials ?? new BasicAWSCredentials(accessKey, "test"), config));
         _dynamoClients[key] = client;
         return client;
     }
@@ -597,11 +600,12 @@ public sealed class FidelityContext : IAsyncDisposable
     /// <summary><c>ctx.client("dynamodbstreams")</c>: the default DynamoDB Streams client, in <see cref="Region"/>.</summary>
     public Amazon.DynamoDBStreams.AmazonDynamoDBStreamsClient DynamoStreams => DynamoStreamsClient();
 
-    /// <summary><c>ctx.client("dynamodbstreams", region=...)</c>, cached per region like the runner's.</summary>
-    public Amazon.DynamoDBStreams.AmazonDynamoDBStreamsClient DynamoStreamsClient(string? region = null)
+    /// <summary><c>ctx.client("dynamodbstreams", region=..., creds=...)</c>, cached per combination like the runner's.</summary>
+    public Amazon.DynamoDBStreams.AmazonDynamoDBStreamsClient DynamoStreamsClient(string? region = null, AWSCredentials? credentials = null)
     {
         region ??= Region;
-        if (_streamsClients.TryGetValue(region, out var existing))
+        var key = $"{region}|{CredentialsKey(credentials)}";
+        if (_streamsClients.TryGetValue(key, out var existing))
         {
             return existing;
         }
@@ -615,8 +619,8 @@ public sealed class FidelityContext : IAsyncDisposable
             IgnoreConfiguredEndpointUrls = true,
             HttpClientFactory = new VirtualTimeHttpClientFactory(_streamsHandler),
         };
-        var client = WithoutRetryBackoff(config, () => new Amazon.DynamoDBStreams.AmazonDynamoDBStreamsClient(new BasicAWSCredentials("test", "test"), config));
-        _streamsClients[region] = client;
+        var client = WithoutRetryBackoff(config, () => new Amazon.DynamoDBStreams.AmazonDynamoDBStreamsClient(credentials ?? new BasicAWSCredentials("test", "test"), config));
+        _streamsClients[key] = client;
         return client;
     }
 

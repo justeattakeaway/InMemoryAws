@@ -30,7 +30,6 @@ public sealed class RoleChainWithAConflictingSourceIdentityDeniedAndTheMatchingO
     /// </summary>
     [Test]
     [DisplayName("sts.role-chain-with-a-conflicting-source-identity-denied-and-the-matching-one-permitted")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a role reads an object its policy does not grant")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {
@@ -50,7 +49,7 @@ public sealed class RoleChainWithAConflictingSourceIdentityDeniedAndTheMatchingO
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
 
             return Succeeded;
@@ -102,7 +101,7 @@ public sealed class RoleChainWithAConflictingSourceIdentityDeniedAndTheMatchingO
                 catch (AmazonServiceException exc)
                 {
                     seen["message"] = exc.Message;
-                    return exc.ErrorCode;
+                    return BotoCode(exc);
                 }
 
                 return Succeeded;
@@ -191,7 +190,7 @@ public sealed class RoleChainWithAConflictingSourceIdentityDeniedAndTheMatchingO
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
         }
 
@@ -255,7 +254,7 @@ public sealed class RoleChainWithAConflictingSourceIdentityDeniedAndTheMatchingO
                     seen!["message"] = exc.Message;
                 }
 
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
         }
 

@@ -55,11 +55,11 @@ public sealed class PrincipalArnOfARoleUnderAPathInTrustAndResourceConditions
     /// </summary>
     [Test]
     [DisplayName("iam.principal-arn-of-a-role-under-a-path-in-trust-and-resource-conditions")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "SQS does not apply the caller's IAM policies: nor does a queue policy's Deny see the role or session calling")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {
-        await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);
+        // The waits the check makes between its calls alone take more than the runner's 60 seconds.
+        await using var ctx = new FidelityContext(FidelityContext.RealTimeBudgetMilliseconds, cancellationToken);
         var account = ctx.Account;
         var iam = ctx.Iam;
         var sqs = ctx.Sqs;

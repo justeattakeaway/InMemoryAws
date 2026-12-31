@@ -62,6 +62,18 @@ public static partial class IamFidelity
     public static async Task<string> ErrorCode(Func<Task> call, string succeeded) => (await Error(call, succeeded)).Code;
 
     /// <summary>
+    /// The code boto3 has for an error. S3 answers a HEAD request with no body, where boto3 gives the status
+    /// (<c>"404"</c>) and the .NET SDK its name (<c>"NotFound"</c>).
+    /// </summary>
+    public static string BotoCode(AmazonServiceException error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        return error is Amazon.S3.AmazonS3Exception && error.ErrorCode == error.StatusCode.ToString()
+            ? ((int)error.StatusCode).ToString(CultureInfo.InvariantCulture)
+            : error.ErrorCode;
+    }
+
+    /// <summary>
     /// The checks' <c>_quiet(fn)</c> (or <c>_safe</c>, <c>_ignore_no_such_entity</c>): runs
     /// <paramref name="call"/>, and swallows a refusal with one of <paramref name="codes"/>.
     /// </summary>
@@ -201,6 +213,18 @@ public static partial class IamFidelity
     /// <summary>The same tag dicts handed to S3, which has its own <c>Tag</c> type in the .NET SDK.</summary>
     public static List<Amazon.S3.Model.Tag> S3Tags(IEnumerable<Amazon.IdentityManagement.Model.Tag> tags) =>
         [.. tags.Select(t => new Amazon.S3.Model.Tag { Key = t.Key, Value = t.Value })];
+
+    /// <summary>The same tag dicts handed to IAM.</summary>
+    public static List<Amazon.IdentityManagement.Model.Tag> IamTags(IEnumerable<Amazon.SimpleNotificationService.Model.Tag> tags) =>
+        [.. tags.Select(t => new Amazon.IdentityManagement.Model.Tag { Key = t.Key, Value = t.Value })];
+
+    /// <summary>The same tag dicts handed to DynamoDB.</summary>
+    public static List<Amazon.DynamoDBv2.Model.Tag> DynamoTags(IEnumerable<Amazon.IdentityManagement.Model.Tag> tags) =>
+        [.. tags.Select(t => new Amazon.DynamoDBv2.Model.Tag { Key = t.Key, Value = t.Value })];
+
+    /// <summary>The same tag dicts handed to EventBridge.</summary>
+    public static List<Amazon.EventBridge.Model.Tag> EventsTags(IEnumerable<Amazon.IdentityManagement.Model.Tag> tags) =>
+        [.. tags.Select(t => new Amazon.EventBridge.Model.Tag { Key = t.Key, Value = t.Value })];
 
     /// <summary><c>text * count</c>.</summary>
     public static string Repeat(string text, int count) => string.Concat(Enumerable.Repeat(text, count));

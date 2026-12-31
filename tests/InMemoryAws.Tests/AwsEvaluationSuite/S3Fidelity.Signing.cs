@@ -213,7 +213,8 @@ public static partial class S3Fidelity
     /// <c>generate_presigned_url(...)</c> from a SigV4 (<c>s3v4</c>) client: the URL of a request
     /// presigned for <paramref name="expiresIn"/> seconds at the cloud's current time (the client's clock
     /// in step with S3's). <paramref name="signedHeaders"/> are headers the request must send, bound into
-    /// the signature; <paramref name="query"/> are the operation's own query parameters.
+    /// the signature; <paramref name="query"/> are the operation's own query parameters;
+    /// <paramref name="credentials"/> are the access key to sign with, in place of the runner's.
     /// </summary>
     public static string Presign(
         FidelityContext ctx,
@@ -225,10 +226,12 @@ public static partial class S3Fidelity
         IReadOnlyList<KeyValuePair<string, string>>? query = null,
         bool pathStyle = false,
         string? region = null,
-        DateTime? at = null)
+        DateTime? at = null,
+        (string AccessKey, string SecretKey)? credentials = null)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         region ??= ctx.Region;
+        var (accessKey, secretKey) = credentials ?? (AccessKey, SecretKey);
         var when = at ?? ctx.Time.GetUtcNow().UtcDateTime;
         var amzDate = AmzDate(when);
         var scope = $"{amzDate[..8]}/{region}/s3/aws4_request";
@@ -243,7 +246,7 @@ public static partial class S3Fidelity
         var parameters = new List<KeyValuePair<string, string>>(query ?? [])
         {
             new("X-Amz-Algorithm", "AWS4-HMAC-SHA256"),
-            new("X-Amz-Credential", $"{AccessKey}/{scope}"),
+            new("X-Amz-Credential", $"{accessKey}/{scope}"),
             new("X-Amz-Date", amzDate),
             new("X-Amz-Expires", expiresIn.ToString(CultureInfo.InvariantCulture)),
             new("X-Amz-SignedHeaders", string.Join(";", headers.Keys)),
@@ -257,7 +260,7 @@ public static partial class S3Fidelity
         var canonicalHeaders = string.Concat(headers.Select(h => $"{h.Key}:{h.Value.Trim()}\n"));
         var canonicalRequest = string.Join("\n", method, path, canonicalQuery, canonicalHeaders, string.Join(";", headers.Keys), "UNSIGNED-PAYLOAD");
         var stringToSign = string.Join("\n", "AWS4-HMAC-SHA256", amzDate, scope, Sha256Hex(Encoding.UTF8.GetBytes(canonicalRequest)));
-        var signature = HmacHex(SigningKey(SecretKey, amzDate[..8], region), stringToSign);
+        var signature = HmacHex(SigningKey(secretKey, amzDate[..8], region), stringToSign);
         parameters.Add(new("X-Amz-Signature", signature));
         return $"https://{host}{path}?" + string.Join("&", parameters.Select(p => $"{Quote(p.Key, "~")}={Quote(p.Value, "~")}"));
     }

@@ -23,57 +23,64 @@ the port). The *Last changed* column is the last upstream commit to change the c
 
 | Directory | Checks | Ported | Known gaps | Not ported | To do |
 |---|---:|---:|---:|---:|---:|
-| [`dynamodb`](#behavioraldynamodb) | 1928 | 1808 | 42 | 120 | 0 |
+| [`dynamodb`](#behavioraldynamodb) | 1928 | 1818 | 43 | 110 | 0 |
 | [`dynamodbstreams`](#behavioraldynamodbstreams) | 27 | 27 | 0 | 0 | 0 |
 | [`dynamodb__dynamodbstreams`](#behavioraldynamodb__dynamodbstreams) | 3 | 1 | 0 | 2 | 0 |
 | [`eventbridgev2`](#behavioraleventbridgev2) | 21 | 0 | 0 | 21 | 0 |
 | [`eventbridgev2__iam__sns__sqs`](#behavioraleventbridgev2__iam__sns__sqs) | 2 | 0 | 0 | 2 | 0 |
 | [`eventbridgev2__iam__sqs`](#behavioraleventbridgev2__iam__sqs) | 23 | 0 | 0 | 23 | 0 |
-| [`events`](#behavioralevents) | 331 | 308 | 9 | 23 | 0 |
+| [`events`](#behavioralevents) | 331 | 315 | 9 | 16 | 0 |
 | [`events__iam__lambda__sqs`](#behavioralevents__iam__lambda__sqs) | 1 | 0 | 0 | 1 | 0 |
-| [`events__iam__sns__sqs__sts`](#behavioralevents__iam__sns__sqs__sts) | 1 | 0 | 0 | 1 | 0 |
+| [`events__iam__sns__sqs__sts`](#behavioralevents__iam__sns__sqs__sts) | 1 | 1 | 0 | 0 | 0 |
 | [`events__iam__sqs__stepfunctions`](#behavioralevents__iam__sqs__stepfunctions) | 3 | 0 | 0 | 3 | 0 |
-| [`events__iam__sts`](#behavioralevents__iam__sts) | 3 | 0 | 0 | 3 | 0 |
+| [`events__iam__sts`](#behavioralevents__iam__sts) | 3 | 3 | 0 | 0 | 0 |
 | [`events__sqs`](#behavioralevents__sqs) | 124 | 123 | 2 | 1 | 0 |
-| [`sns`](#behavioralsns) | 346 | 307 | 1 | 39 | 0 |
+| [`sns`](#behavioralsns) | 346 | 315 | 1 | 31 | 0 |
 | [`sns__sqs`](#behavioralsns__sqs) | 123 | 121 | 4 | 2 | 0 |
-| [`sqs`](#behavioralsqs) | 527 | 483 | 9 | 44 | 0 |
-| [`s3`](#behaviorals3) | 1747 | 1649 | 13 | 98 | 0 |
+| [`sqs`](#behavioralsqs) | 527 | 504 | 10 | 23 | 0 |
+| [`s3`](#behaviorals3) | 1747 | 1665 | 13 | 82 | 0 |
 | [`s3__sqs`](#behaviorals3__sqs) | 29 | 26 | 0 | 3 | 0 |
 | [`s3__sns__sqs`](#behaviorals3__sns__sqs) | 6 | 6 | 0 | 0 | 0 |
 | [`events__s3__sqs`](#behavioralevents__s3__sqs) | 43 | 42 | 2 | 1 | 0 |
 | [`events__s3`](#behavioralevents__s3) | 1 | 1 | 0 | 0 | 0 |
 | [`events__sns__sqs`](#behavioralevents__sns__sqs) | 2 | 2 | 0 | 0 | 0 |
-| [`iam`](#behavioraliam) | 604 | 306 | 7 | 298 | 0 |
-| [`sts`](#behavioralsts) | 232 | 161 | 31 | 71 | 0 |
-| **Total** | **6127** | **5371** | **120** | **756** | **0** |
+| [`iam`](#behavioraliam) | 604 | 306 | 1 | 298 | 0 |
+| [`sts`](#behavioralsts) | 232 | 161 | 4 | 71 | 0 |
+| [`iam__sts`](#behavioraliam__sts) | 9 | 7 | 0 | 2 | 0 |
+| [`iam__s3`](#behavioraliam__s3) | 21 | 17 | 0 | 4 | 0 |
+| [`iam__s3__sts`](#behavioraliam__s3__sts) | 8 | 7 | 0 | 1 | 0 |
+| [`iam__sqs__sts`](#behavioraliam__sqs__sts) | 8 | 8 | 0 | 0 | 0 |
+| [`iam__sns`](#behavioraliam__sns) | 4 | 4 | 0 | 0 | 0 |
+| [`iam__sqs`](#behavioraliam__sqs) | 1 | 0 | 0 | 1 | 0 |
+| [`dynamodb__iam__sts`](#behavioraldynamodb__iam__sts) | 22 | 21 | 0 | 1 | 0 |
+| [`dynamodb__dynamodbstreams__iam__sts`](#behavioraldynamodb__dynamodbstreams__iam__sts) | 2 | 2 | 0 | 0 | 0 |
+| [`events__iam__sqs__sts`](#behavioralevents__iam__sqs__sts) | 1 | 1 | 0 | 0 | 0 |
+| [`events__sts`](#behavioralevents__sts) | 1 | 1 | 0 | 0 | 0 |
+| **Total** | **6204** | **5505** | **89** | **699** | **0** |
 
 ### Not ported, by reason
 
 | Reason | Checks |
 |---|---:|
+| CloudFormation stacks | 75 |
 | S3 (exports and imports) | 75 |
-| CloudFormation stacks | 74 |
 | KMS keys | 67 |
+| IAM policy simulator (not implemented yet) | 48 |
 | EventBridge v2 | 46 |
-| IAM MFA devices (not implemented yet) | 45 |
+| IAM MFA devices (not implemented yet) | 46 |
 | IAM SSH keys, certificates and service-specific credentials (not implemented yet) | 45 |
-| IAM policy simulator (not implemented yet) | 45 |
 | IAM last-accessed, credential and account reports (not implemented yet) | 42 |
-| IAM roles, users and identity policies | 39 |
 | IAM SAML providers and AssumeRoleWithSAML (not implemented yet) | 33 |
 | IAM OIDC providers and AssumeRoleWithWebIdentity (not implemented yet) | 31 |
 | Cognito user or identity pools | 20 |
 | IAM login profiles and the password policy (not implemented yet) | 20 |
+| IAM service-linked roles (not implemented yet) | 17 |
 | IAM outbound web identity federation (not implemented yet) | 15 |
-| IAM service-linked roles (not implemented yet) | 15 |
 | IAM workload identity (not implemented yet) | 14 |
 | HTTP/S or Lambda endpoints, which these checks build from Lambda functions and IAM roles | 13 |
-| IAM role and identity-policy enforcement | 13 |
-| IAM roles and role assumption | 12 |
 | IAM delegation requests (not implemented yet) | 10 |
 | Kinesis streaming destinations | 10 |
-| IAM account aliases and settings (not implemented yet) | 8 |
+| IAM account aliases and settings (not implemented yet) | 9 |
 | S3 Control access points | 7 |
 | S3 Tables | 7 |
 | AWS Organizations features and AssumeRoot (not implemented yet) | 6 |
@@ -82,10 +89,11 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | Lambda functions, with IAM roles | 5 |
 | CloudWatch Logs delivery-status logging (IAM, Logs) | 4 |
 | Firehose subscriptions (Firehose, S3, IAM) | 4 |
-| IAM roles, role assumption and Lambda | 4 |
 | Lambda targets | 4 |
 | Step Functions targets | 4 |
 | CloudWatch metrics | 2 |
+| IAM roles, role assumption and Lambda | 2 |
+| AWS CLI, which this check runs as a process | 1 |
 | CloudTrail | 1 |
 | CloudWatch Logs targets | 1 |
 | CloudWatch alarms | 1 |
@@ -96,10 +104,9 @@ the port). The *Last changed* column is the last upstream commit to change the c
 
 | `FidelityGap` | Checks |
 |---|---:|
-| `IamEnforcement` | 33 |
 | `EmulatorBudget` | 27 |
 | `DynamoDbThroughput` | 20 |
-| `Other` | 8 |
+| `Other` | 10 |
 | `Validation` | 7 |
 | `EventBridgeUngrantedTargets` | 6 |
 | `DynamoDbAuthentication` | 5 |
@@ -462,7 +469,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.ddb-ltr-on-demand-table-reports-zero-capacity-and-on-demand-warm-throughput` | `5861b92` | ported | `DynamoDb/DdbLtrOnDemandTableReportsZeroCapacityAndOnDemandWarmThroughput.cs` |
 | `dynamodb.ddb-ltr-protected-table-delete-rejected-while-its-same-named-twin-in-another-region-deletes` | `5861b92` | ported | `DynamoDb/DdbLtrProtectedTableDeleteRejectedWhileItsSameNamedTwinInAnotherRegionDeletes.cs` |
 | `dynamodb.ddb-ltr-provisioned-table-omits-billing-summary-and-round-trips-capacity` | `5861b92` | ported | `DynamoDb/DdbLtrProvisionedTableOmitsBillingSummaryAndRoundTripsCapacity.cs` |
-| `dynamodb.ddb-ltr-resource-policy-naming-a-nonexistent-principal-rejected` | `5861b92` | not ported | IAM roles, users and identity policies |
+| `dynamodb.ddb-ltr-resource-policy-naming-a-nonexistent-principal-rejected` | `5861b92` | known gap: Other | `DynamoDb/DdbLtrResourcePolicyNamingANonexistentPrincipalRejected.cs` |
 | `dynamodb.ddb-ltr-resource-policy-survives-update-table-with-its-revision-intact` | `5861b92` | ported | `DynamoDb/DdbLtrResourcePolicySurvivesUpdateTableWithItsRevisionIntact.cs` |
 | `dynamodb.ddb-numeric-sort-key-magnitude-ceiling-rejected` | `4df2823` | ported | `DynamoDb/DdbNumericSortKeyMagnitudeCeilingRejected.cs` |
 | `dynamodb.ddb-numeric-sort-key-query-orders-at-magnitude-extremes` | `4df2823` | ported | `DynamoDb/DdbNumericSortKeyQueryOrdersAtMagnitudeExtremes.cs` |
@@ -476,7 +483,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.ddb-rbp-create-table-attaches-its-policy-at-creation` | `5861b92` | ported | `DynamoDb/DdbRbpCreateTableAttachesItsPolicyAtCreation.cs` |
 | `dynamodb.ddb-rbp-delete-conditioned-on-a-superseded-revision-rejected` | `5861b92` | ported | `DynamoDb/DdbRbpDeleteConditionedOnASupersededRevisionRejected.cs` |
 | `dynamodb.ddb-rbp-delete-omitting-expected-revision-id-is-unconditional` | `5861b92` | ported | `DynamoDb/DdbRbpDeleteOmittingExpectedRevisionIdIsUnconditional.cs` |
-| `dynamodb.ddb-rbp-deleted-principal-is-lazily-rewritten-to-its-unique-id-without-revoking-the-grant` | `5861b92` | not ported | IAM roles, users and identity policies |
+| `dynamodb.ddb-rbp-deleted-principal-is-lazily-rewritten-to-its-unique-id-without-revoking-the-grant` | `5861b92` | ported | `DynamoDb/DdbRbpDeletedPrincipalIsLazilyRewrittenToItsUniqueIdWithoutRevokingTheGrant.cs` |
 | `dynamodb.ddb-rbp-deleted-table-drops-out-of-the-policy-derivation` | `5861b92` | ported | `DynamoDb/DdbRbpDeletedTableDropsOutOfThePolicyDerivation.cs` |
 | `dynamodb.ddb-rbp-derivation-spans-two-regions-and-serves-each-table-its-own-policy-document` | `5861b92` | ported | `DynamoDb/DdbRbpDerivationSpansTwoRegionsAndServesEachTableItsOwnPolicyDocument.cs` |
 | `dynamodb.ddb-rbp-describe-table-omits-the-attached-policy` | `5861b92` | ported | `DynamoDb/DdbRbpDescribeTableOmitsTheAttachedPolicy.cs` |
@@ -683,7 +690,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.describe-continuous-backups-deleted-table-rejected` | `abd0811` | ported | `DynamoDb/DescribeContinuousBackupsDeletedTableRejected.cs` |
 | `dynamodb.describe-contributor-insights-index-name-length-bounds-rejected` | `5861b92` | ported | `DynamoDb/DescribeContributorInsightsIndexNameLengthBoundsRejected.cs` |
 | `dynamodb.describe-contributor-insights-index-name-pattern-rejected` | `5861b92` | ported | `DynamoDb/DescribeContributorInsightsIndexNamePatternRejected.cs` |
-| `dynamodb.describe-contributor-insights-index-under-table-grant-rejected` | `763441b` | not ported | IAM roles, users and identity policies |
+| `dynamodb.describe-contributor-insights-index-under-table-grant-rejected` | `763441b` | ported | `DynamoDb/DescribeContributorInsightsIndexUnderTableGrantRejected.cs` |
 | `dynamodb.describe-contributor-insights-not-found-rejected` | `4df2823` | ported | `DynamoDb/DescribeContributorInsightsNotFoundRejected.cs` |
 | `dynamodb.describe-contributor-insights-resource-not-found-rejected` | `4df2823` | ported | `DynamoDb/DescribeContributorInsightsResourceNotFoundRejected.cs` |
 | `dynamodb.describe-endpoints` | `4df2823` | ported | `DynamoDb/DescribeEndpoints.cs` |
@@ -723,7 +730,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.e2e-order-fulfillment-concurrent-stock-contention` | `4df2823` | ported | `DynamoDb/E2eOrderFulfillmentConcurrentStockContention.cs` |
 | `dynamodb.e2e-order-fulfillment-conditional-workflow` | `4df2823` | ported | `DynamoDb/E2eOrderFulfillmentConditionalWorkflow.cs` |
 | `dynamodb.e2e-paginated-export` | `4df2823` | ported | `DynamoDb/E2ePaginatedExport.cs` |
-| `dynamodb.e2e-resource-policy-grant-revoke-access-flow` | `4df2823` | not ported | IAM roles, role assumption and Lambda |
+| `dynamodb.e2e-resource-policy-grant-revoke-access-flow` | `4df2823` | ported | `DynamoDb/E2eResourcePolicyGrantRevokeAccessFlow.cs` |
 | `dynamodb.e2e-shopping-cart-workflow` | `4df2823` | ported | `DynamoDb/E2eShoppingCartWorkflow.cs` |
 | `dynamodb.empty-and-duplicate-set-members-rejected-for-ss-ns-and-bs` | `4df2823` | ported | `DynamoDb/EmptyAndDuplicateSetMembersRejectedForSsNsAndBs.cs` |
 | `dynamodb.empty-string-and-binary-base-table-keys-rejected` | `4df2823` | ported | `DynamoDb/EmptyStringAndBinaryBaseTableKeysRejected.cs` |
@@ -732,8 +739,8 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.enable-kinesis-invalid-arn` | `4df2823` | not ported | Kinesis streaming destinations |
 | `dynamodb.enable-kinesis-streaming-destination-already-active-rejected` | `4df2823` | not ported | Kinesis streaming destinations |
 | `dynamodb.enabling-a-stream-that-already-exists-rejected` | `4df2823` | ported | `DynamoDb/EnablingAStreamThatAlreadyExistsRejected.cs` |
-| `dynamodb.enclosing-operation-allow-admits-transactions-only-plain-put-rejected` | `763441b` | not ported | IAM roles, users and identity policies |
-| `dynamodb.enclosing-operation-deny-blocks-transact-put-but-not-plain-put-rejected` | `763441b` | not ported | IAM roles, users and identity policies |
+| `dynamodb.enclosing-operation-allow-admits-transactions-only-plain-put-rejected` | `763441b` | ported | `DynamoDb/EnclosingOperationAllowAdmitsTransactionsOnlyPlainPutRejected.cs` |
+| `dynamodb.enclosing-operation-deny-blocks-transact-put-but-not-plain-put-rejected` | `763441b` | ported | `DynamoDb/EnclosingOperationDenyBlocksTransactPutButNotPlainPutRejected.cs` |
 | `dynamodb.error-conditional-check-failed-shape` | `4df2823` | ported | `DynamoDb/ErrorConditionalCheckFailedShape.cs` |
 | `dynamodb.error-query-without-key-condition` | `4df2823` | ported | `DynamoDb/ErrorQueryWithoutKeyCondition.cs` |
 | `dynamodb.error-resource-not-found` | `4df2823` | ported | `DynamoDb/ErrorResourceNotFound.cs` |
@@ -960,9 +967,9 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.list-backups-lowercase-backup-type-rejected` | `5861b92` | ported | `DynamoDb/ListBackupsLowercaseBackupTypeRejected.cs` |
 | `dynamodb.list-backups-reflects-lifecycle` | `4df2823` | ported | `DynamoDb/ListBackupsReflectsLifecycle.cs` |
 | `dynamodb.list-contributor-insights-max-results-above-hundred-rejected` | `5861b92` | ported | `DynamoDb/ListContributorInsightsMaxResultsAboveHundredRejected.cs` |
-| `dynamodb.list-contributor-insights-needs-wildcard-resource-table-scoped-policy-rejected` | `763441b` | not ported | IAM roles, users and identity policies |
+| `dynamodb.list-contributor-insights-needs-wildcard-resource-table-scoped-policy-rejected` | `763441b` | ported | `DynamoDb/ListContributorInsightsNeedsWildcardResourceTableScopedPolicyRejected.cs` |
 | `dynamodb.list-contributor-insights-pages-table-and-index` | `763441b` | ported | `DynamoDb/ListContributorInsightsPagesTableAndIndex.cs` |
-| `dynamodb.list-contributor-insights-table-scoped-grant-rejected` | `763441b` | not ported | IAM roles, users and identity policies |
+| `dynamodb.list-contributor-insights-table-scoped-grant-rejected` | `763441b` | ported | `DynamoDb/ListContributorInsightsTableScopedGrantRejected.cs` |
 | `dynamodb.list-exports-pagination-consistent-order` | `4df2823` | not ported | S3 (exports and imports) |
 | `dynamodb.list-global-tables-reflects-created-tables` | `4df2823` | ported | `DynamoDb/ListGlobalTablesReflectsCreatedTables.cs` |
 | `dynamodb.list-imports-and-exports-empty-for-new-table` | `4df2823` | ported | `DynamoDb/ListImportsAndExportsEmptyForNewTable.cs` |
@@ -1315,7 +1322,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.reserved-word-needs-expression-attribute-name` | `4df2823` | ported | `DynamoDb/ReservedWordNeedsExpressionAttributeName.cs` |
 | `dynamodb.resource-policy-delete-inside-its-update-block-rejected` | `763441b` | ported | `DynamoDb/ResourcePolicyDeleteInsideItsUpdateBlockRejected.cs` |
 | `dynamodb.resource-policy-delete-nonexistent-is-noop` | `4df2823` | ported | `DynamoDb/ResourcePolicyDeleteNonexistentIsNoop.cs` |
-| `dynamodb.resource-policy-explicit-deny-blocks-access-rejected` | `4df2823` | not ported | IAM roles, role assumption and Lambda |
+| `dynamodb.resource-policy-explicit-deny-blocks-access-rejected` | `4df2823` | ported | `DynamoDb/ResourcePolicyExplicitDenyBlocksAccessRejected.cs` |
 | `dynamodb.resource-policy-explicit-deny-on-getitem-rejected-put-still-allowed` | `4df2823` | ported | `DynamoDb/ResourcePolicyExplicitDenyOnGetitemRejectedPutStillAllowed.cs` |
 | `dynamodb.resource-policy-lifecycle` | `4df2823` | ported | `DynamoDb/ResourcePolicyLifecycle.cs` |
 | `dynamodb.resource-policy-not-found` | `4df2823` | ported | `DynamoDb/ResourcePolicyNotFound.cs` |
@@ -1343,7 +1350,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.restore-to-point-in-time-target-name-already-exists-rejected` | `abd0811` | ported | `DynamoDb/RestoreToPointInTimeTargetNameAlreadyExistsRejected.cs` |
 | `dynamodb.restore-vector-index-override-attribute-name-length-bound` | `763441b` | known gap: EmulatorBudget | `DynamoDb/RestoreVectorIndexOverrideAttributeNameLengthBound.cs` |
 | `dynamodb.restored-backup-secondary-indexes-serve-the-backed-up-items` | `763441b` | ported | `DynamoDb/RestoredBackupSecondaryIndexesServeTheBackedUpItems.cs` |
-| `dynamodb.return-values-none-condition-denies-all-old-on-condition-check-rejected` | `763441b` | not ported | IAM roles, users and identity policies |
+| `dynamodb.return-values-none-condition-denies-all-old-on-condition-check-rejected` | `763441b` | ported | `DynamoDb/ReturnValuesNoneConditionDeniesAllOldOnConditionCheckRejected.cs` |
 | `dynamodb.scan-1mb-page-boundary-counts-attribute-name-bytes-not-only-values` | `abd0811` | ported | `DynamoDb/Scan1mbPageBoundaryCountsAttributeNameBytesNotOnlyValues.cs` |
 | `dynamodb.scan-1mb-page-boundary-on-a-hash-only-table-with-small-attributes` | `abd0811` | ported | `DynamoDb/Scan1mbPageBoundaryOnAHashOnlyTableWithSmallAttributes.cs` |
 | `dynamodb.scan-1mb-page-is-the-minimal-byte-prefix-crossing-the-limit` | `abd0811` | ported | `DynamoDb/Scan1mbPageIsTheMinimalBytePrefixCrossingTheLimit.cs` |
@@ -2173,7 +2180,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.api-destination-state-follows-connection-deauthorize-and-reauthorize` | `4df2823` | ported | `Events/ApiDestinationStateFollowsConnectionDeauthorizeAndReauthorize.cs` |
 | `events.archive-managed-rule-refuses-customer-writes-and-survives-them` | `4df2823` | ported | `Events/ArchiveManagedRuleRefusesCustomerWritesAndSurvivesThem.cs` |
 | `events.batch-and-redshift-target-parameter-violations-rejected-and-store-no-target` | `f50b34c` | ported | `Events/BatchAndRedshiftTargetParameterViolationsRejectedAndStoreNoTarget.cs` |
-| `events.bus-policy-role-statement-admits-put-events-but-account-statement-leaves-bare-role-denied` | `4df2823` | not ported | IAM role and identity-policy enforcement |
+| `events.bus-policy-role-statement-admits-put-events-but-account-statement-leaves-bare-role-denied` | `4df2823` | ported | `Events/BusPolicyRoleStatementAdmitsPutEventsButAccountStatementLeavesBareRoleDenied.cs` |
 | `events.bus-target-without-role-arn-rejected-in-both-regions-and-the-rule-keeps-its-targets` | `4df2823` | ported | `Events/BusTargetWithoutRoleArnRejectedInBothRegionsAndTheRuleKeepsItsTargets.cs` |
 | `events.cancel-replay-in-flight-reaches-cancelled-and-stays-terminal` | `4df2823` | ported | `Events/CancelReplayInFlightReachesCancelledAndStaysTerminal.cs` |
 | `events.cancel-replay-on-a-name-never-created-is-rejected` | `abd0811` | ported | `Events/CancelReplayOnANameNeverCreatedIsRejected.cs` |
@@ -2276,8 +2283,8 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.exists-true-rule-withholds-events-whose-leaf-sits-under-a-scalar-or-keyless-parent` | `5861b92` | ported | `Events/ExistsTrueRuleWithholdsEventsWhoseLeafSitsUnderAScalarOrKeylessParent.cs` |
 | `events.exists-verdicts-are-complementary-across-scalar-and-array-element-types` | `5861b92` | known gap: EmulatorBudget | `Events/ExistsVerdictsAreComplementaryAcrossScalarAndArrayElementTypes.cs` |
 | `events.express-and-standard-state-machine-targets-start-with-the-envelope-as-input-named-after-the-event-id` | `4df2823` | not ported | Step Functions targets |
-| `events.identity-explicit-deny-overrides-a-bus-policy-allow-naming-the-same-role` | `4df2823` | not ported | IAM role and identity-policy enforcement |
-| `events.identity-policy-events-source-condition-denies-put-events-for-any-other-source` | `4df2823` | not ported | IAM role and identity-policy enforcement |
+| `events.identity-explicit-deny-overrides-a-bus-policy-allow-naming-the-same-role` | `4df2823` | ported | `Events/IdentityExplicitDenyOverridesABusPolicyAllowNamingTheSameRole.cs` |
+| `events.identity-policy-events-source-condition-denies-put-events-for-any-other-source` | `4df2823` | ported | `Events/IdentityPolicyEventsSourceConditionDeniesPutEventsForAnyOtherSource.cs` |
 | `events.input-transformer-array-paths-render-elements-slices-and-null-exactly` | `4df2823` | ported | `Events/InputTransformerArrayPathsRenderElementsSlicesAndNullExactly.cs` |
 | `events.input-transformer-plain-text-template-does-not-escape-strings-and-dead-letters-invalid-json` | `4df2823` | ported | `Events/InputTransformerPlainTextTemplateDoesNotEscapeStringsAndDeadLettersInvalidJson.cs` |
 | `events.input-transformer-unsupported-input-path-forms-rejected-and-targets-unchanged` | `4df2823` | ported | `Events/InputTransformerUnsupportedInputPathFormsRejectedAndTargetsUnchanged.cs` |
@@ -2321,7 +2328,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.or-rule-withholds-events-that-satisfy-no-branch-or-fail-the-key-beside-it` | `f50b34c` | ported | `Events/OrRuleWithholdsEventsThatSatisfyNoBranchOrFailTheKeyBesideIt.cs` |
 | `events.overlapping-put-rule-writers-refused-with-concurrent-modification` | `763441b` | ported | `Events/OverlappingPutRuleWritersRefusedWithConcurrentModification.cs` |
 | `events.partner-event-source-lifecycle-create-rejected-non-partner` | `4df2823` | ported | `Events/PartnerEventSourceLifecycleCreateRejectedNonPartner.cs` |
-| `events.policy-scoped-to-one-bus-rules-denies-put-targets-on-the-same-rule-name-on-another-bus` | `4df2823` | not ported | IAM role and identity-policy enforcement |
+| `events.policy-scoped-to-one-bus-rules-denies-put-targets-on-the-same-rule-name-on-another-bus` | `4df2823` | ported | `Events/PolicyScopedToOneBusRulesDeniesPutTargetsOnTheSameRuleNameOnAnotherBus.cs` |
 | `events.prefix-ignore-case-archive-withholds-values-that-only-resemble-the-operand` | `f50b34c` | ported | `Events/PrefixIgnoreCaseArchiveWithholdsValuesThatOnlyResembleTheOperand.cs` |
 | `events.prefix-on-the-envelope-time-withholds-events-stamped-outside-the-named-hours` | `8105249` | ported | `Events/PrefixOnTheEnvelopeTimeWithholdsEventsStampedOutsideTheNamedHours.cs` |
 | `events.prefix-operand-that-is-not-a-string-rejected-and-no-rule-created` | `f50b34c` | ported | `Events/PrefixOperandThatIsNotAStringRejectedAndNoRuleCreated.cs` |
@@ -2372,7 +2379,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.put-rule-new-pattern-stops-old-matches-and-keeps-targets` | `4df2823` | ported | `Events/PutRuleNewPatternStopsOldMatchesAndKeepsTargets.cs` |
 | `events.put-rule-nonexistent-bus-fails` | `4df2823` | ported | `Events/PutRuleNonexistentBusFails.cs` |
 | `events.put-rule-refuses-a-numeric-operand-no-double-represents-and-keeps-the-stored-pattern` | `abd0811` | ported | `Events/PutRuleRefusesANumericOperandNoDoubleRepresentsAndKeepsTheStoredPattern.cs` |
-| `events.put-rule-role-arn-of-1601-characters-rejected-and-an-unassumable-role-refused` | `5861b92` | not ported | IAM roles and role assumption |
+| `events.put-rule-role-arn-of-1601-characters-rejected-and-an-unassumable-role-refused` | `5861b92` | ported | `Events/PutRuleRoleArnOf1601CharactersRejectedAndAnUnassumableRoleRefused.cs` |
 | `events.put-rule-schedule-expression-grammar-rejection` | `4df2823` | ported | `Events/PutRuleScheduleExpressionGrammarRejection.cs` |
 | `events.put-rule-schedule-expression-over-256-characters-rejected` | `5861b92` | ported | `Events/PutRuleScheduleExpressionOver256CharactersRejected.cs` |
 | `events.put-rule-update-replaces-omitted-fields-and-ignores-tags` | `4df2823` | ported | `Events/PutRuleUpdateReplacesOmittedFieldsAndIgnoresTags.cs` |
@@ -2397,7 +2404,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.put-targets-same-id-new-arn-moves-delivery-to-the-new-queue` | `4df2823` | ported | `Events/PutTargetsSameIdNewArnMovesDeliveryToTheNewQueue.cs` |
 | `events.put-targets-sns-fifo-topic-target-rejected` | `4df2823` | ported | `Events/PutTargetsSnsFifoTopicTargetRejected.cs` |
 | `events.put-targets-target-arn-over-1600-characters-rejected` | `5861b92` | ported | `Events/PutTargetsTargetArnOver1600CharactersRejected.cs` |
-| `events.put-targets-with-role-arn-denied-without-iam-pass-role-until-granted` | `4df2823` | not ported | IAM role and identity-policy enforcement |
+| `events.put-targets-with-role-arn-denied-without-iam-pass-role-until-granted` | `4df2823` | ported | `Events/PutTargetsWithRoleArnDeniedWithoutIamPassRoleUntilGranted.cs` |
 | `events.queue-policy-deny-and-missing-allow-both-dead-letter-as-no-resource-without-retries` | `4df2823` | known gap: EventBridgeUngrantedTargets | `Events/QueuePolicyDenyAndMissingAllowBothDeadLetterAsNoResourceWithoutRetries.cs` |
 | `events.recreated-event-bus-inherits-no-tags-policy-or-description` | `4df2823` | ported | `Events/RecreatedEventBusInheritsNoTagsPolicyOrDescription.cs` |
 | `events.remove-permission-nonexistent-fails` | `4df2823` | ported | `Events/RemovePermissionNonexistentFails.cs` |
@@ -2407,7 +2414,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.repeated-pattern-key-is-judged-by-its-last-occurrence-on-test-and-live-rules` | `8105249` | ported | `Events/RepeatedPatternKeyIsJudgedByItsLastOccurrenceOnTestAndLiveRules.cs` |
 | `events.replay-completion-populates-timestamps-and-list-state-filter-discriminates` | `4df2823` | ported | `Events/ReplayCompletionPopulatesTimestampsAndListStateFilterDiscriminates.cs` |
 | `events.replay-reaches-completed` | `4df2823` | ported | `Events/ReplayReachesCompleted.cs` |
-| `events.resource-tag-condition-scopes-disable-rule-to-rules-carrying-the-tag` | `4df2823` | not ported | IAM role and identity-policy enforcement |
+| `events.resource-tag-condition-scopes-disable-rule-to-rules-carrying-the-tag` | `4df2823` | ported | `Events/ResourceTagConditionScopesDisableRuleToRulesCarryingTheTag.cs` |
 | `events.role-backed-targets-without-role-arn-rejected-and-rule-keeps-no-target` | `f50b34c` | ported | `Events/RoleBackedTargetsWithoutRoleArnRejectedAndRuleKeepsNoTarget.cs` |
 | `events.rule-on-the-envelope-account-and-region-routes-only-this-accounts-events-here` | `4df2823` | ported | `Events/RuleOnTheEnvelopeAccountAndRegionRoutesOnlyThisAccountsEventsHere.cs` |
 | `events.rule-scoped-to-event-bus-isolation` | `4df2823` | ported | `Events/RuleScopedToEventBusIsolation.cs` |
@@ -2490,7 +2497,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 
 | Check | Last changed | Status | Port or reason |
 |---|---|---|---|
-| `events__iam__sns__sqs__sts.put-targets-target-arn-condition-restricts-to-sqs` | `4df2823` | not ported | IAM role and identity-policy enforcement |
+| `events__iam__sns__sqs__sts.put-targets-target-arn-condition-restricts-to-sqs` | `4df2823` | ported | `EventsIamSnsSqsSts/PutTargetsTargetArnConditionRestrictsToSqs.cs` |
 
 ## behavioral/events__iam__sqs__stepfunctions
 
@@ -2504,9 +2511,9 @@ the port). The *Last changed* column is the last upstream commit to change the c
 
 | Check | Last changed | Status | Port or reason |
 |---|---|---|---|
-| `events__iam__sts.put-rule-arn-as-policy-resource-admits-its-rule-and-denies-a-sibling` | `f50b34c` | not ported | IAM role and identity-policy enforcement |
-| `events__iam__sts.put-rule-source-conditions-gate-the-event-pattern` | `4df2823` | not ported | IAM role and identity-policy enforcement |
-| `events__iam__sts.put-targets-role-arn-without-pass-role-rejected` | `5861b92` | not ported | IAM role and identity-policy enforcement |
+| `events__iam__sts.put-rule-arn-as-policy-resource-admits-its-rule-and-denies-a-sibling` | `f50b34c` | ported | `EventsIamSts/PutRuleArnAsPolicyResourceAdmitsItsRuleAndDeniesASibling.cs` |
+| `events__iam__sts.put-rule-source-conditions-gate-the-event-pattern` | `4df2823` | ported | `EventsIamSts/PutRuleSourceConditionsGateTheEventPattern.cs` |
+| `events__iam__sts.put-targets-role-arn-without-pass-role-rejected` | `5861b92` | ported | `EventsIamSts/PutTargetsRoleArnWithoutPassRoleRejected.cs` |
 
 ## behavioral/events__sqs
 
@@ -2655,7 +2662,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.attribute-filter-matches-a-quoted-value-only-when-the-publisher-escapes-the-quote` | `8105249` | ported | `Sns/AttributeFilterMatchesAQuotedValueOnlyWhenThePublisherEscapesTheQuote.cs` |
 | `sns.attribute-filter-policy-with-six-keys-rejected-while-five-keys-keep-filtering` | `8105249` | ported | `Sns/AttributeFilterPolicyWithSixKeysRejectedWhileFiveKeysKeepFiltering.cs` |
 | `sns.authenticate-on-unsubscribe-refuses-the-anonymous-unsubscribe-url` | `4df2823` | not ported | HTTP/S or Lambda endpoints, which these checks build from Lambda functions and IAM roles |
-| `sns.authorization-error-explicit-deny-returns-correct-code` | `4df2823` | not ported | IAM roles and role assumption |
+| `sns.authorization-error-explicit-deny-returns-correct-code` | `4df2823` | ported | `Sns/AuthorizationErrorExplicitDenyReturnsCorrectCode.cs` |
 | `sns.beginning-archive-time-marks-the-moment-archiving-was-enabled` | `f50b34c` | ported | `Sns/BeginningArchiveTimeMarksTheMomentArchivingWasEnabled.cs` |
 | `sns.check-phone-number-opted-out-invalid-fails` | `4df2823` | ported | `Sns/CheckPhoneNumberOptedOutInvalidFails.cs` |
 | `sns.clearing-a-filter-policy-with-an-empty-value-restores-unfiltered-delivery` | `4df2823` | ported | `Sns/ClearingAFilterPolicyWithAnEmptyValueRestoresUnfilteredDelivery.cs` |
@@ -2795,7 +2802,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.list-tags-for-nonexistent-topic-fails` | `4df2823` | ported | `Sns/ListTagsForNonexistentTopicFails.cs` |
 | `sns.list-topics-and-subscriptions-forged-next-token-rejected` | `4df2823` | ported | `Sns/ListTopicsAndSubscriptionsForgedNextTokenRejected.cs` |
 | `sns.list-topics-paginates-every-created-topic-exactly-once` | `4df2823` | ported | `Sns/ListTopicsPaginatesEveryCreatedTopicExactlyOnce.cs` |
-| `sns.list-topics-without-list-topics-permission-rejected` | `f50b34c` | not ported | IAM roles and role assumption |
+| `sns.list-topics-without-list-topics-permission-rejected` | `f50b34c` | ported | `Sns/ListTopicsWithoutListTopicsPermissionRejected.cs` |
 | `sns.message-attribute-name-length-and-period-rules-rejected` | `4df2823` | ported | `Sns/MessageAttributeNameLengthAndPeriodRulesRejected.cs` |
 | `sns.message-attribute-value-in-the-wrong-field-for-its-data-type-rejected` | `4df2823` | ported | `Sns/MessageAttributeValueInTheWrongFieldForItsDataTypeRejected.cs` |
 | `sns.message-attributes-survive-delivery-byte-for-byte` | `4df2823` | ported | `Sns/MessageAttributesSurviveDeliveryByteForByte.cs` |
@@ -2891,10 +2898,10 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.set-sms-attributes-invalid-sms-type-rejected` | `4df2823` | ported | `Sns/SetSmsAttributesInvalidSmsTypeRejected.cs` |
 | `sns.set-subscription-attributes-nonexistent-fails` | `4df2823` | ported | `Sns/SetSubscriptionAttributesNonexistentFails.cs` |
 | `sns.set-topic-attribute-invalid-policy-rejected` | `4df2823` | ported | `Sns/SetTopicAttributeInvalidPolicyRejected.cs` |
-| `sns.set-topic-attributes-cross-account-feedback-role-rejected` | `4df2823` | not ported | IAM roles and role assumption |
+| `sns.set-topic-attributes-cross-account-feedback-role-rejected` | `4df2823` | ported | `Sns/SetTopicAttributesCrossAccountFeedbackRoleRejected.cs` |
 | `sns.set-topic-attributes-invalid-signature-version-rejected` | `4df2823` | ported | `Sns/SetTopicAttributesInvalidSignatureVersionRejected.cs` |
 | `sns.set-topic-attributes-invalid-tracing-config-rejected` | `4df2823` | ported | `Sns/SetTopicAttributesInvalidTracingConfigRejected.cs` |
-| `sns.set-topic-attributes-malformed-feedback-role-arn-rejected` | `4df2823` | not ported | IAM roles and role assumption |
+| `sns.set-topic-attributes-malformed-feedback-role-arn-rejected` | `4df2823` | ported | `Sns/SetTopicAttributesMalformedFeedbackRoleArnRejected.cs` |
 | `sns.set-topic-attributes-unknown-name-fails` | `4df2823` | ported | `Sns/SetTopicAttributesUnknownNameFails.cs` |
 | `sns.signature-version-two-switches-the-delivered-digest-to-sha256` | `4df2823` | ported | `Sns/SignatureVersionTwoSwitchesTheDeliveredDigestToSha256.cs` |
 | `sns.sms-account-state-reads` | `4df2823` | ported | `Sns/SmsAccountStateReads.cs` |
@@ -2951,7 +2958,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.topic-delivery-policy-min-delay-above-max-delay-rejected` | `8105249` | ported | `Sns/TopicDeliveryPolicyMinDelayAboveMaxDelayRejected.cs` |
 | `sns.topic-delivery-policy-phase-retries-beyond-num-retries-rejected` | `8105249` | ported | `Sns/TopicDeliveryPolicyPhaseRetriesBeyondNumRetriesRejected.cs` |
 | `sns.topic-delivery-policy-retry-time-over-3600-seconds-rejected-while-3600-is-stored` | `8105249` | ported | `Sns/TopicDeliveryPolicyRetryTimeOver3600SecondsRejectedWhile3600IsStored.cs` |
-| `sns.topic-feedback-role-arn-and-sample-rate-round-trip` | `4df2823` | not ported | IAM roles and role assumption |
+| `sns.topic-feedback-role-arn-and-sample-rate-round-trip` | `4df2823` | ported | `Sns/TopicFeedbackRoleArnAndSampleRateRoundTrip.cs` |
 | `sns.topic-feedback-sample-rate-out-of-range-rejected` | `4df2823` | ported | `Sns/TopicFeedbackSampleRateOutOfRangeRejected.cs` |
 | `sns.topic-maximum-message-size-above-256kib-requires-eligible-subscriptions` | `4df2823` | ported | `Sns/TopicMaximumMessageSizeAbove256kibRequiresEligibleSubscriptions.cs` |
 | `sns.topic-maximum-message-size-round-trip-and-bounds-rejected` | `4df2823` | ported | `Sns/TopicMaximumMessageSizeRoundTripAndBoundsRejected.cs` |
@@ -2962,14 +2969,14 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns.topic-names-differing-only-in-letter-case-are-distinct-topics` | `8105249` | ported | `Sns/TopicNamesDifferingOnlyInLetterCaseAreDistinctTopics.cs` |
 | `sns.topic-policy-add-remove-permission` | `4df2823` | ported | `Sns/TopicPolicyAddRemovePermission.cs` |
 | `sns.topic-policy-deny-on-publish-binds-the-topic-owner-until-lifted-rejected` | `f50b34c` | ported | `Sns/TopicPolicyDenyOnPublishBindsTheTopicOwnerUntilLiftedRejected.cs` |
-| `sns.topic-policy-endpoint-condition-limits-which-queue-a-role-may-subscribe` | `4df2823` | not ported | IAM roles and role assumption |
+| `sns.topic-policy-endpoint-condition-limits-which-queue-a-role-may-subscribe` | `4df2823` | ported | `Sns/TopicPolicyEndpointConditionLimitsWhichQueueARoleMaySubscribe.cs` |
 | `sns.topic-policy-over-100-statements-rejected` | `5861b92` | ported | `Sns/TopicPolicyOver100StatementsRejected.cs` |
 | `sns.topic-policy-over-30-kib-rejected` | `f50b34c` | ported | `Sns/TopicPolicyOver30KibRejected.cs` |
-| `sns.topic-policy-principal-arn-pattern-admits-only-matching-roles` | `4df2823` | not ported | IAM roles and role assumption |
+| `sns.topic-policy-principal-arn-pattern-admits-only-matching-roles` | `4df2823` | ported | `Sns/TopicPolicyPrincipalArnPatternAdmitsOnlyMatchingRoles.cs` |
 | `sns.topic-policy-protocol-condition-blocks-a-real-signed-subscribe` | `4df2823` | ported | `Sns/TopicPolicyProtocolConditionBlocksARealSignedSubscribe.cs` |
 | `sns.topic-policy-round-trips-and-deleted-topic-set-attributes-not-found` | `4df2823` | ported | `Sns/TopicPolicyRoundTripsAndDeletedTopicSetAttributesNotFound.cs` |
 | `sns.topic-policy-statement-over-200-principals-rejected` | `f50b34c` | ported | `Sns/TopicPolicyStatementOver200PrincipalsRejected.cs` |
-| `sns.topic-policy-subscribe-only-grant-refuses-the-roles-publish` | `4df2823` | not ported | IAM roles and role assumption |
+| `sns.topic-policy-subscribe-only-grant-refuses-the-roles-publish` | `4df2823` | ported | `Sns/TopicPolicySubscribeOnlyGrantRefusesTheRolesPublish.cs` |
 | `sns.topic-set-attribute-immutable-rejected` | `4df2823` | ported | `Sns/TopicSetAttributeImmutableRejected.cs` |
 | `sns.topic-subscription-counters-converge-after-concurrent-subscribes-and-unsubscribes` | `4df2823` | ported | `Sns/TopicSubscriptionCountersConvergeAfterConcurrentSubscribesAndUnsubscribes.cs` |
 | `sns.topic-tags-at-create-overwrite-and-untag-absent-key` | `4df2823` | ported | `Sns/TopicTagsAtCreateOverwriteAndUntagAbsentKey.cs` |
@@ -3126,7 +3133,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.add-permission-ip-address-as-principal-rejected` | `763441b` | ported | `Sqs/AddPermissionIpAddressAsPrincipalRejected.cs` |
 | `sqs.add-permission-more-than-seven-actions-in-a-statement-rejected` | `abd0811` | ported | `Sqs/AddPermissionMoreThanSevenActionsInAStatementRejected.cs` |
 | `sqs.add-permission-naming-a-batch-action-rejected` | `5861b92` | ported | `Sqs/AddPermissionNamingABatchActionRejected.cs` |
-| `sqs.add-permission-naming-the-own-account-leaves-a-policyless-role-denied` | `763441b` | not ported | IAM roles, users and identity policies |
+| `sqs.add-permission-naming-the-own-account-leaves-a-policyless-role-denied` | `763441b` | ported | `Sqs/AddPermissionNamingTheOwnAccountLeavesAPolicylessRoleDenied.cs` |
 | `sqs.add-permission-nonexistent-queue-rejected` | `abd0811` | ported | `Sqs/AddPermissionNonexistentQueueRejected.cs` |
 | `sqs.add-permission-over-limit-rejected` | `4df2823` | ported | `Sqs/AddPermissionOverLimitRejected.cs` |
 | `sqs.add-permission-reusing-an-existing-label-rejected` | `abd0811` | ported | `Sqs/AddPermissionReusingAnExistingLabelRejected.cs` |
@@ -3144,7 +3151,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.attribute-string-value-with-a-disallowed-character-rejected` | `f50b34c` | ported | `Sqs/AttributeStringValueWithADisallowedCharacterRejected.cs` |
 | `sqs.bad-receipt-handle` | `4df2823` | ported | `Sqs/BadReceiptHandle.cs` |
 | `sqs.bare-queue-name-of-a-deleted-queue-rejected` | `763441b` | ported | `Sqs/BareQueueNameOfADeletedQueueRejected.cs` |
-| `sqs.batch-actions-authorize-under-their-singular-action` | `4df2823` | not ported | IAM roles, users and identity policies |
+| `sqs.batch-actions-authorize-under-their-singular-action` | `4df2823` | ported | `Sqs/BatchActionsAuthorizeUnderTheirSingularAction.cs` |
 | `sqs.batch-entry-id-character-and-length-rules-rejected` | `4df2823` | ported | `Sqs/BatchEntryIdCharacterAndLengthRulesRejected.cs` |
 | `sqs.batch-entry-ids-differing-only-in-case-are-distinct-entries` | `8105249` | ported | `Sqs/BatchEntryIdsDifferingOnlyInCaseAreDistinctEntries.cs` |
 | `sqs.batch-entry-over-queue-max-message-size-fails-alone` | `4df2823` | ported | `Sqs/BatchEntryOverQueueMaxMessageSizeFailsAlone.cs` |
@@ -3260,8 +3267,8 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.deploy-cfn-queue-invalid-message-contents-rejected` | `4df2823` | not ported | CloudFormation stacks |
 | `sqs.deploy-cfn-queue-policy-grants-role-and-update-revokes` | `4df2823` | not ported | CloudFormation stacks |
 | `sqs.deploy-cfn-stack-delete-removes-queue` | `4df2823` | not ported | CloudFormation stacks |
-| `sqs.dlq-deny-non-sqs-producers-refuses-direct-send-but-admits-redrive` | `763441b` | not ported | IAM roles, users and identity policies |
-| `sqs.dlq-deny-producers-except-sqs-rejects-a-direct-send-and-admits-redrive` | `763441b` | not ported | IAM roles, users and identity policies |
+| `sqs.dlq-deny-non-sqs-producers-refuses-direct-send-but-admits-redrive` | `763441b` | ported | `Sqs/DlqDenyNonSqsProducersRefusesDirectSendButAdmitsRedrive.cs` |
+| `sqs.dlq-deny-producers-except-sqs-rejects-a-direct-send-and-admits-redrive` | `763441b` | ported | `Sqs/DlqDenyProducersExceptSqsRejectsADirectSendAndAdmitsRedrive.cs` |
 | `sqs.dlq-move-preserves-standard-enqueue-timestamp-and-resets-it-for-fifo` | `4df2823` | ported | `Sqs/DlqMovePreservesStandardEnqueueTimestampAndResetsItForFifo.cs` |
 | `sqs.dlq-move-withheld-until-the-maxreceivecount-th-delivery` | `4df2823` | ported | `Sqs/DlqMoveWithheldUntilTheMaxreceivecountThDelivery.cs` |
 | `sqs.dlq-moves-only-the-undeleted-message-after-four-deliveries` | `4df2823` | ported | `Sqs/DlqMovesOnlyTheUndeletedMessageAfterFourDeliveries.cs` |
@@ -3269,7 +3276,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.duplicate-batch-ids` | `4df2823` | ported | `Sqs/DuplicateBatchIds.cs` |
 | `sqs.e2e-delay-queue-then-consume` | `4df2823` | ported | `Sqs/E2eDelayQueueThenConsume.cs` |
 | `sqs.e2e-dlq-redrive-full-cycle` | `4df2823` | ported | `Sqs/E2eDlqRedriveFullCycle.cs` |
-| `sqs.e2e-permission-boundary-then-revoke` | `4df2823` | not ported | IAM roles, users and identity policies |
+| `sqs.e2e-permission-boundary-then-revoke` | `4df2823` | ported | `Sqs/E2ePermissionBoundaryThenRevoke.cs` |
 | `sqs.e2e-work-queue-pattern` | `4df2823` | ported | `Sqs/E2eWorkQueuePattern.cs` |
 | `sqs.earlier-receipt-handle-still-releases-a-redelivered-message` | `f50b34c` | ported | `Sqs/EarlierReceiptHandleStillReleasesARedeliveredMessage.cs` |
 | `sqs.empty-binary-trace-header-rejected` | `763441b` | ported | `Sqs/EmptyBinaryTraceHeaderRejected.cs` |
@@ -3361,8 +3368,8 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.get-queue-attributes-unknown-name-among-valid-names-rejected` | `5861b92` | ported | `Sqs/GetQueueAttributesUnknownNameAmongValidNamesRejected.cs` |
 | `sqs.get-queue-url-does-not-format-validate-the-name` | `4df2823` | ported | `Sqs/GetQueueUrlDoesNotFormatValidateTheName.cs` |
 | `sqs.get-queue-url-with-the-owner-account-id-resolves-the-queue-and-a-missing-name-rejected` | `4df2823` | ported | `Sqs/GetQueueUrlWithTheOwnerAccountIdResolvesTheQueueAndAMissingNameRejected.cs` |
-| `sqs.identity-policy-requesttag-condition-gates-create-queue` | `4df2823` | not ported | IAM roles, users and identity policies |
-| `sqs.identity-policy-resourcetag-condition-gates-send-message` | `4df2823` | not ported | IAM roles, users and identity policies |
+| `sqs.identity-policy-requesttag-condition-gates-create-queue` | `4df2823` | ported | `Sqs/IdentityPolicyRequesttagConditionGatesCreateQueue.cs` |
+| `sqs.identity-policy-resourcetag-condition-gates-send-message` | `4df2823` | ported | `Sqs/IdentityPolicyResourcetagConditionGatesSendMessage.cs` |
 | `sqs.immutable-queue-arn-mutation-rejected` | `4df2823` | ported | `Sqs/ImmutableQueueArnMutationRejected.cs` |
 | `sqs.in-flight-count-drops-a-message-whose-visibility-window-ends` | `763441b` | ported | `Sqs/InFlightCountDropsAMessageWhoseVisibilityWindowEnds.cs` |
 | `sqs.kms-data-key-reuse-period-bounds-rejected` | `abd0811` | not ported | KMS keys |
@@ -3439,12 +3446,12 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.op-tag-and-permission-validation-rejected` | `4df2823` | ported | `Sqs/OpTagAndPermissionValidationRejected.cs` |
 | `sqs.op-visibility-timeout-out-of-range-rejected` | `4df2823` | ported | `Sqs/OpVisibilityTimeoutOutOfRangeRejected.cs` |
 | `sqs.operations-fail-after-delete` | `4df2823` | ported | `Sqs/OperationsFailAfterDelete.cs` |
-| `sqs.overly-permissive-cross-account-receive-denied` | `4df2823` | not ported | IAM roles, users and identity policies |
-| `sqs.overly-permissive-delete-queue-without-permission-denied` | `4df2823` | not ported | IAM roles, users and identity policies |
-| `sqs.overly-permissive-send-without-permission-denied` | `4df2823` | not ported | IAM roles, users and identity policies |
+| `sqs.overly-permissive-cross-account-receive-denied` | `4df2823` | ported | `Sqs/OverlyPermissiveCrossAccountReceiveDenied.cs` |
+| `sqs.overly-permissive-delete-queue-without-permission-denied` | `4df2823` | ported | `Sqs/OverlyPermissiveDeleteQueueWithoutPermissionDenied.cs` |
+| `sqs.overly-permissive-send-without-permission-denied` | `4df2823` | ported | `Sqs/OverlyPermissiveSendWithoutPermissionDenied.cs` |
 | `sqs.per-message-delay-seconds-overrides-queue-delay-both-directions` | `4df2823` | ported | `Sqs/PerMessageDelaySecondsOverridesQueueDelayBothDirections.cs` |
 | `sqs.permission-operations-on-a-deleted-queue-rejected` | `abd0811` | ported | `Sqs/PermissionOperationsOnADeletedQueueRejected.cs` |
-| `sqs.policy-principal-cap-per-statement-admits-split-fifty-two-and-rejects-fifty-one-in-one` | `8105249` | not ported | IAM roles, users and identity policies |
+| `sqs.policy-principal-cap-per-statement-admits-split-fifty-two-and-rejects-fifty-one-in-one` | `8105249` | ported | `Sqs/PolicyPrincipalCapPerStatementAdmitsSplitFiftyTwoAndRejectsFiftyOneInOne.cs` |
 | `sqs.policy-principal-limit-counts-distinct-principals` | `5861b92` | ported | `Sqs/PolicyPrincipalLimitCountsDistinctPrincipals.cs` |
 | `sqs.purge-empties` | `4df2823` | ported | `Sqs/PurgeEmpties.cs` |
 | `sqs.purge-of-an-empty-queue-still-starts-its-sixty-second-window-rejected` | `763441b` | known gap: Validation | `Sqs/PurgeOfAnEmptyQueueStillStartsItsSixtySecondWindowRejected.cs` |
@@ -3476,17 +3483,17 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.queue-name-exists` | `4df2823` | ported | `Sqs/QueueNameExists.cs` |
 | `sqs.queue-name-exists-conflicting-attributes-rejected` | `4df2823` | ported | `Sqs/QueueNameExistsConflictingAttributesRejected.cs` |
 | `sqs.queue-name-resolution-is-case-sensitive-and-exact` | `4df2823` | ported | `Sqs/QueueNameResolutionIsCaseSensitiveAndExact.cs` |
-| `sqs.queue-policy-action-names-outside-the-sqs-action-list-rejected` | `4df2823` | not ported | IAM roles, users and identity policies |
+| `sqs.queue-policy-action-names-outside-the-sqs-action-list-rejected` | `4df2823` | ported | `Sqs/QueuePolicyActionNamesOutsideTheSqsActionListRejected.cs` |
 | `sqs.queue-policy-attribute-normalizes-principal-and-clears` | `4df2823` | ported | `Sqs/QueuePolicyAttributeNormalizesPrincipalAndClears.cs` |
 | `sqs.queue-policy-explicit-deny-blocks-send` | `4df2823` | ported | `Sqs/QueuePolicyExplicitDenyBlocksSend.cs` |
-| `sqs.queue-policy-naming-nonexistent-principal-rejected` | `4df2823` | not ported | IAM roles, users and identity policies |
-| `sqs.queue-policy-naming-the-same-queue-name-in-another-region-grants-nothing` | `4df2823` | not ported | IAM roles, users and identity policies |
-| `sqs.queue-policy-org-perimeter-and-principal-is-aws-service-conditions` | `5861b92` | not ported | IAM roles, users and identity policies |
-| `sqs.queue-policy-principal-tag-condition-gates-send` | `4df2823` | not ported | IAM roles, users and identity policies |
-| `sqs.queue-policy-send-grant-does-not-authorize-receive-or-delete` | `4df2823` | not ported | IAM roles, users and identity policies |
-| `sqs.queue-policy-source-arn-condition-denies-a-direct-caller` | `4df2823` | not ported | IAM roles, users and identity policies |
+| `sqs.queue-policy-naming-nonexistent-principal-rejected` | `4df2823` | ported | `Sqs/QueuePolicyNamingNonexistentPrincipalRejected.cs` |
+| `sqs.queue-policy-naming-the-same-queue-name-in-another-region-grants-nothing` | `4df2823` | ported | `Sqs/QueuePolicyNamingTheSameQueueNameInAnotherRegionGrantsNothing.cs` |
+| `sqs.queue-policy-org-perimeter-and-principal-is-aws-service-conditions` | `5861b92` | known gap: Other | `Sqs/QueuePolicyOrgPerimeterAndPrincipalIsAwsServiceConditions.cs` |
+| `sqs.queue-policy-principal-tag-condition-gates-send` | `4df2823` | ported | `Sqs/QueuePolicyPrincipalTagConditionGatesSend.cs` |
+| `sqs.queue-policy-send-grant-does-not-authorize-receive-or-delete` | `4df2823` | ported | `Sqs/QueuePolicySendGrantDoesNotAuthorizeReceiveOrDelete.cs` |
+| `sqs.queue-policy-source-arn-condition-denies-a-direct-caller` | `4df2823` | ported | `Sqs/QueuePolicySourceArnConditionDeniesADirectCaller.cs` |
 | `sqs.queue-policy-source-ip-condition-deny-rejects-send-outside-the-range` | `763441b` | ported | `Sqs/QueuePolicySourceIpConditionDenyRejectsSendOutsideTheRange.cs` |
-| `sqs.queue-policy-statement-for-another-queue-grants-nothing` | `4df2823` | not ported | IAM roles, users and identity policies |
+| `sqs.queue-policy-statement-for-another-queue-grants-nothing` | `4df2823` | ported | `Sqs/QueuePolicyStatementForAnotherQueueGrantsNothing.cs` |
 | `sqs.queue-that-is-its-own-dead-letter-queue-keeps-an-exhausted-message-receivable` | `f50b34c` | ported | `Sqs/QueueThatIsItsOwnDeadLetterQueueKeepsAnExhaustedMessageReceivable.cs` |
 | `sqs.queue-url-from-another-region-not-served-rejected` | `4df2823` | ported | `Sqs/QueueUrlFromAnotherRegionNotServedRejected.cs` |
 | `sqs.queue-url-with-a-trailing-slash-addresses-the-same-queue` | `763441b` | ported | `Sqs/QueueUrlWithATrailingSlashAddressesTheSameQueue.cs` |
@@ -3521,7 +3528,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.receive-with-zero-visibility-timeout-leaves-the-message-receivable-and-undeleted` | `763441b` | ported | `Sqs/ReceiveWithZeroVisibilityTimeoutLeavesTheMessageReceivableAndUndeleted.cs` |
 | `sqs.receive-without-wait-time-short-polls-on-a-default-queue` | `763441b` | ported | `Sqs/ReceiveWithoutWaitTimeShortPollsOnADefaultQueue.cs` |
 | `sqs.receives-before-a-redrive-policy-count-toward-its-max-receive-count` | `8105249` | ported | `Sqs/ReceivesBeforeARedrivePolicyCountTowardItsMaxReceiveCount.cs` |
-| `sqs.recreated-queue-does-not-inherit-the-deleted-queues-policy` | `4df2823` | not ported | IAM roles, users and identity policies |
+| `sqs.recreated-queue-does-not-inherit-the-deleted-queues-policy` | `4df2823` | ported | `Sqs/RecreatedQueueDoesNotInheritTheDeletedQueuesPolicy.cs` |
 | `sqs.redrive-allow-policy-by-queue-rejects-unlisted-source` | `4df2823` | ported | `Sqs/RedriveAllowPolicyByQueueRejectsUnlistedSource.cs` |
 | `sqs.redrive-allow-policy-deny-all-rejects-dlq-association-rejected` | `4df2823` | ported | `Sqs/RedriveAllowPolicyDenyAllRejectsDlqAssociationRejected.cs` |
 | `sqs.redrive-allow-policy-denyall-blocks-automatic-redrive-on-already-wired-source` | `4df2823` | ported | `Sqs/RedriveAllowPolicyDenyallBlocksAutomaticRedriveOnAlreadyWiredSource.cs` |
@@ -3575,7 +3582,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.set-queue-attributes-invalid-policy-json-rejected` | `4df2823` | ported | `Sqs/SetQueueAttributesInvalidPolicyJsonRejected.cs` |
 | `sqs.set-queue-attributes-one-invalid-value-applies-none-rejected` | `4df2823` | ported | `Sqs/SetQueueAttributesOneInvalidValueAppliesNoneRejected.cs` |
 | `sqs.set-queue-attributes-policy-over-twenty-statements-rejected` | `5861b92` | ported | `Sqs/SetQueueAttributesPolicyOverTwentyStatementsRejected.cs` |
-| `sqs.set-queue-attributes-policy-statement-limits-rejected` | `4df2823` | not ported | IAM roles, users and identity policies |
+| `sqs.set-queue-attributes-policy-statement-limits-rejected` | `4df2823` | ported | `Sqs/SetQueueAttributesPolicyStatementLimitsRejected.cs` |
 | `sqs.set-queue-attributes-propagates-to-get-queue-attributes` | `4df2823` | ported | `Sqs/SetQueueAttributesPropagatesToGetQueueAttributes.cs` |
 | `sqs.set-queue-attributes-readonly-attribute-rejected` | `4df2823` | ported | `Sqs/SetQueueAttributesReadonlyAttributeRejected.cs` |
 | `sqs.set-queue-attributes-redrive-policy-with-an-unknown-key-rejected` | `8105249` | ported | `Sqs/SetQueueAttributesRedrivePolicyWithAnUnknownKeyRejected.cs` |
@@ -3653,7 +3660,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | Check | Last changed | Status | Port or reason |
 |---|---|---|---|
 | `s3.50-bucket-fanout-object-isolation-and-negative-space` | `4df2823` | ported | `S3/Check50BucketFanoutObjectIsolationAndNegativeSpace.cs` |
-| `s3.abac-policy-enforcement` | `4df2823` | not ported | IAM roles and role assumption |
+| `s3.abac-policy-enforcement` | `4df2823` | ported | `S3/AbacPolicyEnforcement.cs` |
 | `s3.abort-multipart-nosuchupload-after-complete` | `4df2823` | ported | `S3/AbortMultipartNosuchuploadAfterComplete.cs` |
 | `s3.abort-multipart-upload-empty-key-rejected` | `5861b92` | ported | `S3/AbortMultipartUploadEmptyKeyRejected.cs` |
 | `s3.abort-multipart-upload-initiated-time-mismatch-rejected` | `5861b92` | ported | `S3/AbortMultipartUploadInitiatedTimeMismatchRejected.cs` |
@@ -3764,7 +3771,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.bucket-metrics-configuration-filter-prefix-and-tag-combo` | `4df2823` | ported | `S3/BucketMetricsConfigurationFilterPrefixAndTagCombo.cs` |
 | `s3.bucket-metrics-configuration-multi-filter-listing` | `4df2823` | ported | `S3/BucketMetricsConfigurationMultiFilterListing.cs` |
 | `s3.bucket-name-of-sixty-four-characters-rejected` | `5861b92` | ported | `S3/BucketNameOfSixtyFourCharactersRejected.cs` |
-| `s3.bucket-namespace-condition-key-denied-global-create` | `8105249` | not ported | IAM roles, users and identity policies |
+| `s3.bucket-namespace-condition-key-denied-global-create` | `8105249` | ported | `S3/BucketNamespaceConditionKeyDeniedGlobalCreate.cs` |
 | `s3.bucket-owner-preferred-restores-per-version-acls-after-enforcement` | `5861b92` | ported | `S3/BucketOwnerPreferredRestoresPerVersionAclsAfterEnforcement.cs` |
 | `s3.bucket-ownership-controls-invalid-value-rejected` | `4df2823` | ported | `S3/BucketOwnershipControlsInvalidValueRejected.cs` |
 | `s3.bucket-ownership-controls-lifecycle` | `4df2823` | ported | `S3/BucketOwnershipControlsLifecycle.cs` |
@@ -3772,12 +3779,12 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.bucket-policy-auth-type-condition-presigned-get-rejected` | `8105249` | ported | `S3/BucketPolicyAuthTypeConditionPresignedGetRejected.cs` |
 | `s3.bucket-policy-delimiter-condition-listing-rejected` | `8105249` | ported | `S3/BucketPolicyDelimiterConditionListingRejected.cs` |
 | `s3.bucket-policy-deny-enforcement` | `4df2823` | ported | `S3/BucketPolicyDenyEnforcement.cs` |
-| `s3.bucket-policy-deny-on-resource-tag-rejects-reads-from-the-frozen-bucket-only` | `8105249` | not ported | IAM roles, users and identity policies |
+| `s3.bucket-policy-deny-on-resource-tag-rejects-reads-from-the-frozen-bucket-only` | `8105249` | ported | `S3/BucketPolicyDenyOnResourceTagRejectsReadsFromTheFrozenBucketOnly.cs` |
 | `s3.bucket-policy-metadata-directive-condition-replace-copy-rejected` | `8105249` | ported | `S3/BucketPolicyMetadataDirectiveConditionReplaceCopyRejected.cs` |
 | `s3.bucket-policy-over-twenty-kb-rejected` | `abd0811` | ported | `S3/BucketPolicyOverTwentyKbRejected.cs` |
 | `s3.bucket-policy-prefix-condition-listing-denied` | `5861b92` | ported | `S3/BucketPolicyPrefixConditionListingDenied.cs` |
 | `s3.bucket-policy-request-object-tag-keys-unlisted-key-rejected` | `8105249` | ported | `S3/BucketPolicyRequestObjectTagKeysUnlistedKeyRejected.cs` |
-| `s3.bucket-policy-resource-tag-deny-put-object-denied-once-abac-is-enabled` | `8105249` | not ported | IAM roles, users and identity policies |
+| `s3.bucket-policy-resource-tag-deny-put-object-denied-once-abac-is-enabled` | `8105249` | ported | `S3/BucketPolicyResourceTagDenyPutObjectDeniedOnceAbacIsEnabled.cs` |
 | `s3.bucket-policy-roundtrip` | `4df2823` | ported | `S3/BucketPolicyRoundtrip.cs` |
 | `s3.bucket-policy-size-limit-ignores-whitespace-and-rejects-an-oversized-document` | `5861b92` | ported | `S3/BucketPolicySizeLimitIgnoresWhitespaceAndRejectsAnOversizedDocument.cs` |
 | `s3.bucket-policy-statement-with-action-and-notaction-rejected-notaction-alone-accepted` | `f50b34c` | ported | `S3/BucketPolicyStatementWithActionAndNotactionRejectedNotactionAloneAccepted.cs` |
@@ -3792,10 +3799,10 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.bucket-request-payment-invalid-payer-rejected` | `abd0811` | ported | `S3/BucketRequestPaymentInvalidPayerRejected.cs` |
 | `s3.bucket-request-payment-not-found-after-delete` | `abd0811` | ported | `S3/BucketRequestPaymentNotFoundAfterDelete.cs` |
 | `s3.bucket-request-payment-roundtrip` | `4df2823` | ported | `S3/BucketRequestPaymentRoundtrip.cs` |
-| `s3.bucket-resource-tag-grant-ignored-until-abac-is-enabled-rejected` | `8105249` | not ported | IAM roles, users and identity policies |
+| `s3.bucket-resource-tag-grant-ignored-until-abac-is-enabled-rejected` | `8105249` | ported | `S3/BucketResourceTagGrantIgnoredUntilAbacIsEnabledRejected.cs` |
 | `s3.bucket-subresource-deletes-leave-bucket-and-objects-intact` | `4df2823` | ported | `S3/BucketSubresourceDeletesLeaveBucketAndObjectsIntact.cs` |
-| `s3.bucket-tag-condition-key-admits-reads-only-from-the-matching-tagged-bucket-rejected-elsewhere` | `8105249` | not ported | IAM roles, users and identity policies |
-| `s3.bucket-tag-condition-list-on-a-differently-tagged-twin-denied` | `8105249` | not ported | IAM roles, users and identity policies |
+| `s3.bucket-tag-condition-key-admits-reads-only-from-the-matching-tagged-bucket-rejected-elsewhere` | `8105249` | ported | `S3/BucketTagConditionKeyAdmitsReadsOnlyFromTheMatchingTaggedBucketRejectedElsewhere.cs` |
+| `s3.bucket-tag-condition-list-on-a-differently-tagged-twin-denied` | `8105249` | ported | `S3/BucketTagConditionListOnADifferentlyTaggedTwinDenied.cs` |
 | `s3.bucket-tag-set-shares-one-value-across-keys-but-refuses-a-repeated-key` | `5861b92` | ported | `S3/BucketTagSetSharesOneValueAcrossKeysButRefusesARepeatedKey.cs` |
 | `s3.bucket-tagging-over-fifty-rejected` | `abd0811` | ported | `S3/BucketTaggingOverFiftyRejected.cs` |
 | `s3.bucket-tagging-reserved-aws-prefix-rejected-and-tag-set-kept` | `5861b92` | ported | `S3/BucketTaggingReservedAwsPrefixRejectedAndTagSetKept.cs` |
@@ -4015,7 +4022,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.delete-bucket-holding-only-a-delete-marker-rejected-bucket-not-empty` | `4df2823` | ported | `S3/DeleteBucketHoldingOnlyADeleteMarkerRejectedBucketNotEmpty.cs` |
 | `s3.delete-bucket-holding-only-an-open-multipart-upload` | `f50b34c` | ported | `S3/DeleteBucketHoldingOnlyAnOpenMultipartUpload.cs` |
 | `s3.delete-bucket-holding-only-noncurrent-versions-rejected` | `5861b92` | ported | `S3/DeleteBucketHoldingOnlyNoncurrentVersionsRejected.cs` |
-| `s3.delete-bucket-policy-denied-leaves-the-policy-a-twin-role-deletes-it` | `abd0811` | not ported | IAM role and identity-policy enforcement |
+| `s3.delete-bucket-policy-denied-leaves-the-policy-a-twin-role-deletes-it` | `abd0811` | ported | `S3/DeleteBucketPolicyDeniedLeavesThePolicyATwinRoleDeletesIt.cs` |
 | `s3.delete-bucket-with-metadata-table-configuration-blocked` | `4df2823` | ported | `S3/DeleteBucketWithMetadataTableConfigurationBlocked.cs` |
 | `s3.delete-marker-hides-a-subdirectory-only-from-the-current-listing` | `5861b92` | ported | `S3/DeleteMarkerHidesASubdirectoryOnlyFromTheCurrentListing.cs` |
 | `s3.delete-nonempty-bucket-rejected-across-20-bucket-fanout` | `4df2823` | ported | `S3/DeleteNonemptyBucketRejectedAcross20BucketFanout.cs` |
@@ -4230,12 +4237,12 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.head-object-of-a-key-with-only-an-open-multipart-upload-rejected` | `8105249` | ported | `S3/HeadObjectOfAKeyWithOnlyAnOpenMultipartUploadRejected.cs` |
 | `s3.head-object-on-delete-marker-rejected` | `4df2823` | ported | `S3/HeadObjectOnDeleteMarkerRejected.cs` |
 | `s3.head-object-response-names-amazons3-as-its-server` | `f50b34c` | ported | `S3/HeadObjectResponseNamesAmazons3AsItsServer.cs` |
-| `s3.identity-policy-s3-prefix-condition-scopes-listbucket-and-getobject-to-a-home-prefix` | `4df2823` | not ported | IAM roles and role assumption |
+| `s3.identity-policy-s3-prefix-condition-scopes-listbucket-and-getobject-to-a-home-prefix` | `4df2823` | ported | `S3/IdentityPolicyS3PrefixConditionScopesListbucketAndGetobjectToAHomePrefix.cs` |
 | `s3.if-match-failure` | `4df2823` | ported | `S3/IfMatchFailure.cs` |
 | `s3.if-match-success` | `4df2823` | ported | `S3/IfMatchSuccess.cs` |
 | `s3.if-modified-since` | `4df2823` | ported | `S3/IfModifiedSince.cs` |
 | `s3.if-none-match` | `4df2823` | ported | `S3/IfNoneMatch.cs` |
-| `s3.inactive-access-key-is-refused` | `5861b92` | not ported | IAM roles, users and identity policies |
+| `s3.inactive-access-key-is-refused` | `5861b92` | ported | `S3/InactiveAccessKeyIsRefused.cs` |
 | `s3.inline-tagging-decodes-each-url-encoded-pair-into-one-tag` | `f50b34c` | ported | `S3/InlineTaggingDecodesEachUrlEncodedPairIntoOneTag.cs` |
 | `s3.intelligent-tiering-and-filter-empty-tag-key-rejected` | `5861b92` | ported | `S3/IntelligentTieringAndFilterEmptyTagKeyRejected.cs` |
 | `s3.intelligent-tiering-unknown-access-tier-rejected-and-not-stored` | `5861b92` | ported | `S3/IntelligentTieringUnknownAccessTierRejectedAndNotStored.cs` |
@@ -4481,7 +4488,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.object-tagging-delete` | `4df2823` | ported | `S3/ObjectTaggingDelete.cs` |
 | `s3.object-tagging-exceeds-limit-rejected` | `4df2823` | ported | `S3/ObjectTaggingExceedsLimitRejected.cs` |
 | `s3.object-tagging-roundtrip` | `4df2823` | ported | `S3/ObjectTaggingRoundtrip.cs` |
-| `s3.object-tags-do-not-satisfy-a-bucket-resource-tag-condition-get-denied` | `8105249` | not ported | IAM roles, users and identity policies |
+| `s3.object-tags-do-not-satisfy-a-bucket-resource-tag-condition-get-denied` | `8105249` | ported | `S3/ObjectTagsDoNotSatisfyABucketResourceTagConditionGetDenied.cs` |
 | `s3.object-torrent-retrieval` | `4df2823` | ported | `S3/ObjectTorrentRetrieval.cs` |
 | `s3.object-user-metadata-keys-lowercased` | `4df2823` | ported | `S3/ObjectUserMetadataKeysLowercased.cs` |
 | `s3.object-writer-copy-with-exec-read-canned-acl-adds-one-read-grant` | `f50b34c` | ported | `S3/ObjectWriterCopyWithExecReadCannedAclAddsOneReadGrant.cs` |
@@ -4575,7 +4582,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.put-bucket-acl-with-101-grants-rejected` | `5861b92` | ported | `S3/PutBucketAclWith101GrantsRejected.cs` |
 | `s3.put-bucket-cors-over-100-rules-rejected` | `abd0811` | ported | `S3/PutBucketCorsOver100RulesRejected.cs` |
 | `s3.put-bucket-cors-unlisted-checksum-algorithm-hint-rejected` | `763441b` | ported | `S3/PutBucketCorsUnlistedChecksumAlgorithmHintRejected.cs` |
-| `s3.put-bucket-encryption-denied-default-unchanged-twin-role-applies-kms` | `abd0811` | not ported | IAM role and identity-policy enforcement |
+| `s3.put-bucket-encryption-denied-default-unchanged-twin-role-applies-kms` | `abd0811` | ported | `S3/PutBucketEncryptionDeniedDefaultUnchangedTwinRoleAppliesKms.cs` |
 | `s3.put-bucket-encryption-lowercase-sse-algorithm-rejected` | `5861b92` | ported | `S3/PutBucketEncryptionLowercaseSseAlgorithmRejected.cs` |
 | `s3.put-bucket-encryption-unknown-blocked-encryption-type-rejected` | `5861b92` | ported | `S3/PutBucketEncryptionUnknownBlockedEncryptionTypeRejected.cs` |
 | `s3.put-bucket-logging-accepts-requester-pays-destination` | `5861b92` | ported | `S3/PutBucketLoggingAcceptsRequesterPaysDestination.cs` |
@@ -4701,7 +4708,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.rename-object-to-key-ending-in-slash-rejected` | `5861b92` | ported | `S3/RenameObjectToKeyEndingInSlashRejected.cs` |
 | `s3.rename-object-token-reused-for-another-source-rejected` | `763441b` | ported | `S3/RenameObjectTokenReusedForAnotherSourceRejected.cs` |
 | `s3.replica-acl-set-directly-is-not-replicated-back-while-source-acl-updates-replicate` | `5861b92` | ported | `S3/ReplicaAclSetDirectlyIsNotReplicatedBackWhileSourceAclUpdatesReplicate.cs` |
-| `s3.replica-of-a-legal-hold-object-keeps-the-hold-under-a-get-wildcard-role` | `5861b92` | not ported | IAM roles and role assumption |
+| `s3.replica-of-a-legal-hold-object-keeps-the-hold-under-a-get-wildcard-role` | `5861b92` | ported | `S3/ReplicaOfALegalHoldObjectKeepsTheHoldUnderAGetWildcardRole.cs` |
 | `s3.replica-storage-class-defaults-to-source-object-class` | `5861b92` | ported | `S3/ReplicaStorageClassDefaultsToSourceObjectClass.cs` |
 | `s3.replication-and-filter-copies-only-objects-with-the-prefix-and-the-tag` | `5861b92` | ported | `S3/ReplicationAndFilterCopiesOnlyObjectsWithThePrefixAndTheTag.cs` |
 | `s3.replication-and-prefix-with-tag-copies-only-objects-matching-both` | `5861b92` | ported | `S3/ReplicationAndPrefixWithTagCopiesOnlyObjectsMatchingBoth.cs` |
@@ -4754,7 +4761,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.replication-withholds-sse-kms-objects-until-kms-selection-enabled` | `f50b34c` | not ported | KMS keys |
 | `s3.request-object-tag-condition-denies-tagged-upload-rejected` | `8105249` | ported | `S3/RequestObjectTagConditionDeniesTaggedUploadRejected.cs` |
 | `s3.requester-pays-enforcement` | `4df2823` | ported | `S3/RequesterPaysEnforcement.cs` |
-| `s3.resource-tag-scoped-put-object-into-a-bucket-tagged-otherwise-rejected-and-nothing-written` | `8105249` | not ported | IAM roles, users and identity policies |
+| `s3.resource-tag-scoped-put-object-into-a-bucket-tagged-otherwise-rejected-and-nothing-written` | `8105249` | ported | `S3/ResourceTagScopedPutObjectIntoABucketTaggedOtherwiseRejectedAndNothingWritten.cs` |
 | `s3.restore-archived-object-active-tier-error` | `4df2823` | ported | `S3/RestoreArchivedObjectActiveTierError.cs` |
 | `s3.restore-job-tier-outside-the-enum-rejected-while-expedited-restores` | `5861b92` | known gap: EmulatorBudget | `S3/RestoreJobTierOutsideTheEnumRejectedWhileExpeditedRestores.cs` |
 | `s3.restore-object-archive-without-days-rejected` | `5861b92` | ported | `S3/RestoreObjectArchiveWithoutDaysRejected.cs` |
@@ -5241,7 +5248,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.s3crr-delete-marker-replicates-only-where-marker-replication-is-enabled` | `4df2823` | ported | `S3/S3crrDeleteMarkerReplicatesOnlyWhereMarkerReplicationIsEnabled.cs` |
 | `s3.s3crr-new-object-replicates-byte-identical-to-a-derived-peer-region` | `4df2823` | ported | `S3/S3crrNewObjectReplicatesByteIdenticalToADerivedPeerRegion.cs` |
 | `s3.s3crr-object-written-before-the-rule-is-never-backfilled` | `4df2823` | ported | `S3/S3crrObjectWrittenBeforeTheRuleIsNeverBackfilled.cs` |
-| `s3.s3crr-replication-fails-visibly-when-the-role-cannot-write-the-destination` | `4df2823` | not ported | IAM role and identity-policy enforcement |
+| `s3.s3crr-replication-fails-visibly-when-the-role-cannot-write-the-destination` | `4df2823` | ported | `S3/S3crrReplicationFailsVisiblyWhenTheRoleCannotWriteTheDestination.cs` |
 | `s3.s3unicode-a-nul-byte-in-an-object-key-is-rejected` | `4df2823` | ported | `S3/S3unicodeANulByteInAnObjectKeyIsRejected.cs` |
 | `s3.s3unicode-astral-emoji-key-and-opaque-body-are-byte-exact` | `4df2823` | ported | `S3/S3unicodeAstralEmojiKeyAndOpaqueBodyAreByteExact.cs` |
 | `s3.s3unicode-carriage-return-in-a-key-survives-the-list-xml-byte-exact` | `4df2823` | ported | `S3/S3unicodeCarriageReturnInAKeySurvivesTheListXmlByteExact.cs` |
@@ -5263,7 +5270,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.s3x-s3express-session-and-listing-unterminated-prefix-rejected` | `abd0811` | ported | `S3/S3xS3expressSessionAndListingUnterminatedPrefixRejected.cs` |
 | `s3.secure-transport-policy-plain-http-denied` | `4df2823` | known gap: SecureTransport | `S3/SecureTransportPolicyPlainHttpDenied.cs` |
 | `s3.seeded-prefix-survives-clear-and-reseed-identically` | `5861b92` | ported | `S3/SeededPrefixSurvivesClearAndReseedIdentically.cs` |
-| `s3.select-object-content-permission-denied` | `4df2823` | not ported | IAM roles, users and identity policies |
+| `s3.select-object-content-permission-denied` | `4df2823` | ported | `S3/SelectObjectContentPermissionDenied.cs` |
 | `s3.self-copy-without-a-class-header-is-admitted-once-a-bucket-default-is-set` | `f50b34c` | ported | `S3/SelfCopyWithoutAClassHeaderIsAdmittedOnceABucketDefaultIsSet.cs` |
 | `s3.server-access-log-key-format-naming-both-forms-rejected` | `5861b92` | ported | `S3/ServerAccessLogKeyFormatNamingBothFormsRejected.cs` |
 | `s3.server-access-log-partition-date-source-outside-its-values-rejected` | `5861b92` | ported | `S3/ServerAccessLogPartitionDateSourceOutsideItsValuesRejected.cs` |
@@ -5535,7 +5542,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `iam.attach-role-and-group-policy-unknown-aws-managed-arn-rejected` | `5861b92` | ported | `Iam/AttachRoleAndGroupPolicyUnknownAwsManagedArnRejected.cs` |
 | `iam.attach-same-managed-policy-twice-is-idempotent` | `4df2823` | ported | `Iam/AttachSameManagedPolicyTwiceIsIdempotent.cs` |
 | `iam.attachment-count-increments` | `4df2823` | ported | `Iam/AttachmentCountIncrements.cs` |
-| `iam.bucket-policy-grant-to-role-session-or-account-under-a-boundary-or-session-policy` | `5861b92` | known gap: IamEnforcement | `Iam/BucketPolicyGrantToRoleSessionOrAccountUnderABoundaryOrSessionPolicy.cs` |
+| `iam.bucket-policy-grant-to-role-session-or-account-under-a-boundary-or-session-policy` | `5861b92` | ported | `Iam/BucketPolicyGrantToRoleSessionOrAccountUnderABoundaryOrSessionPolicy.cs` |
 | `iam.change-password-empty-old-password-rejected` | `8105249` | not ported | IAM login profiles and the password policy (not implemented yet) |
 | `iam.change-password-invalid-user-type-rejected` | `4df2823` | not ported | IAM login profiles and the password policy (not implemented yet) |
 | `iam.change-password-new-password-over-128-chars-rejected` | `8105249` | not ported | IAM login profiles and the password policy (not implemented yet) |
@@ -5614,7 +5621,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `iam.delete-user-with-only-an-inactive-access-key-rejected` | `5861b92` | ported | `Iam/DeleteUserWithOnlyAnInactiveAccessKeyRejected.cs` |
 | `iam.delete-user-with-ssh-public-key-rejected` | `5861b92` | not ported | IAM SSH keys, certificates and service-specific credentials (not implemented yet) |
 | `iam.delete-with-dependents-returns-deleteconflict` | `4df2823` | not ported | IAM MFA devices (not implemented yet) |
-| `iam.deny-not-principal-levels-in-queue-and-bucket-policies` | `5861b92` | known gap: IamEnforcement | `Iam/DenyNotPrincipalLevelsInQueueAndBucketPolicies.cs` |
+| `iam.deny-not-principal-levels-in-queue-and-bucket-policies` | `5861b92` | ported | `Iam/DenyNotPrincipalLevelsInQueueAndBucketPolicies.cs` |
 | `iam.deny-notaction-complement-enforced-on-a-real-signed-call` | `4df2823` | not ported | IAM policy simulator (not implemented yet) |
 | `iam.deploy-iam-managed-policy-cloudformation-stack-delete-cascades` | `4df2823` | not ported | CloudFormation stacks |
 | `iam.deploy-iam-managed-policy-via-cloudformation-attaches-and-enforces` | `4df2823` | not ported | CloudFormation stacks |
@@ -5928,7 +5935,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `iam.policy-version-limit` | `4df2823` | ported | `Iam/PolicyVersionLimit.cs` |
 | `iam.policy-version-limit-exceeded` | `4df2823` | ported | `Iam/PolicyVersionLimitExceeded.cs` |
 | `iam.policy-versions-create-and-list` | `4df2823` | ported | `Iam/PolicyVersionsCreateAndList.cs` |
-| `iam.principal-arn-of-a-role-under-a-path-in-trust-and-resource-conditions` | `5861b92` | known gap: IamEnforcement | `Iam/PrincipalArnOfARoleUnderAPathInTrustAndResourceConditions.cs` |
+| `iam.principal-arn-of-a-role-under-a-path-in-trust-and-resource-conditions` | `5861b92` | ported | `Iam/PrincipalArnOfARoleUnderAPathInTrustAndResourceConditions.cs` |
 | `iam.principal-tag-condition-matches-a-256-character-non-ascii-user-tag` | `f50b34c` | ported | `Iam/PrincipalTagConditionMatchesA256CharacterNonAsciiUserTag.cs` |
 | `iam.put-account-properties` | `4df2823` | not ported | IAM account aliases and settings (not implemented yet) |
 | `iam.put-get-role-inline-policy` | `4df2823` | ported | `Iam/PutGetRoleInlinePolicy.cs` |
@@ -6005,9 +6012,9 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `iam.service-specific-credential-long-term-api-key-shape` | `4df2823` | not ported | IAM SSH keys, certificates and service-specific credentials (not implemented yet) |
 | `iam.service-specific-credential-quota-race` | `4df2823` | not ported | IAM SSH keys, certificates and service-specific credentials (not implemented yet) |
 | `iam.service-specific-credential-unsupported-service-rejected` | `4df2823` | not ported | IAM SSH keys, certificates and service-specific credentials (not implemented yet) |
-| `iam.session-of-a-deleted-role-against-resource-policies` | `5861b92` | known gap: IamEnforcement | `Iam/SessionOfADeletedRoleAgainstResourcePolicies.cs` |
+| `iam.session-of-a-deleted-role-against-resource-policies` | `5861b92` | ported | `Iam/SessionOfADeletedRoleAgainstResourcePolicies.cs` |
 | `iam.session-policy-intersects-the-role-policy` | `4df2823` | ported | `Iam/SessionPolicyIntersectsTheRolePolicy.cs` |
-| `iam.session-token-of-a-deleted-user-against-resource-policies` | `5861b92` | known gap: IamEnforcement | `Iam/SessionTokenOfADeletedUserAgainstResourcePolicies.cs` |
+| `iam.session-token-of-a-deleted-user-against-resource-policies` | `5861b92` | ported | `Iam/SessionTokenOfADeletedUserAgainstResourcePolicies.cs` |
 | `iam.set-default-policy-version-invalid-version-rejected` | `4df2823` | ported | `Iam/SetDefaultPolicyVersionInvalidVersionRejected.cs` |
 | `iam.set-default-policy-version-lifecycle` | `4df2823` | ported | `Iam/SetDefaultPolicyVersionLifecycle.cs` |
 | `iam.set-security-token-service-preferences` | `4df2823` | not ported | IAM last-accessed, credential and account reports (not implemented yet) |
@@ -6060,7 +6067,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `iam.trust-policy-denies-assume-role-for-an-unnamed-principal` | `4df2823` | ported | `Iam/TrustPolicyDeniesAssumeRoleForAnUnnamedPrincipal.cs` |
 | `iam.trust-policy-principal-of-deleted-role-reads-back-as-unique-id` | `5861b92` | ported | `Iam/TrustPolicyPrincipalOfDeletedRoleReadsBackAsUniqueId.cs` |
 | `iam.trust-policy-validation` | `4df2823` | ported | `Iam/TrustPolicyValidation.cs` |
-| `iam.unqualified-operator-on-multivalued-key-never-matches` | `5861b92` | known gap: IamEnforcement | `Iam/UnqualifiedOperatorOnMultivaluedKeyNeverMatches.cs` |
+| `iam.unqualified-operator-on-multivalued-key-never-matches` | `5861b92` | ported | `Iam/UnqualifiedOperatorOnMultivaluedKeyNeverMatches.cs` |
 | `iam.unrecognized-ssh-public-key-encoding-rejected` | `4df2823` | not ported | IAM SSH keys, certificates and service-specific credentials (not implemented yet) |
 | `iam.unsupported-service-specific-credential-rejected` | `4df2823` | not ported | IAM SSH keys, certificates and service-specific credentials (not implemented yet) |
 | `iam.untag-instance-profile` | `4df2823` | ported | `Iam/UntagInstanceProfile.cs` |
@@ -6119,7 +6126,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 
 | Check | Last changed | Status | Port or reason |
 |---|---|---|---|
-| `sts.a-chained-session-outlasts-the-parent-role-and-expires-later-than-the-parent-session` | `4df2823` | known gap: IamEnforcement | `Sts/AChainedSessionOutlastsTheParentRoleAndExpiresLaterThanTheParentSession.cs` |
+| `sts.a-chained-session-outlasts-the-parent-role-and-expires-later-than-the-parent-session` | `4df2823` | ported | `Sts/AChainedSessionOutlastsTheParentRoleAndExpiresLaterThanTheParentSession.cs` |
 | `sts.access-key-quota-enforced-under-concurrent-creation` | `4df2823` | ported | `Sts/AccessKeyQuotaEnforcedUnderConcurrentCreation.cs` |
 | `sts.assume-role-arn-pattern-validation-rejected` | `4df2823` | ported | `Sts/AssumeRoleArnPatternValidationRejected.cs` |
 | `sts.assume-role-authorization-precedes-policy-parsing` | `4df2823` | ported | `Sts/AssumeRoleAuthorizationPrecedesPolicyParsing.cs` |
@@ -6152,22 +6159,22 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sts.assume-role-session-policy-action-wildcard-granularity` | `abd0811` | ported | `Sts/AssumeRoleSessionPolicyActionWildcardGranularity.cs` |
 | `sts.assume-role-session-policy-arn-naming-a-missing-policy-rejected` | `8105249` | ported | `Sts/AssumeRoleSessionPolicyArnNamingAMissingPolicyRejected.cs` |
 | `sts.assume-role-session-policy-arns-intersect-role-permissions` | `abd0811` | ported | `Sts/AssumeRoleSessionPolicyArnsIntersectRolePermissions.cs` |
-| `sts.assume-role-session-policy-cannot-exceed-role-permissions` | `4df2823` | known gap: IamEnforcement | `Sts/AssumeRoleSessionPolicyCannotExceedRolePermissions.cs` |
+| `sts.assume-role-session-policy-cannot-exceed-role-permissions` | `4df2823` | ported | `Sts/AssumeRoleSessionPolicyCannotExceedRolePermissions.cs` |
 | `sts.assume-role-session-policy-cannot-exceed-role-permissions-denied` | `4df2823` | known gap: Other | `Sts/AssumeRoleSessionPolicyCannotExceedRolePermissionsDenied.cs` |
-| `sts.assume-role-session-policy-explicit-deny-wins` | `4df2823` | known gap: IamEnforcement | `Sts/AssumeRoleSessionPolicyExplicitDenyWins.cs` |
+| `sts.assume-role-session-policy-explicit-deny-wins` | `4df2823` | ported | `Sts/AssumeRoleSessionPolicyExplicitDenyWins.cs` |
 | `sts.assume-role-session-policy-intersection-allows-and-denies` | `abd0811` | ported | `Sts/AssumeRoleSessionPolicyIntersectionAllowsAndDenies.cs` |
 | `sts.assume-role-session-policy-over-max-length-rejected` | `4df2823` | ported | `Sts/AssumeRoleSessionPolicyOverMaxLengthRejected.cs` |
-| `sts.assume-role-session-tag-decides-policy-condition` | `4df2823` | known gap: IamEnforcement | `Sts/AssumeRoleSessionTagDecidesPolicyCondition.cs` |
-| `sts.assume-role-session-tag-empty-string-value-preserved` | `4df2823` | known gap: IamEnforcement | `Sts/AssumeRoleSessionTagEmptyStringValuePreserved.cs` |
+| `sts.assume-role-session-tag-decides-policy-condition` | `4df2823` | ported | `Sts/AssumeRoleSessionTagDecidesPolicyCondition.cs` |
+| `sts.assume-role-session-tag-empty-string-value-preserved` | `4df2823` | ported | `Sts/AssumeRoleSessionTagEmptyStringValuePreserved.cs` |
 | `sts.assume-role-session-tag-key-with-reserved-aws-prefix-rejected` | `8105249` | ported | `Sts/AssumeRoleSessionTagKeyWithReservedAwsPrefixRejected.cs` |
 | `sts.assume-role-session-tag-keys-differing-only-in-case-rejected` | `8105249` | ported | `Sts/AssumeRoleSessionTagKeysDifferingOnlyInCaseRejected.cs` |
-| `sts.assume-role-session-tag-unicode-value-round-trip` | `4df2823` | known gap: IamEnforcement | `Sts/AssumeRoleSessionTagUnicodeValueRoundTrip.cs` |
+| `sts.assume-role-session-tag-unicode-value-round-trip` | `4df2823` | ported | `Sts/AssumeRoleSessionTagUnicodeValueRoundTrip.cs` |
 | `sts.assume-role-session-tag-value-exceeds-max-length-rejected` | `4df2823` | ported | `Sts/AssumeRoleSessionTagValueExceedsMaxLengthRejected.cs` |
 | `sts.assume-role-session-tags-require-tag-session-permission` | `4df2823` | ported | `Sts/AssumeRoleSessionTagsRequireTagSessionPermission.cs` |
 | `sts.assume-role-session-tags-unicode-value-round-trip` | `4df2823` | known gap: Other | `Sts/AssumeRoleSessionTagsUnicodeValueRoundTrip.cs` |
 | `sts.assume-role-source-identity-echoed` | `4df2823` | not ported | CloudTrail |
 | `sts.assume-role-source-identity-invalid-characters-rejected` | `abd0811` | ported | `Sts/AssumeRoleSourceIdentityInvalidCharactersRejected.cs` |
-| `sts.assume-role-transitive-tag-survives-role-chaining` | `4df2823` | known gap: IamEnforcement | `Sts/AssumeRoleTransitiveTagSurvivesRoleChaining.cs` |
+| `sts.assume-role-transitive-tag-survives-role-chaining` | `4df2823` | ported | `Sts/AssumeRoleTransitiveTagSurvivesRoleChaining.cs` |
 | `sts.assume-role-trust-policy-mfa-condition-refuses-non-mfa-assume` | `4df2823` | ported | `Sts/AssumeRoleTrustPolicyMfaConditionRefusesNonMfaAssume.cs` |
 | `sts.assume-role-trust-policy-principal-arn-condition-enforced` | `4df2823` | ported | `Sts/AssumeRoleTrustPolicyPrincipalArnConditionEnforced.cs` |
 | `sts.assume-role-trust-policy-principal-restriction-enforced` | `4df2823` | ported | `Sts/AssumeRoleTrustPolicyPrincipalRestrictionEnforced.cs` |
@@ -6223,18 +6230,18 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sts.decode-authorization-message-length-exceeds-max-rejected` | `abd0811` | ported | `Sts/DecodeAuthorizationMessageLengthExceedsMaxRejected.cs` |
 | `sts.decode-authorization-message-rejects-realistic-fake-blob` | `4df2823` | ported | `Sts/DecodeAuthorizationMessageRejectsRealisticFakeBlob.cs` |
 | `sts.decode-authorization-message-round-trip` | `4df2823` | not ported | EC2 and Systems Manager |
-| `sts.deleting-the-role-invalidates-credentials-already-issued-and-recreating-it-by-name-does-not-restore-them` | `4df2823` | known gap: IamEnforcement | `Sts/DeletingTheRoleInvalidatesCredentialsAlreadyIssuedAndRecreatingItByNameDoesNotRestoreThem.cs` |
+| `sts.deleting-the-role-invalidates-credentials-already-issued-and-recreating-it-by-name-does-not-restore-them` | `4df2823` | ported | `Sts/DeletingTheRoleInvalidatesCredentialsAlreadyIssuedAndRecreatingItByNameDoesNotRestoreThem.cs` |
 | `sts.e2e-access-key-lifecycle-independent-of-session-token-validity` | `4df2823` | ported | `Sts/E2eAccessKeyLifecycleIndependentOfSessionTokenValidity.cs` |
 | `sts.e2e-assume-role-oversized-session-policy-rejected` | `4df2823` | ported | `Sts/E2eAssumeRoleOversizedSessionPolicyRejected.cs` |
 | `sts.e2e-assume-role-session-tag-propagates-to-resource-access` | `4df2823` | ported | `Sts/E2eAssumeRoleSessionTagPropagatesToResourceAccess.cs` |
 | `sts.e2e-federation-token-policy-restricts-then-expires` | `4df2823` | ported | `Sts/E2eFederationTokenPolicyRestrictsThenExpires.cs` |
-| `sts.e2e-federation-token-policy-scopes-down-then-expires` | `4df2823` | known gap: IamEnforcement | `Sts/E2eFederationTokenPolicyScopesDownThenExpires.cs` |
+| `sts.e2e-federation-token-policy-scopes-down-then-expires` | `4df2823` | ported | `Sts/E2eFederationTokenPolicyScopesDownThenExpires.cs` |
 | `sts.e2e-role-lifecycle-assume-use-delete-revokes-future-assumption` | `4df2823` | ported | `Sts/E2eRoleLifecycleAssumeUseDeleteRevokesFutureAssumption.cs` |
-| `sts.e2e-session-tag-propagation-through-role-chain` | `4df2823` | known gap: IamEnforcement | `Sts/E2eSessionTagPropagationThroughRoleChain.cs` |
+| `sts.e2e-session-tag-propagation-through-role-chain` | `4df2823` | ported | `Sts/E2eSessionTagPropagationThroughRoleChain.cs` |
 | `sts.e2e-temporary-credentials-expire-and-become-unusable` | `4df2823` | ported | `Sts/E2eTemporaryCredentialsExpireAndBecomeUnusable.cs` |
 | `sts.encoded-authorization-failure-message-decodes-to-the-denied-principal-and-action` | `4df2823` | not ported | EC2 and Systems Manager |
 | `sts.federation-token-credentials-expiration-anchored-to-requested-duration` | `4df2823` | ported | `Sts/FederationTokenCredentialsExpirationAnchoredToRequestedDuration.cs` |
-| `sts.federation-token-session-policy-scope-and-expiration-at-requested-duration` | `4df2823` | known gap: IamEnforcement | `Sts/FederationTokenSessionPolicyScopeAndExpirationAtRequestedDuration.cs` |
+| `sts.federation-token-session-policy-scope-and-expiration-at-requested-duration` | `4df2823` | ported | `Sts/FederationTokenSessionPolicyScopeAndExpirationAtRequestedDuration.cs` |
 | `sts.forged-credentials-rejected` | `4df2823` | known gap: Other | `Sts/ForgedCredentialsRejected.cs` |
 | `sts.get-access-key-info-invalid-characters-rejected` | `abd0811` | ported | `Sts/GetAccessKeyInfoInvalidCharactersRejected.cs` |
 | `sts.get-access-key-info-malformed-key-rejected` | `4df2823` | ported | `Sts/GetAccessKeyInfoMalformedKeyRejected.cs` |
@@ -6245,7 +6252,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sts.get-access-key-info-round-trip-preserves-account-id` | `4df2823` | ported | `Sts/GetAccessKeyInfoRoundTripPreservesAccountId.cs` |
 | `sts.get-caller-identity-account-id-matches-across-credential-types-workflow` | `4df2823` | ported | `Sts/GetCallerIdentityAccountIdMatchesAcrossCredentialTypesWorkflow.cs` |
 | `sts.get-caller-identity-answers-through-an-explicit-deny` | `f50b34c` | ported | `Sts/GetCallerIdentityAnswersThroughAnExplicitDeny.cs` |
-| `sts.get-caller-identity-cannot-be-denied-by-policy` | `4df2823` | known gap: IamEnforcement | `Sts/GetCallerIdentityCannotBeDeniedByPolicy.cs` |
+| `sts.get-caller-identity-cannot-be-denied-by-policy` | `4df2823` | ported | `Sts/GetCallerIdentityCannotBeDeniedByPolicy.cs` |
 | `sts.get-caller-identity-is-stable-across-calls` | `4df2823` | ported | `Sts/GetCallerIdentityIsStableAcrossCalls.cs` |
 | `sts.get-caller-identity-reflects-assumed-role-session` | `4df2823` | ported | `Sts/GetCallerIdentityReflectsAssumedRoleSession.cs` |
 | `sts.get-caller-identity-reflects-iam-user` | `4df2823` | ported | `Sts/GetCallerIdentityReflectsIamUser.cs` |
@@ -6262,17 +6269,17 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sts.get-federation-token-invalid-name-rejected` | `4df2823` | ported | `Sts/GetFederationTokenInvalidNameRejected.cs` |
 | `sts.get-federation-token-malformed-policy-rejected` | `4df2823` | ported | `Sts/GetFederationTokenMalformedPolicyRejected.cs` |
 | `sts.get-federation-token-name-special-chars-preserved-in-arn` | `4df2823` | ported | `Sts/GetFederationTokenNameSpecialCharsPreservedInArn.cs` |
-| `sts.get-federation-token-no-policy-grants-no-permissions` | `4df2823` | known gap: IamEnforcement | `Sts/GetFederationTokenNoPolicyGrantsNoPermissions.cs` |
+| `sts.get-federation-token-no-policy-grants-no-permissions` | `4df2823` | ported | `Sts/GetFederationTokenNoPolicyGrantsNoPermissions.cs` |
 | `sts.get-federation-token-packed-policy-too-large-rejected` | `4df2823` | ported | `Sts/GetFederationTokenPackedPolicyTooLargeRejected.cs` |
-| `sts.get-federation-token-policy-caps-caller-permissions` | `4df2823` | known gap: IamEnforcement | `Sts/GetFederationTokenPolicyCapsCallerPermissions.cs` |
-| `sts.get-federation-token-policy-document-unicode-round-trip` | `4df2823` | known gap: IamEnforcement | `Sts/GetFederationTokenPolicyDocumentUnicodeRoundTrip.cs` |
+| `sts.get-federation-token-policy-caps-caller-permissions` | `4df2823` | ported | `Sts/GetFederationTokenPolicyCapsCallerPermissions.cs` |
+| `sts.get-federation-token-policy-document-unicode-round-trip` | `4df2823` | ported | `Sts/GetFederationTokenPolicyDocumentUnicodeRoundTrip.cs` |
 | `sts.get-federation-token-policy-over-max-length-rejected` | `4df2823` | ported | `Sts/GetFederationTokenPolicyOverMaxLengthRejected.cs` |
 | `sts.get-federation-token-returns-federated-user` | `4df2823` | ported | `Sts/GetFederationTokenReturnsFederatedUser.cs` |
 | `sts.get-federation-token-session-calls-to-sts-operations` | `5861b92` | ported | `Sts/GetFederationTokenSessionCallsToStsOperations.cs` |
 | `sts.get-federation-token-session-policy-incomplete-arn-rejected` | `8105249` | ported | `Sts/GetFederationTokenSessionPolicyIncompleteArnRejected.cs` |
 | `sts.get-federation-token-session-tag-keys-differing-only-in-case-rejected` | `8105249` | ported | `Sts/GetFederationTokenSessionTagKeysDifferingOnlyInCaseRejected.cs` |
 | `sts.get-federation-token-tags-exceeding-max-count-rejected` | `abd0811` | ported | `Sts/GetFederationTokenTagsExceedingMaxCountRejected.cs` |
-| `sts.get-federation-token-without-policy-denies-actions` | `4df2823` | known gap: IamEnforcement | `Sts/GetFederationTokenWithoutPolicyDeniesActions.cs` |
+| `sts.get-federation-token-without-policy-denies-actions` | `4df2823` | ported | `Sts/GetFederationTokenWithoutPolicyDeniesActions.cs` |
 | `sts.get-scoped-credentials-allow-all-scope-cannot-add-an-action-denied` | `f50b34c` | ported | `Sts/GetScopedCredentialsAllowAllScopeCannotAddAnActionDenied.cs` |
 | `sts.get-session-token-cannot-call-other-sts-operations` | `4df2823` | ported | `Sts/GetSessionTokenCannotCallOtherStsOperations.cs` |
 | `sts.get-session-token-credentials-invalid-after-expiration-boundary` | `4df2823` | ported | `Sts/GetSessionTokenCredentialsInvalidAfterExpirationBoundary.cs` |
@@ -6299,18 +6306,18 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sts.get-web-identity-token-session-duration-escalation-rejected` | `4df2823` | not ported | IAM outbound web identity federation (not implemented yet) |
 | `sts.get-web-identity-token-ttl-matches-requested-duration` | `4df2823` | not ported | IAM outbound web identity federation (not implemented yet) |
 | `sts.iam-serves-a-session-token-minted-with-a-virtual-mfa-code-and-refuses-the-plain-one` | `f50b34c` | not ported | IAM MFA devices (not implemented yet) |
-| `sts.in-flight-session-denied-after-a-revoke-older-sessions-policy-is-attached-to-the-role` | `4df2823` | known gap: IamEnforcement | `Sts/InFlightSessionDeniedAfterARevokeOlderSessionsPolicyIsAttachedToTheRole.cs` |
+| `sts.in-flight-session-denied-after-a-revoke-older-sessions-policy-is-attached-to-the-role` | `4df2823` | ported | `Sts/InFlightSessionDeniedAfterARevokeOlderSessionsPolicyIsAttachedToTheRole.cs` |
 | `sts.issue-workload-identity-context-from-a-customer-role-session-rejected` | `8105249` | not ported | IAM workload identity (not implemented yet) |
-| `sts.managed-policy-arn-and-inline-session-policy-intersect-to-the-narrower-of-the-two` | `4df2823` | known gap: IamEnforcement | `Sts/ManagedPolicyArnAndInlineSessionPolicyIntersectToTheNarrowerOfTheTwo.cs` |
+| `sts.managed-policy-arn-and-inline-session-policy-intersect-to-the-narrower-of-the-two` | `4df2823` | ported | `Sts/ManagedPolicyArnAndInlineSessionPolicyIntersectToTheNarrowerOfTheTwo.cs` |
 | `sts.mfa-assumed-role-session-still-served-after-its-device-is-deleted` | `8105249` | not ported | IAM MFA devices (not implemented yet) |
 | `sts.mfa-conditioned-role-assumable-only-with-a-real-virtual-mfa-device-token` | `4df2823` | not ported | IAM MFA devices (not implemented yet) |
 | `sts.mfa-gated-deactivate-mfa-device-rejected-without-an-mfa-session` | `f50b34c` | not ported | IAM MFA devices (not implemented yet) |
-| `sts.permissions-boundary-denies-an-action-the-roles-own-identity-policy-allows` | `4df2823` | known gap: IamEnforcement | `Sts/PermissionsBoundaryDeniesAnActionTheRolesOwnIdentityPolicyAllows.cs` |
+| `sts.permissions-boundary-denies-an-action-the-roles-own-identity-policy-allows` | `4df2823` | ported | `Sts/PermissionsBoundaryDeniesAnActionTheRolesOwnIdentityPolicyAllows.cs` |
 | `sts.presigned-get-caller-identity-url-is-authenticated-by-query-string-sigv4` | `4df2823` | ported | `Sts/PresignedGetCallerIdentityUrlIsAuthenticatedByQueryStringSigv4.cs` |
-| `sts.principal-arn-condition-resolves-to-the-role-arn-not-the-session-arn` | `4df2823` | known gap: IamEnforcement | `Sts/PrincipalArnConditionResolvesToTheRoleArnNotTheSessionArn.cs` |
-| `sts.principal-type-condition-distinguishes-an-assumed-role-from-a-federated-user` | `4df2823` | known gap: IamEnforcement | `Sts/PrincipalTypeConditionDistinguishesAnAssumedRoleFromAFederatedUser.cs` |
+| `sts.principal-arn-condition-resolves-to-the-role-arn-not-the-session-arn` | `4df2823` | ported | `Sts/PrincipalArnConditionResolvesToTheRoleArnNotTheSessionArn.cs` |
+| `sts.principal-type-condition-distinguishes-an-assumed-role-from-a-federated-user` | `4df2823` | ported | `Sts/PrincipalTypeConditionDistinguishesAnAssumedRoleFromAFederatedUser.cs` |
 | `sts.refreshed-role-session-gets-a-new-access-key-and-the-earlier-one-keeps-working` | `8105249` | ported | `Sts/RefreshedRoleSessionGetsANewAccessKeyAndTheEarlierOneKeepsWorking.cs` |
-| `sts.role-chain-with-a-conflicting-source-identity-denied-and-the-matching-one-permitted` | `4df2823` | known gap: IamEnforcement | `Sts/RoleChainWithAConflictingSourceIdentityDeniedAndTheMatchingOnePermitted.cs` |
+| `sts.role-chain-with-a-conflicting-source-identity-denied-and-the-matching-one-permitted` | `4df2823` | ported | `Sts/RoleChainWithAConflictingSourceIdentityDeniedAndTheMatchingOnePermitted.cs` |
 | `sts.role-tag-key-named-transitive-never-reaches-a-chained-session-denied` | `8105249` | ported | `Sts/RoleTagKeyNamedTransitiveNeverReachesAChainedSessionDenied.cs` |
 | `sts.saml-exchange-with-own-signed-assertion-vends-working-role-credentials` | `f50b34c` | not ported | IAM SAML providers and AssumeRoleWithSAML (not implemented yet) |
 | `sts.scoped-credentials-cannot-outlive-the-calling-session` | `f50b34c` | ported | `Sts/ScopedCredentialsCannotOutliveTheCallingSession.cs` |
@@ -6335,19 +6342,146 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sts.server-side-assumed-role-arn-includes-original-session-name-through-chain` | `4df2823` | ported | `Sts/ServerSideAssumedRoleArnIncludesOriginalSessionNameThroughChain.cs` |
 | `sts.server-side-source-identity-missing-permission-rejected` | `4df2823` | ported | `Sts/ServerSideSourceIdentityMissingPermissionRejected.cs` |
 | `sts.server-side-source-identity-persists-through-role-chain` | `4df2823` | ported | `Sts/ServerSideSourceIdentityPersistsThroughRoleChain.cs` |
-| `sts.session-policy-region-condition-rejected-in-one-region-and-permitted-in-another` | `4df2823` | known gap: IamEnforcement | `Sts/SessionPolicyRegionConditionRejectedInOneRegionAndPermittedInAnother.cs` |
+| `sts.session-policy-region-condition-rejected-in-one-region-and-permitted-in-another` | `4df2823` | ported | `Sts/SessionPolicyRegionConditionRejectedInOneRegionAndPermittedInAnother.cs` |
 | `sts.session-tag-overrides-a-role-tag-of-the-same-key-in-any-case` | `f50b34c` | ported | `Sts/SessionTagOverridesARoleTagOfTheSameKeyInAnyCase.cs` |
 | `sts.session-token-credentials-expiration-anchored-to-requested-duration` | `4df2823` | ported | `Sts/SessionTokenCredentialsExpirationAnchoredToRequestedDuration.cs` |
 | `sts.session-token-credentials-reach-scoped-and-delegated-token-operations` | `8105249` | not ported | IAM delegation requests (not implemented yet) |
-| `sts.session-token-without-mfa-is-refused-by-a-deny-put-on-its-user-after-issuance` | `f50b34c` | known gap: IamEnforcement | `Sts/SessionTokenWithoutMfaIsRefusedByADenyPutOnItsUserAfterIssuance.cs` |
+| `sts.session-token-without-mfa-is-refused-by-a-deny-put-on-its-user-after-issuance` | `f50b34c` | ported | `Sts/SessionTokenWithoutMfaIsRefusedByADenyPutOnItsUserAfterIssuance.cs` |
 | `sts.tightening-the-trust-policy-does-not-invalidate-an-already-vended-session` | `4df2823` | ported | `Sts/TighteningTheTrustPolicyDoesNotInvalidateAnAlreadyVendedSession.cs` |
 | `sts.token-issue-time-deny-reaches-recursively-scoped-credentials-minted-after-its-cutoff` | `f50b34c` | ported | `Sts/TokenIssueTimeDenyReachesRecursivelyScopedCredentialsMintedAfterItsCutoff.cs` |
-| `sts.token-issue-time-is-present-only-for-the-temporary-half-of-one-identity` | `4df2823` | known gap: IamEnforcement | `Sts/TokenIssueTimeIsPresentOnlyForTheTemporaryHalfOfOneIdentity.cs` |
+| `sts.token-issue-time-is-present-only-for-the-temporary-half-of-one-identity` | `4df2823` | ported | `Sts/TokenIssueTimeIsPresentOnlyForTheTemporaryHalfOfOneIdentity.cs` |
 | `sts.trust-bundle-publishes-one-thumbprinted-key-per-jwt-signer-of-a-new-provider` | `8105249` | not ported | IAM workload identity (not implemented yet) |
 | `sts.trust-bundles-of-a-deleted-workload-identity-provider-rejected` | `8105249` | not ported | IAM workload identity (not implemented yet) |
 | `sts.trust-policy-transitive-tag-keys-condition-unlisted-key-denied` | `f50b34c` | ported | `Sts/TrustPolicyTransitiveTagKeysConditionUnlistedKeyDenied.cs` |
-| `sts.two-differently-scoped-sessions-used-concurrently-keep-their-own-authorization-outcomes` | `4df2823` | known gap: IamEnforcement | `Sts/TwoDifferentlyScopedSessionsUsedConcurrentlyKeepTheirOwnAuthorizationOutcomes.cs` |
-| `sts.userid-condition-matches-the-role-id-and-session-name-composite` | `4df2823` | known gap: IamEnforcement | `Sts/UseridConditionMatchesTheRoleIdAndSessionNameComposite.cs` |
+| `sts.two-differently-scoped-sessions-used-concurrently-keep-their-own-authorization-outcomes` | `4df2823` | ported | `Sts/TwoDifferentlyScopedSessionsUsedConcurrentlyKeepTheirOwnAuthorizationOutcomes.cs` |
+| `sts.userid-condition-matches-the-role-id-and-session-name-composite` | `4df2823` | ported | `Sts/UseridConditionMatchesTheRoleIdAndSessionNameComposite.cs` |
 | `sts.userid-deny-naming-an-iam-user-refuses-its-session-token-credentials-denied` | `8105249` | ported | `Sts/UseridDenyNamingAnIamUserRefusesItsSessionTokenCredentialsDenied.cs` |
 | `sts.web-identity-exchange-needs-no-signature-while-assume-role-does` | `f50b34c` | not ported | Cognito user or identity pools |
 | `sts.web-identity-session-rejected-for-get-session-token-and-get-federation-token` | `f50b34c` | not ported | Cognito user or identity pools |
+
+## behavioral/iam__sts
+
+| Check | Last changed | Status | Port or reason |
+|---|---|---|---|
+| `iam__sts.account-principal-trust-without-an-identity-grant-assume-role-denied` | `8105249` | ported | `IamSts/AccountPrincipalTrustWithoutAnIdentityGrantAssumeRoleDenied.cs` |
+| `iam__sts.assume-role-minimum-session-token-size-pads-the-issued-token` | `5861b92` | ported | `IamSts/AssumeRoleMinimumSessionTokenSizePadsTheIssuedToken.cs` |
+| `iam__sts.get-session-token-minimum-session-token-size-boundary-enforced` | `5861b92` | ported | `IamSts/GetSessionTokenMinimumSessionTokenSizeBoundaryEnforced.cs` |
+| `iam__sts.recursive-scoped-credentials-keep-the-parent-session-token-issue-time` | `f50b34c` | ported | `IamSts/RecursiveScopedCredentialsKeepTheParentSessionTokenIssueTime.cs` |
+| `iam__sts.role-session-assume-role-on-a-service-linked-role-rejected` | `f50b34c` | not ported | IAM service-linked roles (not implemented yet) |
+| `iam__sts.role-session-assumed-with-scoped-credentials-drops-their-scope-down-layer` | `f50b34c` | ported | `IamSts/RoleSessionAssumedWithScopedCredentialsDropsTheirScopeDownLayer.cs` |
+| `iam__sts.service-linked-role-from-a-session-without-an-allow-denied` | `8105249` | not ported | IAM service-linked roles (not implemented yet) |
+| `iam__sts.trust-naming-a-deleted-user-does-not-admit-its-recreated-namesake-denied` | `8105249` | ported | `IamSts/TrustNamingADeletedUserDoesNotAdmitItsRecreatedNamesakeDenied.cs` |
+| `iam__sts.trust-policy-naming-a-user-admits-that-user-without-an-identity-grant` | `8105249` | ported | `IamSts/TrustPolicyNamingAUserAdmitsThatUserWithoutAnIdentityGrant.cs` |
+
+## behavioral/iam__s3
+
+| Check | Last changed | Status | Port or reason |
+|---|---|---|---|
+| `iam__s3.bap-e2e-check-s-bucket-access-profiles-lifecycle` | `5861b92` | not ported | CloudFormation stacks |
+| `iam__s3.block-public-policy-refuses-a-wildcard-source-vpc-bucket-grant-but-admits-it-as-an-identity-policy` | `5861b92` | ported | `IamS3/BlockPublicPolicyRefusesAWildcardSourceVpcBucketGrantButAdmitsItAsAnIdentityPolicy.cs` |
+| `iam__s3.bucket-policy-group-principal-rejected-while-group-policy-grants-member` | `5861b92` | ported | `IamS3/BucketPolicyGroupPrincipalRejectedWhileGroupPolicyGrantsMember.cs` |
+| `iam__s3.bucket-policy-max-keys-condition-admits-a-capped-listing-and-refuses-a-larger-one` | `5861b92` | ported | `IamS3/BucketPolicyMaxKeysConditionAdmitsACappedListingAndRefusesALargerOne.cs` |
+| `iam__s3.bucket-policy-named-user-allow-and-tls-deny-round-trip` | `5861b92` | ported | `IamS3/BucketPolicyNamedUserAllowAndTlsDenyRoundTrip.cs` |
+| `iam__s3.bucket-policy-principal-list-with-one-nonexistent-user-rejected-whole` | `5861b92` | ported | `IamS3/BucketPolicyPrincipalListWithOneNonexistentUserRejectedWhole.cs` |
+| `iam__s3.cli-s3api-and-iam-queries-match-sdk-access-inventory` | `5861b92` | not ported | AWS CLI, which this check runs as a process |
+| `iam__s3.deleted-user-principal-rewrites-to-unique-id-in-bucket-policy` | `5861b92` | ported | `IamS3/DeletedUserPrincipalRewritesToUniqueIdInBucketPolicy.cs` |
+| `iam__s3.dev-profile-get-object-reports-the-owners-sse-s3-and-version-metadata` | `5861b92` | ported | `IamS3/DevProfileGetObjectReportsTheOwnersSseS3AndVersionMetadata.cs` |
+| `iam__s3.get-object-version-id-denied-without-s3-get-object-version` | `5861b92` | ported | `IamS3/GetObjectVersionIdDeniedWithoutS3GetObjectVersion.cs` |
+| `iam__s3.identity-explicit-deny-overrides-bucket-policy-grant-denied` | `5861b92` | ported | `IamS3/IdentityExplicitDenyOverridesBucketPolicyGrantDenied.cs` |
+| `iam__s3.list-object-versions-denied-with-only-list-bucket-grant` | `5861b92` | ported | `IamS3/ListObjectVersionsDeniedWithOnlyListBucketGrant.cs` |
+| `iam__s3.missing-key-no-such-key-with-list-bucket-access-denied-without` | `5861b92` | ported | `IamS3/MissingKeyNoSuchKeyWithListBucketAccessDeniedWithout.cs` |
+| `iam__s3.policy-named-user-put-object-denied-outside-granted-actions` | `5861b92` | ported | `IamS3/PolicyNamedUserPutObjectDeniedOutsideGrantedActions.cs` |
+| `iam__s3.policy-named-user-reads-and-lists-with-no-identity-policy` | `5861b92` | ported | `IamS3/PolicyNamedUserReadsAndListsWithNoIdentityPolicy.cs` |
+| `iam__s3.presigned-get-signed-with-deleted-iam-user-key-rejected` | `4df2823` | ported | `IamS3/PresignedGetSignedWithDeletedIamUserKeyRejected.cs` |
+| `iam__s3.resource-policy-alone-authorizes-a-principal-with-no-identity-policy` | `4df2823` | ported | `IamS3/ResourcePolicyAloneAuthorizesAPrincipalWithNoIdentityPolicy.cs` |
+| `iam__s3.sep-policy-composition-s3-identity-or-bucket-policy-each-suffice-denied-with-neither` | `4df2823` | not ported | IAM policy simulator (not implemented yet) |
+| `iam__s3.simulate-principal-policy-resource-policy-secure-transport-deny-overrides-the-named-grant` | `5861b92` | not ported | IAM policy simulator (not implemented yet) |
+| `iam__s3.unnamed-user-get-object-denied-while-policy-named-user-reads` | `5861b92` | ported | `IamS3/UnnamedUserGetObjectDeniedWhilePolicyNamedUserReads.cs` |
+| `iam__s3.versioned-delete-without-s3-delete-object-version-refused-while-a-plain-delete-stacks-a-marker` | `5861b92` | ported | `IamS3/VersionedDeleteWithoutS3DeleteObjectVersionRefusedWhileAPlainDeleteStacksAMarker.cs` |
+
+## behavioral/iam__s3__sts
+
+| Check | Last changed | Status | Port or reason |
+|---|---|---|---|
+| `iam__s3__sts.assumed-role-permissions-policy-requestedregion-condition-gates-put-object-by-region` | `4df2823` | ported | `IamS3Sts/AssumedRolePermissionsPolicyRequestedregionConditionGatesPutObjectByRegion.cs` |
+| `iam__s3__sts.deny-unless-mfa-present-blocks-plain-session-but-allows-mfa-session` | `4df2823` | not ported | IAM MFA devices (not implemented yet) |
+| `iam__s3__sts.role-session-get-object-denied-until-attached-policy-applies-and-again-after-detach` | `8105249` | ported | `IamS3Sts/RoleSessionGetObjectDeniedUntilAttachedPolicyAppliesAndAgainAfterDetach.cs` |
+| `iam__s3__sts.s3-put-bucket-encryption-requires-putencryptionconfiguration-action` | `4df2823` | ported | `IamS3Sts/S3PutBucketEncryptionRequiresPutencryptionconfigurationAction.cs` |
+| `iam__s3__sts.s3-sts-session-credentials-object-roundtrip` | `4df2823` | ported | `IamS3Sts/S3StsSessionCredentialsObjectRoundtrip.cs` |
+| `iam__s3__sts.xsvc-iam-2-s3-role-arn-principal-authorizes-every-session` | `4df2823` | ported | `IamS3Sts/XsvcIam2S3RoleArnPrincipalAuthorizesEverySession.cs` |
+| `iam__s3__sts.xsvc-iam-2-s3-same-name-user-arn-principal-does-not-admit-role-session-denied` | `4df2823` | ported | `IamS3Sts/XsvcIam2S3SameNameUserArnPrincipalDoesNotAdmitRoleSessionDenied.cs` |
+| `iam__s3__sts.xsvc-iam-2-s3-session-arn-principal-admits-only-that-session-denied` | `4df2823` | ported | `IamS3Sts/XsvcIam2S3SessionArnPrincipalAdmitsOnlyThatSessionDenied.cs` |
+
+## behavioral/iam__sqs__sts
+
+| Check | Last changed | Status | Port or reason |
+|---|---|---|---|
+| `iam__sqs__sts.create-queue-tag-keys-condition-rejects-an-unlisted-key` | `5861b92` | ported | `IamSqsSts/CreateQueueTagKeysConditionRejectsAnUnlistedKey.cs` |
+| `iam__sqs__sts.get-queue-url-by-name-denied-to-a-send-only-role-while-a-granted-twin-resolves` | `763441b` | ported | `IamSqsSts/GetQueueUrlByNameDeniedToASendOnlyRoleWhileAGrantedTwinResolves.cs` |
+| `iam__sqs__sts.list-queues-granted-only-by-queue-policy-denied` | `5861b92` | ported | `IamSqsSts/ListQueuesGrantedOnlyByQueuePolicyDenied.cs` |
+| `iam__sqs__sts.list-queues-identity-grant-scoped-to-a-queue-arn-denied` | `5861b92` | ported | `IamSqsSts/ListQueuesIdentityGrantScopedToAQueueArnDenied.cs` |
+| `iam__sqs__sts.overly-permissive-get-queue-attributes-without-permission-denied` | `4df2823` | ported | `IamSqsSts/OverlyPermissiveGetQueueAttributesWithoutPermissionDenied.cs` |
+| `iam__sqs__sts.queue-policy-naming-one-role-session-admits-it-and-a-sibling-session-rejected` | `8105249` | ported | `IamSqsSts/QueuePolicyNamingOneRoleSessionAdmitsItAndASiblingSessionRejected.cs` |
+| `iam__sqs__sts.queue-policy-source-identity-condition-admits-chained-session-and-session-without-one-rejected` | `8105249` | ported | `IamSqsSts/QueuePolicySourceIdentityConditionAdmitsChainedSessionAndSessionWithoutOneRejected.cs` |
+| `iam__sqs__sts.start-message-move-task-requires-composite-source-and-destination-permissions` | `4df2823` | ported | `IamSqsSts/StartMessageMoveTaskRequiresCompositeSourceAndDestinationPermissions.cs` |
+
+## behavioral/iam__sns
+
+| Check | Last changed | Status | Port or reason |
+|---|---|---|---|
+| `iam__sns.xsvc-iam-2-sns-identity-policy-only-authorizes-publish` | `4df2823` | ported | `IamSns/XsvcIam2SnsIdentityPolicyOnlyAuthorizesPublish.cs` |
+| `iam__sns.xsvc-iam-2-sns-publish-denied-with-neither-grant` | `4df2823` | ported | `IamSns/XsvcIam2SnsPublishDeniedWithNeitherGrant.cs` |
+| `iam__sns.xsvc-iam-2-sns-topic-policy-deny-beats-identity-allow-denied` | `4df2823` | ported | `IamSns/XsvcIam2SnsTopicPolicyDenyBeatsIdentityAllowDenied.cs` |
+| `iam__sns.xsvc-iam-2-sns-topic-policy-only-authorizes-publish` | `4df2823` | ported | `IamSns/XsvcIam2SnsTopicPolicyOnlyAuthorizesPublish.cs` |
+
+## behavioral/iam__sqs
+
+| Check | Last changed | Status | Port or reason |
+|---|---|---|---|
+| `iam__sqs.sep-policy-composition-sqs-identity-or-queue-policy-each-suffice-denied-with-neither` | `4df2823` | not ported | IAM policy simulator (not implemented yet) |
+
+## behavioral/dynamodb__iam__sts
+
+| Check | Last changed | Status | Port or reason |
+|---|---|---|---|
+| `dynamodb__iam__sts.batch-get-spanning-an-ungranted-table-denied-whole` | `5861b92` | ported | `DynamoDbIamSts/BatchGetSpanningAnUngrantedTableDeniedWhole.cs` |
+| `dynamodb__iam__sts.create-table-request-tag-condition-untagged-create-denied` | `f50b34c` | ported | `DynamoDbIamSts/CreateTableRequestTagConditionUntaggedCreateDenied.cs` |
+| `dynamodb__iam__sts.create-table-request-tag-explicit-deny-rejected` | `f50b34c` | ported | `DynamoDbIamSts/CreateTableRequestTagExplicitDenyRejected.cs` |
+| `dynamodb__iam__sts.ddb-rbp-deleted-iam-user-principal-is-served-as-its-unique-id` | `5861b92` | ported | `DynamoDbIamSts/DdbRbpDeletedIamUserPrincipalIsServedAsItsUniqueId.cs` |
+| `dynamodb__iam__sts.ddb-rbp-replacing-the-resource-policy-drops-the-grant-it-omits-read-denied` | `5861b92` | ported | `DynamoDbIamSts/DdbRbpReplacingTheResourcePolicyDropsTheGrantItOmitsReadDenied.cs` |
+| `dynamodb__iam__sts.ddb-rbp-resource-policy-deny-overrides-identity-allow-read-denied` | `5861b92` | ported | `DynamoDbIamSts/DdbRbpResourcePolicyDenyOverridesIdentityAllowReadDenied.cs` |
+| `dynamodb__iam__sts.ddb-rbp-resource-policy-only-grant-is-action-scoped-write-denied` | `5861b92` | ported | `DynamoDbIamSts/DdbRbpResourcePolicyOnlyGrantIsActionScopedWriteDenied.cs` |
+| `dynamodb__iam__sts.execute-statement-partiql-select-index-qualified-scoped-to-index-arn-denied` | `4df2823` | ported | `DynamoDbIamSts/ExecuteStatementPartiqlSelectIndexQualifiedScopedToIndexArnDenied.cs` |
+| `dynamodb__iam__sts.execute-statement-partiql-verb-actions-scoped-to-table-arn-denied` | `4df2823` | ported | `DynamoDbIamSts/ExecuteStatementPartiqlVerbActionsScopedToTableArnDenied.cs` |
+| `dynamodb__iam__sts.execute-statement-select-full-table-scan-denied-keyed-select-allowed` | `4df2823` | ported | `DynamoDbIamSts/ExecuteStatementSelectFullTableScanDeniedKeyedSelectAllowed.cs` |
+| `dynamodb__iam__sts.malformed-access-key-rejected-consistently` | `4df2823` | not ported | IAM account aliases and settings (not implemented yet) |
+| `dynamodb__iam__sts.put-item-return-consumed-capacity-condition-deny-rejected` | `f50b34c` | ported | `DynamoDbIamSts/PutItemReturnConsumedCapacityConditionDenyRejected.cs` |
+| `dynamodb__iam__sts.resource-tag-condition-admits-only-the-matching-table-put-denied` | `f50b34c` | ported | `DynamoDbIamSts/ResourceTagConditionAdmitsOnlyTheMatchingTablePutDenied.cs` |
+| `dynamodb__iam__sts.search-vectors-table-read-role-denied-index-arn-grant-allowed` | `4df2823` | ported | `DynamoDbIamSts/SearchVectorsTableReadRoleDeniedIndexArnGrantAllowed.cs` |
+| `dynamodb__iam__sts.table-arn-read-grant-does-not-reach-its-gsi-denied` | `5861b92` | ported | `DynamoDbIamSts/TableArnReadGrantDoesNotReachItsGsiDenied.cs` |
+| `dynamodb__iam__sts.table-scoped-read-only-role-write-denied` | `5861b92` | ported | `DynamoDbIamSts/TableScopedReadOnlyRoleWriteDenied.cs` |
+| `dynamodb__iam__sts.xsvc-dynamodb-2-attributes-select-specific-full-item-read-denied` | `4df2823` | ported | `DynamoDbIamSts/XsvcDynamodb2AttributesSelectSpecificFullItemReadDenied.cs` |
+| `dynamodb__iam__sts.xsvc-dynamodb-2-explicit-deny-beats-identity-and-resource-policy-allow` | `4df2823` | ported | `DynamoDbIamSts/XsvcDynamodb2ExplicitDenyBeatsIdentityAndResourcePolicyAllow.cs` |
+| `dynamodb__iam__sts.xsvc-dynamodb-2-leading-keys-principal-tag-variable-cross-tenant-denied` | `4df2823` | ported | `DynamoDbIamSts/XsvcDynamodb2LeadingKeysPrincipalTagVariableCrossTenantDenied.cs` |
+| `dynamodb__iam__sts.xsvc-dynamodb-2-leading-keys-scan-unguarded-leaks-guarded-denied` | `4df2823` | ported | `DynamoDbIamSts/XsvcDynamodb2LeadingKeysScanUnguardedLeaksGuardedDenied.cs` |
+| `dynamodb__iam__sts.xsvc-dynamodb-2-leading-keys-session-policy-other-partition-denied` | `4df2823` | ported | `DynamoDbIamSts/XsvcDynamodb2LeadingKeysSessionPolicyOtherPartitionDenied.cs` |
+| `dynamodb__iam__sts.xsvc-dynamodb-partiql-insert-scoped-to-execute-transaction-denied` | `4df2823` | ported | `DynamoDbIamSts/XsvcDynamodbPartiqlInsertScopedToExecuteTransactionDenied.cs` |
+
+## behavioral/dynamodb__dynamodbstreams__iam__sts
+
+| Check | Last changed | Status | Port or reason |
+|---|---|---|---|
+| `dynamodb__dynamodbstreams__iam__sts.stream-resource-policy-alone-lets-a-role-read-change-records` | `f50b34c` | ported | `DynamoDbDynamoDbStreamsIamSts/StreamResourcePolicyAloneLetsARoleReadChangeRecords.cs` |
+| `dynamodb__dynamodbstreams__iam__sts.stream-resource-policy-without-get-records-read-denied` | `f50b34c` | ported | `DynamoDbDynamoDbStreamsIamSts/StreamResourcePolicyWithoutGetRecordsReadDenied.cs` |
+
+## behavioral/events__iam__sqs__sts
+
+| Check | Last changed | Status | Port or reason |
+|---|---|---|---|
+| `events__iam__sqs__sts.put-events-to-the-default-bus-denied-until-the-identity-policy-names-it` | `f50b34c` | ported | `EventsIamSqsSts/PutEventsToTheDefaultBusDeniedUntilTheIdentityPolicyNamesIt.cs` |
+
+## behavioral/events__sts
+
+| Check | Last changed | Status | Port or reason |
+|---|---|---|---|
+| `events__sts.session-policy-without-disable-rule-is-denied-and-describe-rule-keeps-state` | `f50b34c` | ported | `EventsSts/SessionPolicyWithoutDisableRuleIsDeniedAndDescribeRuleKeepsState.cs` |

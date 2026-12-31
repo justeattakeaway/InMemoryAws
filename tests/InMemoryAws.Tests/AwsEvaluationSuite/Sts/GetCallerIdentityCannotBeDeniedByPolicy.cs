@@ -22,7 +22,6 @@ public sealed class GetCallerIdentityCannotBeDeniedByPolicy
     /// </summary>
     [Test]
     [DisplayName("sts.get-caller-identity-cannot-be-denied-by-policy")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: the check's control, a Deny on s3:ListAllMyBuckets, never refuses ListBuckets")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {

@@ -34,7 +34,6 @@ public sealed class FederationTokenSessionPolicyScopeAndExpirationAtRequestedDur
     /// </summary>
     [Test]
     [DisplayName("sts.federation-token-session-policy-scope-and-expiration-at-requested-duration")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a federated session creates a bucket its session policy does not allow")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {

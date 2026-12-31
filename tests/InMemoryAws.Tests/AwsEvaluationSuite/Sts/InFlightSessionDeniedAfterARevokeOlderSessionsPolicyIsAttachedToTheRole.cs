@@ -29,7 +29,6 @@ public sealed class InFlightSessionDeniedAfterARevokeOlderSessionsPolicyIsAttach
     /// </summary>
     [Test]
     [DisplayName("sts.in-flight-session-denied-after-a-revoke-older-sessions-policy-is-attached-to-the-role")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a condition on aws:TokenIssueTime never refuses a session")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {
@@ -49,7 +48,7 @@ public sealed class InFlightSessionDeniedAfterARevokeOlderSessionsPolicyIsAttach
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
 
             return Succeeded;
@@ -98,7 +97,7 @@ public sealed class InFlightSessionDeniedAfterARevokeOlderSessionsPolicyIsAttach
                 catch (AmazonServiceException exc)
                 {
                     var err = exc;
-                    return (err.ErrorCode, err.Message);
+                    return (BotoCode(err), err.Message);
                 }
 
                 return (Succeeded, "");
@@ -244,7 +243,7 @@ public sealed class InFlightSessionDeniedAfterARevokeOlderSessionsPolicyIsAttach
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
         }
 

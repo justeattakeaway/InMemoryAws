@@ -55,8 +55,8 @@ public sealed class BucketMetadataAnnotationTableUpdate
             // Real AWS rejects the update with InvalidRequest ("When AnnotationTableConfiguration
             // is set to ENABLED, Role must be specified. Specify a valid Role ARN, and then try
             // again.") unless a Role S3 can assume (to manage the underlying annotation table) is
-            // supplied. The check creates an IAM role only to pass its ARN here; the cloud models
-            // no IAM, so its ARN stands in.
+            // supplied. The check creates an IAM role only to pass its ARN here; the cloud checks
+            // no role it doesn't have, so its ARN stands in.
             roleArn = ctx.RoleArn($"sim2real-metaann-{bucket[^24..]}");
         }
 

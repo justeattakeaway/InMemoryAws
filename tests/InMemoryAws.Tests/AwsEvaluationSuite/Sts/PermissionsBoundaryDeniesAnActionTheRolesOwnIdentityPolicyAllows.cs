@@ -27,7 +27,6 @@ public sealed class PermissionsBoundaryDeniesAnActionTheRolesOwnIdentityPolicyAl
     /// </summary>
     [Test]
     [DisplayName("sts.permissions-boundary-denies-an-action-the-roles-own-identity-policy-allows")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a role's permissions boundary never refuses PutObject")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {
@@ -46,7 +45,7 @@ public sealed class PermissionsBoundaryDeniesAnActionTheRolesOwnIdentityPolicyAl
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
 
             return Succeeded;
@@ -108,7 +107,7 @@ public sealed class PermissionsBoundaryDeniesAnActionTheRolesOwnIdentityPolicyAl
                 catch (AmazonServiceException exc)
                 {
                     var err = exc;
-                    return (err.ErrorCode, err.Message);
+                    return (BotoCode(err), err.Message);
                 }
 
                 return (Succeeded, "");
@@ -252,7 +251,7 @@ public sealed class PermissionsBoundaryDeniesAnActionTheRolesOwnIdentityPolicyAl
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
         }
 

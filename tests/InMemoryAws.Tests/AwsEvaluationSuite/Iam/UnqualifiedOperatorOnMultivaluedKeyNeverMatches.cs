@@ -86,11 +86,11 @@ public sealed class UnqualifiedOperatorOnMultivaluedKeyNeverMatches
     /// </summary>
     [Test]
     [DisplayName("iam.unqualified-operator-on-multivalued-key-never-matches")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "SQS does not apply the caller's IAM policies: a session reads and tags a queue its role's policy does not cover")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {
-        await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);
+        // The waits the check makes between its calls alone take more than the runner's 60 seconds.
+        await using var ctx = new FidelityContext(FidelityContext.RealTimeBudgetMilliseconds, cancellationToken);
         var account = (await ctx.Sts.GetCallerIdentityAsync(new GetCallerIdentityRequest())).Account;
         var region = ctx.Region;
         var sqs = ctx.Sqs;

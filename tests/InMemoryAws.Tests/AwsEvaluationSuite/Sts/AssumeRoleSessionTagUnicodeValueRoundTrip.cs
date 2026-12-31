@@ -25,7 +25,6 @@ public sealed class AssumeRoleSessionTagUnicodeValueRoundTrip
     /// </summary>
     [Test]
     [DisplayName("sts.assume-role-session-tag-unicode-value-round-trip")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a condition on a session tag never refuses ListBuckets")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {

@@ -28,7 +28,6 @@ public sealed class SessionPolicyRegionConditionRejectedInOneRegionAndPermittedI
     /// </summary>
     [Test]
     [DisplayName("sts.session-policy-region-condition-rejected-in-one-region-and-permitted-in-another")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a condition on aws:RequestedRegion never refuses PutObject")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {
@@ -47,7 +46,7 @@ public sealed class SessionPolicyRegionConditionRejectedInOneRegionAndPermittedI
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
 
             return Succeeded;
@@ -224,7 +223,7 @@ public sealed class SessionPolicyRegionConditionRejectedInOneRegionAndPermittedI
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
         }
 

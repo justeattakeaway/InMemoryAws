@@ -27,7 +27,7 @@ public sealed class ReplicationMetricsEventThresholdOfSixteenMinutesRejected
         var src = await VersionedBucket(ctx, "sim2real-evt16-src-");
         var dst = await VersionedBucket(ctx, "sim2real-evt16-dst-");
 
-        // The check creates an IAM role S3 can assume only to name it here; the cloud models no IAM.
+        // The check creates an IAM role S3 can assume only to name it here; the cloud checks no role it doesn't have.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-evt16-role-"));
 
         Task Put(int thresholdMinutes) => S3Fidelity.PutReplication(s3, src, roleArn, new ReplicationRule

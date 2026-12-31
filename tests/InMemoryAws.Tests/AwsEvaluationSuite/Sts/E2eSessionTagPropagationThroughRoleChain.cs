@@ -27,7 +27,6 @@ public sealed class E2eSessionTagPropagationThroughRoleChain
     /// </summary>
     [Test]
     [DisplayName("sts.e2e-session-tag-propagation-through-role-chain")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a condition on a session tag never refuses ListObjectsV2")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {

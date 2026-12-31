@@ -27,7 +27,6 @@ public sealed class TwoDifferentlyScopedSessionsUsedConcurrentlyKeepTheirOwnAuth
     /// </summary>
     [Test]
     [DisplayName("sts.two-differently-scoped-sessions-used-concurrently-keep-their-own-authorization-outcomes")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a session reads objects its session policy does not allow")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {
@@ -47,7 +46,7 @@ public sealed class TwoDifferentlyScopedSessionsUsedConcurrentlyKeepTheirOwnAuth
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
 
             return Succeeded;
@@ -228,7 +227,7 @@ public sealed class TwoDifferentlyScopedSessionsUsedConcurrentlyKeepTheirOwnAuth
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
         }
 

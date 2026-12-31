@@ -65,11 +65,11 @@ public sealed class BucketPolicyGrantToRoleSessionOrAccountUnderABoundaryOrSessi
     /// </summary>
     [Test]
     [DisplayName("iam.bucket-policy-grant-to-role-session-or-account-under-a-boundary-or-session-policy")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: nor does a bucket policy see the role or session calling")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {
-        await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);
+        // The waits the check makes between its calls alone take more than the runner's 60 seconds.
+        await using var ctx = new FidelityContext(FidelityContext.RealTimeBudgetMilliseconds, cancellationToken);
         var account = ctx.Account;
         var iam = ctx.Iam;
         var s3 = ctx.S3;

@@ -20,7 +20,6 @@ public sealed class E2eFederationTokenPolicyScopesDownThenExpires
     /// </summary>
     [Test]
     [DisplayName("sts.e2e-federation-token-policy-scopes-down-then-expires")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a federated session creates a bucket its session policy does not allow")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {

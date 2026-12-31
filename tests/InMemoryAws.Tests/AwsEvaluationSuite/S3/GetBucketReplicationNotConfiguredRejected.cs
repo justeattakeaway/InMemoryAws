@@ -36,7 +36,7 @@ public sealed class GetBucketReplicationNotConfiguredRejected
         await EnableVersioning(s3, dst);
         var dstArn = $"arn:aws:s3:::{dst}";
 
-        // The check creates an IAM role S3 can assume only to name it here; the cloud models no IAM.
+        // The check creates an IAM role S3 can assume only to name it here; the cloud checks no role it doesn't have.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-repl-role-"));
         await S3Fidelity.PollUntil(
             () => S3Fidelity.Try(() => S3Fidelity.PutReplication(s3, src, roleArn, S3Fidelity.Rule("sim2real-rule", 1, "", dstArn))),

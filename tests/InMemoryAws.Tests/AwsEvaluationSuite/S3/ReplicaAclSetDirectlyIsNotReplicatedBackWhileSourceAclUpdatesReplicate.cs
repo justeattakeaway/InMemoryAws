@@ -52,7 +52,7 @@ public sealed class ReplicaAclSetDirectlyIsNotReplicatedBackWhileSourceAclUpdate
         });
 
         // _await_role(ctx, role_arn, source) assumes the role (STS) only to wait out IAM propagation before
-        // the first write; with no IAM there is nothing to wait for.
+        // the first write; with no such role there is nothing to wait for.
         var version = (await s3.PutObjectAsync(new PutObjectRequest { BucketName = source, Key = Key, InputStream = new MemoryStream(Body) })).VersionId;
         var status = await Until(
             ctx,

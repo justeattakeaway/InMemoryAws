@@ -30,7 +30,7 @@ public sealed class ReplicationRuleWithAnEmptyOwnerAccountRejectedAndItsPrefixNe
         var s3 = ctx.S3;
         // sts:GetCallerIdentity only gives the partition here.
         const string part = "aws";
-        // The check creates an IAM role S3 can assume only to name it here; the cloud models no IAM.
+        // The check creates an IAM role S3 can assume only to name it here; the cloud checks no role it doesn't have.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-s3-eoa-"));
         var src = await VersionedBucket(ctx, "sim2real-behav-eoa-src-");
         var dst = await VersionedBucket(ctx, "sim2real-behav-eoa-dst-");

@@ -29,7 +29,7 @@ public sealed class ReplicationObjectWrittenWhileRuleDisabledStaysUnreplicated
         var source = await VersionedBucket(ctx, s3, "sim2real-behav-srrs-");
         var dest = await VersionedBucket(ctx, s3, "sim2real-behav-srrd-");
 
-        // The check creates an IAM role (and its inline policy) only to name it here; the cloud models no IAM.
+        // The check creates an IAM role (and its inline policy) only to name it here; the cloud checks no role it doesn't have.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-srr-"));
 
         var until = Deadline(ctx, 0.15, 30.0);

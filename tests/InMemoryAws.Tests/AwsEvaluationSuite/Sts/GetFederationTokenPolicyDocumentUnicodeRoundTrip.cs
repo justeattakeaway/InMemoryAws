@@ -27,7 +27,6 @@ public sealed class GetFederationTokenPolicyDocumentUnicodeRoundTrip
     /// </summary>
     [Test]
     [DisplayName("sts.get-federation-token-policy-document-unicode-round-trip")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a federated session reads objects its session policy does not allow")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {

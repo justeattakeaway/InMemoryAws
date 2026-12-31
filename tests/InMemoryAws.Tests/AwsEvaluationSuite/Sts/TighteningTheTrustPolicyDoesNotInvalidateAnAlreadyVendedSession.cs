@@ -47,7 +47,7 @@ public sealed class TighteningTheTrustPolicyDoesNotInvalidateAnAlreadyVendedSess
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
 
             return Succeeded;
@@ -171,7 +171,7 @@ public sealed class TighteningTheTrustPolicyDoesNotInvalidateAnAlreadyVendedSess
             catch (AmazonServiceException exc)
             {
                 refusal["message"] = exc.Message;
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
         }
 

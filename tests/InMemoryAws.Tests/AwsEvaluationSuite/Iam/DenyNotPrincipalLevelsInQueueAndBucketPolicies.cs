@@ -63,11 +63,11 @@ public sealed class DenyNotPrincipalLevelsInQueueAndBucketPolicies
     /// </summary>
     [Test]
     [DisplayName("iam.deny-not-principal-levels-in-queue-and-bucket-policies")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "SQS and S3 do not apply the caller's IAM policies: nor does a queue or bucket policy's Deny see the role, session or user calling")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {
-        await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);
+        // The waits the check makes between its calls alone take more than the runner's 60 seconds.
+        await using var ctx = new FidelityContext(FidelityContext.RealTimeBudgetMilliseconds, cancellationToken);
         var account = ctx.Account;
         var iam = ctx.Iam;
         var sqs = ctx.Sqs;

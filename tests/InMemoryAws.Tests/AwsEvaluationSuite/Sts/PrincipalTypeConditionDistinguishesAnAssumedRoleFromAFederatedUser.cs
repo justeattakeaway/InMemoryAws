@@ -30,7 +30,6 @@ public sealed class PrincipalTypeConditionDistinguishesAnAssumedRoleFromAFederat
     /// </summary>
     [Test]
     [DisplayName("sts.principal-type-condition-distinguishes-an-assumed-role-from-a-federated-user")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a condition on aws:PrincipalType never refuses GetObject")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {
@@ -47,7 +46,7 @@ public sealed class PrincipalTypeConditionDistinguishesAnAssumedRoleFromAFederat
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
 
             return Succeeded;
@@ -196,7 +195,7 @@ public sealed class PrincipalTypeConditionDistinguishesAnAssumedRoleFromAFederat
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
         }
 

@@ -28,7 +28,6 @@ public sealed class PrincipalArnConditionResolvesToTheRoleArnNotTheSessionArn
     /// </summary>
     [Test]
     [DisplayName("sts.principal-arn-condition-resolves-to-the-role-arn-not-the-session-arn")]
-    [KnownFidelityGap(FidelityGap.IamEnforcement, "S3 does not apply the caller's IAM policies: a condition on aws:PrincipalArn never refuses GetObject")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {
@@ -47,7 +46,7 @@ public sealed class PrincipalArnConditionResolvesToTheRoleArnNotTheSessionArn
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
 
             return Succeeded;
@@ -103,7 +102,7 @@ public sealed class PrincipalArnConditionResolvesToTheRoleArnNotTheSessionArn
                 catch (AmazonServiceException exc)
                 {
                     var err = exc;
-                    return (err.ErrorCode, err.Message);
+                    return (BotoCode(err), err.Message);
                 }
 
                 return (Succeeded, "");
@@ -201,7 +200,7 @@ public sealed class PrincipalArnConditionResolvesToTheRoleArnNotTheSessionArn
             }
             catch (AmazonServiceException exc)
             {
-                return exc.ErrorCode;
+                return BotoCode(exc);
             }
         }
 
@@ -293,7 +292,7 @@ public sealed class PrincipalArnConditionResolvesToTheRoleArnNotTheSessionArn
                 }
                 catch (AmazonServiceException exc)
                 {
-                    return exc.ErrorCode;
+                    return BotoCode(exc);
                 }
             }
 
