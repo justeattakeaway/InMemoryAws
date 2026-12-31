@@ -16,7 +16,7 @@ internal sealed partial class InternalSqsClient
         var requestedAttributes = request.Attributes ?? [];
         SqsQueueValidation.ValidateAttributes(requestedAttributes, fifo, creating: true, current: new Dictionary<string, string>());
         SqsQueueValidation.ValidateRedriveAllowPolicyRegion(requestedAttributes, _region);
-        CheckPolicyPrincipals(requestedAttributes);
+        CheckPolicyPrincipals(requestedAttributes, QueueArn(request.QueueName!));
         if (request.Tags is { Count: > 0 })
         {
             SqsQueueValidation.ValidateTags(request.Tags);

@@ -17,16 +17,21 @@ internal sealed class InternalStsClient : StsClientBase
     private const int MaxSessionTags = 50;
     private const int MaxScopeDowns = 3;
 
+    private readonly InMemoryAwsCloud _cloud;
     private readonly IamStore _store;
     private readonly AwsCaller _caller;
     private readonly IamAuthorizer _authorizer;
 
     public InternalStsClient(InMemoryAwsCloud cloud, AwsCaller caller)
     {
+        _cloud = cloud;
         _store = cloud.Iam;
         _caller = caller;
         _authorizer = new IamAuthorizer(cloud, caller);
     }
+
+    /// <summary>Whether to ask what policies allow, to refuse the request or to record that it would be.</summary>
+    private bool Enforces => _cloud.IamEnforcement != IamEnforcement.Off;
 
     /// <summary>Answers any caller, whatever its policies say.</summary>
     public override GetCallerIdentityResponse GetCallerIdentity(GetCallerIdentityRequest request) =>
@@ -94,7 +99,8 @@ internal sealed class InternalStsClient : StsClientBase
         var arn = $"arn:aws:sts::{_caller.AccountId}:federated-user/{request.Name}";
         lock (_store.Gate)
         {
-            if (_authorizer.Refusal(Tagged(_authorizer.Request("sts:GetFederationToken", arn), tags, [])) is { } reason)
+            if (Enforces && _authorizer.Refusal(Tagged(_authorizer.Request("sts:GetFederationToken", arn), tags, [])) is { } reason
+                && _cloud.Refuses(_caller.Arn, "sts:GetFederationToken", arn, reason))
             {
                 throw IamErrors.AccessDeniedWithDetails(
                     Unauthorized("sts:GetFederationToken", arn) + (IamAuthorizer.IsExplicit(reason) ? " with an explicit deny" : string.Empty));
@@ -131,7 +137,8 @@ internal sealed class InternalStsClient : StsClientBase
         }
 
         var packed = PackedSize([request.Policy], arns, requested);
-        if (_caller.Session is { Kind: IamSessionKind.Federated })
+        if (_caller.Session is { Kind: IamSessionKind.Federated }
+            && Enforces && _cloud.Refuses(_caller.Arn, "sts:AssumeRole", request.RoleArn, "because roles may not be assumed by federated users"))
         {
             throw IamErrors.AccessDenied("Roles may not be assumed by federated users");
         }
@@ -163,7 +170,8 @@ internal sealed class InternalStsClient : StsClientBase
                 actions.Add("sts:SetSourceIdentity");
             }
 
-            foreach (var action in actions)
+            // A role that isn't there can't be assumed, whatever the cloud enforces.
+            foreach (var action in Enforces || role is null ? actions : [])
             {
                 var asked = Tagged(_authorizer.Request(action, request.RoleArn), tags, transitive)
                     .Set("sts:RoleSessionName", request.RoleSessionName)
@@ -191,7 +199,8 @@ internal sealed class InternalStsClient : StsClientBase
 
                 // Its own policies must allow it when the trust policy names only the account, and must not
                 // deny it when that names the caller.
-                if (!trusted || _authorizer.Refusal(asked, grant) is not null)
+                var refusal = trusted ? _authorizer.Refusal(asked, grant) : "because the role's trust policy doesn't allow it";
+                if (refusal is not null && (role is null || _cloud.Refuses(_caller.Arn, action, request.RoleArn, refusal)))
                 {
                     // STS points a user at the details of what its own policies refuse, but neither a role's session
                     // nor a caller only the trust policy refuses.
@@ -332,7 +341,8 @@ internal sealed class InternalStsClient : StsClientBase
     private void CheckNotDenied(string operation)
     {
         var action = "sts:" + operation;
-        if (_authorizer.Refusal(_authorizer.Request(action, "*"), IamGrant.Role) is { } reason && IamAuthorizer.IsExplicit(reason))
+        if (Enforces && _authorizer.Refusal(_authorizer.Request(action, "*"), IamGrant.Role) is { } reason && IamAuthorizer.IsExplicit(reason)
+            && _cloud.Refuses(_caller.Arn, action, "*", reason))
         {
             throw IamErrors.AccessDenied($"User: {_caller.Arn} is not authorized to perform: {action} {reason}");
         }

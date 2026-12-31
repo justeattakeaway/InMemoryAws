@@ -27,10 +27,9 @@ public sealed class ReplicationOverlappingRulesToOneDestinationFollowTheHigherPr
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);
         var s3 = ctx.S3;
 
-        // The check creates an IAM role (and its inline policy) only to name it here; the cloud checks no role it doesn't have.
-        var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-repl-prio-"));
         var source = await VersionedBucket(ctx, s3, "sim2real-prio-src-");
         var dest = await VersionedBucket(ctx, s3, "sim2real-prio-dst-");
+        var roleArn = await S3Fidelity.ReplicationRole(ctx, FidelityContext.UniqueName("sim2real-repl-prio-"), source, [dest], writes: ["s3:ReplicateObject", "s3:ReplicateTags"], condition: $$$"""{"StringEquals": {"aws:SourceAccount": "{{{ctx.Account}}}"}}""");
 
         await Configure(ctx, s3, source, roleArn, Rules(dest, prefixPriority: 2, tagPriority: 1));
         await Put(s3, source, "batch/both-a.csv", "a", RouteTag);

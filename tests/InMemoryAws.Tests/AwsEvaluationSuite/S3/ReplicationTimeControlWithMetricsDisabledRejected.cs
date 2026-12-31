@@ -29,11 +29,9 @@ public sealed class ReplicationTimeControlWithMetricsDisabledRejected
         // The check reads the partition off sts:GetCallerIdentity's ARN.
         var partition = ctx.CallerArn.Split(':')[1];
 
-        // The check creates an IAM role S3 (and the account, to probe it) can assume, with an inline
-        // policy, only to name it here; the cloud checks no role it doesn't have.
-        var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-rtc-role-"));
         var source = await VersionedBucket(ctx, s3, "sim2real-rtc-src-");
         var target = await VersionedBucket(ctx, s3, "sim2real-rtc-dst-");
+        var roleArn = await S3Fidelity.ReplicationRole(ctx, FidelityContext.UniqueName("sim2real-rtc-role-"), source, [target]);
         // The check then waits until the role can be assumed (sts:AssumeRole) and its grant is honoured;
         // with nothing to propagate, the role is usable at once.
         var destArn = $"arn:{partition}:s3:::{target}";

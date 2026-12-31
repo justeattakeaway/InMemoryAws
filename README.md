@@ -255,10 +255,10 @@ public IAmazonSQS GetSqsClient(RegionEndpoint region) => cloud.CreateSqsClient(r
 
 ### SQS callers, queue policies and SSE-KMS
 
-A request signed with credentials the cloud issued is held to the policies of its [IAM](#iam-and-sts) user or role. Other SDK clients are answered according to how they sign their requests:
+SDK clients are answered according to how they sign their requests, as described here for a cloud that doesn't [enforce IAM](#enforcing-iam):
 
 - **`SenderId`.** A request signed with an access key is stamped with the cloud's `CurrentUserId` (default `AIDAIOSFODNN7EXAMPLE`), as SQS stamps the sender's IAM user id (with credentials the cloud issued, it is their user's or session's own id). An access key that is a 12-digit account id signs as that account's root user, whose id is the account id. Unsigned requests, which is what `CreateSqsClient()` sends, keep the account id.
-- **Queue policies.** Explicit `Deny` statements in a queue's `Policy` are enforced for SDK clients and refused with `AccessDenied`, as SQS does. `Allow` statements are not evaluated, so a queue with no policy, or one that only allows, behaves as before. A statement whose condition uses an operator the library does not evaluate is skipped. As on SQS, a bare account-id principal reads back as `arn:aws:iam::<account>:root`, and setting `Policy` to `""` removes it. A policy over SQS's limits is refused, and so is one naming an action SQS doesn't have or a partial wildcard such as `sqs:Send*` (`sqs:*` is fine).
+- **Queue policies.** Explicit `Deny` statements in a queue's `Policy` are enforced for SDK clients and refused with `AccessDenied`, as SQS does. `Allow` statements are not evaluated unless the cloud enforces IAM, so a queue with no policy, or one that only allows, behaves as before. A statement whose condition uses an operator the library does not evaluate is skipped. As on SQS, a bare account-id principal reads back as `arn:aws:iam::<account>:root`, and setting `Policy` to `""` removes it. A policy over SQS's limits is refused, and so is one naming an action SQS doesn't have or a partial wildcard such as `sqs:Send*` (`sqs:*` is fine).
 - **SSE-KMS.** By default every KMS key is taken to exist. Set `KmsKeyAliases` on the cloud to check aliases as SQS does: a key id, a key ARN or an AWS-managed alias (`alias/aws/sqs`) still sends normally, but any other alias must be listed, or `SendMessage` fails with `KMS.NotFoundException`. An unsigned request that the queue's policy only admits through a `"Principal": "*"` grant is anonymous, and is refused on an SSE-KMS queue.
 
 ### SNS filter policies
@@ -418,7 +418,7 @@ var aws = new InMemoryAwsCloud
 };
 ```
 
-Requests signed with any other access key, and unsigned ones, are served as before.
+Requests signed with any other access key, and unsigned ones, are served as before, unless the cloud [enforces IAM](#enforcing-iam) strictly, which refuses keys it doesn't know.
 
 ### IAM and STS
 
@@ -429,7 +429,7 @@ using Amazon.IdentityManagement.Model;
 using Amazon.Runtime;
 using Amazon.SecurityToken.Model;
 
-var cloud = new InMemoryAwsCloud();
+var cloud = new InMemoryAwsCloud { IamEnforcement = IamEnforcement.Strict }; // policies refuse nothing by default
 using var root = cloud.CreateIamClient();
 await root.CreateUserAsync(new CreateUserRequest("alice"));
 await root.AttachUserPolicyAsync(new AttachUserPolicyRequest { UserName = "alice", PolicyArn = "arn:aws:iam::aws:policy/IAMReadOnlyAccess" });
@@ -445,11 +445,45 @@ Who a request acts as depends on what it is signed with:
 
 | Signed with | Acts as |
 | --- | --- |
-| Nothing, or an access key the cloud didn't create (`test`, say) | The account's root user, who may do anything |
-| An access key from `CreateAccessKey` | That user, allowed what its policies allow |
-| Credentials from `AssumeRole`, `GetSessionToken` or `GetFederationToken` | That session, allowed what its role's or user's policies and its session policies allow, until it expires |
+| Nothing (a `Create...Client()` given no credentials), the account's id, or a key in `SecretAccessKeys` | The account's root user, who may do anything |
+| An access key from `CreateAccessKey` | That user |
+| Credentials from `AssumeRole`, `GetSessionToken` or `GetFederationToken` | That session, until it expires |
+| Any other access key (`test`, say) | The root user, unless enforcement is `Strict`, which refuses it |
 
-- Every service enforces these policies, on every operation. Each `Create...Client()` takes credentials as `CreateIamClient` does, so you can test that your code works with the permissions its role has:
+#### Enforcing IAM
+
+The cloud's `IamEnforcement` says how far requests are held to IAM. It is `Off` by default, so adding a user or role to a cloud never breaks code that has no policies.
+
+| | `Off` | `Audit` | `Strict` |
+| --- | --- | --- | --- |
+| What a user or session may do | Anything | Anything, recorded | What its policies, and the resource's, allow |
+| Access keys the cloud doesn't know | The root user | The root user, recorded | Refused |
+| SNS, EventBridge or S3 delivering to a queue or topic | Delivered, unless the policy rules them out | Delivered, recorded if the policy doesn't allow it | Delivered only if the policy allows it |
+| Principals that a policy names, and roles that a service is given | Not checked | Recorded if missing or not assumable | Must exist, and trust the service |
+
+At every level, an explicit `Deny` in the policy of a queue, topic, event bus, table or bucket is enforced, and credentials the cloud issued must be right: a wrong signature, a deleted key or an expired session is refused.
+
+`Strict` is the level to test permissions with. A queue subscribed to a topic then needs a policy that lets `sns.amazonaws.com` send to it, as on AWS.
+
+`Audit` tells you what `Strict` would refuse, without refusing it. The entries are in `cloud.IamAudit`:
+
+```csharp
+var cloud = new InMemoryAwsCloud { IamEnforcement = IamEnforcement.Audit };
+
+// ... run your application ...
+
+foreach (var entry in cloud.IamAudit.Entries)
+{
+    Console.WriteLine($"{entry.Count}x {entry}");
+    // 3x arn:aws:iam::000000000000:user/alice is not authorized to perform: sqs:sendmessage on resource: ...
+}
+```
+
+The same refusal is one entry with a `Count`. Since nothing is refused, a request can get further than it would under `Strict`, and be recorded for something it would never have reached.
+
+#### What is evaluated
+
+- Every operation of every service is covered, except the IAM and STS operations the cloud doesn't implement. Each `Create...Client()` takes credentials as `CreateIamClient` does, so you can test that your code works with the permissions its role has:
 
   ```csharp
   using Amazon.SecurityToken.Model;
@@ -458,9 +492,9 @@ Who a request acts as depends on what it is signed with:
   var session = await sts.AssumeRoleAsync(new AssumeRoleRequest { RoleArn = roleArn, RoleSessionName = "test" });
   using var sqs = cloud.CreateSqsClient(session.Credentials); // may do what the role may
   ```
-- The policies on queues, topics, event buses, tables and buckets are evaluated together with the caller's own: they can allow what those don't, and a `Deny` in either wins. The root user is refused only by an explicit `Deny`.
+- The policies on queues, topics, event buses, tables and buckets are evaluated together with the caller's own: they can allow what those don't, and a `Deny` in either wins. The root user is refused only by a resource policy's explicit `Deny`.
 - Identity policies, group policies, permissions boundaries, session policies, trust policies, conditions and policy variables are evaluated as IAM does, and a refusal names the kind of policy that caused it. The signature of a request made with credentials the cloud issued is checked.
-- Once the cloud has any user or role, a policy on a queue, topic, table or bucket must name principals that exist, and an EventBridge rule's role must be one EventBridge can assume. Until then the cloud takes any ARN, as before. S3 replication with a role the cloud has copies only what that role allows.
+- S3 replication copies only what its role allows, and PutRule refuses a role EventBridge can't assume.
 - Changes take effect at once, where AWS takes a few seconds. Credentials expire on the cloud's `TimeProvider`.
 - AWS's own policies (`arn:aws:iam::aws:policy/...`) are a copy of the common ones. One that is missing is `NoSuchEntity`. About a quarter come without their document: a request that only such a policy could allow is not refused.
 - A role can be assumed only in its own account.
@@ -513,8 +547,11 @@ dotnet run --project src/InMemoryAws.Server -- --port 5050 --region us-east-1 --
 | `--port` | `5050` | Port to listen on. Queue URLs are generated with this base address. |
 | `--region` | `us-east-1` | Region for requests that don't name one. A request signed for another region is served from that region's resources. |
 | `--account-id` | `000000000000` | The default account. |
+| `--iam-enforcement` | `off` | How far every account is held to IAM: `off`, `audit` or `strict` (see [Enforcing IAM](#enforcing-iam)). |
 
 The server is multi-account: if the access key ID in a request's `Authorization` header is a 12-digit number, that account gets its own isolated cloud, created on first use. An access key or session that an account's IAM or STS issued is served from that account too. This mirrors the LocalStack convention and lets parallel test runs share one server without seeing each other's queues or tables.
+
+With `--iam-enforcement strict`, sign as an account's root user with its id as the access key: any other key the server didn't issue is refused. With `audit`, `GET /_ui/api/iam-audit` answers what would have been refused, as JSON, and `DELETE` clears it (add `?account=` for an account other than the default).
 
 ### Dashboard
 

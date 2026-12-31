@@ -20,7 +20,7 @@ internal sealed partial class InternalS3Client
             var bucket = GetBucket(request.Bucket);
             var text = request.Policy ?? string.Empty;
             ValidateBucketPolicy(bucket, text);
-            if (_cloud.Iam.Principals.Missing(text, _cloud.CurrentAccountId) is not null)
+            if (_cloud.Iam.Principals.RefusesMissing(text, bucket.Arn))
             {
                 throw MalformedPolicy("Invalid principal in policy");
             }

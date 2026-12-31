@@ -180,6 +180,7 @@ internal sealed partial class InternalS3Client
                 SseKmsKeyId = kmsKeyId,
             };
             bucket.Sessions[session.Token] = session;
+            Store.ExpressAccessKeys.Add(session.AccessKeyId);
             return new CreateSessionOutput
             {
                 Credentials = new SessionCredentials
@@ -651,6 +652,16 @@ internal sealed record S3ExpressSession(
 {
     /// <summary>The KMS key an SSE-KMS session writes with; null for SSE-S3.</summary>
     public string? SseKmsKeyId { get; init; }
+}
+
+/// <summary>What the store keeps for S3 Express One Zone.</summary>
+internal sealed partial class S3Store
+{
+    /// <summary>
+    /// The access keys of every session CreateSession minted, those of deleted buckets too: a request signed with
+    /// one is refused for its session or its bucket, not for a key nobody knows.
+    /// </summary>
+    public HashSet<string> ExpressAccessKeys { get; } = new(StringComparer.Ordinal);
 }
 
 /// <summary>What a bucket keeps for S3 Express One Zone.</summary>

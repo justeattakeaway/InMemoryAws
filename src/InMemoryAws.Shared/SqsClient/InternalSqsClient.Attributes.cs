@@ -148,7 +148,7 @@ internal sealed partial class InternalSqsClient
         queue.Attributes ??= [];
         SqsQueueValidation.ValidateAttributes(request.Attributes, queue.IsFifo, creating: false, current: queue.Attributes);
         SqsQueueValidation.ValidateRedriveAllowPolicyRegion(request.Attributes, queue.Region);
-        CheckPolicyPrincipals(request.Attributes);
+        CheckPolicyPrincipals(request.Attributes, queue.Arn);
         if (request.Attributes.TryGetValue(InternalQueueAttributeName.RedrivePolicy, out var redrivePolicy))
         {
             ValidateRedrivePolicy(queue, redrivePolicy);

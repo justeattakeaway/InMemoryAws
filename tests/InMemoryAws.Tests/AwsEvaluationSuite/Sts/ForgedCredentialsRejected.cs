@@ -16,7 +16,6 @@ public sealed class ForgedCredentialsRejected
     /// </summary>
     [Test]
     [DisplayName("sts.forged-credentials-rejected")]
-    [KnownFidelityGap(FidelityGap.Other, "an access key the cloud doesn't know, or no signature at all, acts as the account's root user, so tests can sign with any credentials")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {

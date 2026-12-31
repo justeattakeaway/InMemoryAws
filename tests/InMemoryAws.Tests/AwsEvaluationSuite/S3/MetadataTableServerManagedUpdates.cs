@@ -94,7 +94,7 @@ public sealed class MetadataTableServerManagedUpdates
             $"Expiration ENABLED / Days 7, got {S3Fidelity.Repr(stillJournal)}");
 
         // The check creates an IAM role S3 assumes for the annotation table, only to pass its ARN;
-        // the cloud checks no role it doesn't have, so its ARN stands in.
+        // the cloud writes no such table, so its ARN stands in.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-s3meta-role-"));
 
         // IAM role trust policy propagation is eventually consistent -- retry through AccessDenied.

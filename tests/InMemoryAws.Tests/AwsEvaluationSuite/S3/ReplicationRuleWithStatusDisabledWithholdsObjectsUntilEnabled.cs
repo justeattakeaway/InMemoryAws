@@ -30,10 +30,9 @@ public sealed class ReplicationRuleWithStatusDisabledWithholdsObjectsUntilEnable
     {
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);
         var s3 = ctx.S3;
-        // The check creates an IAM role S3 can assume only to name it here; the cloud checks no role it doesn't have.
-        var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-srr-role-"));
         var dest = await Bucket(ctx, "sim2real-srr-dst-");
         var source = await Bucket(ctx, "sim2real-srr-src-");
+        var roleArn = await S3Fidelity.ReplicationRole(ctx, FidelityContext.UniqueName("sim2real-srr-role-"), source, [dest]);
 
         await PutConfig(ctx, s3, source, roleArn, Config(dest, ReplicationRuleStatus.Disabled));
         var rules = (await s3.GetBucketReplicationAsync(new GetBucketReplicationRequest { BucketName = source })).Configuration.Rules;

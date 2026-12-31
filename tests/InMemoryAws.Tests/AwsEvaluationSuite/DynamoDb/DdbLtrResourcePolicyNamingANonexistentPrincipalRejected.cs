@@ -22,7 +22,6 @@ public sealed class DdbLtrResourcePolicyNamingANonexistentPrincipalRejected
     /// </summary>
     [Test]
     [DisplayName("dynamodb.ddb-ltr-resource-policy-naming-a-nonexistent-principal-rejected")]
-    [KnownFidelityGap(FidelityGap.Other, "A policy's principals are only looked up in a cloud that has IAM users or roles, so that policies can name them without creating them; here the user it creates later would be the first")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {

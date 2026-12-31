@@ -14,7 +14,7 @@ namespace InMemoryAws.Tests.Iam;
 /// </summary>
 public sealed class IamAuthorizationTests : IDisposable
 {
-    private readonly InMemoryAwsCloud _cloud = new();
+    private readonly InMemoryAwsCloud _cloud = new() { IamEnforcement = IamEnforcement.Strict };
     private readonly AmazonIdentityManagementServiceClient _root;
 
     public IamAuthorizationTests() => _root = _cloud.CreateIamClient();
@@ -108,17 +108,6 @@ public sealed class IamAuthorizationTests : IDisposable
         identity.Arn.ShouldBe("arn:aws:iam::000000000000:user/alice");
         wrongSecret.ErrorCode.ShouldBe("SignatureDoesNotMatch");
         inactive.ErrorCode.ShouldBe("InvalidClientTokenId");
-    }
-
-    [Test]
-    public async Task CredentialsTheCloudDidNotIssueAreTheRootUser()
-    {
-        using var iam = _cloud.CreateIamClient(new BasicAWSCredentials("test", "test"));
-        using var sts = _cloud.CreateStsClient(new BasicAWSCredentials("test", "test"));
-
-        await iam.CreateUserAsync(new CreateUserRequest("alice"));
-
-        (await sts.GetCallerIdentityAsync(new GetCallerIdentityRequest())).Arn.ShouldBe("arn:aws:iam::000000000000:root");
     }
 
     private async Task<AmazonIdentityManagementServiceClient> ClientForUserAsync(string name)

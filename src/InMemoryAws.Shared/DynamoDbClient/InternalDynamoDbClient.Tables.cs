@@ -92,7 +92,7 @@ internal sealed partial class InternalDynamoDbClient
         {
             CheckResourcePolicySize(resourcePolicy);
             table.ResourcePolicy.Set(DynamoResourcePolicyDocument.Validate(resourcePolicy, stream: false), _cloud.TimeProvider);
-            CheckPolicyPrincipals(table.ResourcePolicy.Policy!);
+            CheckPolicyPrincipals(table.ResourcePolicy.Policy!, table.Arn);
             _cloud.Iam.Principals.Bind(table.ResourcePolicy.Policy);
         }
 

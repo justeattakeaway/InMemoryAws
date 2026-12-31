@@ -17,7 +17,7 @@ namespace InMemoryAws.Iam;
 /// needs no more than its document, and they go when it does.
 /// </para>
 /// </remarks>
-internal sealed class IamPolicyPrincipals(IamStore store)
+internal sealed class IamPolicyPrincipals(InMemoryAwsCloud cloud, IamStore store)
 {
     private readonly ConditionalWeakTable<string, Bound> _policies = new();
 
@@ -64,26 +64,34 @@ internal sealed class IamPolicyPrincipals(IamStore store)
     }
 
     /// <summary>
-    /// The first principal of <paramref name="account"/> a policy names that isn't there, or can't be a
-    /// principal at all (a group); <see langword="null"/> when there is none. A cloud that was given no user or
-    /// role doesn't know who there is, so it takes every policy as it comes.
+    /// Whether a policy put on <paramref name="resource"/> is refused for naming a principal of the cloud's account
+    /// that isn't there, or can't be a principal at all (a group).
     /// </summary>
-    public string? Missing(string document, string account)
+    public bool RefusesMissing(string document, string resource)
     {
-        if (IsUnused)
+        if (cloud.IamEnforcement == IamEnforcement.Off)
         {
-            return null;
+            return false;
         }
 
+        List<string> missing;
         lock (store.Gate)
         {
-            return Named(document).Select(named => named.Value).FirstOrDefault(value =>
-                Arn.TryParse(value, out var arn) && arn.Service == "iam" && arn.Account == account && arn.Resource != "root" && IdOf(value) is null);
+            missing = [.. Named(document).Select(named => named.Value).Where(value =>
+                Arn.TryParse(value, out var arn) && arn.Service == "iam" && arn.Account == cloud.CurrentAccountId && arn.Resource != "root" && IdOf(value) is null)];
         }
+
+        // Each is asked about, so that an audit has them all.
+        var refused = false;
+        foreach (var principal in missing)
+        {
+            refused |= cloud.Refuses(principal, null, resource, "because the resource's policy names it and there is no such user or role");
+        }
+
+        return refused;
     }
 
-    /// <summary>Whether the cloud was given no user or role. Expects <see cref="IamStore.Gate"/> to be held.</summary>
-    public bool IsUnused => store.Users.Count == 0 && store.Roles.Count == 0;
+    private bool IsUnused => store.Users.Count == 0 && store.Roles.Count == 0;
 
     /// <summary>The unique id behind the ARN of a user, a role or a role's session; <see langword="null"/> when nobody has it. Expects <see cref="IamStore.Gate"/> to be held.</summary>
     public string? IdOf(string principal)

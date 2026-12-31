@@ -59,18 +59,24 @@ namespace InMemoryAws
         /// <exception cref="ArgumentException"><paramref name="region"/> isn't a region name.</exception>
         public static AmazonDynamoDBClient CreateDynamoDbClient(this InMemoryAwsCloud cloud, AWSCredentials credentials, string region = null, Action<AmazonDynamoDBConfig> configure = null)
         {
-            return new AmazonDynamoDBClient(credentials ?? new DynamoDbClientCredentials(), ConfigureForCloud(cloud, new AmazonDynamoDBConfig(), AwsServiceType.DynamoDb, region, configure));
+            return new AmazonDynamoDBClient(credentials ?? new DynamoDbClientCredentials(cloud), ConfigureForCloud(cloud, new AmazonDynamoDBConfig(), AwsServiceType.DynamoDb, region, configure));
         }
 
         /// <summary>
-        /// Anonymous credentials (the client signs nothing) that still answer an access key, one of their own.
+        /// Anonymous credentials that still answer an access key, one of their own, with which AWS SDK v4 signs. It
+        /// starts with the account's id, so that it is the account's root user whatever the cloud enforces.
         /// AWS SDK v3's Document Model, under <c>DynamoDBContext</c>, caches table descriptions under the client's
         /// access key and endpoint, which plain anonymous credentials refuse to give; and a shared key would hand one
         /// cloud's table schema to a client of another cloud at the same endpoint.
         /// </summary>
         private sealed class DynamoDbClientCredentials : AnonymousAWSCredentials
         {
-            private readonly ImmutableCredentials _credentials = new ImmutableCredentials(Guid.NewGuid().ToString("N"), "unused", null);
+            private readonly ImmutableCredentials _credentials;
+
+            public DynamoDbClientCredentials(InMemoryAwsCloud cloud)
+            {
+                _credentials = new ImmutableCredentials(cloud.CurrentAccountId + "-" + Guid.NewGuid().ToString("N"), "unused", null);
+            }
 
             public override ImmutableCredentials GetCredentials()
             {

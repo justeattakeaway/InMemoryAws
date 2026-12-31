@@ -86,7 +86,7 @@ internal sealed partial class InternalSnsClient
 
         if (attributes.TryGetValue(SnsTopicAttributes.Policy, out var givenPolicy))
         {
-            CheckPolicyPrincipals(givenPolicy);
+            CheckPolicyPrincipals(givenPolicy, topicArn);
         }
 
         var topic = new SnsTopicResource(_cloud, _resources)
@@ -292,7 +292,7 @@ internal sealed partial class InternalSnsClient
             CheckFeedbackRole(name, request.AttributeValue);
             if (name.Equals(SnsTopicAttributes.Policy, StringComparison.Ordinal))
             {
-                CheckPolicyPrincipals(request.AttributeValue);
+                CheckPolicyPrincipals(request.AttributeValue, topic.Arn);
             }
 
             topic.SetAttribute(name, request.AttributeValue, _cloud.TimeProvider.GetUtcNow());
@@ -306,9 +306,9 @@ internal sealed partial class InternalSnsClient
     // Helper methods
 
     /// <summary>Refuses a topic <c>Policy</c> naming a user or role that the cloud's IAM doesn't have.</summary>
-    private void CheckPolicyPrincipals(string? policy)
+    private void CheckPolicyPrincipals(string? policy, string topicArn)
     {
-        if (!string.IsNullOrEmpty(policy) && _cloud.Iam.Principals.Missing(policy!, _cloud.CurrentAccountId) is not null)
+        if (!string.IsNullOrEmpty(policy) && _cloud.Iam.Principals.RefusesMissing(policy!, topicArn))
         {
             throw new InternalInvalidParameterException("Invalid parameter: Policy Error: PrincipalNotFound");
         }

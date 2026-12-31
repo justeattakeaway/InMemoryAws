@@ -157,7 +157,7 @@ public sealed class BusTargetWithoutRoleArnRejectedInBothRegionsAndTheRuleKeepsI
     }
 
     /// <summary>
-    /// IAM is not emulated: the role's ARN comes from <see cref="FidelityContext.RoleArn"/>, and
+    /// Nothing assumes the role here: its ARN comes from <see cref="FidelityContext.RoleArn"/>, and
     /// its trust and PutEvents policies (and their cleanups) are dropped.
     /// </summary>
     private static string Role(FidelityContext ctx)

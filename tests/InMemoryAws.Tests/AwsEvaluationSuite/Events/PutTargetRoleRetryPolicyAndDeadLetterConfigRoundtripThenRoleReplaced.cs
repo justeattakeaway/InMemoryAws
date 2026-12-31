@@ -30,7 +30,7 @@ public sealed class PutTargetRoleRetryPolicyAndDeadLetterConfigRoundtripThenRole
         var sqs = ctx.Sqs;
         var account = ctx.Account;
 
-        // IAM is not emulated: the roles are only ARNs on the targets (no CreateRole/DeleteRole).
+        // Nothing assumes the roles here: they are only ARNs on the targets (no CreateRole/DeleteRole).
         var role1Arn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-role1-"));
         var role2Arn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-role2-"));
 

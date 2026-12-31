@@ -8,10 +8,12 @@ namespace InMemoryAws.Http;
 /// decision is made:
 /// <list type="bullet">
 /// <item>a key the cloud issued (<c>CreateAccessKey</c>, or STS's temporary credentials) is its user or
-/// session, whose policies are enforced. Its signature must be right, and it must still work;</item>
-/// <item>any other key, or none, is the root user of the cloud's account, who may do anything. Tests and
-/// applications sign with whatever credentials they have, and the cloud can't know what those may do. Only the
-/// signatures of the keys in <see cref="InMemoryAwsCloud.SecretAccessKeys"/> are checked.</item>
+/// session, which <see cref="InMemoryAwsCloud.IamEnforcement"/> says whether to hold to its policies. Its
+/// signature must be right, and it must still work;</item>
+/// <item>no key at all, one in <see cref="InMemoryAwsCloud.SecretAccessKeys"/> (whose signature is checked), or
+/// the account's own id is the root user of the cloud's account, who may do anything;</item>
+/// <item>any other key is the root user too, since tests and applications sign with whatever credentials they
+/// have, unless enforcement is <see cref="IamEnforcement.Strict"/>, which refuses it (<see cref="Refuses"/>).</item>
 /// </list>
 /// </summary>
 internal static class AwsCallerResolver
@@ -32,9 +34,16 @@ internal static class AwsCallerResolver
         var signature = SignatureOf(request);
         if (signature is null || Identify(cloud, signature.AccessKeyId, signature.SecurityToken, region, request.SourceIp, namesDeleted) is not { } known)
         {
-            if (signature is not null && cloud.SecretAccessKeys?.TryGetValue(signature.AccessKeyId, out var secret) == true)
+            if (signature is not null)
             {
-                Verify(request, signature, secret);
+                if (cloud.SecretAccessKeys?.TryGetValue(signature.AccessKeyId, out var secret) == true)
+                {
+                    Verify(request, signature, secret);
+                }
+                else if (Refuses(cloud, signature.AccessKeyId))
+                {
+                    throw new AwsCredentialsException(AwsCredentialsFault.UnknownKey);
+                }
             }
 
             return AwsCaller.Root(cloud.CurrentAccountId, request.SourceIp, region);
@@ -44,6 +53,24 @@ internal static class AwsCallerResolver
         NoteUse(cloud, known.Caller, signature.AccessKeyId, signature.Service);
         return known.Caller;
     }
+
+    /// <summary>
+    /// Whether a request signed with <paramref name="accessKeyId"/>, which the cloud didn't issue, is refused for it.
+    /// Asked once of each request, as it may be recorded.
+    /// </summary>
+    public static bool Refuses(InMemoryAwsCloud cloud, string accessKeyId) =>
+        cloud.IamEnforcement != IamEnforcement.Off
+        && cloud.SecretAccessKeys?.ContainsKey(accessKeyId) != true
+        && !NamesAccount(cloud, accessKeyId)
+        && cloud.Refuses(accessKeyId, null, null, "because the cloud issued no such access key");
+
+    /// <summary>
+    /// Whether a key is the account's id, alone or with a suffix: a DynamoDB client made without credentials signs
+    /// with one of its own (see <c>CreateDynamoDbClient</c>).
+    /// </summary>
+    private static bool NamesAccount(InMemoryAwsCloud cloud, string accessKeyId) =>
+        accessKeyId.StartsWith(cloud.CurrentAccountId, StringComparison.Ordinal)
+        && (accessKeyId.Length == cloud.CurrentAccountId.Length || accessKeyId[cloud.CurrentAccountId.Length] == '-');
 
     /// <summary>
     /// Whose access key <paramref name="accessKeyId"/> is, and the secret a request signed with it must have used;

@@ -3,30 +3,43 @@ using System.Net;
 namespace InMemoryAws.Iam;
 
 /// <summary>
-/// A role an AWS service acts with on the account's behalf (a replication role, an event rule's). A cloud that
-/// was given no user or role doesn't know what roles there are, so it lets a service use any role it is told of.
+/// A role an AWS service acts with on the account's behalf (a replication role, an event rule's). Unless the cloud
+/// enforces IAM (<see cref="InMemoryAwsCloud.IamEnforcement"/>), a service may use any role it is told of.
 /// </summary>
 internal static class ServiceRole
 {
     /// <summary>Whether <paramref name="service"/> (<c>events.amazonaws.com</c>) may assume the role called <paramref name="arn"/>.</summary>
     public static bool IsAssumable(InMemoryAwsCloud cloud, string arn, string service)
     {
+        if (cloud.IamEnforcement == IamEnforcement.Off)
+        {
+            return true;
+        }
+
         lock (cloud.Iam.Gate)
         {
-            return Find(cloud.Iam, arn) is { } role ? Trusts(cloud, role, service) : cloud.Iam.Principals.IsUnused;
+            return IsAssumable(cloud, Find(cloud.Iam, arn), arn, service);
         }
     }
 
     /// <summary>
     /// What <paramref name="service"/> may do with the role called <paramref name="arn"/>; <see langword="null"/>
-    /// when the cloud has no such role to say.
+    /// for anything.
     /// </summary>
     public static CallerAccess? Assume(InMemoryAwsCloud cloud, string arn, string service, string region)
     {
+        if (cloud.IamEnforcement == IamEnforcement.Off)
+        {
+            return null;
+        }
+
         lock (cloud.Iam.Gate)
         {
-            if (Find(cloud.Iam, arn) is not { } role)
+            var role = Find(cloud.Iam, arn);
+            var assumable = IsAssumable(cloud, role, arn, service);
+            if (assumable && (role is null || !Trusts(cloud, role, service)))
             {
+                // Let through, so there is nothing to hold the service to.
                 return null;
             }
 
@@ -42,16 +55,20 @@ internal static class ServiceRole
                     Token = string.Empty,
                     Issued = now,
                     Expiration = now.AddHours(1),
-                    Arn = $"arn:aws:sts::{cloud.CurrentAccountId}:assumed-role/{role.Name}/{session}",
-                    UserId = $"{role.Id}:{session}",
+                    Arn = $"arn:aws:sts::{cloud.CurrentAccountId}:assumed-role/{role?.Name ?? arn.Substring(arn.LastIndexOf('/') + 1)}/{session}",
+                    UserId = $"{role?.Id}:{session}",
                     Principal = role,
-                    // A service the role doesn't trust can do nothing with it.
-                    Policies = Trusts(cloud, role, service) ? null : [],
+                    // A service that can't assume the role can do nothing with it.
+                    Policies = assumable ? null : [],
                 },
                 IPAddress.Loopback,
                 region));
         }
     }
+
+    private static bool IsAssumable(InMemoryAwsCloud cloud, IamRole? role, string arn, string service) =>
+        (role is not null && Trusts(cloud, role, service))
+        || !cloud.Refuses(service, "sts:AssumeRole", arn, role is null ? "because there is no such role" : "because the role's trust policy doesn't allow it");
 
     private static IamRole? Find(IamStore store, string arn) =>
         store.Roles.TryGetValue(IamStore.Key(arn.Substring(arn.LastIndexOf('/') + 1)), out var role) && role.Arn == arn ? role : null;

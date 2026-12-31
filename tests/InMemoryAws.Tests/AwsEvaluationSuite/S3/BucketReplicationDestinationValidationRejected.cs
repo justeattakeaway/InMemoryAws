@@ -38,7 +38,7 @@ public sealed class BucketReplicationDestinationValidationRejected
 
         var dstArn = $"arn:aws:s3:::{dst}";
 
-        // The check creates a minimal IAM role S3 can assume only to name it here; the cloud checks no role it doesn't have.
+        // The check creates a minimal IAM role S3 can assume only to name it here; S3 never assumes it in this check.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-replval-role-"));
         Task Put(params ReplicationRule[] rules) => S3Fidelity.PutReplication(s3, src, roleArn, rules);
 

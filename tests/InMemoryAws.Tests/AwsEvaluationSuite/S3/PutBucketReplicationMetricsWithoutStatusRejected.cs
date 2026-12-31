@@ -29,7 +29,7 @@ public sealed class PutBucketReplicationMetricsWithoutStatusRejected
         var source = await VersionedBucket(ctx, "sim2real-replsrc-");
         var target = await VersionedBucket(ctx, "sim2real-repldst-");
 
-        // The check creates an IAM role S3 can assume only to name it here; the cloud checks no role it doesn't have.
+        // The check creates an IAM role S3 can assume only to name it here; S3 never assumes it in this check.
         var role = ctx.RoleArn(FidelityContext.UniqueName("sim2real-replrole-"));
 
         await s3.PutBucketReplicationAsync(Config(source, role, target, "with-status", MetricsStatus.Enabled));

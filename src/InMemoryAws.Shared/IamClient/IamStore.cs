@@ -21,7 +21,7 @@ internal sealed class IamStore
     public IamStore(InMemoryAwsCloud cloud)
     {
         _cloud = cloud;
-        Principals = new IamPolicyPrincipals(this);
+        Principals = new IamPolicyPrincipals(cloud, this);
     }
 
     /// <summary>Guards everything in the store.</summary>

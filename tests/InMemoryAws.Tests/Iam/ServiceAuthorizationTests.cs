@@ -22,7 +22,7 @@ public sealed class ServiceAuthorizationTests : IDisposable
 {
     private const string Account = "000000000000";
 
-    private readonly InMemoryAwsCloud _cloud = new();
+    private readonly InMemoryAwsCloud _cloud = new() { IamEnforcement = IamEnforcement.Strict };
     private readonly AmazonIdentityManagementServiceClient _iam;
     private readonly AmazonSQSClient _sqs;
     private readonly AmazonS3Client _s3;
@@ -160,17 +160,6 @@ public sealed class ServiceAuthorizationTests : IDisposable
     }
 
     [Test]
-    public async Task AKeyTheCloudDidNotIssueActsAsTheRootUser()
-    {
-        await UserAsync("alice");
-        using var test = _cloud.CreateSqsClient(new BasicAWSCredentials("test", "test"));
-
-        var url = (await test.CreateQueueAsync("orders")).QueueUrl;
-
-        await test.SendMessageAsync(url, "hello");
-    }
-
-    [Test]
     public async Task AWrongSecretIsRefusedByEveryService()
     {
         var alice = await UserAsync("alice", Allow("*"));
@@ -227,14 +216,6 @@ public sealed class ServiceAuthorizationTests : IDisposable
     }
 
     [Test]
-    public async Task ACloudWithoutUsersOrRolesTakesAnyRoleItIsTold()
-    {
-        using var events = _cloud.CreateEventBridgeClient();
-
-        await events.PutRuleAsync(new PutRuleRequest { Name = "a", ScheduleExpression = "rate(1 day)", RoleArn = $"arn:aws:iam::{Account}:role/made-up" });
-    }
-
-    [Test]
     public async Task ATopicTakesAFeedbackRoleOnlyFromACallerWhoMayPassIt()
     {
         var role = $"arn:aws:iam::{Account}:role/logs";
@@ -252,7 +233,7 @@ public sealed class ServiceAuthorizationTests : IDisposable
     public async Task ASessionOfADeletedRoleIsRefusedAtOnceButStsNamesItForAMoment()
     {
         var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.UtcNow);
-        var cloud = new InMemoryAwsCloud { TimeProvider = clock };
+        var cloud = new InMemoryAwsCloud { TimeProvider = clock, IamEnforcement = IamEnforcement.Strict };
         using var iam = cloud.CreateIamClient();
         using var root = cloud.CreateStsClient();
         var role = (await iam.CreateRoleAsync(new CreateRoleRequest { RoleName = "gone", AssumeRolePolicyDocument = Trust("""{"AWS":"*"}""") })).Role.Arn;

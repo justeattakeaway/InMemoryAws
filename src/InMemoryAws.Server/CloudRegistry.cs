@@ -8,14 +8,16 @@ internal sealed class CloudRegistry
     private readonly ConcurrentDictionary<string, InMemoryAwsCloud> _clouds = new();
     private readonly string _region;
     private readonly Uri _serviceUrl;
+    private readonly IamEnforcement _iamEnforcement;
 
     public string DefaultAccountId { get; }
 
-    public CloudRegistry(string defaultAccountId, string region, Uri serviceUrl)
+    public CloudRegistry(string defaultAccountId, string region, Uri serviceUrl, IamEnforcement iamEnforcement = IamEnforcement.Off)
     {
         DefaultAccountId = defaultAccountId;
         _region = region;
         _serviceUrl = serviceUrl;
+        _iamEnforcement = iamEnforcement;
 
         _clouds[defaultAccountId] = CreateCloud(defaultAccountId);
     }
@@ -42,6 +44,7 @@ internal sealed class CloudRegistry
             CurrentRegion = _region,
             CurrentAccountId = accountId,
             ServiceUrl = _serviceUrl,
+            IamEnforcement = _iamEnforcement,
             UsageTrackingEnabled = true
         };
     }

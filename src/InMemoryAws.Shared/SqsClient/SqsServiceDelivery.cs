@@ -12,7 +12,7 @@ namespace InMemoryAws;
 /// <para>
 /// The queue is found by its whole ARN when the delivery is made (a queue deleted since the
 /// subscription or target was set is <see cref="Outcome.QueueNotFound"/>), and its <c>Policy</c>
-/// is evaluated for the service as <see cref="ResourcePolicy.EvaluateServiceDelivery"/> describes.
+/// is evaluated for the service as <see cref="ResourcePolicy.AuthorizeServiceDelivery"/> describes.
 /// An admitted message is accepted as a send (<see cref="SqsQueueResource.AcceptSent"/>): stamped
 /// with its <c>SentTimestamp</c>, delayed by the queue's <c>DelaySeconds</c>, and on a FIFO queue
 /// put in its group and deduplicated.
@@ -98,7 +98,7 @@ internal static class SqsServiceDelivery
         }
 
         var policyJson = queue.Attributes?.GetValueOrDefault(InternalQueueAttributeName.Policy);
-        if (!string.IsNullOrEmpty(policyJson))
+        if (!string.IsNullOrEmpty(policyJson) || cloud.IamEnforcement != IamEnforcement.Off)
         {
             var policyRequest = ResourcePolicy.ServiceRequest(SqsActionName.SendMessage, queue.Arn, request.ServicePrincipal, request.SourceArn);
             if (request.SourceAccount is not null)
@@ -106,8 +106,7 @@ internal static class SqsServiceDelivery
                 policyRequest = policyRequest with { SourceAccount = request.SourceAccount, SetsSourceOwner = false };
             }
 
-            var policy = ResourcePolicy.Parse(ResourcePolicyKind.Queue, policyJson);
-            switch (policy?.EvaluateServiceDelivery(policyRequest) ?? ResourcePolicy.ServiceDeliveryVerdict.Admitted)
+            switch (ResourcePolicy.AuthorizeServiceDelivery(cloud, ResourcePolicyKind.Queue, policyJson, policyRequest))
             {
                 case ResourcePolicy.ServiceDeliveryVerdict.ExplicitlyDenied:
                     return Outcome.ExplicitlyDenied;

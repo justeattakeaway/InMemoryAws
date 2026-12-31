@@ -306,8 +306,8 @@ public sealed class InMemoryAwsCloud
     /// reports as a message's <c>SenderId</c> (the <c>UserId</c> <c>sts:GetCallerIdentity</c> answers).
     /// </summary>
     /// <remarks>
-    /// SQS doesn't know the users and sessions of the cloud's IAM yet, so one id stands for every
-    /// access key, except an access key that is a 12-digit account id: that signs as the account's
+    /// This id stands for every access key the cloud didn't issue (those it did have their user's or
+    /// session's own id), except an access key that is a 12-digit account id: that signs as the account's
     /// root user, whose user id is the account id. Unsigned requests (as sent by <c>CreateSqsClient()</c>) report
     /// <see cref="CurrentAccountId"/>.
     /// </remarks>
@@ -338,11 +338,42 @@ public sealed class InMemoryAwsCloud
     /// refuses a mismatch (<c>SignatureDoesNotMatch</c>), refuses a request time more than 15 minutes
     /// from <see cref="TimeProvider"/>'s (<c>RequestTimeTooSkewed</c>) and a presigned URL used after
     /// it expired, and checks each chunk signature of a streamed upload. Requests signed by any other
-    /// access key are served as before. IAM and STS check the signatures of these
+    /// access key are served as before, unless <see cref="IamEnforcement"/> is
+    /// <see cref="InMemoryAws.IamEnforcement.Strict"/>, which refuses them. IAM and STS check the signatures of these
     /// access keys too, and those made with access keys and temporary credentials the cloud issued
     /// itself. Other services don't check signatures.
     /// </remarks>
     public IReadOnlyDictionary<string, string>? SecretAccessKeys { get; init; }
+
+    /// <summary>
+    /// Gets or initializes how far requests are held to IAM: not at all (the default), recording what would be
+    /// refused in <see cref="IamAudit"/>, or as AWS does.
+    /// </summary>
+    public IamEnforcement IamEnforcement { get; init; }
+
+    /// <summary>
+    /// Gets what the cloud let through that <see cref="InMemoryAws.IamEnforcement.Strict"/> would refuse, while
+    /// <see cref="IamEnforcement"/> is <see cref="InMemoryAws.IamEnforcement.Audit"/>.
+    /// </summary>
+    public IamAuditLog IamAudit { get; } = new();
+
+    /// <summary>
+    /// Whether what IAM would refuse is refused. Ask only once it is sure that it would be: under
+    /// <see cref="InMemoryAws.IamEnforcement.Audit"/> this records the refusal.
+    /// </summary>
+    /// <param name="principal">Who would be refused.</param>
+    /// <param name="action">The action, with its service prefix, if the refusal is of one.</param>
+    /// <param name="resource">The resource's ARN, if there is one.</param>
+    /// <param name="reason">Why, as the end of AWS's refusal.</param>
+    internal bool Refuses(string principal, string? action, string? resource, string reason)
+    {
+        if (IamEnforcement == IamEnforcement.Audit)
+        {
+            IamAudit.Record(principal, action, resource, reason, TimeProvider.GetUtcNow());
+        }
+
+        return IamEnforcement == IamEnforcement.Strict;
+    }
 
     /// <summary>
     /// Gets or initializes how long DynamoDB's asynchronous changes take, measured on
@@ -414,10 +445,10 @@ public sealed class InMemoryAwsCloud
 
     private IamStore? _iam;
 
-    /// <summary>IAM's users, groups, roles and policies, and the credentials issued for them, which every region shares.</summary>
     /// <summary>Whether IAM or STS ever issued an access key, which a request must be signed with to be anyone but the root user.</summary>
     internal bool HasIssuedCredentials => _iam?.HasIssued == true;
 
+    /// <summary>IAM's users, groups, roles and policies, and the credentials issued for them, which every region shares.</summary>
     internal IamStore Iam => LazyInitializer.EnsureInitialized(ref _iam, () => new IamStore(this))!;
 
     private ApiUsageTracker? _usageTracker;

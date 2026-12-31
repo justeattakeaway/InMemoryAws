@@ -21,7 +21,6 @@ public sealed class EventbridgeDlqOnTargetFailure
     [Test]
     [DisplayName("events__s3__sqs.eventbridge-dlq-on-target-failure")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
-    [KnownFidelityGap(FidelityGap.EventBridgeUngrantedTargets, "Kept deliberately: a queue with no policy still receives EventBridge deliveries, so the event is delivered to the unauthorized target instead of dead-lettered as NO_RESOURCE")]
     public async Task Run(CancellationToken cancellationToken)
     {
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);

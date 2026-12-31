@@ -33,8 +33,7 @@ public sealed class ReplicationCoversTheEligiblePrefixOnlyAndWithholdsTheDeleteM
         var source = await NewVersionedBucket(ctx);
         var dest = await NewVersionedBucket(ctx);
 
-        // The check creates an IAM role S3 can assume only to name it here; the cloud checks no role it doesn't have.
-        var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-repl-role-"));
+        var roleArn = await S3Fidelity.ReplicationRole(ctx, FidelityContext.UniqueName("sim2real-behav-repl-role-"), source, [dest]);
         var rule = S3Fidelity.Rule("eligible-prefix-only", 1, Eligible, $"arn:aws:s3:::{dest}");
 
         // The replication role's trust policy takes a few seconds to become visible to S3's replication

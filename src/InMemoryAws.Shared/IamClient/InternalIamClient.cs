@@ -15,12 +15,14 @@ internal sealed partial class InternalIamClient : IamClientBase
 {
     private const int DefaultPageSize = 100;
 
+    private readonly InMemoryAwsCloud _cloud;
     private readonly IamStore _store;
     private readonly AwsCaller _caller;
     private readonly IamAuthorizer _authorizer;
 
     public InternalIamClient(InMemoryAwsCloud cloud, AwsCaller caller)
     {
+        _cloud = cloud;
         _store = cloud.Iam;
         _caller = caller;
         _authorizer = new IamAuthorizer(cloud, caller);
@@ -31,17 +33,18 @@ internal sealed partial class InternalIamClient : IamClientBase
     private string ArnOf(string kind, string path, string name) => $"arn:aws:iam::{AccountId}:{kind}{path}{name}";
 
     /// <summary>
-    /// Refuses the request unless the caller's policies allow <paramref name="action"/> on
+    /// Refuses the request, if the cloud enforces IAM, unless the caller's policies allow <paramref name="action"/> on
     /// <paramref name="resource"/>, which the refusal calls <paramref name="label"/>.
     /// </summary>
     private void Authorize(string action, string resource, string? label = null, List<Tag>? resourceTags = null, Action<IamRequestContext>? describe = null)
     {
-        if (_caller.Principal is null && _caller.Session is null)
+        if (_cloud.IamEnforcement == IamEnforcement.Off || (_caller.Principal is null && _caller.Session is null))
         {
             return;
         }
 
-        if (_caller.Session is { Kind: not IamSessionKind.AssumedRole })
+        if (_caller.Session is { Kind: not IamSessionKind.AssumedRole }
+            && _cloud.Refuses(_caller.Arn, "iam:" + action, resource, "because credentials from GetSessionToken and GetFederationToken can't call IAM"))
         {
             // Without MFA, credentials from GetSessionToken and GetFederationToken can't call IAM at all.
             throw new AwsServiceException("The security token included in the request is invalid")
@@ -59,7 +62,7 @@ internal sealed partial class InternalIamClient : IamClientBase
         }
 
         describe?.Invoke(request);
-        if (_authorizer.Refusal(request) is { } reason)
+        if (_authorizer.Refusal(request) is { } reason && _cloud.Refuses(_caller.Arn, "iam:" + action, resource, reason))
         {
             throw IamErrors.AccessDeniedWithDetails(
                 $"User: {_caller.Arn} is not authorized to perform: iam:{action} on resource: {label ?? resource} {reason}");

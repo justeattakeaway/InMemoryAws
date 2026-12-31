@@ -21,7 +21,7 @@ public sealed class StsClientTests : IDisposable
 
     public StsClientTests()
     {
-        _cloud = new InMemoryAwsCloud { TimeProvider = _time };
+        _cloud = new InMemoryAwsCloud { TimeProvider = _time, IamEnforcement = IamEnforcement.Strict };
         _iam = _cloud.CreateIamClient();
         _sts = _cloud.CreateStsClient();
     }

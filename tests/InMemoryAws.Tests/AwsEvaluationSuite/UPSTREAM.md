@@ -23,29 +23,29 @@ the port). The *Last changed* column is the last upstream commit to change the c
 
 | Directory | Checks | Ported | Known gaps | Not ported | To do |
 |---|---:|---:|---:|---:|---:|
-| [`dynamodb`](#behavioraldynamodb) | 1928 | 1818 | 43 | 110 | 0 |
+| [`dynamodb`](#behavioraldynamodb) | 1928 | 1818 | 42 | 110 | 0 |
 | [`dynamodbstreams`](#behavioraldynamodbstreams) | 27 | 27 | 0 | 0 | 0 |
 | [`dynamodb__dynamodbstreams`](#behavioraldynamodb__dynamodbstreams) | 3 | 1 | 0 | 2 | 0 |
 | [`eventbridgev2`](#behavioraleventbridgev2) | 21 | 0 | 0 | 21 | 0 |
 | [`eventbridgev2__iam__sns__sqs`](#behavioraleventbridgev2__iam__sns__sqs) | 2 | 0 | 0 | 2 | 0 |
 | [`eventbridgev2__iam__sqs`](#behavioraleventbridgev2__iam__sqs) | 23 | 0 | 0 | 23 | 0 |
-| [`events`](#behavioralevents) | 331 | 315 | 9 | 16 | 0 |
+| [`events`](#behavioralevents) | 331 | 315 | 6 | 16 | 0 |
 | [`events__iam__lambda__sqs`](#behavioralevents__iam__lambda__sqs) | 1 | 0 | 0 | 1 | 0 |
 | [`events__iam__sns__sqs__sts`](#behavioralevents__iam__sns__sqs__sts) | 1 | 1 | 0 | 0 | 0 |
 | [`events__iam__sqs__stepfunctions`](#behavioralevents__iam__sqs__stepfunctions) | 3 | 0 | 0 | 3 | 0 |
 | [`events__iam__sts`](#behavioralevents__iam__sts) | 3 | 3 | 0 | 0 | 0 |
 | [`events__sqs`](#behavioralevents__sqs) | 124 | 123 | 2 | 1 | 0 |
 | [`sns`](#behavioralsns) | 346 | 315 | 1 | 31 | 0 |
-| [`sns__sqs`](#behavioralsns__sqs) | 123 | 121 | 4 | 2 | 0 |
+| [`sns__sqs`](#behavioralsns__sqs) | 123 | 121 | 2 | 2 | 0 |
 | [`sqs`](#behavioralsqs) | 527 | 504 | 10 | 23 | 0 |
-| [`s3`](#behaviorals3) | 1747 | 1665 | 13 | 82 | 0 |
+| [`s3`](#behaviorals3) | 1747 | 1665 | 12 | 82 | 0 |
 | [`s3__sqs`](#behaviorals3__sqs) | 29 | 26 | 0 | 3 | 0 |
 | [`s3__sns__sqs`](#behaviorals3__sns__sqs) | 6 | 6 | 0 | 0 | 0 |
-| [`events__s3__sqs`](#behavioralevents__s3__sqs) | 43 | 42 | 2 | 1 | 0 |
+| [`events__s3__sqs`](#behavioralevents__s3__sqs) | 43 | 42 | 0 | 1 | 0 |
 | [`events__s3`](#behavioralevents__s3) | 1 | 1 | 0 | 0 | 0 |
 | [`events__sns__sqs`](#behavioralevents__sns__sqs) | 2 | 2 | 0 | 0 | 0 |
 | [`iam`](#behavioraliam) | 604 | 306 | 1 | 298 | 0 |
-| [`sts`](#behavioralsts) | 232 | 161 | 4 | 71 | 0 |
+| [`sts`](#behavioralsts) | 232 | 161 | 3 | 71 | 0 |
 | [`iam__sts`](#behavioraliam__sts) | 9 | 7 | 0 | 2 | 0 |
 | [`iam__s3`](#behavioraliam__s3) | 21 | 17 | 0 | 4 | 0 |
 | [`iam__s3__sts`](#behavioraliam__s3__sts) | 8 | 7 | 0 | 1 | 0 |
@@ -56,7 +56,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | [`dynamodb__dynamodbstreams__iam__sts`](#behavioraldynamodb__dynamodbstreams__iam__sts) | 2 | 2 | 0 | 0 | 0 |
 | [`events__iam__sqs__sts`](#behavioralevents__iam__sqs__sts) | 1 | 1 | 0 | 0 | 0 |
 | [`events__sts`](#behavioralevents__sts) | 1 | 1 | 0 | 0 | 0 |
-| **Total** | **6204** | **5505** | **89** | **699** | **0** |
+| **Total** | **6204** | **5505** | **79** | **699** | **0** |
 
 ### Not ported, by reason
 
@@ -106,14 +106,12 @@ the port). The *Last changed* column is the last upstream commit to change the c
 |---|---:|
 | `EmulatorBudget` | 27 |
 | `DynamoDbThroughput` | 20 |
-| `Other` | 10 |
+| `Other` | 8 |
 | `Validation` | 7 |
-| `EventBridgeUngrantedTargets` | 6 |
 | `DynamoDbAuthentication` | 5 |
 | `DynamoDbTransactionConflicts` | 5 |
 | `SecureTransport` | 3 |
 | `S3ObjectSize` | 2 |
-| `SnsUngrantedQueues` | 2 |
 | `DynamoDbDetail` | 1 |
 | `SourceVpce` | 1 |
 
@@ -469,7 +467,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `dynamodb.ddb-ltr-on-demand-table-reports-zero-capacity-and-on-demand-warm-throughput` | `5861b92` | ported | `DynamoDb/DdbLtrOnDemandTableReportsZeroCapacityAndOnDemandWarmThroughput.cs` |
 | `dynamodb.ddb-ltr-protected-table-delete-rejected-while-its-same-named-twin-in-another-region-deletes` | `5861b92` | ported | `DynamoDb/DdbLtrProtectedTableDeleteRejectedWhileItsSameNamedTwinInAnotherRegionDeletes.cs` |
 | `dynamodb.ddb-ltr-provisioned-table-omits-billing-summary-and-round-trips-capacity` | `5861b92` | ported | `DynamoDb/DdbLtrProvisionedTableOmitsBillingSummaryAndRoundTripsCapacity.cs` |
-| `dynamodb.ddb-ltr-resource-policy-naming-a-nonexistent-principal-rejected` | `5861b92` | known gap: Other | `DynamoDb/DdbLtrResourcePolicyNamingANonexistentPrincipalRejected.cs` |
+| `dynamodb.ddb-ltr-resource-policy-naming-a-nonexistent-principal-rejected` | `5861b92` | ported | `DynamoDb/DdbLtrResourcePolicyNamingANonexistentPrincipalRejected.cs` |
 | `dynamodb.ddb-ltr-resource-policy-survives-update-table-with-its-revision-intact` | `5861b92` | ported | `DynamoDb/DdbLtrResourcePolicySurvivesUpdateTableWithItsRevisionIntact.cs` |
 | `dynamodb.ddb-numeric-sort-key-magnitude-ceiling-rejected` | `4df2823` | ported | `DynamoDb/DdbNumericSortKeyMagnitudeCeilingRejected.cs` |
 | `dynamodb.ddb-numeric-sort-key-query-orders-at-magnitude-extremes` | `4df2823` | ported | `DynamoDb/DdbNumericSortKeyQueryOrdersAtMagnitudeExtremes.cs` |
@@ -2256,7 +2254,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.describe-replay-nonexistent-not-found` | `4df2823` | ported | `Events/DescribeReplayNonexistentNotFound.cs` |
 | `events.disabled-bus-key-stops-delivery-dead-letters-encrypted-events-until-reenabled` | `abd0811` | not ported | KMS keys |
 | `events.disabled-rule-keeps-its-ecs-target-and-delete-is-still-rejected-until-removed` | `5861b92` | ported | `Events/DisabledRuleKeepsItsEcsTargetAndDeleteIsStillRejectedUntilRemoved.cs` |
-| `events.disabled-rule-with-a-dead-letter-configured-target-drops-the-event-instead-of-dead-lettering-it` | `4df2823` | known gap: EventBridgeUngrantedTargets | `Events/DisabledRuleWithADeadLetterConfiguredTargetDropsTheEventInsteadOfDeadLetteringIt.cs` |
+| `events.disabled-rule-with-a-dead-letter-configured-target-drops-the-event-instead-of-dead-lettering-it` | `4df2823` | known gap: Other | `Events/DisabledRuleWithADeadLetterConfiguredTargetDropsTheEventInsteadOfDeadLetteringIt.cs` |
 | `events.e2e-bus-rule-archive-replay-redelivers-event` | `4df2823` | ported | `Events/E2eBusRuleArchiveReplayRedeliversEvent.cs` |
 | `events.e2e-partner-event-source-activation-to-ingestion-flow` | `4df2823` | ported | `Events/E2EPartnerEventSourceActivationToIngestionFlow.cs` |
 | `events.empty-string-pattern-delivers-only-empty-strings-and-arrays-holding-one` | `f50b34c` | ported | `Events/EmptyStringPatternDeliversOnlyEmptyStringsAndArraysHoldingOne.cs` |
@@ -2357,7 +2355,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.put-events-request-one-byte-over-one-mib-rejected-and-at-one-mib-accepted` | `5861b92` | ported | `Events/PutEventsRequestOneByteOverOneMibRejectedAndAtOneMibAccepted.cs` |
 | `events.put-events-resources-are-delivered-verbatim-and-an-empty-string-resource-routes-its-own-rule` | `8105249` | ported | `Events/PutEventsResourcesAreDeliveredVerbatimAndAnEmptyStringResourceRoutesItsOwnRule.cs` |
 | `events.put-events-size-limit-counts-utf8-bytes-not-characters-rejected` | `5861b92` | ported | `Events/PutEventsSizeLimitCountsUtf8BytesNotCharactersRejected.cs` |
-| `events.put-events-target-without-resource-policy-blocks-delivery` | `4df2823` | known gap: EventBridgeUngrantedTargets | `Events/PutEventsTargetWithoutResourcePolicyBlocksDelivery.cs` |
+| `events.put-events-target-without-resource-policy-blocks-delivery` | `4df2823` | ported | `Events/PutEventsTargetWithoutResourcePolicyBlocksDelivery.cs` |
 | `events.put-events-time-member-counts-fourteen-bytes-toward-the-size-limit-rejected` | `5861b92` | ported | `Events/PutEventsTimeMemberCountsFourteenBytesTowardTheSizeLimitRejected.cs` |
 | `events.put-events-time-member-truncates-to-the-second-and-routes-a-time-prefix-rule` | `8105249` | ported | `Events/PutEventsTimeMemberTruncatesToTheSecondAndRoutesATimePrefixRule.cs` |
 | `events.put-events-trace-header-reaches-sqs-targets-as-aws-trace-header` | `4df2823` | ported | `Events/PutEventsTraceHeaderReachesSqsTargetsAsAwsTraceHeader.cs` |
@@ -2405,7 +2403,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.put-targets-sns-fifo-topic-target-rejected` | `4df2823` | ported | `Events/PutTargetsSnsFifoTopicTargetRejected.cs` |
 | `events.put-targets-target-arn-over-1600-characters-rejected` | `5861b92` | ported | `Events/PutTargetsTargetArnOver1600CharactersRejected.cs` |
 | `events.put-targets-with-role-arn-denied-without-iam-pass-role-until-granted` | `4df2823` | ported | `Events/PutTargetsWithRoleArnDeniedWithoutIamPassRoleUntilGranted.cs` |
-| `events.queue-policy-deny-and-missing-allow-both-dead-letter-as-no-resource-without-retries` | `4df2823` | known gap: EventBridgeUngrantedTargets | `Events/QueuePolicyDenyAndMissingAllowBothDeadLetterAsNoResourceWithoutRetries.cs` |
+| `events.queue-policy-deny-and-missing-allow-both-dead-letter-as-no-resource-without-retries` | `4df2823` | ported | `Events/QueuePolicyDenyAndMissingAllowBothDeadLetterAsNoResourceWithoutRetries.cs` |
 | `events.recreated-event-bus-inherits-no-tags-policy-or-description` | `4df2823` | ported | `Events/RecreatedEventBusInheritsNoTagsPolicyOrDescription.cs` |
 | `events.remove-permission-nonexistent-fails` | `4df2823` | ported | `Events/RemovePermissionNonexistentFails.cs` |
 | `events.remove-targets-leaves-exactly-the-untouched-target-before-emptying-and-deleting-rule` | `abd0811` | ported | `Events/RemoveTargetsLeavesExactlyTheUntouchedTargetBeforeEmptyingAndDeletingRule.cs` |
@@ -2422,7 +2420,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events.schedule-rule-on-default-bus-accepted` | `4df2823` | ported | `Events/ScheduleRuleOnDefaultBusAccepted.cs` |
 | `events.sns-target-on-a-kms-encrypted-topic-dead-letters-as-no-permissions-until-the-key-policy-grants-events` | `abd0811` | not ported | KMS keys |
 | `events.sns-target-publishes-the-compact-envelope-and-a-plain-text-template-keeps-its-quotes` | `4df2823` | ported | `Events/SnsTargetPublishesTheCompactEnvelopeAndAPlainTextTemplateKeepsItsQuotes.cs` |
-| `events.sns-target-without-topic-policy-dead-letters-as-access-denied-until-the-policy-grants-publish` | `4df2823` | known gap: EventBridgeUngrantedTargets | `Events/SnsTargetWithoutTopicPolicyDeadLettersAsAccessDeniedUntilThePolicyGrantsPublish.cs` |
+| `events.sns-target-without-topic-policy-dead-letters-as-access-denied-until-the-policy-grants-publish` | `4df2823` | ported | `Events/SnsTargetWithoutTopicPolicyDeadLettersAsAccessDeniedUntilThePolicyGrantsPublish.cs` |
 | `events.sqs-target-encrypted-with-a-key-events-cannot-use-dead-letters-until-the-key-policy-grants-it` | `4df2823` | not ported | KMS keys |
 | `events.sqs-target-message-group-id-json-path-resolves-per-event` | `4df2823` | ported | `Events/SqsTargetMessageGroupIdJsonPathResolvesPerEvent.cs` |
 | `events.start-replay-duplicate-name-rejected` | `4df2823` | ported | `Events/StartReplayDuplicateNameRejected.cs` |
@@ -3092,7 +3090,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns__sqs.redrive-policy-naming-a-topic-as-dead-letter-target-rejected` | `f50b34c` | ported | `SnsSqs/RedrivePolicyNamingATopicAsDeadLetterTargetRejected.cs` |
 | `sns__sqs.redrive-policy-without-a-dead-letter-target-rejected-and-the-prior-queue-kept` | `f50b34c` | ported | `SnsSqs/RedrivePolicyWithoutADeadLetterTargetRejectedAndThePriorQueueKept.cs` |
 | `sns__sqs.refused-delivery-dead-letters-into-a-kms-encrypted-dlq-whose-key-grants-sns` | `8105249` | not ported | KMS keys |
-| `sns__sqs.refused-queue-delivery-dead-letters-the-notification-its-sibling-received` | `5861b92` | known gap: SnsUngrantedQueues | `SnsSqs/RefusedQueueDeliveryDeadLettersTheNotificationItsSiblingReceived.cs` |
+| `sns__sqs.refused-queue-delivery-dead-letters-the-notification-its-sibling-received` | `5861b92` | ported | `SnsSqs/RefusedQueueDeliveryDeadLettersTheNotificationItsSiblingReceived.cs` |
 | `sns__sqs.repeat-create-of-a-fifo-topic-with-content-based-dedup-changed-rejected` | `8105249` | ported | `SnsSqs/RepeatCreateOfAFifoTopicWithContentBasedDedupChangedRejected.cs` |
 | `sns__sqs.resubscribing-the-same-queue-is-idempotent-and-does-not-inflate-the-count` | `5861b92` | ported | `SnsSqs/ResubscribingTheSameQueueIsIdempotentAndDoesNotInflateTheCount.cs` |
 | `sns__sqs.resubscribing-with-different-attributes-rejected-and-the-original-is-unchanged` | `5861b92` | ported | `SnsSqs/ResubscribingWithDifferentAttributesRejectedAndTheOriginalIsUnchanged.cs` |
@@ -3107,7 +3105,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sns__sqs.sqs-subscriber-count-aggregates-across-topics-and-excludes-other-protocols` | `5861b92` | ported | `SnsSqs/SqsSubscriberCountAggregatesAcrossTopicsAndExcludesOtherProtocols.cs` |
 | `sns__sqs.sqs-subscriber-count-is-region-scoped-a-cross-region-subscription-lists-only-in-the-topics-region` | `5861b92` | ported | `SnsSqs/SqsSubscriberCountIsRegionScopedACrossRegionSubscriptionListsOnlyInTheTopicsRegion.cs` |
 | `sns__sqs.sqs-subscriber-count-via-list-subscriptions-by-topic-matches-the-account-listing` | `5861b92` | ported | `SnsSqs/SqsSubscriberCountViaListSubscriptionsByTopicMatchesTheAccountListing.cs` |
-| `sns__sqs.sqs-subscriber-without-a-queue-policy-is-counted-but-delivery-blocked` | `5861b92` | known gap: SnsUngrantedQueues | `SnsSqs/SqsSubscriberWithoutAQueuePolicyIsCountedButDeliveryBlocked.cs` |
+| `sns__sqs.sqs-subscriber-without-a-queue-policy-is-counted-but-delivery-blocked` | `5861b92` | ported | `SnsSqs/SqsSubscriberWithoutAQueuePolicyIsCountedButDeliveryBlocked.cs` |
 | `sns__sqs.sqs-subscription-attributes-round-trip-defaults-and-omit-undeclared-policies` | `5861b92` | ported | `SnsSqs/SqsSubscriptionAttributesRoundTripDefaultsAndOmitUndeclaredPolicies.cs` |
 | `sns__sqs.standard-queue-receives-from-a-standard-and-a-fifo-topic` | `5861b92` | ported | `SnsSqs/StandardQueueReceivesFromAStandardAndAFifoTopic.cs` |
 | `sns__sqs.string-array-attribute-meets-anything-but-and-exact-match-twin-policies-member-by-member` | `5861b92` | ported | `SnsSqs/StringArrayAttributeMeetsAnythingButAndExactMatchTwinPoliciesMemberByMember.cs` |
@@ -4541,7 +4539,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `s3.post-object-form-upload-enforces-its-policy-conditions` | `4df2823` | ported | `S3/PostObjectFormUploadEnforcesItsPolicyConditions.cs` |
 | `s3.post-object-form-without-a-storage-class-lands-in-the-bucket-default` | `f50b34c` | ported | `S3/PostObjectFormWithoutAStorageClassLandsInTheBucketDefault.cs` |
 | `s3.post-object-form-without-or-with-two-files-rejected` | `5861b92` | ported | `S3/PostObjectFormWithoutOrWithTwoFilesRejected.cs` |
-| `s3.post-object-rejects-wrong-key-and-stripped-algorithm` | `5861b92` | known gap: Other | `S3/PostObjectRejectsWrongKeyAndStrippedAlgorithm.cs` |
+| `s3.post-object-rejects-wrong-key-and-stripped-algorithm` | `5861b92` | ported | `S3/PostObjectRejectsWrongKeyAndStrippedAlgorithm.cs` |
 | `s3.post-object-requires-valid-policy-signature` | `5861b92` | ported | `S3/PostObjectRequiresValidPolicySignature.cs` |
 | `s3.post-object-server-side-encryption-field-outside-enum-rejected` | `8105249` | ported | `S3/PostObjectServerSideEncryptionFieldOutsideEnumRejected.cs` |
 | `s3.post-object-sha256-checksum-field-mismatch-rejected` | `8105249` | ported | `S3/PostObjectSha256ChecksumFieldMismatchRejected.cs` |
@@ -5459,7 +5457,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events__s3__sqs.a-post-object-upload-is-withheld-from-a-putobject-scoped-rule` | `4df2823` | ported | `EventsS3Sqs/APostObjectUploadIsWithheldFromAPutobjectScopedRule.cs` |
 | `events__s3__sqs.cfn-s3-eventbridge-sqs-deploy` | `4df2823` | not ported | CloudFormation stacks |
 | `events__s3__sqs.default-bus-rule-arn-from-put-rule-is-the-source-arn-and-a-bus-qualified-form-is-not` | `f50b34c` | ported | `EventsS3Sqs/DefaultBusRuleArnFromPutRuleIsTheSourceArnAndABusQualifiedFormIsNot.cs` |
-| `events__s3__sqs.eventbridge-dlq-on-target-failure` | `4df2823` | known gap: EventBridgeUngrantedTargets | `EventsS3Sqs/EventbridgeDlqOnTargetFailure.cs` |
+| `events__s3__sqs.eventbridge-dlq-on-target-failure` | `4df2823` | ported | `EventsS3Sqs/EventbridgeDlqOnTargetFailure.cs` |
 | `events__s3__sqs.eventbridge-fanout-multiple-sqs-targets` | `4df2823` | ported | `EventsS3Sqs/EventbridgeFanoutMultipleSqsTargets.cs` |
 | `events__s3__sqs.eventbridge-fifo-queue-target-arn` | `4df2823` | ported | `EventsS3Sqs/EventbridgeFifoQueueTargetArn.cs` |
 | `events__s3__sqs.eventbridge-full-envelope-fields-sqs` | `4df2823` | ported | `EventsS3Sqs/EventbridgeFullEnvelopeFieldsSqs.cs` |
@@ -5467,7 +5465,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `events__s3__sqs.eventbridge-pattern-filtering-sqs` | `4df2823` | ported | `EventsS3Sqs/EventbridgePatternFilteringSqs.cs` |
 | `events__s3__sqs.eventbridge-put-targets-invalid-queue-arn-rejected` | `4df2823` | ported | `EventsS3Sqs/EventbridgePutTargetsInvalidQueueArnRejected.cs` |
 | `events__s3__sqs.eventbridge-rule-to-sqs-target` | `4df2823` | ported | `EventsS3Sqs/EventbridgeRuleToSqsTarget.cs` |
-| `events__s3__sqs.eventbridge-target-without-queue-policy-silently-fails` | `4df2823` | known gap: EventBridgeUngrantedTargets | `EventsS3Sqs/EventbridgeTargetWithoutQueuePolicySilentlyFails.cs` |
+| `events__s3__sqs.eventbridge-target-without-queue-policy-silently-fails` | `4df2823` | ported | `EventsS3Sqs/EventbridgeTargetWithoutQueuePolicySilentlyFails.cs` |
 | `events__s3__sqs.object-restore-completed-reaches-eventbridge-with-expiry-and-source-class` | `5861b92` | ported | `EventsS3Sqs/ObjectRestoreCompletedReachesEventbridgeWithExpiryAndSourceClass.cs` |
 | `events__s3__sqs.object-restore-initiated-and-tags-added-carry-their-own-detail-types` | `4df2823` | ported | `EventsS3Sqs/ObjectRestoreInitiatedAndTagsAddedCarryTheirOwnDetailTypes.cs` |
 | `events__s3__sqs.object-restore-initiated-names-the-source-storage-class` | `5861b92` | ported | `EventsS3Sqs/ObjectRestoreInitiatedNamesTheSourceStorageClass.cs` |
@@ -6242,7 +6240,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sts.encoded-authorization-failure-message-decodes-to-the-denied-principal-and-action` | `4df2823` | not ported | EC2 and Systems Manager |
 | `sts.federation-token-credentials-expiration-anchored-to-requested-duration` | `4df2823` | ported | `Sts/FederationTokenCredentialsExpirationAnchoredToRequestedDuration.cs` |
 | `sts.federation-token-session-policy-scope-and-expiration-at-requested-duration` | `4df2823` | ported | `Sts/FederationTokenSessionPolicyScopeAndExpirationAtRequestedDuration.cs` |
-| `sts.forged-credentials-rejected` | `4df2823` | known gap: Other | `Sts/ForgedCredentialsRejected.cs` |
+| `sts.forged-credentials-rejected` | `4df2823` | ported | `Sts/ForgedCredentialsRejected.cs` |
 | `sts.get-access-key-info-invalid-characters-rejected` | `abd0811` | ported | `Sts/GetAccessKeyInfoInvalidCharactersRejected.cs` |
 | `sts.get-access-key-info-malformed-key-rejected` | `4df2823` | ported | `Sts/GetAccessKeyInfoMalformedKeyRejected.cs` |
 | `sts.get-access-key-info-names-the-account-of-a-key-set-inactive` | `8105249` | ported | `Sts/GetAccessKeyInfoNamesTheAccountOfAKeySetInactive.cs` |

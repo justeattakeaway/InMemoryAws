@@ -30,14 +30,13 @@ public sealed class ReplicationPrefixRulesRouteEachObjectByItsFilterWhateverTheP
         // sts:GetCallerIdentity only gives the partition: the caller is the account's root user.
         var partition = ctx.CallerArn.Split(':')[1];
 
-        // The check creates an IAM role (and its inline policy) only to name it here; the cloud checks no role it doesn't have.
-        var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-rprio-role-"));
         var source = await VersionedBucket(ctx, s3, "sim2real-rprio-src-");
         var east = await VersionedBucket(ctx, s3, "sim2real-rprio-east-");
         var west = await VersionedBucket(ctx, s3, "sim2real-rprio-west-");
+        var roleArn = await S3Fidelity.ReplicationRole(ctx, FidelityContext.UniqueName("sim2real-rprio-role-"), source, [east, west]);
 
         // _role_usable(ctx, role_arn, source) assumes the role (STS) only to wait out IAM propagation
-        // before the first write; with no such role there is nothing to wait for.
+        // before the first write; here a new role is usable at once.
         var eastArn = $"arn:{partition}:s3:::{east}";
         var westArn = $"arn:{partition}:s3:::{west}";
 

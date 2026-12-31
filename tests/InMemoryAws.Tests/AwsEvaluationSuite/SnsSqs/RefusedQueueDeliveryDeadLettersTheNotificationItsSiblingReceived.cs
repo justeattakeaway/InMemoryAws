@@ -30,7 +30,6 @@ public sealed class RefusedQueueDeliveryDeadLettersTheNotificationItsSiblingRece
     [Test]
     [DisplayName("sns__sqs.refused-queue-delivery-dead-letters-the-notification-its-sibling-received")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
-    [KnownFidelityGap(FidelityGap.SnsUngrantedQueues, "Kept deliberately: a queue with no policy still receives SNS deliveries, so nothing is refused or dead-lettered")]
     public async Task Run(CancellationToken cancellationToken)
     {
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);

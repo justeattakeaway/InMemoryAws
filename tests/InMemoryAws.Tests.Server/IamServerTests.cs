@@ -40,7 +40,7 @@ public sealed class IamServerTests : IAsyncDisposable
         builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(port));
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
         _app = builder.Build();
-        _app.Map("{**path}", new AwsBridgeMiddleware(new CloudRegistry("000000000000", "us-east-1", new Uri(_url))).InvokeAsync);
+        _app.Map("{**path}", new AwsBridgeMiddleware(new CloudRegistry("000000000000", "us-east-1", new Uri(_url), IamEnforcement.Strict)).InvokeAsync);
         await _app.StartAsync();
     }
 

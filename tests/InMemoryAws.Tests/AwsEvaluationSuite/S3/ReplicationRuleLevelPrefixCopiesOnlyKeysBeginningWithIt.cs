@@ -41,8 +41,7 @@ public sealed class ReplicationRuleLevelPrefixCopiesOnlyKeysBeginningWithIt
         var s3 = ctx.S3;
         var source = await VersionedBucket(ctx, "sim2real-repsrc-");
         var dest = await VersionedBucket(ctx, "sim2real-repdst-");
-        // The check creates an IAM role S3 can assume only to name it here; the cloud checks no role it doesn't have.
-        var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-s3copy-"));
+        var roleArn = await S3Fidelity.ReplicationRole(ctx, FidelityContext.UniqueName("sim2real-s3copy-"), source, [dest]);
         var rule = new ReplicationRule
         {
             Id = "copy-reports",

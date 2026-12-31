@@ -21,7 +21,7 @@ public sealed class GetCallerIdentityUnsignedRequestRejected
     /// </summary>
     [Test]
     [DisplayName("sts.get-caller-identity-unsigned-request-rejected")]
-    [KnownFidelityGap(FidelityGap.Other, "an access key the cloud doesn't know, or no signature at all, acts as the account's root user, so tests can sign with any credentials")]
+    [KnownFidelityGap(FidelityGap.Other, "an unsigned request acts as the account's root user even under strict enforcement, as clients made without credentials send no signature")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {

@@ -26,11 +26,9 @@ public sealed class ReplicaAclSetDirectlyIsNotReplicatedBackWhileSourceAclUpdate
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);
         var s3 = ctx.S3;
 
-        // _role(ctx, iam, source, dest): IAM is not emulated; the role exists only so its ARN can go on the
-        // replication configuration, which S3 stores and never assumes.
-        var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-repl-"));
         var dest = await S3Fidelity.AclBucket(ctx, "sim2real-radst-", Check, ObjectOwnership.ObjectWriter, versioned: true);
         var source = await S3Fidelity.AclBucket(ctx, "sim2real-rasrc-", Check, ObjectOwnership.ObjectWriter, versioned: true);
+        var roleArn = await S3Fidelity.ReplicationRole(ctx, FidelityContext.UniqueName("sim2real-repl-"), source, [dest]);
         ctx.OnCleanup(async () =>
         {
             try
@@ -52,7 +50,7 @@ public sealed class ReplicaAclSetDirectlyIsNotReplicatedBackWhileSourceAclUpdate
         });
 
         // _await_role(ctx, role_arn, source) assumes the role (STS) only to wait out IAM propagation before
-        // the first write; with no such role there is nothing to wait for.
+        // the first write; here a new role is usable at once.
         var version = (await s3.PutObjectAsync(new PutObjectRequest { BucketName = source, Key = Key, InputStream = new MemoryStream(Body) })).VersionId;
         var status = await Until(
             ctx,

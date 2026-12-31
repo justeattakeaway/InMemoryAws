@@ -147,10 +147,10 @@ internal sealed partial class InternalSqsClient
     }
 
     /// <summary>Refuses a <c>Policy</c> naming a user or role that the cloud's IAM doesn't have.</summary>
-    private void CheckPolicyPrincipals(Dictionary<string, string> attributes)
+    private void CheckPolicyPrincipals(Dictionary<string, string> attributes, string queueArn)
     {
         if (attributes.TryGetValue(InternalQueueAttributeName.Policy, out var policy)
-            && _cloud.Iam.Principals.Missing(policy, _cloud.CurrentAccountId) is not null)
+            && _cloud.Iam.Principals.RefusesMissing(policy, queueArn))
         {
             throw SqsQueueValidation.InvalidAttributeValue(InternalQueueAttributeName.Policy);
         }

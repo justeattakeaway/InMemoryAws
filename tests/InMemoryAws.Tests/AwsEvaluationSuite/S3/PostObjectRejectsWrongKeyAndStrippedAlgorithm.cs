@@ -29,7 +29,6 @@ public sealed class PostObjectRejectsWrongKeyAndStrippedAlgorithm
     /// </summary>
     [Test]
     [DisplayName("s3.post-object-rejects-wrong-key-and-stripped-algorithm")]
-    [KnownFidelityGap(FidelityGap.Other, "an access key the cloud doesn't know is served, not refused InvalidAccessKeyId, so tests can sign with any credentials (InMemoryAwsCloud.SecretAccessKeys)")]
     [Timeout(FidelityContext.HangTimeoutMilliseconds)]
     public async Task Run(CancellationToken cancellationToken)
     {

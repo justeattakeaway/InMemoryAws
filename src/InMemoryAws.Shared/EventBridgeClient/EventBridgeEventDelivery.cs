@@ -22,7 +22,7 @@ namespace InMemoryAws;
 /// service errors, which the in-memory services never return.
 /// </para>
 /// <para>
-/// Resource policies are evaluated as for SNS deliveries (<see cref="ResourcePolicy.EvaluateServiceDelivery"/>):
+/// Resource policies are evaluated as for SNS deliveries (<see cref="ResourcePolicy.AuthorizeServiceDelivery"/>):
 /// EventBridge delivers as <c>events.amazonaws.com</c>, with the rule as <c>aws:SourceArn</c>. A
 /// policy that denies it, or that grants EventBridge deliveries without admitting this rule,
 /// refuses the delivery. A queue with no policy, or a policy that says nothing about EventBridge,
@@ -224,7 +224,7 @@ internal static partial class EventBridgeEventDelivery
         }
 
         var request = ResourcePolicy.ServiceRequest("Publish", topic.Arn, SqsServiceDelivery.EventsPrincipal, delivery.Rule.Arn);
-        var reason = ResourcePolicy.Parse(ResourcePolicyKind.Topic, policy)?.EvaluateServiceDelivery(request) switch
+        var reason = ResourcePolicy.AuthorizeServiceDelivery(cloud, ResourcePolicyKind.Topic, policy, request) switch
         {
             ResourcePolicy.ServiceDeliveryVerdict.ExplicitlyDenied => "with an explicit deny in a resource-based policy",
             ResourcePolicy.ServiceDeliveryVerdict.NotAllowed => "because no resource-based policy allows the SNS:Publish action",

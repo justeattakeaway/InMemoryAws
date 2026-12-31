@@ -89,8 +89,16 @@ Who a request acts as: the account's root user, an IAM user, or a session. Decid
 _Avoid_: principal (which is what a policy names), identity
 
 **Issued credentials**:
-An access key or temporary credentials the cloud created itself, whose requests are held to their user's or session's policies. Any other credentials act as the root user.
+An access key or temporary credentials the cloud created itself, whose requests act as their user or session. Any other credentials act as the root user, or are refused when enforcement is strict.
 _Avoid_: known key, real credentials
+
+**Enforcement**:
+How far a cloud holds requests to IAM: off (policies refuse nothing), audit (what would be refused is recorded and let through) or strict (as AWS). An explicit Deny in a resource policy is enforced at every level.
+_Avoid_: IAM mode, IAM enabled
+
+**Audit entry**:
+One thing strict enforcement would refuse, with who, what, why and how often. It is not a log of requests.
+_Avoid_: violation, audit event
 
 **Session**:
 What temporary credentials act as until they expire: an assumed role, a user (`GetSessionToken`) or a federated user, capped by its session policies.

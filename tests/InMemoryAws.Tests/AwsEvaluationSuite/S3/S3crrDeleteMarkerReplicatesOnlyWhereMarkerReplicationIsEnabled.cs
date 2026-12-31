@@ -37,8 +37,7 @@ public sealed class S3crrDeleteMarkerReplicatesOnlyWhereMarkerReplicationIsEnabl
         var source = await S3Fidelity.NewVersionedBucket(ctx, s3, ctx.Region, "sim2real-behav-crr-src-", Check);
         var dest = await S3Fidelity.NewVersionedBucket(ctx, peerS3, peer, "sim2real-behav-crr-dst-", Check);
 
-        // The check creates the IAM role S3's replication engine assumes only to name it here; the cloud checks no role it doesn't have.
-        var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-crr-role-"));
+        var roleArn = await S3Fidelity.ReplicationRole(ctx, FidelityContext.UniqueName("sim2real-behav-crr-role-"), source, [dest]);
         var destArn = $"arn:{partition}:s3:::{dest}";
         await S3Fidelity.EnableReplication(
             s3,

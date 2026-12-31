@@ -139,6 +139,7 @@ public sealed class FidelityContext : IAsyncDisposable
         {
             CurrentRegion = DefaultRegion,
             TimeProvider = Time,
+            IamEnforcement = IamEnforcement.Strict,
             // As in AWS, only existing KMS keys work.
             KmsKeyAliases = new HashSet<string>(StringComparer.Ordinal),
 
@@ -895,10 +896,34 @@ public sealed class FidelityContext : IAsyncDisposable
     }
 
     /// <summary>
-    /// A role ARN for a check that creates an IAM role only to put its ARN on a rule or target. The
-    /// other services accept any well-formed role ARN and never assume it, so the role isn't created.
+    /// A role ARN for a check that creates an IAM role only to put its ARN on a target or in a configuration
+    /// that no service assumes it for. The cloud doesn't look for such a role, so it isn't created. See
+    /// <see cref="ServiceRole"/> for one that is assumed.
     /// </summary>
     public string RoleArn(string roleName) => $"arn:aws:iam::{Account}:role/{roleName}";
+
+    /// <summary>
+    /// <c>iam.create_role</c> for a role <paramref name="service"/> assumes (on <paramref name="condition"/>, a trust
+    /// policy statement's <c>Condition</c>, if any), with <c>iam.put_role_policy</c> when the check gives it
+    /// <paramref name="permissions"/>. Answers its ARN.
+    /// </summary>
+    public async Task<string> ServiceRole(string roleName, string service, string? permissions = null, string? condition = null)
+    {
+        const string policyName = "permissions";
+        var trust = $$"""
+            {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"Service": "{{service}}"}, "Action": "sts:AssumeRole"
+            {{(condition is null ? "" : $", \"Condition\": {condition}")}}}]}
+            """;
+        var arn = (await Iam.CreateRoleAsync(new Amazon.IdentityManagement.Model.CreateRoleRequest { RoleName = roleName, AssumeRolePolicyDocument = trust })).Role.Arn;
+        OnCleanup(() => Iam.DeleteRoleAsync(new Amazon.IdentityManagement.Model.DeleteRoleRequest { RoleName = roleName }));
+        if (permissions is not null)
+        {
+            await Iam.PutRolePolicyAsync(new Amazon.IdentityManagement.Model.PutRolePolicyRequest { RoleName = roleName, PolicyName = policyName, PolicyDocument = permissions });
+            OnCleanup(() => Iam.DeleteRolePolicyAsync(new Amazon.IdentityManagement.Model.DeleteRolePolicyRequest { RoleName = roleName, PolicyName = policyName }));
+        }
+
+        return arn;
+    }
 
     /// <summary>
     /// A Route 53 health check ARN for a check that creates a health check only to put its ARN on a

@@ -38,8 +38,7 @@ public sealed class S3crrNewObjectReplicatesByteIdenticalToADerivedPeerRegion
             $"about CROSS-region replication and needs it in the derived peer region {Py.Repr(peer)}, not in " +
             $"the source region {Py.Repr(ctx.Region)}");
 
-        // The check creates the IAM role S3's replication engine assumes only to name it here; the cloud checks no role it doesn't have.
-        var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-crr-role-"));
+        var roleArn = await S3Fidelity.ReplicationRole(ctx, FidelityContext.UniqueName("sim2real-behav-crr-role-"), source, [dest]);
         await S3Fidelity.EnableReplication(s3, source, roleArn, S3Fidelity.Rule("crr-everything", 1, "", $"arn:{partition}:s3:::{dest}"));
 
         const string key = "crr/new-object.bin";

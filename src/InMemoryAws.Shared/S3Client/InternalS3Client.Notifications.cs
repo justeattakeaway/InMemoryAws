@@ -114,7 +114,7 @@ internal sealed partial class InternalS3Client
                     return "The destination topic does not exist";
                 }
 
-                return TopicPolicy(topic)?.GrantsServiceRequest(S3Request("Publish", topic.Arn, bucket)) == true
+                return ResourcePolicy.Parse(ResourcePolicyKind.Topic, TopicPolicy(topic))?.GrantsServiceRequest(S3Request("Publish", topic.Arn, bucket)) == true
                     ? null
                     : "Permissions on the destination topic do not allow S3 to publish notifications from this bucket";
             default:
@@ -134,7 +134,7 @@ internal sealed partial class InternalS3Client
                 || (keyId.StartsWith("arn:", StringComparison.Ordinal) && keyId.EndsWith(":" + InternalSqsClient.AwsManagedSqsKeyAlias, StringComparison.Ordinal)));
     }
 
-    private static ResourcePolicy? TopicPolicy(SnsTopicResource topic)
+    private static string? TopicPolicy(SnsTopicResource topic)
     {
         string? policy;
         lock (topic.SubscriptionGate)
@@ -142,7 +142,7 @@ internal sealed partial class InternalS3Client
             policy = topic.Attributes.GetValueOrDefault(SnsTopicAttributes.Policy);
         }
 
-        return ResourcePolicy.Parse(ResourcePolicyKind.Topic, policy);
+        return policy;
     }
 
     /// <summary>
@@ -180,7 +180,7 @@ internal sealed partial class InternalS3Client
             case "Topic":
                 if (_cloud.TryGetTopicByArn(arn, out var topic)
                     && !topic.IsFifo
-                    && (TopicPolicy(topic)?.EvaluateServiceDelivery(S3Request("Publish", topic.Arn, bucket)) ?? ResourcePolicy.ServiceDeliveryVerdict.Admitted)
+                    && ResourcePolicy.AuthorizeServiceDelivery(_cloud, ResourcePolicyKind.Topic, TopicPolicy(topic), S3Request("Publish", topic.Arn, bucket))
                         == ResourcePolicy.ServiceDeliveryVerdict.Admitted)
                 {
                     topic.Publish(new SnsPublishRequest { TopicArn = topic.Arn, Message = body, Subject = S3EventMessage.Subject });

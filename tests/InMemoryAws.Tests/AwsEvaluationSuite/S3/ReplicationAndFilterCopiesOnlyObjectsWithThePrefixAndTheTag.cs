@@ -38,11 +38,9 @@ public sealed class ReplicationAndFilterCopiesOnlyObjectsWithThePrefixAndTheTag
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);
         var s3 = ctx.S3;
 
-        // The check creates an IAM role S3 can assume only to name it here, and assumes it with STS until
-        // it is usable; the cloud checks no role it doesn't have, so the role is usable at once.
-        var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-rpand-role-"));
         var source = await VersionedBucket(ctx, "sim2real-rpand-src-");
         var dest = await VersionedBucket(ctx, "sim2real-rpand-dst-");
+        var roleArn = await S3Fidelity.ReplicationRole(ctx, FidelityContext.UniqueName("sim2real-rpand-role-"), source, [dest]);
 
         var filter = new ReplicationRuleFilter
         {

@@ -245,9 +245,9 @@ internal sealed partial class InternalDynamoDbClient
     };
 
     /// <summary>Refuses a policy that names a user or role that isn't there.</summary>
-    private void CheckPolicyPrincipals(string policy)
+    private void CheckPolicyPrincipals(string policy, string resourceArn)
     {
-        if (_cloud.Iam.Principals.Missing(policy, _cloud.CurrentAccountId) is not null)
+        if (_cloud.Iam.Principals.RefusesMissing(policy, resourceArn))
         {
             throw DynamoDbErrors.Validation("One or more parameter values were invalid: Invalid principal in policy document.");
         }

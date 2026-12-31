@@ -117,6 +117,22 @@ public class DashboardApiTests
         home.Regions.ShouldBe(["us-east-1"]);
     }
 
+    [Test]
+    public void GetIamAudit_AnswersAnAccountsEntriesAndClearIamAuditForgetsThem()
+    {
+        const string other = "111122223333";
+        var registry = new CloudRegistry(AccountId, "us-east-1", new Uri("http://localhost:4566"), IamEnforcement.Audit);
+        registry.GetOrCreate(other).Refuses("test", null, null, "because the cloud issued no such access key").ShouldBeFalse();
+
+        IReadOnlyList<IamAuditEntry> Audit(string? account) => DashboardApi.GetIamAudit(registry, account)
+            .ShouldBeOfType<JsonHttpResult<IReadOnlyList<IamAuditEntry>>>().Value!;
+
+        Audit(null).ShouldBeEmpty();
+        Audit(other).ShouldHaveSingleItem().Principal.ShouldBe("test");
+        DashboardApi.ClearIamAudit(registry, other).ShouldBeOfType<NoContent>();
+        Audit(other).ShouldBeEmpty();
+    }
+
     private static (CloudRegistry Registry, InternalSqsClient Sqs, string QueueUrl) CreateFifoQueue(string queueName)
     {
         var registry = new CloudRegistry(AccountId, "us-east-1", new Uri("http://localhost:4566"));

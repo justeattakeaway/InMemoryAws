@@ -43,6 +43,16 @@ internal static class DashboardApi
         return Results.Json(result, DashboardJsonContext.Default.QueueMessages);
     }
 
+    /// <summary>What an account's cloud let through that strict IAM enforcement would refuse.</summary>
+    public static IResult GetIamAudit(CloudRegistry registry, string? account) =>
+        Results.Json(ResolveCloud(registry, account).IamAudit.Entries, DashboardJsonContext.Default.IReadOnlyListIamAuditEntry);
+
+    public static IResult ClearIamAudit(CloudRegistry registry, string? account)
+    {
+        ResolveCloud(registry, account).IamAudit.Clear();
+        return Results.NoContent();
+    }
+
     private static InMemoryAwsCloud ResolveCloud(CloudRegistry registry, string? account)
     {
         if (!string.IsNullOrEmpty(account))

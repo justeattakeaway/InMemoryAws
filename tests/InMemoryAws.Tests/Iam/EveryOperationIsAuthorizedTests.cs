@@ -26,7 +26,7 @@ public sealed class EveryOperationIsAuthorizedTests
     private const string Partner = "aws.partner/example.com/orders";
     private const string Bucket = "a-bucket";
 
-    private readonly InMemoryAwsCloud _cloud = new();
+    private readonly InMemoryAwsCloud _cloud = new() { IamEnforcement = IamEnforcement.Strict };
     private string _streamArn = string.Empty;
     private string _subscriptionArn = string.Empty;
 

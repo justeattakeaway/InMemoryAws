@@ -68,7 +68,7 @@ public sealed partial class BlockPublicPolicyVerdictOnUseridIfexistsAndForallval
         var block = (await s3.GetPublicAccessBlockAsync(new GetPublicAccessBlockRequest { BucketName = bucket })).PublicAccessBlockConfiguration;
         Ensure(block.BlockPublicPolicy == true, $"precondition: the bucket's BlockPublicPolicy must read back true, got BlockPublicPolicy={Py.Repr(block.BlockPublicPolicy)}");
 
-        // The role exists only to give the aws:userid pattern a real role id. IAM is not emulated: the id
+        // The role exists only to give the aws:userid pattern a real role id, so it isn't created: the id
         // is minted in IAM's shape, and S3 never resolves it.
         await FidelityTime.Delay(Pace);
         var roleId = S3Fidelity.RoleId();

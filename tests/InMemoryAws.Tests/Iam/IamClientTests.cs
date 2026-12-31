@@ -14,7 +14,7 @@ public sealed class IamClientTests : IDisposable
     private const string TrustAccount =
         """{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":"arn:aws:iam::000000000000:root"},"Action":"sts:AssumeRole"}]}""";
 
-    private readonly InMemoryAwsCloud _cloud = new();
+    private readonly InMemoryAwsCloud _cloud = new() { IamEnforcement = IamEnforcement.Strict };
     private readonly AmazonIdentityManagementServiceClient _iam;
 
     public IamClientTests() => _iam = _cloud.CreateIamClient();

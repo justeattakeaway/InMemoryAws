@@ -14,8 +14,8 @@ namespace InMemoryAws.S3;
 /// </summary>
 /// <remarks>
 /// Runs before the <c>aws-chunked</c> body is decoded, on the request exactly as it was sent. A request
-/// signed by an access key the cloud doesn't know, or not signed at all, is served without these
-/// checks, so tests and applications can sign with any credentials. The trailer signature of a signed
+/// signed by an access key the cloud doesn't know (unless it enforces IAM), or not signed at all, is served
+/// without these checks, so tests and applications can sign with any credentials. The trailer signature of a signed
 /// streaming upload (<c>STREAMING-AWS4-HMAC-SHA256-PAYLOAD-TRAILER</c>) is not checked. Nor is the time of a
 /// request signed with a key the cloud's IAM or STS issued: a cloud on a test's clock would refuse every client on
 /// the real one.
@@ -58,7 +58,8 @@ internal static class S3RequestAuthentication
     /// <summary>
     /// The secret of the access key a SigV4 credential (<c>AKID/date/region/service/aws4_request</c>)
     /// names, the credential's parts, and what its caller may do if the cloud issued the key; null when the
-    /// credential is malformed or the cloud doesn't know the key. Refuses an issued key that no longer works.
+    /// credential is malformed or the cloud doesn't know the key. Refuses an issued key that no longer works, and,
+    /// when the cloud enforces IAM, one it doesn't know.
     /// </summary>
     public static Credential? KnownCredential(InMemoryAwsCloud cloud, string? credential, string? securityToken, IPAddress sourceIp)
     {
@@ -81,18 +82,37 @@ internal static class S3RequestAuthentication
                 AwsCredentialsFault.Expired => new S3Exception("ExpiredToken", "The provided token has expired.", HttpStatusCode.BadRequest),
                 AwsCredentialsFault.InvalidToken =>
                     new S3Exception("InvalidToken", "The provided token is malformed or otherwise invalid.", HttpStatusCode.BadRequest),
-                _ => new S3Exception(
-                    "InvalidAccessKeyId",
-                    "The AWS Access Key Id you provided does not exist in our records.",
-                    HttpStatusCode.Forbidden,
-                    ("AWSAccessKeyId", parts[0])),
+                _ => InvalidAccessKeyId(parts[0]),
             };
         }
 
-        return cloud.SecretAccessKeys is { } secrets && secrets.TryGetValue(parts[0], out var secret)
-            ? new Credential(secret, parts[0], parts[1], parts[2], parts[3], Access: null)
-            : null;
+        if (cloud.SecretAccessKeys is { } secrets && secrets.TryGetValue(parts[0], out var secret))
+        {
+            return new Credential(secret, parts[0], parts[1], parts[2], parts[3], Access: null);
+        }
+
+        return !IsExpressSession(cloud, parts[0]) && AwsCallerResolver.Refuses(cloud, parts[0]) ? throw InvalidAccessKeyId(parts[0]) : null;
     }
+
+    /// <summary>Whether CreateSession gave out the key, whose session the operation checks.</summary>
+    private static bool IsExpressSession(InMemoryAwsCloud cloud, string accessKey)
+    {
+        if (cloud.IamEnforcement == IamEnforcement.Off)
+        {
+            return false;
+        }
+
+        lock (cloud.S3.Gate)
+        {
+            return cloud.S3.ExpressAccessKeys.Contains(accessKey);
+        }
+    }
+
+    private static S3Exception InvalidAccessKeyId(string accessKey) => new(
+        "InvalidAccessKeyId",
+        "The AWS Access Key Id you provided does not exist in our records.",
+        HttpStatusCode.Forbidden,
+        ("AWSAccessKeyId", accessKey));
 
     /// <summary>A SigV4 credential whose secret the cloud knows, and what its caller may do (null for the root user).</summary>
     public sealed record Credential(string Secret, string AccessKey, string Date, string Region, string Service, CallerAccess? Access);

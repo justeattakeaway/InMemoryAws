@@ -24,8 +24,7 @@ public sealed class ReplicationServerSideExecution
         var sourceBucket = await NewVersionedBucket(ctx);
         var destBucket = await NewVersionedBucket(ctx);
 
-        // The check creates an IAM role S3 can assume only to name it here; the cloud checks no role it doesn't have.
-        var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-repl-role-"));
+        var roleArn = await S3Fidelity.ReplicationRole(ctx, FidelityContext.UniqueName("sim2real-behav-repl-role-"), sourceBucket, [destBucket]);
         await S3Fidelity.PollUntil(
             () => S3Fidelity.Try(() => S3Fidelity.PutReplication(s3, sourceBucket, roleArn, S3Fidelity.Rule("sim2real-repl-rule", 1, "", $"arn:aws:s3:::{destBucket}"))),
             code => code == S3Fidelity.Succeeded,

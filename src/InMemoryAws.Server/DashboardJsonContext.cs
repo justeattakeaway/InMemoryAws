@@ -9,6 +9,7 @@ namespace InMemoryAws.Server;
     WriteIndented = false)]
 [JsonSerializable(typeof(CloudState))]
 [JsonSerializable(typeof(QueueMessages))]
+[JsonSerializable(typeof(IReadOnlyList<IamAuditEntry>))]
 [JsonSerializable(typeof(PublishTopicRequest))]
 [JsonSerializable(typeof(PublishTopicResponse))]
 [JsonSerializable(typeof(RedriveResponse))]

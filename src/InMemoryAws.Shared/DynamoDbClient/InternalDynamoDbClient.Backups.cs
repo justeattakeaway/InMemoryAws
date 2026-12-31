@@ -624,7 +624,7 @@ internal sealed partial class InternalDynamoDbClient
             {
                 CheckResourcePolicySize(policy);
                 policy = DynamoResourcePolicyDocument.Validate(policy, stream: request.ResourceArn!.Contains("/stream/", StringComparison.Ordinal));
-                CheckPolicyPrincipals(policy);
+                CheckPolicyPrincipals(policy, request.ResourceArn!);
             }
 
             CheckExpectedRevision(table.Name, resourcePolicy, request.ExpectedRevisionId);

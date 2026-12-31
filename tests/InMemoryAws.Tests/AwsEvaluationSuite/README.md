@@ -49,7 +49,9 @@ compared side by side:
   (a `traceparent` message attribute on Publish, an `AWSTraceHeader` on SendMessage), which boto3
   doesn't, so `FidelityContext` turns that off for the whole check.
 - **Isolation:** every test gets its own `InMemoryAwsCloud`, on its own virtual clock. The cloud turns on
-  the library's strict KMS mode, `KmsKeyAliases`, so it refuses unknown KMS aliases, as AWS does.
+  the library's strict KMS mode, `KmsKeyAliases`, so it refuses unknown KMS aliases, as AWS does,
+  and enforces IAM (`IamEnforcement.Strict`), so what a check isn't allowed is refused, a service needs a queue's
+  or topic's policy to deliver to it, and a role or principal a check names must exist (`FidelityContext.ServiceRole`).
   Regions need no setting: the library always serves each region's resources separately.
 - **Left out:** checks that also need KMS, CloudFormation, CloudWatch or Lambda are not ported, nor SNS checks about Lambda, Firehose or HTTP/S endpoints built from
   them, nor EventBridge checks
@@ -129,15 +131,11 @@ and its signature, FIFO ordering and deduplication, subscription dead-letter que
 deleted or misconfigured queues, topic and subscription attributes, tags, permissions and topic
 policies, validation, email subscriptions (which stay pending confirmation), and the bookkeeping
 of mobile push (platform applications and endpoints) and SMS (attributes, opt-outs, the sandbox):
-436 of the 469 checks in `behavioral/sns` and `behavioral/sns__sqs`. 431 pass and 5 are known
-gaps, the first three kept deliberately:
+436 of the 469 checks in `behavioral/sns` and `behavioral/sns__sqs`. 433 pass and 3 are known
+gaps, the first kept deliberately:
 
 - **Push credentials** (1, `FidelityGap.Other`): platform credentials are never checked against a
   push service, so tests can use fake ones.
-- **No grant for SNS** (2, `FidelityGap.SnsUngrantedQueues`): a queue with no policy still receives
-  SNS's deliveries, kept deliberately because most test setups add no policy, so the checks that
-  expect such a delivery refused (and dead-lettered) don't pass. A policy that denies SNS, or admits
-  it only for other topics, is enforced.
 - **The runner's budget** (2, `FidelityGap.EmulatorBudget`): each receives until `time_left() - 60`
   seconds, a deadline already past under the runner's 60-second budget, so it gives up before its
   first receive, whatever the emulator:
@@ -163,7 +161,7 @@ InputTransformer, target dead-letter queues and retry policies, bus resource pol
 archives and replays, scheduled rules, listing and pagination, partner event sources, global
 endpoints, connections and API destinations, and error codes: 444 of the 511 checks in
 `behavioral/events`, `behavioral/events__sqs`, `behavioral/events__sns__sqs`, the `events__iam__*`
-directories and the `eventbridgev2*` directories. 433 pass and 11 are known gaps.
+directories and the `eventbridgev2*` directories. 436 pass and 8 are known gaps.
 
 Partner event sources are ported (12 checks): only a registered SaaS partner can create one, and
 the cloud's account never is one, so every partner-side operation is refused for the source's
@@ -213,13 +211,12 @@ These 67 checks are not ported ([UPSTREAM.md](UPSTREAM.md) gives each one's reas
 - **KMS keys** (customer-managed keys on buses, queues and topics) (6).
 - **CloudFormation stacks** (5).
 
-Eleven EventBridge ports stay known gaps (and two more in `events__s3__sqs`, see [S3 scope](#s3-scope)):
+Eight EventBridge ports stay known gaps:
 
-- **No grant for EventBridge** (4, `FidelityGap.EventBridgeUngrantedTargets`): a queue or topic
-  whose policy says nothing about EventBridge still receives its deliveries, as SNS deliveries do,
-  because most test setups add no policy. A policy that denies EventBridge, or admits it only for
-  other rules, is enforced. Real AWS answers a queue with no policy as `NO_PERMISSIONS` in one check
-  and as `NO_RESOURCE` in another.
+- **A refused queue's error code** (1, `FidelityGap.Other`): AWS dead-lettered an event for a queue with no
+  policy as `NO_PERMISSIONS` in
+  `events.disabled-rule-with-a-dead-letter-configured-target-drops-the-event-instead-of-dead-lettering-it`
+  and as `NO_RESOURCE` in the other checks. The cloud answers `NO_RESOURCE`.
 - **The runner's budget** (7, `FidelityGap.EmulatorBudget`): each fails against any emulator under
   the runner's 60-second budget, and passes here with a longer one.
   `events__sqs.events-archive-replay-rule-matching-replay-name-exists-false-is-not-redelivered`
@@ -245,7 +242,7 @@ item reads and writes, condition, update, projection and filter expressions and 
 parameters, Query and Scan, batches and transactions, PartiQL, consumed capacity, size and
 validation limits, tags, resource policies, backups and point-in-time restore, time to live,
 vector indexes and `SearchVectors`, global tables (replicas in other regions), DynamoDB Streams, the JSON wire protocol (`x-amz-crc32`, `__type`) and concurrency: 1846 of the 1958
-checks in `behavioral/dynamodb`, `behavioral/dynamodbstreams` and `behavioral/dynamodb__dynamodbstreams`. 1803 pass and 43 are known gaps.
+checks in `behavioral/dynamodb`, `behavioral/dynamodbstreams` and `behavioral/dynamodb__dynamodbstreams`. 1804 pass and 42 are known gaps.
 
 `DynamoDbFidelity.cs` holds what the ports share:
 
@@ -293,7 +290,7 @@ are not ported, because they need another service:
 - **IAM roles, role assumption and Lambda** (2).
 - **CloudWatch metrics** (2).
 
-The 43 known gaps, by root cause:
+The 42 known gaps, by root cause:
 
 | `FidelityGap` | Checks | What the library doesn't do |
 |---|---|---|
@@ -302,7 +299,6 @@ The 43 known gaps, by root cause:
 | `DynamoDbTransactionConflicts` | 5 | Conflicts: every request runs whole under the store's lock, so transactions never overlap and nothing is refused `TransactionConflict` or `TransactionConflictException` |
 | `DynamoDbDetail` | 1 | `dynamodb.deep-dynamodb-1-ddbvec-inline-filter-range-comparator-rejected` expects a range comparison in a vector search refused, as AWS once did; AWS now accepts it, and the checks added in v1.0.5 say so |
 | `EmulatorBudget` | 11 | (see below) |
-| `Other` | 1 | `dynamodb.ddb-ltr-resource-policy-naming-a-nonexistent-principal-rejected` names a principal that doesn't exist in a cloud with no IAM users or roles, which takes any |
 
 Eight checks wait for their tables until `time_left() - 60` seconds, which is no time at all under
 the runner's 60-second emulator budget, so they fail against any emulator:
@@ -344,7 +340,7 @@ Public Access, presigned URLs, POST uploads and SigV4, CORS, website hosting, li
 replication, encryption and SSE-C, storage classes and restores, S3 Metadata and object
 annotations, the stored-only bucket configurations, and notifications: 1740 of the 1826 checks in
 `behavioral/s3`, `behavioral/s3__sqs`, `behavioral/s3__sns__sqs`, `behavioral/events__s3__sqs` and
-`behavioral/events__s3`. 1725 pass and 15 are known gaps (see below).
+`behavioral/events__s3`. 1728 pass and 12 are known gaps (see below).
 
 The context gives the cloud the fidelity clients' secret (`SecretAccessKeys`: `test`/`test`), so
 every S3 port runs with SigV4 verification on, as against AWS, and the checks about signatures,
@@ -362,8 +358,8 @@ writer refuses some characters, it can't resolve an endpoint for some bucket nam
 which botocore reports as `("404", "Not Found")`.
 
 A check that creates a KMS key only to name its ARN in S3 requests, and grades S3's own answers, is
-ported with a well-formed stand-in key ARN (`S3Fidelity.KmsKeyArn`), as IAM roles used only as setup
-are. One that needs KMS itself to answer (an asymmetric or RSA key, UpdateObjectEncryption re-keying
+ported with a well-formed stand-in key ARN (`S3Fidelity.KmsKeyArn`). The replication checks create the
+role S3 replicates with (`S3Fidelity.ReplicationRole`). One that needs KMS itself to answer (an asymmetric or RSA key, UpdateObjectEncryption re-keying
 an object) is not.
 
 These 86 checks are not ported, because they need another service ([UPSTREAM.md](UPSTREAM.md)
@@ -378,7 +374,7 @@ gives each one's reason):
 - **Lambda functions, with IAM roles** (2): a notification to a Lambda function, and a website reached
   through one.
 
-The 15 known gaps:
+The 12 known gaps:
 
 - **The runner's budget** (7, `FidelityGap.EmulatorBudget`): six restore checks wait less than
   the one minute an Expedited restore takes (the fastest AWS documents), and
@@ -388,11 +384,6 @@ The 15 known gaps:
   deny-unless-TLS bucket policy doesn't lock out a client of the plain-HTTP server.
 - **Object size** (2, `FidelityGap.S3ObjectSize`): the 5 GiB limits of CopyObject and UploadPartCopy
   (see [Known gaps](#known-gaps)).
-- **No grant for EventBridge** (2, `FidelityGap.EventBridgeUngrantedTargets`): a queue with no
-  policy still receives EventBridge's deliveries of S3 events, as for EventBridge's own checks.
-- **Unknown access keys** (1, `FidelityGap.Other`): a request signed with an access key the cloud
-  doesn't know is served rather than refused `InvalidAccessKeyId`, because signatures are checked
-  only for the keys `SecretAccessKeys` names, so tests can sign with any key.
 
 ## IAM and STS scope
 
@@ -400,7 +391,7 @@ The IAM and STS ports cover what the library emulates of the two: users, groups,
 profiles, managed and inline policies, permissions boundaries, tags, access keys, policy document
 validation, AssumeRole, session policies and session tags, GetSessionToken, GetFederationToken,
 GetCallerIdentity and the Query wire protocol: 467 of the 836 checks in `behavioral/iam` (306) and
-`behavioral/sts` (161). 462 pass and 5 are known gaps.
+`behavioral/sts` (161). 463 pass and 4 are known gaps.
 
 `IamFidelity*.cs` hold what the ports share: clients for a user's or session's credentials, a
 refusal's parts, and form-encoded and presigned requests for what the .NET SDK hides or won't send.
@@ -418,10 +409,10 @@ than for another service ([UPSTREAM.md](UPSTREAM.md) gives each one's reason):
 - **Another service** (40): Cognito (20), CloudFormation (9), EC2 and Systems Manager (6), Lambda
   (2), KMS (1), CloudTrail (1) and Secrets Manager (1).
 
-The 5 known gaps:
+The 4 known gaps:
 
-- **Unknown credentials** (2, `FidelityGap.Other`): a request that is unsigned, or signed with an
-  access key the cloud didn't issue, acts as the account's root user, so tests can sign with any key.
+- **Unsigned requests** (1, `FidelityGap.Other`): a request that isn't signed acts as the account's root
+  user, because that is what the `Create...Client()` methods send when given no credentials.
 - **The refusal's wording** (3, `FidelityGap.Other`): `iam.untag-policy`,
   `sts.assume-role-session-tags-unicode-value-round-trip` and
   `sts.assume-role-session-policy-cannot-exceed-role-permissions-denied` expect an access denial

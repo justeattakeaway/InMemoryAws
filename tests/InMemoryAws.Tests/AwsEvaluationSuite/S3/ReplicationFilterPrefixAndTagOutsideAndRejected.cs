@@ -26,7 +26,7 @@ public sealed class ReplicationFilterPrefixAndTagOutsideAndRejected
         var source = await VersionedBucket(ctx, "sim2real-repl-src");
         var destination = await VersionedBucket(ctx, "sim2real-repl-dst");
 
-        // The check creates an IAM role S3 can assume only to name it here; the cloud checks no role it doesn't have.
+        // The check creates an IAM role S3 can assume only to name it here; S3 never assumes it in this check.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-repl-role"));
         var rule = new ReplicationRule
         {

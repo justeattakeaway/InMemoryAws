@@ -125,7 +125,7 @@ public sealed class PutEventsEndpointIdDeliversToPrimaryAndReplicatesToSecondary
     private static string CreateCloudWatchMetricHealthCheck() => FidelityContext.HealthCheckArn();
 
     /// <summary>
-    /// IAM is not emulated: the role's ARN comes from <see cref="FidelityContext.RoleArn"/>, and its
+    /// Nothing assumes the role here: its ARN comes from <see cref="FidelityContext.RoleArn"/>, and its
     /// trust and replication policies (and their cleanups) are dropped.
     /// </summary>
     private static (string RoleArn, string PrimaryBusArn, string SecondaryBusArn) CreateReplicationRole(FidelityContext ctx, string home, string away)

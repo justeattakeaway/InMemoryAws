@@ -29,7 +29,7 @@ public sealed class ReplicationTagFilterWithDeleteMarkerReplicationEnabledReject
     {
         await using var ctx = new FidelityContext(FidelityContext.BudgetMilliseconds, cancellationToken);
         var s3 = ctx.S3;
-        // The check creates an IAM role S3 can assume only to name it here; the cloud checks no role it doesn't have.
+        // The check creates an IAM role S3 can assume only to name it here; S3 never assumes it in this check.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-behav-repltagdm-"));
         var destination = await VersionedBucket(ctx, "sim2real-behav-repltagdm-dst-");
         var source = await VersionedBucket(ctx, "sim2real-behav-repltagdm-src-");

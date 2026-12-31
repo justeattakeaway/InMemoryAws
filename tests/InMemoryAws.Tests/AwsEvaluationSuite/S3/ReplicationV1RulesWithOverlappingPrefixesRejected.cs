@@ -26,7 +26,7 @@ public sealed class ReplicationV1RulesWithOverlappingPrefixesRejected
         var s3 = ctx.S3;
         var source = await VersionedBucket(ctx, s3, "sim2real-ovlsrc-");
         var dest = await VersionedBucket(ctx, s3, "sim2real-ovldst-");
-        // The check creates an IAM role (and its inline policy) only to name it here; the cloud checks no role it doesn't have.
+        // The check creates an IAM role (and its inline policy) only to name it here; S3 never assumes it in this check.
         var roleArn = ctx.RoleArn(FidelityContext.UniqueName("sim2real-ovlrep-"));
         var target = $"arn:aws:s3:::{dest}";
         ctx.OnCleanup(() => IgnoreMissing(() => s3.DeleteBucketReplicationAsync(new DeleteBucketReplicationRequest { BucketName = source }), "NoSuchBucket"));
