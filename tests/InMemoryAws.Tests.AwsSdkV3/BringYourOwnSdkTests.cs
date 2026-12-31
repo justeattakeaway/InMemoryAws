@@ -156,6 +156,9 @@ public sealed class BringYourOwnSdkTests
         listed.S3Objects.ShouldHaveSingleItem().Key.ShouldBe("2024/one.json");
         var missing = await Should.ThrowAsync<Amazon.S3.AmazonS3Exception>(() => s3.GetObjectAsync("orders", "missing"));
         missing.ErrorCode.ShouldBe("NoSuchKey");
+
+        await s3.DeleteObjectsAsync(new DeleteObjectsRequest { BucketName = "orders", Objects = [new KeyVersion { Key = "2024/one.json" }] });
+        (await s3.ListObjectsV2Async(new ListObjectsV2Request { BucketName = "orders" })).KeyCount.ShouldBe(0);
     }
 
     [Test]
