@@ -98,21 +98,18 @@ internal static class SqsServiceDelivery
         }
 
         var policyJson = queue.Attributes?.GetValueOrDefault(InternalQueueAttributeName.Policy);
-        if (!string.IsNullOrEmpty(policyJson) || cloud.IamEnforcement != IamEnforcement.Off)
+        var policyRequest = ResourcePolicy.ServiceRequest(SqsActionName.SendMessage, queue.Arn, request.ServicePrincipal, request.SourceArn);
+        if (request.SourceAccount is not null)
         {
-            var policyRequest = ResourcePolicy.ServiceRequest(SqsActionName.SendMessage, queue.Arn, request.ServicePrincipal, request.SourceArn);
-            if (request.SourceAccount is not null)
-            {
-                policyRequest = policyRequest with { SourceAccount = request.SourceAccount, SetsSourceOwner = false };
-            }
+            policyRequest = policyRequest with { SourceAccount = request.SourceAccount, SetsSourceOwner = false };
+        }
 
-            switch (ResourcePolicy.AuthorizeServiceDelivery(cloud, ResourcePolicyKind.Queue, policyJson, policyRequest))
-            {
-                case ResourcePolicy.ServiceDeliveryVerdict.ExplicitlyDenied:
-                    return Outcome.ExplicitlyDenied;
-                case ResourcePolicy.ServiceDeliveryVerdict.NotAllowed:
-                    return Outcome.NotAllowed;
-            }
+        switch (ResourcePolicy.AuthorizeServiceDelivery(cloud, ResourcePolicyKind.Queue, policyJson, policyRequest))
+        {
+            case ResourcePolicy.ServiceDeliveryVerdict.ExplicitlyDenied:
+                return Outcome.ExplicitlyDenied;
+            case ResourcePolicy.ServiceDeliveryVerdict.NotAllowed:
+                return Outcome.NotAllowed;
         }
 
         var message = new Message

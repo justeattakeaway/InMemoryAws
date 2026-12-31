@@ -3,8 +3,8 @@ using System.Net;
 namespace InMemoryAws.Iam;
 
 /// <summary>
-/// A role an AWS service acts with on the account's behalf (a replication role, an event rule's). Unless the cloud
-/// enforces IAM (<see cref="InMemoryAwsCloud.IamEnforcement"/>), a service may use any role it is told of.
+/// A role an AWS service acts with on the account's behalf (a replication role, an event rule's). Unless
+/// enforcement is <see cref="IamEnforcement.Strict"/>, a service may use any role it is told of.
 /// </summary>
 internal static class ServiceRole
 {
@@ -14,11 +14,6 @@ internal static class ServiceRole
     /// </summary>
     public static bool IsAssumable(InMemoryAwsCloud cloud, string arn, string service, string source)
     {
-        if (cloud.IamEnforcement == IamEnforcement.Off)
-        {
-            return true;
-        }
-
         lock (cloud.Iam.Gate)
         {
             return IsAssumable(cloud, Find(cloud.Iam, arn), arn, service, source);
@@ -31,11 +26,6 @@ internal static class ServiceRole
     /// </summary>
     public static CallerAccess? Assume(InMemoryAwsCloud cloud, string arn, string service, string source, string region)
     {
-        if (cloud.IamEnforcement == IamEnforcement.Off)
-        {
-            return null;
-        }
-
         lock (cloud.Iam.Gate)
         {
             var role = Find(cloud.Iam, arn);

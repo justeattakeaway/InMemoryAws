@@ -1,7 +1,8 @@
 namespace InMemoryAws;
 
 /// <summary>
-/// How far a cloud holds requests to IAM (<see cref="InMemoryAwsCloud.IamEnforcement"/>).
+/// Whether a cloud refuses the requests IAM would (<see cref="InMemoryAwsCloud.IamEnforcement"/>). Either way,
+/// they are recorded in <see cref="InMemoryAwsCloud.IamAudit"/>.
 /// </summary>
 /// <remarks>
 /// Whatever the level, an explicit <c>Deny</c> in the policy of a queue, topic, event bus, table or bucket
@@ -11,14 +12,8 @@ namespace InMemoryAws;
 public enum IamEnforcement
 {
     /// <summary>
-    /// Policies refuse nothing. Credentials the cloud issued say who is calling (<c>GetCallerIdentity</c>, a
-    /// message's <c>SenderId</c>), and any others act as the account's root user.
-    /// </summary>
-    Off,
-
-    /// <summary>
-    /// As <see cref="Off"/>, but what <see cref="Strict"/> would refuse is recorded in
-    /// <see cref="InMemoryAwsCloud.IamAudit"/>.
+    /// Requests that <see cref="Strict"/> would refuse are served, and recorded. Credentials the cloud issued say who
+    /// is calling (<c>GetCallerIdentity</c>, a message's <c>SenderId</c>), and any others act as the account's root user.
     /// </summary>
     Audit,
 

@@ -25,20 +25,18 @@ public sealed class IamEnforcementTests
     private static readonly BasicAWSCredentials Unknown = new("test", "test");
 
     [Test]
-    public void ACloudEnforcesNothingUnlessTold()
+    public void ACloudOnlyAuditsUnlessTold()
     {
         var cloud = new InMemoryAwsCloud();
 
-        cloud.IamEnforcement.ShouldBe(IamEnforcement.Off);
+        cloud.IamEnforcement.ShouldBe(IamEnforcement.Audit);
         cloud.IamAudit.Entries.ShouldBeEmpty();
     }
 
     [Test]
-    [Arguments(IamEnforcement.Off)]
-    [Arguments(IamEnforcement.Audit)]
-    public async Task AUserIsNamedButNotHeldToItsPolicies(IamEnforcement level)
+    public async Task AUserIsNamedButNotHeldToItsPolicies()
     {
-        var cloud = new InMemoryAwsCloud { IamEnforcement = level };
+        var cloud = new InMemoryAwsCloud();
         var alice = await UserAsync(cloud, "alice");
         using var sts = cloud.CreateStsClient(alice);
         using var sqs = cloud.CreateSqsClient(alice);
@@ -51,7 +49,6 @@ public sealed class IamEnforcementTests
     }
 
     [Test]
-    [Arguments(IamEnforcement.Off)]
     [Arguments(IamEnforcement.Audit)]
     [Arguments(IamEnforcement.Strict)]
     public async Task AnExplicitDenyInAResourcePolicyIsAlwaysEnforced(IamEnforcement level)
@@ -70,7 +67,6 @@ public sealed class IamEnforcementTests
     }
 
     [Test]
-    [Arguments(IamEnforcement.Off)]
     [Arguments(IamEnforcement.Audit)]
     [Arguments(IamEnforcement.Strict)]
     public async Task IssuedCredentialsMustAlwaysBeRight(IamEnforcement level)
@@ -83,11 +79,9 @@ public sealed class IamEnforcementTests
     }
 
     [Test]
-    [Arguments(IamEnforcement.Off)]
-    [Arguments(IamEnforcement.Audit)]
-    public async Task AKeyTheCloudDidNotIssueIsTheRootUser(IamEnforcement level)
+    public async Task AKeyTheCloudDidNotIssueIsTheRootUser()
     {
-        var cloud = new InMemoryAwsCloud { IamEnforcement = level };
+        var cloud = new InMemoryAwsCloud();
         await UserAsync(cloud, "alice");
         using var sts = cloud.CreateStsClient(Unknown);
         using var sqs = cloud.CreateSqsClient(Unknown);
@@ -159,7 +153,6 @@ public sealed class IamEnforcementTests
     }
 
     [Test]
-    [Arguments(IamEnforcement.Off, true)]
     [Arguments(IamEnforcement.Audit, true)]
     [Arguments(IamEnforcement.Strict, false)]
     public async Task AQueueWithoutAPolicyReceivesFromServicesUnlessStrict(IamEnforcement level, bool receives)
@@ -173,7 +166,7 @@ public sealed class IamEnforcementTests
 
         ((await ReceiveAsync(sqs, url)).Count == 2).ShouldBe(receives);
         var entries = cloud.IamAudit.Entries;
-        entries.Select(entry => entry.Principal).ShouldBe(level == IamEnforcement.Audit ? ["sns.amazonaws.com", "events.amazonaws.com"] : []);
+        entries.Select(entry => entry.Principal).ShouldBe(["sns.amazonaws.com", "events.amazonaws.com"]);
         entries.ShouldAllBe(entry => entry.Action == "sqs:SendMessage" && entry.Resource == OrdersArn);
     }
 
@@ -195,7 +188,6 @@ public sealed class IamEnforcementTests
     }
 
     [Test]
-    [Arguments(IamEnforcement.Off)]
     [Arguments(IamEnforcement.Audit)]
     [Arguments(IamEnforcement.Strict)]
     public async Task OnlyStrictRefusesPrincipalsAndRolesThatDoNotExist(IamEnforcement level)
@@ -218,13 +210,46 @@ public sealed class IamEnforcementTests
             await rule();
         }
 
-        cloud.IamAudit.Entries.Select(entry => entry.ToString()).ShouldBe(level == IamEnforcement.Audit
-            ?
-            [
-                $"{nobody} is refused on resource: {OrdersArn} because the resource's policy names it and there is no such user or role",
-                $"events.amazonaws.com is not authorized to perform: sts:AssumeRole on resource: {MadeUpRole} because there is no such role",
-            ]
-            : []);
+        cloud.IamAudit.Entries.Select(entry => entry.ToString()).ShouldBe(
+        [
+            $"{nobody} is refused on resource: {OrdersArn} because the resource's policy names it and there is no such user or role",
+            $"events.amazonaws.com is not authorized to perform: sts:AssumeRole on resource: {MadeUpRole} because there is no such role",
+        ]);
+    }
+
+    [Test]
+    public async Task StrictRecordsWhatItRefuses()
+    {
+        var cloud = new InMemoryAwsCloud { IamEnforcement = IamEnforcement.Strict };
+        var url = await QueueAsync(cloud, "orders");
+        using var alice = cloud.CreateSqsClient(await UserAsync(cloud, "alice"));
+
+        await Should.ThrowAsync<AmazonSQSException>(() => alice.SendMessageAsync(url, "one"));
+
+        var entry = cloud.IamAudit.Entries.ShouldHaveSingleItem();
+        entry.Principal.ShouldBe($"arn:aws:iam::{Account}:user/alice");
+        entry.Resource.ShouldBe(OrdersArn);
+    }
+
+    [Test]
+    public void AFullAuditCountsWhatItCannotHold()
+    {
+        var cloud = new InMemoryAwsCloud();
+        for (var i = 0; i < IamAuditLog.MaxEntries + 5; i++)
+        {
+            cloud.Refuses("alice", "s3:PutObject", $"arn:aws:s3:::bucket/{i}", "because");
+        }
+
+        cloud.Refuses("alice", "s3:PutObject", "arn:aws:s3:::bucket/0", "because");
+
+        cloud.IamAudit.Entries.Count.ShouldBe(IamAuditLog.MaxEntries);
+        cloud.IamAudit.Entries[0].Count.ShouldBe(2);
+        cloud.IamAudit.DroppedCount.ShouldBe(5);
+
+        cloud.IamAudit.Clear();
+        cloud.IamAudit.DroppedCount.ShouldBe(0);
+        cloud.Refuses("alice", "s3:PutObject", "arn:aws:s3:::bucket/again", "because");
+        cloud.IamAudit.Entries.ShouldHaveSingleItem();
     }
 
     [Test]

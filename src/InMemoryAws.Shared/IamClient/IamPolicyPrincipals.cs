@@ -86,11 +86,6 @@ internal sealed class IamPolicyPrincipals(InMemoryAwsCloud cloud, IamStore store
     /// </summary>
     public bool RefusesMissing(string document, string resource)
     {
-        if (cloud.IamEnforcement == IamEnforcement.Off)
-        {
-            return false;
-        }
-
         List<string> missing;
         lock (store.Gate)
         {

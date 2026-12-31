@@ -104,7 +104,6 @@ public sealed class S3CredentialTests : IDisposable
     }
 
     [Test]
-    [Arguments(IamEnforcement.Off, "200 hello")]
     [Arguments(IamEnforcement.Audit, "200 hello")]
     [Arguments(IamEnforcement.Strict, "403 InvalidAccessKeyId")]
     public async Task OnlyStrictRefusesASigV2KeyTheCloudDidNotIssue(IamEnforcement level, string expected)
@@ -115,7 +114,7 @@ public sealed class S3CredentialTests : IDisposable
 
         (await SendAsync(http, Presigned(new Key("test", "test"), $"{Endpoint}/files/a", "/files/a"))).ShouldBe(expected);
 
-        cloud.IamAudit.Entries.Select(entry => entry.Principal).ShouldBe(level == IamEnforcement.Audit ? ["test"] : []);
+        cloud.IamAudit.Entries.Select(entry => entry.Principal).ShouldBe(["test"]);
     }
 
     [Test]

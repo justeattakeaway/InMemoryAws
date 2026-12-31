@@ -40,8 +40,7 @@ internal sealed class CallerAccess
 #if !ASPNETCORE
     /// <summary>The access of the request's caller, not yet authenticated; <see langword="null"/> for the root user.</summary>
     public static CallerAccess? Of(InMemoryAwsCloud cloud, HttpRequestMessage request, ReadOnlyMemory<byte> body) =>
-        LooksAtKeys(cloud)
-        && SqsCaller.ExtractAccessKeyId(
+        SqsCaller.ExtractAccessKeyId(
             AwsRequestRegion.GetSingleOrJoinedHeader(request, "Authorization"),
             request.RequestUri is { IsAbsoluteUri: true } uri ? uri.Query : null) is { } key
         && !IsRoot(cloud, key)
@@ -50,18 +49,14 @@ internal sealed class CallerAccess
 #else
     /// <summary>The access of the request's caller, not yet authenticated; <see langword="null"/> for the root user.</summary>
     public static CallerAccess? Of(InMemoryAwsCloud cloud, HttpContext context, ReadOnlyMemory<byte> body) =>
-        LooksAtKeys(cloud)
-        && SqsCaller.ExtractAccessKeyId(context.Request.Headers.Authorization.ToString(), context.Request.QueryString.Value) is { } key
+        SqsCaller.ExtractAccessKeyId(context.Request.Headers.Authorization.ToString(), context.Request.QueryString.Value) is { } key
         && !IsRoot(cloud, key)
             ? new CallerAccess(cloud, AwsSignedRequest.From(context, body))
             : null;
 #endif
 
-    /// <summary>Whether the key a request is signed with can matter: most clouds issue none, and enforce nothing.</summary>
-    private static bool LooksAtKeys(InMemoryAwsCloud cloud) => cloud.HasIssuedCredentials || cloud.IamEnforcement != IamEnforcement.Off;
-
     /// <summary>Whether a request signed with this key acts as the root user. One with a key that is refused doesn't, so that it is authenticated.</summary>
-    private static bool IsRoot(InMemoryAwsCloud cloud, string key) => !cloud.Iam.Issued(key) && !AwsCallerResolver.Refuses(cloud, key);
+    private static bool IsRoot(InMemoryAwsCloud cloud, string key) => !(cloud.HasIssuedCredentials && cloud.Iam.Issued(key)) && !AwsCallerResolver.Refuses(cloud, key);
 
     /// <summary>
     /// Establishes who is calling, refusing credentials that are wrong or no longer work: in DynamoDB's and
@@ -87,7 +82,8 @@ internal sealed class CallerAccess
     /// <summary>
     /// Why the caller is refused <paramref name="action"/> (with its service prefix, cased as the refusal is to
     /// name it) on <paramref name="resource"/>, as the end of AWS's refusal; <see langword="null"/> when it isn't.
-    /// An explicit Deny in the resource's policy always refuses it; anything else only when the cloud enforces IAM.
+    /// An explicit Deny in the resource's policy always refuses it; anything else only when enforcement is
+    /// <see cref="IamEnforcement.Strict"/>.
     /// </summary>
     /// <param name="action">The action.</param>
     /// <param name="resource">The resource's ARN, or <c>*</c>.</param>
@@ -95,11 +91,7 @@ internal sealed class CallerAccess
     /// <param name="describe">Adds the condition keys the service and the request give.</param>
     public string? Refusal(string action, string resource, string? resourcePolicy = null, Action<IamRequestContext>? describe = null)
     {
-        if (_cloud.IamEnforcement == IamEnforcement.Off && string.IsNullOrEmpty(resourcePolicy))
-        {
-            return null;
-        }
-
+        string? refusal;
         lock (_cloud.Iam.Gate)
         {
             var authorizer = new IamAuthorizer(_cloud, Caller);
@@ -112,12 +104,11 @@ internal sealed class CallerAccess
                 return "with an explicit deny in a resource-based policy";
             }
 
-            return _cloud.IamEnforcement != IamEnforcement.Off
-                && authorizer.Refusal(request, grant) is { } refusal
-                && _cloud.Refuses(Caller.Arn, action, resource, refusal)
-                    ? refusal
-                    : null;
+            refusal = authorizer.Refusal(request, grant);
         }
+
+        // Recorded outside the lock, as that reads the clock, on which a test's timers can run.
+        return refusal is not null && _cloud.Refuses(Caller.Arn, action, resource, refusal) ? refusal : null;
     }
 
     /// <summary>AWS's refusal in full, but for how it quotes the resource.</summary>

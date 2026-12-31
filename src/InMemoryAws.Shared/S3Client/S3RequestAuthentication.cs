@@ -14,7 +14,7 @@ namespace InMemoryAws.S3;
 /// </summary>
 /// <remarks>
 /// Runs before the <c>aws-chunked</c> body is decoded, on the request exactly as it was sent. A request
-/// signed by an access key the cloud doesn't know (unless it enforces IAM), or not signed at all, is served
+/// signed by an access key the cloud doesn't know (unless enforcement is <see cref="IamEnforcement.Strict"/>), or not signed at all, is served
 /// without these checks, so tests and applications can sign with any credentials. The trailer signature of a signed
 /// streaming upload (<c>STREAMING-AWS4-HMAC-SHA256-PAYLOAD-TRAILER</c>) is not checked. Nor is the time of a
 /// request signed with a key the cloud's IAM or STS issued: a cloud on a test's clock would refuse every client on
@@ -82,7 +82,7 @@ internal static class S3RequestAuthentication
 
     /// <summary>
     /// The credential with its key's secret and what its caller may do; null when the cloud doesn't know the key.
-    /// Refuses an issued key that no longer works, and, when the cloud enforces IAM, one it doesn't know.
+    /// Refuses an issued key that no longer works, and, under <see cref="IamEnforcement.Strict"/>, one it doesn't know.
     /// </summary>
     private static Credential? KnownKey(InMemoryAwsCloud cloud, S3WireRequest request, Credential named, string? securityToken)
     {
@@ -119,8 +119,7 @@ internal static class S3RequestAuthentication
     /// </summary>
     private static bool IsExpressSession(InMemoryAwsCloud cloud, S3WireRequest request, string accessKey)
     {
-        if (cloud.IamEnforcement == IamEnforcement.Off
-            || request.ExpressSessionToken is null
+        if (request.ExpressSessionToken is null
             || request.Bucket?.EndsWith("--x-s3", StringComparison.Ordinal) != true
             || request.HasQuery("session"))
         {

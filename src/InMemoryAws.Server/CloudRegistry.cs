@@ -12,7 +12,7 @@ internal sealed class CloudRegistry
 
     public string DefaultAccountId { get; }
 
-    public CloudRegistry(string defaultAccountId, string region, Uri serviceUrl, IamEnforcement iamEnforcement = IamEnforcement.Off)
+    public CloudRegistry(string defaultAccountId, string region, Uri serviceUrl, IamEnforcement iamEnforcement = IamEnforcement.Audit)
     {
         DefaultAccountId = defaultAccountId;
         _region = region;

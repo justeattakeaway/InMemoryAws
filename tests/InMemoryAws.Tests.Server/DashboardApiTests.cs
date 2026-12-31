@@ -121,7 +121,7 @@ public class DashboardApiTests
     public void GetIamAudit_AnswersAnAccountsEntriesAndClearIamAuditForgetsThem()
     {
         const string other = "111122223333";
-        var registry = new CloudRegistry(AccountId, "us-east-1", new Uri("http://localhost:4566"), IamEnforcement.Audit);
+        var registry = new CloudRegistry(AccountId, "us-east-1", new Uri("http://localhost:4566"));
         registry.GetOrCreate(other).Refuses("test", null, null, "because the cloud issued no such access key").ShouldBeFalse();
 
         IReadOnlyList<IamAuditEntry> Audit(string? account) => DashboardApi.GetIamAudit(registry, account)

@@ -346,20 +346,19 @@ public sealed class InMemoryAwsCloud
     public IReadOnlyDictionary<string, string>? SecretAccessKeys { get; init; }
 
     /// <summary>
-    /// Gets or initializes how far requests are held to IAM: not at all (the default), recording what would be
-    /// refused in <see cref="IamAudit"/>, or as AWS does.
+    /// Gets or initializes whether the requests IAM would refuse are only recorded in <see cref="IamAudit"/> (the
+    /// default), or refused as on AWS.
     /// </summary>
     public IamEnforcement IamEnforcement { get; init; }
 
     /// <summary>
-    /// Gets what the cloud let through that <see cref="InMemoryAws.IamEnforcement.Strict"/> would refuse, while
-    /// <see cref="IamEnforcement"/> is <see cref="InMemoryAws.IamEnforcement.Audit"/>.
+    /// Gets what IAM refused, or, when <see cref="IamEnforcement"/> is
+    /// <see cref="InMemoryAws.IamEnforcement.Audit"/>, would have refused.
     /// </summary>
     public IamAuditLog IamAudit { get; } = new();
 
     /// <summary>
-    /// Whether what IAM would refuse is refused. Ask only once it is sure that it would be: under
-    /// <see cref="InMemoryAws.IamEnforcement.Audit"/> this records the refusal.
+    /// Whether what IAM would refuse is refused. Ask only once it is sure that it would be, as this records it.
     /// </summary>
     /// <param name="principal">Who would be refused.</param>
     /// <param name="action">The action, with its service prefix, if the refusal is of one.</param>
@@ -367,11 +366,7 @@ public sealed class InMemoryAwsCloud
     /// <param name="reason">Why, as the end of AWS's refusal.</param>
     internal bool Refuses(string principal, string? action, string? resource, string reason)
     {
-        if (IamEnforcement == IamEnforcement.Audit)
-        {
-            IamAudit.Record(principal, action, resource, reason, TimeProvider.GetUtcNow());
-        }
-
+        IamAudit.Record(principal, action, resource, reason, TimeProvider.GetUtcNow());
         return IamEnforcement == IamEnforcement.Strict;
     }
 

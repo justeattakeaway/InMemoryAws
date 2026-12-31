@@ -8,12 +8,12 @@ namespace InMemoryAws.Http;
 /// decision is made:
 /// <list type="bullet">
 /// <item>a key the cloud issued (<c>CreateAccessKey</c>, or STS's temporary credentials) is its user or
-/// session, which <see cref="InMemoryAwsCloud.IamEnforcement"/> says whether to hold to its policies. Its
+/// session, which <see cref="InMemoryAwsCloud.IamEnforcement"/> says whether to refuse what its policies do. Its
 /// signature must be right, and it must still work;</item>
 /// <item>no key at all, one in <see cref="InMemoryAwsCloud.SecretAccessKeys"/> (whose signature is checked), or
 /// the account's own id is the root user of the cloud's account, who may do anything;</item>
 /// <item>any other key is the root user too, since tests and applications sign with whatever credentials they
-/// have, unless enforcement is <see cref="IamEnforcement.Strict"/>, which refuses it (<see cref="Refuses"/>).</item>
+/// have (which is recorded), unless enforcement is <see cref="IamEnforcement.Strict"/>, which refuses it (<see cref="Refuses"/>).</item>
 /// </list>
 /// </summary>
 internal static class AwsCallerResolver
@@ -59,8 +59,7 @@ internal static class AwsCallerResolver
     /// Asked once of each request, as it may be recorded.
     /// </summary>
     public static bool Refuses(InMemoryAwsCloud cloud, string accessKeyId) =>
-        cloud.IamEnforcement != IamEnforcement.Off
-        && cloud.SecretAccessKeys?.ContainsKey(accessKeyId) != true
+        cloud.SecretAccessKeys?.ContainsKey(accessKeyId) != true
         && !NamesAccount(cloud, accessKeyId)
         && cloud.Refuses(accessKeyId, null, null, "because the cloud issued no such access key");
 

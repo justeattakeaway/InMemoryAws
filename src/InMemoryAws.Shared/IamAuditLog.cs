@@ -1,14 +1,23 @@
 namespace InMemoryAws;
 
 /// <summary>
-/// What a cloud at <see cref="IamEnforcement.Audit"/> let through that <see cref="IamEnforcement.Strict"/> would
-/// refuse. Refusals of the same thing for the same reason are one entry, which counts them.
+/// What IAM refused in a cloud, or, at <see cref="IamEnforcement.Audit"/>, what the cloud let through that
+/// <see cref="IamEnforcement.Strict"/> would refuse. Refusals of the same thing for the same reason are one entry,
+/// which counts them.
 /// </summary>
+/// <remarks>
+/// It holds <see cref="MaxEntries"/> entries at most, as every cloud keeps one and an entry can be of a single S3
+/// object. A refusal that would need another is only counted (<see cref="DroppedCount"/>).
+/// </remarks>
 public sealed class IamAuditLog
 {
+    /// <summary>The most entries the log holds.</summary>
+    public const int MaxEntries = 1000;
+
     private readonly object _gate = new();
     private readonly Dictionary<(string, string?, string?, string), int> _indexes = [];
     private readonly List<IamAuditEntry> _entries = [];
+    private long _dropped;
 
     /// <summary>Gets the entries so far, in the order they were first seen.</summary>
     public IReadOnlyList<IamAuditEntry> Entries
@@ -22,6 +31,18 @@ public sealed class IamAuditLog
         }
     }
 
+    /// <summary>Gets how many refusals no entry counts, as the log was full when they came.</summary>
+    public long DroppedCount
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _dropped;
+            }
+        }
+    }
+
     /// <summary>Forgets every entry.</summary>
     public void Clear()
     {
@@ -29,6 +50,7 @@ public sealed class IamAuditLog
         {
             _entries.Clear();
             _indexes.Clear();
+            _dropped = 0;
         }
     }
 
@@ -39,6 +61,12 @@ public sealed class IamAuditLog
             if (_indexes.TryGetValue((principal, action, resource, reason), out var index))
             {
                 _entries[index] = _entries[index] with { Count = _entries[index].Count + 1, LastSeen = now };
+                return;
+            }
+
+            if (_entries.Count == MaxEntries)
+            {
+                _dropped++;
                 return;
             }
 
@@ -57,11 +85,11 @@ public sealed class IamAuditLog
     }
 }
 
-/// <summary>Something <see cref="IamEnforcement.Strict"/> would refuse.</summary>
+/// <summary>Something IAM refused, or that <see cref="IamEnforcement.Strict"/> would refuse.</summary>
 public sealed record IamAuditEntry
 {
     /// <summary>
-    /// Gets who would be refused: the ARN of a user or session, a service (<c>sns.amazonaws.com</c>), an access
+    /// Gets who is refused: the ARN of a user or session, a service (<c>sns.amazonaws.com</c>), an access
     /// key id the cloud doesn't know, or the ARN a policy names that nobody has.
     /// </summary>
     public required string Principal { get; init; }

@@ -14,10 +14,10 @@ builder.Logging.SetMinimumLevel(LogLevel.Warning);
 var port = builder.Configuration.GetValue("port", 5050);
 var region = builder.Configuration.GetValue("region", "us-east-1")!;
 var accountId = builder.Configuration.GetValue("account-id", "000000000000")!;
-var enforcement = builder.Configuration.GetValue("iam-enforcement", "off")!;
+var enforcement = builder.Configuration.GetValue("iam-enforcement", "audit")!;
 if (!Enum.TryParse<IamEnforcement>(enforcement, ignoreCase: true, out var iamEnforcement) || !Enum.IsDefined(iamEnforcement))
 {
-    Console.Error.WriteLine($"--iam-enforcement must be off, audit or strict, not '{enforcement}'.");
+    Console.Error.WriteLine($"--iam-enforcement must be audit or strict, not '{enforcement}'.");
     return 1;
 }
 

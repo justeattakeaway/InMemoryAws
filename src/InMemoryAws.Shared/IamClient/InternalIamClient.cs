@@ -33,12 +33,12 @@ internal sealed partial class InternalIamClient : IamClientBase
     private string ArnOf(string kind, string path, string name) => $"arn:aws:iam::{AccountId}:{kind}{path}{name}";
 
     /// <summary>
-    /// Refuses the request, if the cloud enforces IAM, unless the caller's policies allow <paramref name="action"/> on
+    /// Refuses the request (if enforcement is <see cref="IamEnforcement.Strict"/>) unless the caller's policies allow <paramref name="action"/> on
     /// <paramref name="resource"/>, which the refusal calls <paramref name="label"/>.
     /// </summary>
     private void Authorize(string action, string resource, string? label = null, List<Tag>? resourceTags = null, Action<IamRequestContext>? describe = null)
     {
-        if (_cloud.IamEnforcement == IamEnforcement.Off || (_caller.Principal is null && _caller.Session is null))
+        if (_caller.Principal is null && _caller.Session is null)
         {
             return;
         }
