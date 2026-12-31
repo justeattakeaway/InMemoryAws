@@ -115,8 +115,58 @@ GenerateShapeJsonService(
 // S3 (REST-XML protocol): models, XML serializers, the router and dispatcher, and the client base.
 GenerateRestXmlService(Path.Combine(serviceModelsDir, "s3-2006-03-01.normal.json"), modelsDir, outputDir, Path.Combine(projectDir, "S3Client"));
 
+// IAM and STS (AWS Query protocol): models, serializers, the operation switch, request validation and
+// the client base.
+GenerateQueryService(
+    Path.Combine(serviceModelsDir, "iam-2010-05-08.normal.json"),
+    "Iam",
+    "InMemoryAws.Iam.Model",
+    modelsDir,
+    outputDir,
+    Path.Combine(projectDir, "IamClient"),
+    new Dictionary<string, string[]>(StringComparer.Ordinal)
+    {
+        ["policyScopeType"] = ["All", "Local", "AWS"],
+        ["statusType"] = ["Expired", "Active", "Inactive"],
+        ["EntityType"] = ["LocalManagedPolicy", "User", "AWSManagedPolicy", "Role", "Group"],
+    });
+GenerateQueryService(
+    Path.Combine(serviceModelsDir, "sts-2011-06-15.normal.json"),
+    "Sts",
+    "InMemoryAws.Sts.Model",
+    modelsDir,
+    outputDir,
+    Path.Combine(projectDir, "StsClient"),
+    new Dictionary<string, string[]>(StringComparer.Ordinal));
+
 Console.WriteLine("Code generation completed successfully!");
 return 0;
+
+static void GenerateQueryService(string modelPath, string serviceName, string modelNamespace, string modelsDir, string outputDir, string clientDir, IReadOnlyDictionary<string, string[]> enumOrder)
+{
+    Console.WriteLine($"  Processing {serviceName} (Query protocol, shape per method)...");
+
+    using var doc = JsonDocument.Parse(File.ReadAllText(modelPath));
+    var root = doc.RootElement;
+    var generator = new QueryServiceCodeGenerator(serviceName, modelNamespace, root);
+    // {Service}Validation words the clauses: IAM and STS state them each in their own way.
+    var validation = new ModelValidationCodeGenerator(
+        serviceName, modelNamespace, root.GetProperty("shapes"), root.GetProperty("operations"), new HashSet<string>(), new HashSet<string>(), enumOrder)
+    {
+        ClausesClass = $"{serviceName}Validation",
+        AsciiClasses = true,
+        // IAM's quotas on a policy's size leave its whitespace out.
+        UncheckedMaxima = new HashSet<string> { "policyDocumentType" },
+    };
+    Directory.CreateDirectory(clientDir);
+    File.WriteAllText(Path.Combine(modelsDir, $"{serviceName}Models.g.cs"), generator.GenerateModels());
+    File.WriteAllText(Path.Combine(outputDir, $"{serviceName}QuerySerializers.g.cs"), generator.GenerateSerializers());
+    File.WriteAllText(Path.Combine(outputDir, $"{serviceName}RequestValidation.g.cs"), validation.Generate());
+    File.WriteAllText(Path.Combine(outputDir, $"{serviceName}WireProtocol.g.cs"), generator.GenerateDispatcher(validation.ValidatedOperations));
+    File.WriteAllText(Path.Combine(clientDir, $"{serviceName}ClientBase.g.cs"), generator.GenerateClientBase());
+
+    Console.WriteLine($"    Generated models, serializers, validation, dispatcher and client base for {serviceName}");
+}
 
 static void GenerateRestXmlService(string modelPath, string modelsDir, string outputDir, string clientDir)
 {

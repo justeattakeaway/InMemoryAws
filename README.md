@@ -5,7 +5,7 @@
 
 ## Overview
 
-This .NET library is intended to provide a simple in-memory drop-in replacement for the AWS SDK for SQS, SNS, EventBridge, DynamoDB and S3, primarily for testing (but can be used for local development too).
+This .NET library is intended to provide a simple in-memory drop-in replacement for the AWS SDK for SQS, SNS, EventBridge, DynamoDB, S3, IAM and STS, primarily for testing (but can be used for local development too).
 
 It comes in two flavours that share the same in-memory cloud (`InMemoryAwsCloud`):
 
@@ -32,8 +32,10 @@ It comes in two flavours that share the same in-memory cloud (`InMemoryAwsCloud`
 | **EventBridge** | Event buses, rules with [event patterns](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-event-patterns.html), `PutEvents` routing to SQS (standard and FIFO), SNS and event bus targets, input transformers, target dead-letter queues, scheduled rules, archives and replays, connections and API destinations (HTTP calls through the cloud's `HttpClient`, with auth, rate limits and retries), global endpoints (replication without health-check failover), tags, `TestEventPattern`. See [EventBridge](#eventbridge). |
 | **DynamoDB** | Tables with global and local secondary indexes, item reads and writes, condition, update, projection, filter and key-condition expressions (and the legacy `Expected`/`QueryFilter`/`AttributeUpdates` parameters), Query and Scan (paging, parallel scan), batches, transactions with idempotency tokens, PartiQL, DynamoDB Streams, time to live, on-demand backups and restores (including point in time), tags, resource policies, consumed capacity, vector indexes and `SearchVectors`. See [DynamoDB](#dynamodb). |
 | **S3** | Buckets (general purpose and directory buckets), objects with metadata, ranges, conditional reads and writes, multipart uploads, copies, renames and appends, flexible checksums (CRC32, CRC32C, CRC64NVME, SHA-1, SHA-256), versioning and delete markers, listing (v1, v2, versions, uploads), tagging, Object Lock, ACLs and Object Ownership, bucket policies (explicit denies enforced) and Block Public Access, presigned URLs and POST uploads, CORS, website hosting, lifecycle, replication, default encryption and SSE-C, storage classes and restores, event notifications to SQS, SNS and EventBridge, S3 Metadata configurations, object annotations, and the bucket configurations S3 only stores (metrics, analytics, inventory, Intelligent-Tiering, logging, acceleration, request payment, ABAC). See [S3](#s3). |
+| **IAM** | Users, groups, roles and instance profiles, managed policies with versions, inline policies, permissions boundaries, access keys, tags, over 400 of the policies AWS publishes, and policy evaluation for requests to IAM and STS themselves. See [IAM and STS](#iam-and-sts). |
+| **STS** | `AssumeRole` (trust policies, session policies, session tags, source identity, role chaining), `GetSessionToken`, `GetFederationToken`, `GetScopedCredentials`, `GetCallerIdentity` and `GetAccessKeyInfo`. |
 
-SNS data protection policies, and subscriptions over other protocols (`sms`, `application`, `lambda`, `firehose`), throw `NotSupportedException`. DynamoDB operations for features of other services (S3 exports and imports, Kinesis destinations, auto scaling) answer `UnknownOperationException`. S3's `SelectObjectContent`, `WriteGetObjectResponse` (Object Lambda), `UpdateObjectEncryption` (KMS keys) and the deprecated metadata-table operations answer `NotImplemented`.
+SNS data protection policies, and subscriptions over other protocols (`sms`, `application`, `lambda`, `firehose`), throw `NotSupportedException`. DynamoDB operations for features of other services (S3 exports and imports, Kinesis destinations, auto scaling) answer `UnknownOperationException`. S3's `SelectObjectContent`, `WriteGetObjectResponse` (Object Lambda), `UpdateObjectEncryption` (KMS keys) and the deprecated metadata-table operations answer `NotImplemented`, as do the IAM and STS operations not listed above (MFA devices, login profiles, SAML and OIDC providers, the policy simulator, reports, ...).
 
 ## Why?
 
@@ -73,6 +75,8 @@ dotnet add package AWSSDK.SQS
 | `AWSSDK.DynamoDBv2` | `CreateDynamoDbClient()`, and on AWS SDK v3 `CreateDynamoDbStreamsClient()` |
 | `AWSSDK.DynamoDBStreams` (AWS SDK v4) | `CreateDynamoDbStreamsClient()` |
 | `AWSSDK.S3` | `CreateS3Client()` |
+| `AWSSDK.IdentityManagement` | `CreateIamClient()` |
+| `AWSSDK.SecurityToken` | `CreateStsClient()` |
 
 Each `Create...Client()` also takes a region, and a callback for the rest of the client's config (see [Regions](#regions)):
 
@@ -251,7 +255,7 @@ public IAmazonSQS GetSqsClient(RegionEndpoint region) => cloud.CreateSqsClient(r
 
 ### SQS callers, queue policies and SSE-KMS
 
-The library models no IAM, but SDK clients are answered according to how they sign their requests:
+SQS doesn't evaluate the policies of [IAM](#iam-and-sts) users and roles yet, but SDK clients are answered according to how they sign their requests:
 
 - **`SenderId`.** A request signed with an access key is stamped with the cloud's `CurrentUserId` (default `AIDAIOSFODNN7EXAMPLE`), as SQS stamps the sender's IAM user id. An access key that is a 12-digit account id signs as that account's root user, whose id is the account id. Unsigned requests, which is what `CreateSqsClient()` sends, keep the account id.
 - **Queue policies.** Explicit `Deny` statements in a queue's `Policy` are enforced for SDK clients and refused with `AccessDenied`, as SQS does. `Allow` statements are not evaluated, so a queue with no policy, or one that only allows, behaves as before. A statement whose condition uses an operator the library does not evaluate is skipped. As on SQS, a bare account-id principal reads back as `arn:aws:iam::<account>:root`, and setting `Policy` to `""` removes it.
@@ -416,6 +420,41 @@ var aws = new InMemoryAwsCloud
 
 Requests signed with any other access key, and unsigned ones, are served as before.
 
+### IAM and STS
+
+`cloud.CreateIamClient()` and `cloud.CreateStsClient()` give real `AmazonIdentityManagementServiceClient` and `AmazonSecurityTokenServiceClient` instances. IAM is global, as on AWS: every region sees the same users, roles and policies.
+
+```csharp
+using Amazon.IdentityManagement.Model;
+using Amazon.Runtime;
+using Amazon.SecurityToken.Model;
+
+var cloud = new InMemoryAwsCloud();
+using var root = cloud.CreateIamClient();
+await root.CreateUserAsync(new CreateUserRequest("alice"));
+await root.AttachUserPolicyAsync(new AttachUserPolicyRequest { UserName = "alice", PolicyArn = "arn:aws:iam::aws:policy/IAMReadOnlyAccess" });
+var key = (await root.CreateAccessKeyAsync(new CreateAccessKeyRequest { UserName = "alice" })).AccessKey;
+
+// Pass credentials to act as whoever they belong to.
+using var alice = cloud.CreateIamClient(new BasicAWSCredentials(key.AccessKeyId, key.SecretAccessKey));
+await alice.ListUsersAsync();                              // allowed by the policy
+await alice.CreateUserAsync(new CreateUserRequest("bob")); // throws: AccessDenied
+```
+
+Who a request acts as depends on what it is signed with:
+
+| Signed with | Acts as |
+| --- | --- |
+| Nothing, or an access key the cloud didn't create (`test`, say) | The account's root user, who may do anything |
+| An access key from `CreateAccessKey` | That user, allowed what its policies allow |
+| Credentials from `AssumeRole`, `GetSessionToken` or `GetFederationToken` | That session, allowed what its role's or user's policies and its session policies allow, until it expires |
+
+- **Only IAM and STS enforce these policies so far.** The other services serve every caller as before, whatever its policies say.
+- Identity policies, group policies, permissions boundaries, session policies, trust policies, conditions and policy variables are evaluated as IAM does, and a refusal names the kind of policy that caused it. The signature of a request made with credentials the cloud issued is checked.
+- Changes take effect at once, where AWS takes a few seconds. Credentials expire on the cloud's `TimeProvider`.
+- AWS's own policies (`arn:aws:iam::aws:policy/...`) are a copy of the common ones. One that is missing is `NoSuchEntity`. About a quarter come without their document: a request that only such a policy could allow is not refused.
+- A role can be assumed only in its own account.
+
 ### Integrating with an existing `HttpClientFactory`
 
 When integration-testing an application that registers its own `Amazon.Runtime.HttpClientFactory`
@@ -445,7 +484,7 @@ var client = new HttpClient(handler);
 
 ## Standalone server
 
-If you'd rather run something out of process, for example for a non-.NET service or to poke at queues by hand, the same cloud is available as a small HTTP server that speaks the SQS, SNS, EventBridge, DynamoDB and S3 wire protocols. Point any AWS SDK at it with `ServiceURL = "http://localhost:5050"` and fake credentials (for S3, also `ForcePathStyle = true`, or boto3's `addressing_style: path`).
+If you'd rather run something out of process, for example for a non-.NET service or to poke at queues by hand, the same cloud is available as a small HTTP server that speaks the SQS, SNS, EventBridge, DynamoDB, S3, IAM and STS wire protocols. Point any AWS SDK at it with `ServiceURL = "http://localhost:5050"` and fake credentials (for S3, also `ForcePathStyle = true`, or boto3's `addressing_style: path`).
 
 Run it with Docker:
 
@@ -465,7 +504,7 @@ dotnet run --project src/InMemoryAws.Server -- --port 5050 --region us-east-1 --
 | `--region` | `us-east-1` | Region for requests that don't name one. A request signed for another region is served from that region's resources. |
 | `--account-id` | `000000000000` | The default account. |
 
-The server is multi-account: if the access key ID in a request's `Authorization` header is a 12-digit number, that account gets its own isolated cloud, created on first use. This mirrors the LocalStack convention and lets parallel test runs share one server without seeing each other's queues or tables.
+The server is multi-account: if the access key ID in a request's `Authorization` header is a 12-digit number, that account gets its own isolated cloud, created on first use. An access key or session that an account's IAM or STS issued is served from that account too. This mirrors the LocalStack convention and lets parallel test runs share one server without seeing each other's queues or tables.
 
 ### Dashboard
 

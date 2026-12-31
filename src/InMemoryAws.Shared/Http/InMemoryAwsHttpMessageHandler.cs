@@ -34,6 +34,7 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
         _cloud = cloud;
         _serviceType = serviceType is AwsServiceType.Sqs or AwsServiceType.Sns or AwsServiceType.EventBridge
             or AwsServiceType.DynamoDb or AwsServiceType.DynamoDbStreams or AwsServiceType.S3
+            or AwsServiceType.Iam or AwsServiceType.Sts
             ? serviceType
             : throw new NotSupportedException($"Service type {serviceType} is not supported.");
     }
@@ -62,6 +63,11 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
         if (_serviceType == AwsServiceType.Sns)
         {
             return SendSnsAsync(request, cancellationToken);
+        }
+
+        if (_serviceType is AwsServiceType.Iam or AwsServiceType.Sts)
+        {
+            return SendIamOrStsAsync(request, cancellationToken);
         }
 
         return SendEventBridgeAsync(request, cancellationToken);
@@ -133,6 +139,25 @@ public sealed class InMemoryAwsHttpMessageHandler : DelegatingHandler
         };
         var wire = SnsWireProtocol.Handle(parameters, client, output.Writer, cancellationToken);
         return ToHttpResponse(wire, output.Writer);
+    }
+
+    /// <summary>
+    /// Serves an IAM request through <see cref="IamWireProtocol"/>, or an STS one through
+    /// <see cref="StsWireProtocol"/>. A GET, such as a presigned <c>GetCallerIdentity</c>, has its
+    /// parameters in the URL.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendIamOrStsAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        using var body = await PooledRequestBody.ReadAsync(request.Content, cancellationToken).ConfigureAwait(false);
+        var signed = AwsSignedRequest.From(request, body.Memory);
+        var parameters = QueryStringParser.Parse(body.Memory.Length > 0 ? body.Memory.Span : Encoding.UTF8.GetBytes(signed.Query));
+        using var output = PooledArrayBufferWriter.Rent();
+        var wire = _serviceType == AwsServiceType.Iam
+            ? IamWireProtocol.Handle(parameters, signed, _cloud, output.Writer, cancellationToken)
+            : StsWireProtocol.Handle(parameters, signed, _cloud, output.Writer, cancellationToken);
+        var response = ToHttpResponse(wire, output.Writer);
+        response.Headers.Date = _cloud.TimeProvider.GetUtcNow();
+        return response;
     }
 
     private static readonly System.Net.Http.Headers.MediaTypeHeaderValue SqsJsonContentType = new(SqsWireProtocol.JsonContentType);

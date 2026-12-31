@@ -3,11 +3,12 @@ using System.Diagnostics.CodeAnalysis;
 #if NET
 using System.Diagnostics;
 #endif
+using InMemoryAws.Iam;
 
 namespace InMemoryAws;
 
 /// <summary>
-/// Represents an in-memory implementation of AWS services: SQS, SNS, EventBridge and DynamoDB.
+/// Represents an in-memory implementation of AWS services: SQS, SNS, EventBridge, DynamoDB, S3, IAM and STS.
 /// </summary>
 public sealed class InMemoryAwsCloud
 {
@@ -305,9 +306,9 @@ public sealed class InMemoryAwsCloud
     /// reports as a message's <c>SenderId</c> (the <c>UserId</c> <c>sts:GetCallerIdentity</c> answers).
     /// </summary>
     /// <remarks>
-    /// The cloud models no IAM users, so one id stands for every access key, except an access key
-    /// that is a 12-digit account id: that signs as the account's root user, whose user id is the
-    /// account id. Unsigned requests (as sent by <c>CreateSqsClient()</c>) report
+    /// SQS doesn't know the users and sessions of the cloud's IAM yet, so one id stands for every
+    /// access key, except an access key that is a 12-digit account id: that signs as the account's
+    /// root user, whose user id is the account id. Unsigned requests (as sent by <c>CreateSqsClient()</c>) report
     /// <see cref="CurrentAccountId"/>.
     /// </remarks>
     /// <value>Defaults to <c>"AIDAIOSFODNN7EXAMPLE"</c>.</value>
@@ -337,7 +338,9 @@ public sealed class InMemoryAwsCloud
     /// refuses a mismatch (<c>SignatureDoesNotMatch</c>), refuses a request time more than 15 minutes
     /// from <see cref="TimeProvider"/>'s (<c>RequestTimeTooSkewed</c>) and a presigned URL used after
     /// it expired, and checks each chunk signature of a streamed upload. Requests signed by any other
-    /// access key are served as before. Other services don't check signatures.
+    /// access key are served as before. IAM and STS check the signatures of these
+    /// access keys too, and those made with access keys and temporary credentials the cloud issued
+    /// itself. Other services don't check signatures.
     /// </remarks>
     public IReadOnlyDictionary<string, string>? SecretAccessKeys { get; init; }
 
@@ -408,6 +411,11 @@ public sealed class InMemoryAwsCloud
     /// </summary>
     /// <value>True if usage tracking is enabled; otherwise, false.</value>
     public bool UsageTrackingEnabled { get; set; }
+
+    private IamStore? _iam;
+
+    /// <summary>IAM's users, groups, roles and policies, and the credentials issued for them, which every region shares.</summary>
+    internal IamStore Iam => LazyInitializer.EnsureInitialized(ref _iam, () => new IamStore(this))!;
 
     private ApiUsageTracker? _usageTracker;
 

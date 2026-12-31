@@ -11,7 +11,7 @@ public static class AwsServiceEndpoints
     /// <summary>
     /// The name AWS endpoints use for <paramref name="serviceType"/>, as an AWS SDK client config's
     /// <c>RegionEndpointServiceName</c> reports it: <c>sqs</c>, <c>sns</c>, <c>events</c>, <c>dynamodb</c>,
-    /// <c>streams.dynamodb</c> or <c>s3</c>.
+    /// <c>streams.dynamodb</c>, <c>s3</c>, <c>iam</c> or <c>sts</c>.
     /// </summary>
     /// <param name="serviceType">The service.</param>
     /// <returns>The endpoint service name.</returns>
@@ -23,6 +23,8 @@ public static class AwsServiceEndpoints
         AwsServiceType.DynamoDb => "dynamodb",
         AwsServiceType.DynamoDbStreams => "streams.dynamodb",
         AwsServiceType.S3 => "s3",
+        AwsServiceType.Iam => "iam",
+        AwsServiceType.Sts => "sts",
         _ => throw new ArgumentOutOfRangeException(nameof(serviceType), serviceType, "Unknown AWS service type."),
     };
 
@@ -43,6 +45,8 @@ public static class AwsServiceEndpoints
             case "dynamodb": serviceType = AwsServiceType.DynamoDb; return true;
             case "streams.dynamodb": serviceType = AwsServiceType.DynamoDbStreams; return true;
             case "s3": serviceType = AwsServiceType.S3; return true;
+            case "iam": serviceType = AwsServiceType.Iam; return true;
+            case "sts": serviceType = AwsServiceType.Sts; return true;
             default: serviceType = default; return false;
         }
     }
@@ -88,5 +92,8 @@ public static class AwsServiceEndpoints
     }
 
     private static Uri ServiceUrl(string region, AwsServiceType serviceType) =>
-        new($"https://{GetServiceName(serviceType)}.{region}.amazonaws.com");
+        // IAM is global: every region shares one endpoint.
+        serviceType == AwsServiceType.Iam
+            ? new Uri("https://iam.amazonaws.com")
+            : new Uri($"https://{GetServiceName(serviceType)}.{region}.amazonaws.com");
 }

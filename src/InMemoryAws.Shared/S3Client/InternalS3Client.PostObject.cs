@@ -179,8 +179,8 @@ internal sealed partial class InternalS3Client
         if (S3RequestAuthentication.KnownCredential(_cloud, form.Field("x-amz-credential")) is { } known
             && form.Field("x-amz-signature") is { } signature)
         {
-            var key = S3RequestAuthentication.SigningKey(known.Secret, known.Date, known.Region, known.Service);
-            if (!string.Equals(S3Checksums.Hex(S3RequestAuthentication.Hmac(key, policy)), signature, StringComparison.OrdinalIgnoreCase))
+            var key = SigV4.SigningKey(known.Secret, known.Date, known.Region, known.Service);
+            if (!string.Equals(S3Checksums.Hex(SigV4.Hmac(key, policy)), signature, StringComparison.OrdinalIgnoreCase))
             {
                 throw new S3Exception(
                     "SignatureDoesNotMatch",

@@ -33,5 +33,15 @@ public enum AwsServiceType
     /// <summary>
     /// Amazon Simple Storage Service (S3)
     /// </summary>
-    S3
+    S3,
+
+    /// <summary>
+    /// AWS Identity and Access Management (IAM)
+    /// </summary>
+    Iam,
+
+    /// <summary>
+    /// AWS Security Token Service (STS)
+    /// </summary>
+    Sts
 }

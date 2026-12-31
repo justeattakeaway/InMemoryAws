@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using InMemoryAws.Iam;
 
 namespace InMemoryAws.Server;
 
@@ -23,6 +24,12 @@ internal sealed class CloudRegistry
     {
         return _clouds.GetOrAdd(accountId, CreateCloud);
     }
+
+    /// <summary>The cloud that issued <paramref name="accessKey"/> to one of its users or sessions; null when none did.</summary>
+    public InMemoryAwsCloud? FindIssuer(string accessKey) =>
+        IamIds.AccountOf(accessKey) is { } accountId && _clouds.TryGetValue(accountId, out var cloud) && cloud.Iam.Issued(accessKey)
+            ? cloud
+            : null;
 
     public InMemoryAwsCloud DefaultCloud => _clouds[DefaultAccountId];
 

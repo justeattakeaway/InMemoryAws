@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net;
-using System.Security.Cryptography;
 using System.Text;
 using InMemoryAws.Http;
 
@@ -26,15 +25,12 @@ internal static class S3RequestAuthentication
     /// <summary>The longest a presigned URL may last: one week.</summary>
     public const int MaxPresignedExpirySeconds = 604_800;
 
-    private const string Algorithm = "AWS4-HMAC-SHA256";
+    private const string Algorithm = SigV4.Algorithm;
 
     private const string EmptySha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
     private const string SignatureMismatchMessage =
         "The request signature we calculated does not match the signature you provided. Check your key and signing method.";
-
-    /// <summary>The whitespace SigV4 folds inside a header value besides the space.</summary>
-    private static readonly char[] Tab = ['\t'];
 
     /// <summary>Checks <paramref name="request"/>; refuses it with the <see cref="S3Exception"/> S3 answers.</summary>
     public static void Check(S3WireRequest request, InMemoryAwsCloud cloud)
@@ -52,22 +48,6 @@ internal static class S3RequestAuthentication
         {
             CheckAuthorizationHeader(request, cloud, authorization, now);
         }
-    }
-
-    /// <summary>The key SigV4 signs with: HMACs of the date, region and service, keyed by the secret.</summary>
-    public static byte[] SigningKey(string secret, string date, string region, string service)
-    {
-        var key = Hmac(Encoding.UTF8.GetBytes("AWS4" + secret), date);
-        key = Hmac(key, region);
-        key = Hmac(key, service);
-        return Hmac(key, "aws4_request");
-    }
-
-    /// <summary>HMAC-SHA256 of <paramref name="text"/>'s UTF-8 bytes.</summary>
-    public static byte[] Hmac(byte[] key, string text)
-    {
-        using var hmac = new HMACSHA256(key);
-        return hmac.ComputeHash(Encoding.UTF8.GetBytes(text));
     }
 
     /// <summary>
@@ -167,38 +147,14 @@ internal static class S3RequestAuthentication
     /// </summary>
     private static void CheckAuthorizationHeader(S3WireRequest request, InMemoryAwsCloud cloud, string authorization, DateTime now)
     {
-        string? credential = null, signedHeaders = null, signature = null;
-        foreach (var part in authorization.Substring(Algorithm.Length + 1).Split(','))
-        {
-            var pair = part.Trim();
-            var eq = pair.IndexOf('=', StringComparison.Ordinal);
-            if (eq <= 0)
-            {
-                continue;
-            }
-
-            var value = pair.Substring(eq + 1).Trim();
-            switch (pair.Substring(0, eq).Trim())
-            {
-                case "Credential":
-                    credential = value;
-                    break;
-                case "SignedHeaders":
-                    signedHeaders = value;
-                    break;
-                case "Signature":
-                    signature = value;
-                    break;
-            }
-        }
-
+        var (credential, signedHeaders, signature) = SigV4.ParseAuthorization(authorization);
         if (KnownCredential(cloud, credential) is not { } known || signedHeaders is null || signature is null)
         {
             return;
         }
 
         var amzDate = request.Header("x-amz-date");
-        if (amzDate is null || !TryParseAmzDate(amzDate, out var requestTime))
+        if (amzDate is null || !SigV4.TryParseAmzDate(amzDate, out var requestTime))
         {
             return;
         }
@@ -214,15 +170,15 @@ internal static class S3RequestAuthentication
                 ("MaxAllowedSkewMilliseconds", MaxAllowedSkewMilliseconds.ToString(CultureInfo.InvariantCulture)));
         }
 
-        var payloadHash = request.Header("x-amz-content-sha256") ?? HexSha256(request.Body.Span);
+        var payloadHash = request.Header("x-amz-content-sha256") ?? SigV4.HexSha256(request.Body.Span);
         var scope = $"{known.Date}/{known.Region}/{known.Service}/aws4_request";
-        var key = SigningKey(known.Secret, known.Date, known.Region, known.Service);
+        var key = SigV4.SigningKey(known.Secret, known.Date, known.Region, known.Service);
         VerifySignature(request, known.AccessKey, key, amzDate, scope, signedHeaders, signature, payloadHash, presigned: false);
         RefuseUnsignedAmzHeaders(request, signedHeaders);
 
         if (payloadHash.Length == 64 && IsHex(payloadHash))
         {
-            var computed = HexSha256(request.Body.Span);
+            var computed = SigV4.HexSha256(request.Body.Span);
             if (!string.Equals(computed, payloadHash, StringComparison.OrdinalIgnoreCase))
             {
                 throw new S3Exception(
@@ -258,7 +214,7 @@ internal static class S3RequestAuthentication
         if (request.Query("X-Amz-Algorithm") != Algorithm
             || KnownCredential(cloud, request.Query("X-Amz-Credential")) is not { } known
             || request.Query("X-Amz-Date") is not { } amzDate
-            || !TryParseAmzDate(amzDate, out var signedAt)
+            || !SigV4.TryParseAmzDate(amzDate, out var signedAt)
             || request.Query("X-Amz-SignedHeaders") is not { } signedHeaders
             || request.Query("X-Amz-Signature") is not { } signature
             || expires is not { } lifetime)
@@ -279,7 +235,7 @@ internal static class S3RequestAuthentication
         }
 
         var scope = $"{known.Date}/{known.Region}/{known.Service}/aws4_request";
-        var key = SigningKey(known.Secret, known.Date, known.Region, known.Service);
+        var key = SigV4.SigningKey(known.Secret, known.Date, known.Region, known.Service);
         var payloadHash = request.Query("X-Amz-Content-Sha256") ?? "UNSIGNED-PAYLOAD";
         VerifySignature(request, known.AccessKey, key, amzDate, scope, signedHeaders, signature, payloadHash, presigned: true);
         RefuseUnsignedAmzHeaders(request, signedHeaders);
@@ -301,17 +257,17 @@ internal static class S3RequestAuthentication
         string payloadHash,
         bool presigned)
     {
-        var query = CanonicalQuery(request.RawQuery, presigned);
+        var query = SigV4.CanonicalQuery(request.RawQuery, presigned);
         var headers = CanonicalHeaders(request, signedHeaders);
         string? lastCanonical = null, lastStringToSign = null;
         // A raw '+' is a space to S3, so a path holding one verifies only as encoded from its decoding.
-        var asDecoded = UriEncode(S3Addressing.PathDecode(request.RawPath), keepSlash: true);
+        var asDecoded = SigV4.UriEncode(S3Addressing.PathDecode(request.RawPath), keepSlash: true);
         var paths = request.RawPath.Contains('+', StringComparison.Ordinal) ? new[] { asDecoded } : new[] { asDecoded, request.RawPath };
         foreach (var path in paths.Distinct(StringComparer.Ordinal))
         {
             var canonical = string.Join("\n", request.Method, path, query, headers, signedHeaders, payloadHash);
-            var stringToSign = string.Join("\n", Algorithm, amzDate, scope, HexSha256(CanonicalBytes(canonical)));
-            if (string.Equals(Hex(Hmac(signingKey, stringToSign)), signature, StringComparison.OrdinalIgnoreCase))
+            var stringToSign = string.Join("\n", Algorithm, amzDate, scope, SigV4.HexSha256(SigV4.CanonicalBytes(canonical)));
+            if (string.Equals(S3Checksums.Hex(SigV4.Hmac(signingKey, stringToSign)), signature, StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }
@@ -346,8 +302,8 @@ internal static class S3RequestAuthentication
                 scope,
                 previous,
                 EmptySha256,
-                HexSha256(body.Slice(chunk.Offset, chunk.Length)));
-            var expected = Hex(Hmac(signingKey, stringToSign));
+                SigV4.HexSha256(body.Slice(chunk.Offset, chunk.Length)));
+            var expected = S3Checksums.Hex(SigV4.Hmac(signingKey, stringToSign));
             if (chunk.Signature is null || !string.Equals(expected, chunk.Signature, StringComparison.OrdinalIgnoreCase))
             {
                 throw SignatureDoesNotMatch(accessKey, stringToSign, chunk.Signature ?? string.Empty, null);
@@ -373,36 +329,6 @@ internal static class S3RequestAuthentication
         }
 
         return new S3Exception("SignatureDoesNotMatch", SignatureMismatchMessage, HttpStatusCode.Forbidden, [.. details]);
-    }
-
-    /// <summary>
-    /// The query in SigV4's canonical form: every parameter (but a presigned URL's signature) encoded,
-    /// sorted by name and then value, a parameter without a value given an empty one.
-    /// </summary>
-    private static string CanonicalQuery(string rawQuery, bool presigned)
-    {
-        var pairs = new List<(string Name, string Value)>();
-        foreach (var part in rawQuery.Split('&'))
-        {
-            if (part.Length == 0)
-            {
-                continue;
-            }
-
-            var eq = part.IndexOf('=', StringComparison.Ordinal);
-            var name = S3Addressing.PercentDecode(eq < 0 ? part : part.Substring(0, eq));
-            var value = eq < 0 ? string.Empty : S3Addressing.PercentDecode(part.Substring(eq + 1));
-            if (presigned && name == "X-Amz-Signature")
-            {
-                continue;
-            }
-
-            pairs.Add((UriEncode(name, keepSlash: false), UriEncode(value, keepSlash: false)));
-        }
-
-        return string.Join(
-            "&",
-            pairs.OrderBy(p => p.Name, StringComparer.Ordinal).ThenBy(p => p.Value, StringComparer.Ordinal).Select(p => p.Name + "=" + p.Value));
     }
 
     /// <summary>The signed headers in SigV4's canonical form: <c>name:value</c> lines, values trimmed and spaces collapsed.</summary>
@@ -435,82 +361,7 @@ internal static class S3RequestAuthentication
         foreach (var name in signedHeaders.Split(';'))
         {
             var value = request.Header(name) ?? (name == "host" ? request.Host : string.Empty);
-            text.Append(name).Append(':').Append(CollapseSpaces(value.Trim())).Append('\n');
-        }
-
-        return text.ToString();
-    }
-
-    /// <summary>
-    /// The canonical request as the bytes its client hashed: a header value's characters are the bytes
-    /// it was sent as (ISO-8859-1), so S3 hashes them as sent. A character no byte stands for can only
-    /// come from a caller in this process, which signed the text as UTF-8.
-    /// </summary>
-    private static byte[] CanonicalBytes(string canonical)
-    {
-        var bytes = new byte[canonical.Length];
-        for (var i = 0; i < canonical.Length; i++)
-        {
-            if (canonical[i] > '\u00ff')
-            {
-                return Encoding.UTF8.GetBytes(canonical);
-            }
-
-            bytes[i] = (byte)canonical[i];
-        }
-
-        return bytes;
-    }
-
-    /// <summary>
-    /// SigV4's canonical header value (already trimmed): each run of whitespace inside it, TABs
-    /// included, folded to one space.
-    /// </summary>
-    private static string CollapseSpaces(string value)
-    {
-        if (value.IndexOf("  ", StringComparison.Ordinal) < 0 && value.IndexOfAny(Tab) < 0)
-        {
-            return value;
-        }
-
-        var text = new StringBuilder(value.Length);
-        var space = false;
-        foreach (var c in value)
-        {
-            if (c is ' ' or '\t')
-            {
-                if (!space)
-                {
-                    text.Append(' ');
-                }
-
-                space = true;
-            }
-            else
-            {
-                text.Append(c);
-                space = false;
-            }
-        }
-
-        return text.ToString();
-    }
-
-    /// <summary>SigV4's URI encoding: unreserved characters stay, everything else is <c>%XX</c> of its UTF-8 bytes.</summary>
-    private static string UriEncode(string value, bool keepSlash)
-    {
-        var text = new StringBuilder(value.Length);
-        foreach (var b in Encoding.UTF8.GetBytes(value))
-        {
-            var c = (char)b;
-            if (c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-' or '_' or '.' or '~' || (keepSlash && c == '/'))
-            {
-                text.Append(c);
-            }
-            else
-            {
-                text.Append('%').Append(b.ToString("X2", CultureInfo.InvariantCulture));
-            }
+            text.Append(name).Append(':').Append(SigV4.CollapseSpaces(value.Trim())).Append('\n');
         }
 
         return text.ToString();
@@ -599,15 +450,7 @@ internal static class S3RequestAuthentication
         return -1;
     }
 
-    /// <summary>Parses SigV4's <c>yyyyMMddTHHmmssZ</c>.</summary>
-    public static bool TryParseAmzDate(string text, out DateTime value) =>
-        DateTime.TryParseExact(text, "yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out value);
-
     private static string FormatIso(DateTime value) => value.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
-
-    private static string HexSha256(ReadOnlySpan<byte> data) => Hex(SHA256.HashData(data.ToArray()));
-
-    private static string Hex(byte[] bytes) => S3Checksums.Hex(bytes);
 
     private static string HexBytes(string text) =>
         string.Join(" ", Encoding.UTF8.GetBytes(text).Select(b => b.ToString("x2", CultureInfo.InvariantCulture)));

@@ -9,7 +9,8 @@ namespace InMemoryAws.Server;
 /// <summary>
 /// ASP.NET Core middleware that routes each request to its service's wire protocol
 /// (<see cref="SqsWireProtocol"/>, <see cref="SnsWireProtocol"/>, <see cref="EventBridgeWireProtocol"/>,
-/// <see cref="DynamoDbWireProtocol"/>), the same ones the library's handler calls, and copies the
+/// <see cref="DynamoDbWireProtocol"/>, <see cref="S3WireProtocol"/>, <see cref="IamWireProtocol"/>,
+/// <see cref="StsWireProtocol"/>), the same ones the library's handler calls, and copies the
 /// answer onto the response.
 /// </summary>
 internal sealed class AwsBridgeMiddleware
@@ -67,7 +68,7 @@ internal sealed class AwsBridgeMiddleware
                 }
 
                 // SQS, EventBridge and DynamoDB use the JSON protocol with an x-amz-target header, told apart
-                // by the target's prefix (AmazonSQS.*, AWSEvents.*, DynamoDB_20120810.*). SNS, and SQS too, speak the
+                // by the target's prefix (AmazonSQS.*, AWSEvents.*, DynamoDB_20120810.*). SNS, IAM, STS, and SQS too, speak the
                 // AWS Query protocol: form-encoded parameters, told apart by their API Version.
                 if (hasTarget && DynamoDbWireProtocol.IsTarget(context.Request.Headers["x-amz-target"].ToString()))
                 {
@@ -80,7 +81,16 @@ internal sealed class AwsBridgeMiddleware
                 else if (SqsWireProtocol.IsForm(mediaType) || parametersInUrl)
                 {
                     var parameters = QueryStringParser.Parse(bodyBuffer.AsSpan(0, bodyLength));
-                    if (SqsWireProtocol.IsSqsQueryRequest(parameters, context.Request.Headers.Authorization.ToString()))
+                    if (IamOrStsProtocol(context.Request, parameters) is { } protocol)
+                    {
+                        using var output = PooledArrayBufferWriter.Rent();
+                        var signed = AwsSignedRequest.From(context, ms.GetBuffer().AsMemory(0, (int)ms.Length));
+                        var wire = protocol == IamWireProtocol.Version
+                            ? IamWireProtocol.Handle(parameters, signed, cloud, output.Writer, cancellationToken)
+                            : StsWireProtocol.Handle(parameters, signed, cloud, output.Writer, cancellationToken);
+                        await WriteAsync(context, wire, output.Writer, cancellationToken).ConfigureAwait(false);
+                    }
+                    else if (SqsWireProtocol.IsSqsQueryRequest(parameters, context.Request.Headers.Authorization.ToString()))
                     {
                         await HandleSqsQueryAsync(context, bodyBuffer.AsMemory(0, bodyLength), parameters, cloud, cancellationToken).ConfigureAwait(false);
                     }
@@ -192,6 +202,7 @@ internal sealed class AwsBridgeMiddleware
             response.Headers.ContentEncoding = "gzip";
         }
 
+        response.ContentLength = body.WrittenCount;
         await response.Body.WriteAsync(body.WrittenMemory, cancellationToken).ConfigureAwait(false);
     }
 
@@ -246,6 +257,23 @@ internal sealed class AwsBridgeMiddleware
             && !SqsWireProtocol.IsForm(mediaType)
             && !SqsWireProtocol.IsJson(mediaType)
             && !request.Query.ContainsKey("Action");
+    }
+
+    /// <summary>
+    /// The API version of IAM or STS when a Query request is for one of them: the service it is signed for,
+    /// or, unsigned, the <c>Version</c> it names. Null when it is for another service.
+    /// </summary>
+    private static string? IamOrStsProtocol(HttpRequest request, Dictionary<string, string> parameters)
+    {
+        var service = ScopeService(request.Headers.Authorization.ToString())
+            ?? (parameters.TryGetValue("X-Amz-Credential", out var credential) && credential.Split('/') is { Length: >= 5 } scope ? scope[3] : null);
+        return service switch
+        {
+            "iam" => IamWireProtocol.Version,
+            "sts" => StsWireProtocol.Version,
+            null => parameters.GetValueOrDefault("Version") is IamWireProtocol.Version or StsWireProtocol.Version ? parameters["Version"] : null,
+            _ => null,
+        };
     }
 
     /// <summary>The service of a SigV4 <c>Authorization</c> header's credential scope; null when it has none.</summary>
@@ -361,7 +389,8 @@ internal sealed class AwsBridgeMiddleware
             return _registry.GetOrCreate(accessKey);
         }
 
-        return _registry.DefaultCloud;
+        accessKey ??= request.Query["X-Amz-Credential"].ToString().Split('/')[0];
+        return _registry.FindIssuer(accessKey) ?? _registry.DefaultCloud;
     }
 
     internal static string? ExtractAccessKey(HttpRequest request)
