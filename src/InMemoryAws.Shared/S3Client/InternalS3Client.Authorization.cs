@@ -200,7 +200,17 @@ internal sealed partial class InternalS3Client
         var (sourceBucket, sourceKey, sourceVersionId) = ParseCopySource(request.Header("x-amz-copy-source"));
         if (Store.Buckets.TryGetValue(sourceBucket, out var source))
         {
-            DenyExplicitly(source, sourceVersionId is null ? "GetObject" : "GetObjectVersion", $"{source.Arn}/{sourceKey}");
+            var action = sourceVersionId is null ? "GetObject" : "GetObjectVersion";
+            DenyExplicitly(source, action, $"{source.Arn}/{sourceKey}");
+
+            // An S3 Express session is for its own bucket: S3 has copies from another made with the caller's own credentials.
+            if (_cloud.IamEnforcement != IamEnforcement.Off && source.Name != request.Bucket
+                && Store.Buckets.TryGetValue(request.Bucket!, out var destination) && RequestSession(destination) is { } session
+                && _cloud.Refuses(session.Creator, "s3:" + action, $"{source.Arn}/{sourceKey}", "because an S3 Express session is only for its own bucket"))
+            {
+                throw S3Errors.AccessDenied();
+            }
+
             var version = sourceVersionId is null ? source.Current(sourceKey) : source.Version(sourceKey, sourceVersionId);
 
             // Copying an object's tags reads them.

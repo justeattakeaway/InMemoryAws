@@ -48,11 +48,17 @@ internal sealed partial class InternalEventBridgeClient
         var eventBus = ResolveBus(request.EventBusName);
         lock (eventBus)
         {
-            eventBus.Policy = request.Policy
-                ?? ResourcePolicy.ParseOrEmpty(ResourcePolicyKind.EventBus, eventBus.Policy, eventBus.Arn)
+            if (request.Policy is not null)
+            {
+                eventBus.Policy = request.Policy;
+                _cloud.Iam.Principals.Bind(eventBus.Policy);
+            }
+            else
+            {
+                EditPolicy(eventBus, ResourcePolicy.ParseOrEmpty(ResourcePolicyKind.EventBus, eventBus.Policy, eventBus.Arn)
                     .WithStatement(PermissionStatement(request, eventBus.Arn))
-                    .ToJson();
-            _cloud.Iam.Principals.Bind(eventBus.Policy);
+                    .ToJson());
+            }
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "PutPermission", eventBus.Arn);
@@ -78,8 +84,7 @@ internal sealed partial class InternalEventBridgeClient
         var eventBus = ResolveBus(request.EventBusName);
         lock (eventBus)
         {
-            eventBus.Policy = removeAll ? null : WithoutStatement(eventBus, request.StatementId);
-            _cloud.Iam.Principals.Bind(eventBus.Policy);
+            EditPolicy(eventBus, removeAll ? null : WithoutStatement(eventBus, request.StatementId));
         }
 
         _cloud.RecordOperation(AwsServiceName.EventBridge, "RemovePermission", eventBus.Arn);
@@ -130,6 +135,14 @@ internal sealed partial class InternalEventBridgeClient
                     "with an explicit deny in a resource-based policy");
             }
         }
+    }
+
+    /// <summary>Stores a policy a statement was added to or removed from, whose principals stay whom they were.</summary>
+    private void EditPolicy(EventBusResource eventBus, string? edited)
+    {
+        var previous = eventBus.Policy;
+        eventBus.Policy = edited;
+        _cloud.Iam.Principals.Rebind(previous, edited);
     }
 
     private static void RequireParameter(string? value, string name)

@@ -9,8 +9,8 @@ namespace InMemoryAws.S3;
 /// <summary>
 /// What S3 checks about a request before it looks at what the request asks for: its transport and
 /// streaming headers, and, for a request signed by an access key whose secret the cloud knows
-/// (<see cref="InMemoryAwsCloud.SecretAccessKeys"/>), its SigV4 signature, its time, a presigned
-/// URL's expiry, and each chunk signature of a streamed upload.
+/// (<see cref="InMemoryAwsCloud.SecretAccessKeys"/>, or its IAM and STS), its SigV4 or SigV2 signature, its time
+/// (SigV4 only), a presigned URL's expiry, and each chunk signature of a streamed upload.
 /// </summary>
 /// <remarks>
 /// Runs before the <c>aws-chunked</c> body is decoded, on the request exactly as it was sent. A request
@@ -50,29 +50,48 @@ internal static class S3RequestAuthentication
             return CheckPresigned(request, cloud, now);
         }
 
-        return request.Header("Authorization") is { } authorization && authorization.StartsWith(Algorithm + " ", StringComparison.Ordinal)
-            ? CheckAuthorizationHeader(request, cloud, authorization, now)
+        var authorization = request.Header("Authorization");
+        if (authorization?.StartsWith(Algorithm + " ", StringComparison.Ordinal) == true)
+        {
+            return CheckAuthorizationHeader(request, cloud, authorization, now);
+        }
+
+        if (SigV2.ParseAuthorization(authorization) is { } header)
+        {
+            return CheckSigV2(request, cloud, header.AccessKeyId, header.Signature, request.Header("x-amz-security-token"), expires: null);
+        }
+
+        return request.Query("AWSAccessKeyId") is { } accessKey
+            ? CheckPresignedV2(request, cloud, accessKey, now)
             : null;
     }
 
     /// <summary>
     /// The secret of the access key a SigV4 credential (<c>AKID/date/region/service/aws4_request</c>)
     /// names, the credential's parts, and what its caller may do if the cloud issued the key; null when the
-    /// credential is malformed or the cloud doesn't know the key. Refuses an issued key that no longer works, and,
-    /// when the cloud enforces IAM, one it doesn't know.
+    /// credential is malformed or the cloud doesn't know the key. Refuses the keys <see cref="KnownKey"/> does.
     /// </summary>
-    public static Credential? KnownCredential(InMemoryAwsCloud cloud, string? credential, string? securityToken, IPAddress sourceIp)
-    {
-        if (credential?.Split('/') is not { Length: 5 } parts || parts[4] != "aws4_request")
-        {
-            return null;
-        }
+    public static Credential? KnownCredential(InMemoryAwsCloud cloud, S3WireRequest request, string? credential, string? securityToken) =>
+        credential?.Split('/') is { Length: 5 } parts && parts[4] == "aws4_request"
+            ? KnownKey(cloud, request, new Credential(string.Empty, parts[0], parts[1], parts[2], parts[3], Access: null), securityToken)
+            : null;
 
+    /// <summary>As <see cref="KnownCredential"/>, for the access key a SigV2 request or form names, which says nothing else.</summary>
+    public static Credential? KnownSigV2Key(InMemoryAwsCloud cloud, S3WireRequest request, string accessKey, string? securityToken) =>
+        KnownKey(cloud, request, new Credential(string.Empty, accessKey, string.Empty, request.Region ?? cloud.CurrentRegion, "s3", Access: null), securityToken);
+
+    /// <summary>
+    /// The credential with its key's secret and what its caller may do; null when the cloud doesn't know the key.
+    /// Refuses an issued key that no longer works, and, when the cloud enforces IAM, one it doesn't know.
+    /// </summary>
+    private static Credential? KnownKey(InMemoryAwsCloud cloud, S3WireRequest request, Credential named, string? securityToken)
+    {
+        var accessKey = named.AccessKey;
         try
         {
-            if (cloud.HasIssuedCredentials && AwsCallerResolver.Identify(cloud, parts[0], securityToken, parts[2], sourceIp) is { } issued)
+            if (cloud.HasIssuedCredentials && AwsCallerResolver.Identify(cloud, accessKey, securityToken, named.Region, request.SourceIp) is { } issued)
             {
-                return new Credential(issued.Secret, parts[0], parts[1], parts[2], parts[3], new CallerAccess(cloud, issued.Caller));
+                return named with { Secret = issued.Secret, Access = new CallerAccess(cloud, issued.Caller) };
             }
         }
         catch (AwsCredentialsException refused)
@@ -82,22 +101,28 @@ internal static class S3RequestAuthentication
                 AwsCredentialsFault.Expired => new S3Exception("ExpiredToken", "The provided token has expired.", HttpStatusCode.BadRequest),
                 AwsCredentialsFault.InvalidToken =>
                     new S3Exception("InvalidToken", "The provided token is malformed or otherwise invalid.", HttpStatusCode.BadRequest),
-                _ => InvalidAccessKeyId(parts[0]),
+                _ => InvalidAccessKeyId(accessKey),
             };
         }
 
-        if (cloud.SecretAccessKeys is { } secrets && secrets.TryGetValue(parts[0], out var secret))
+        if (cloud.SecretAccessKeys is { } secrets && secrets.TryGetValue(accessKey, out var secret))
         {
-            return new Credential(secret, parts[0], parts[1], parts[2], parts[3], Access: null);
+            return named with { Secret = secret };
         }
 
-        return !IsExpressSession(cloud, parts[0]) && AwsCallerResolver.Refuses(cloud, parts[0]) ? throw InvalidAccessKeyId(parts[0]) : null;
+        return !IsExpressSession(cloud, request, accessKey) && AwsCallerResolver.Refuses(cloud, accessKey) ? throw InvalidAccessKeyId(accessKey) : null;
     }
 
-    /// <summary>Whether CreateSession gave out the key, whose session the operation checks.</summary>
-    private static bool IsExpressSession(InMemoryAwsCloud cloud, string accessKey)
+    /// <summary>
+    /// Whether CreateSession gave out the key, and the request is one whose session the operation checks: it names
+    /// its session, is to a directory bucket, and isn't for another session. Anywhere else the key is unknown.
+    /// </summary>
+    private static bool IsExpressSession(InMemoryAwsCloud cloud, S3WireRequest request, string accessKey)
     {
-        if (cloud.IamEnforcement == IamEnforcement.Off)
+        if (cloud.IamEnforcement == IamEnforcement.Off
+            || request.ExpressSessionToken is null
+            || request.Bucket?.EndsWith("--x-s3", StringComparison.Ordinal) != true
+            || request.HasQuery("session"))
         {
             return false;
         }
@@ -114,7 +139,7 @@ internal static class S3RequestAuthentication
         HttpStatusCode.Forbidden,
         ("AWSAccessKeyId", accessKey));
 
-    /// <summary>A SigV4 credential whose secret the cloud knows, and what its caller may do (null for the root user).</summary>
+    /// <summary>A credential whose secret the cloud knows, and what its caller may do (null for the root user).</summary>
     public sealed record Credential(string Secret, string AccessKey, string Date, string Region, string Service, CallerAccess? Access);
 
     /// <summary>
@@ -215,7 +240,7 @@ internal static class S3RequestAuthentication
     private static CallerAccess? CheckAuthorizationHeader(S3WireRequest request, InMemoryAwsCloud cloud, string authorization, DateTime now)
     {
         var (credential, signedHeaders, signature) = SigV4.ParseAuthorization(authorization);
-        if (KnownCredential(cloud, credential, request.Header("x-amz-security-token"), request.SourceIp) is not { } known)
+        if (KnownCredential(cloud, request, credential, request.Header("x-amz-security-token")) is not { } known)
         {
             return null;
         }
@@ -280,7 +305,7 @@ internal static class S3RequestAuthentication
                 HttpStatusCode.BadRequest);
         }
 
-        if (KnownCredential(cloud, request.Query("X-Amz-Credential"), request.Query("X-Amz-Security-Token"), request.SourceIp) is not { } known)
+        if (KnownCredential(cloud, request, request.Query("X-Amz-Credential"), request.Query("X-Amz-Security-Token")) is not { } known)
         {
             return null;
         }
@@ -313,6 +338,31 @@ internal static class S3RequestAuthentication
         VerifySignature(request, known.AccessKey, key, amzDate, scope, signedHeaders, signature, payloadHash, presigned: true);
         RefuseUnsignedAmzHeaders(request, signedHeaders);
         return Accepted(cloud, known);
+    }
+
+    /// <summary>A URL presigned with SigV2: it must not have expired on the cloud's clock, and its signature must match.</summary>
+    private static CallerAccess? CheckPresignedV2(S3WireRequest request, InMemoryAwsCloud cloud, string accessKey, DateTime now)
+    {
+        var expires = request.Query("Expires") ?? string.Empty;
+        var access = CheckSigV2(request, cloud, accessKey, request.Query("Signature") ?? string.Empty, request.Query("x-amz-security-token"), expires);
+        if (access is null && cloud.SecretAccessKeys?.ContainsKey(accessKey) != true)
+        {
+            return null;
+        }
+
+        if (!long.TryParse(expires, NumberStyles.None, CultureInfo.InvariantCulture, out var expiry))
+        {
+            return access is null ? null : throw S3Errors.AccessDenied();
+        }
+
+        return new DateTimeOffset(now).ToUnixTimeSeconds() <= expiry
+            ? access
+            : throw new S3Exception(
+                "AccessDenied",
+                "Request has expired",
+                HttpStatusCode.Forbidden,
+                ("Expires", FormatIso(DateTimeOffset.FromUnixTimeSeconds(expiry).UtcDateTime)),
+                ("ServerTime", FormatIso(now)));
     }
 
     /// <summary>
@@ -385,6 +435,28 @@ internal static class S3RequestAuthentication
 
             previous = expected;
         }
+    }
+
+    /// <summary>A request signed with SigV2, whose signature must match.</summary>
+    private static CallerAccess? CheckSigV2(
+        S3WireRequest request, InMemoryAwsCloud cloud, string accessKey, string signature, string? securityToken, string? expires)
+    {
+        if (KnownSigV2Key(cloud, request, accessKey, securityToken) is not { } known)
+        {
+            return null;
+        }
+
+        if (signature.Length == 0)
+        {
+            return Unreadable(known);
+        }
+
+        // A client may have signed the path before HttpClient, say, rewrote its escapes.
+        var paths = new[] { request.RawPath, SigV4.UriEncode(S3Addressing.PathDecode(request.RawPath), keepSlash: true) };
+        var toSign = paths.Select(path => SigV2.StringToSign(request, path, expires)).ToList();
+        return toSign.Exists(text => string.Equals(SigV2.Sign(known.Secret, text), signature, StringComparison.Ordinal))
+            ? Accepted(cloud, known)
+            : throw SignatureDoesNotMatch(accessKey, toSign[0], signature, null);
     }
 
     private static S3Exception SignatureDoesNotMatch(string accessKey, string stringToSign, string signature, string? canonicalRequest)

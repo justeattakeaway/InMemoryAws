@@ -1379,7 +1379,7 @@ internal sealed partial class InternalDynamoDbClient
 
     public DescribeLimitsResponse DescribeLimits(DescribeLimitsRequest request)
     {
-        RequireOn("DescribeLimits", "*");
+        RequireUnlocked("DescribeLimits", "*");
         Record("DescribeLimits");
         return new DescribeLimitsResponse
         {
@@ -1392,7 +1392,7 @@ internal sealed partial class InternalDynamoDbClient
 
     public DescribeEndpointsResponse DescribeEndpoints(DescribeEndpointsRequest request)
     {
-        RequireOn("DescribeEndpoints", "*");
+        RequireUnlocked("DescribeEndpoints", "*");
         Record("DescribeEndpoints");
         return new DescribeEndpointsResponse
         {

@@ -70,8 +70,7 @@ internal sealed partial class InternalSqsClient
         };
 
         queue.Attributes ??= [];
-        queue.Attributes[InternalQueueAttributeName.Policy] = policy.WithStatement(newStatement).ToJson();
-        StorePolicy(queue.Attributes);
+        EditPolicy(queue.Attributes, policy.WithStatement(newStatement));
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.AddPermission, queue.Arn);
         return new AddPermissionResponse().SetCommonProperties();
@@ -111,8 +110,7 @@ internal sealed partial class InternalSqsClient
         queue.Attributes ??= [];
         if (remaining.StatementCount > 0)
         {
-            queue.Attributes[InternalQueueAttributeName.Policy] = remaining.ToJson();
-            StorePolicy(queue.Attributes);
+            EditPolicy(queue.Attributes, remaining);
         }
         else
         {
@@ -121,6 +119,15 @@ internal sealed partial class InternalSqsClient
 
         _cloud.RecordOperation(AwsServiceName.Sqs, SqsActionName.RemovePermission, queue.Arn);
         return new RemovePermissionResponse().SetCommonProperties();
+    }
+
+    /// <summary>Stores a policy a permission was added to or removed from, whose principals stay whom they were.</summary>
+    private void EditPolicy(Dictionary<string, string> attributes, ResourcePolicy edited)
+    {
+        var previous = attributes.GetValueOrDefault(InternalQueueAttributeName.Policy);
+        var stored = ResourcePolicy.Normalize(ResourcePolicyKind.Queue, edited.ToJson());
+        attributes[InternalQueueAttributeName.Policy] = stored;
+        _cloud.Iam.Principals.Rebind(previous, stored);
     }
 
     /// <summary>

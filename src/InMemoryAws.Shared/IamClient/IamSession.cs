@@ -39,9 +39,9 @@ internal sealed class IamSession
 
     /// <summary>
     /// The session policies, which cap what the principal's policies allow; <see langword="null"/> when the
-    /// session was given none.
+    /// session was given none. One is null when it is an AWS managed policy whose document the cloud doesn't have.
     /// </summary>
-    public IReadOnlyList<IamPolicyDocument>? Policies { get; init; }
+    public IReadOnlyList<IamPolicyDocument?>? Policies { get; init; }
 
     /// <summary>The policies <c>GetScopedCredentials</c> added, each of which caps the session on its own.</summary>
     public IReadOnlyList<IamPolicyDocument> ScopeDowns { get; init; } = [];

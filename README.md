@@ -409,7 +409,7 @@ Requests are validated and answered as S3 does, with its error codes and message
 
 Event notifications are delivered during the request that causes them: to SQS queues and SNS topics (whose policies must admit `s3.amazonaws.com`, as PutBucketNotificationConfiguration checks), and with `EventBridgeConfiguration` to the default event bus. Time-based behaviour runs on the cloud's `TimeProvider`: Object Lock retention, restores of archived objects, presigned URL expiry, CreateSession credentials, and lifecycle expiry dates in `x-amz-expiration`. Lifecycle rules, replication and inventory are validated and stored, and replication copies each write at once, but nothing transitions or expires objects in the background.
 
-Signatures aren't checked by default. To have S3 authenticate requests (SigV4 headers and presigned URLs, chunk signatures, and a 15-minute clock-skew window), give the cloud the secret of each access key whose requests it should check:
+Signatures aren't checked by default. To have S3 authenticate requests (SigV4 headers and presigned URLs, chunk signatures, a 15-minute clock-skew window, and the SigV2 signatures boto3 presigns with by default), give the cloud the secret of each access key whose requests it should check:
 
 ```csharp
 var aws = new InMemoryAwsCloud

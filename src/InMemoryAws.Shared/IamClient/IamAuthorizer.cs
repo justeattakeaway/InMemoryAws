@@ -134,7 +134,10 @@ internal sealed class IamAuthorizer
         var decisions = session.ScopeDowns.Select(policy => policy.Evaluate(request)).ToList();
         if (session.Policies is { } policies)
         {
-            decisions.Add(IamPolicyDocument.Evaluate(policies, request));
+            var decision = IamPolicyDocument.Evaluate(policies.OfType<IamPolicyDocument>(), request);
+
+            // As for an identity's policies: one whose document the cloud doesn't have might allow it.
+            decisions.Add(decision == IamDecision.NotStated && policies.Contains(null) ? IamDecision.Allowed : decision);
         }
 
         return decisions.Contains(IamDecision.Denied) ? "with an explicit deny in a session policy"

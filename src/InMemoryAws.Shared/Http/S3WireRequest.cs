@@ -84,6 +84,24 @@ internal sealed class S3WireRequest
     /// <summary>Whether the request came over TLS: S3 refuses an SSE-C key sent over plain HTTP. (Policies see <c>aws:SecureTransport</c> as always true.)</summary>
     public bool SecureTransport { get; init; } = true;
 
+    /// <summary>The token of the S3 Express session the request is signed with, in a header or a presigned URL; null when it names none.</summary>
+    public string? ExpressSessionToken
+    {
+        get
+        {
+            const string name = "x-amz-s3session-token";
+            foreach (var parameter in _query)
+            {
+                if (string.Equals(parameter.Key, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return parameter.Value ?? string.Empty;
+                }
+            }
+
+            return Header(name);
+        }
+    }
+
     /// <summary>The operation the router chose; null before routing, or when none matches.</summary>
     public string? Operation { get; set; }
 

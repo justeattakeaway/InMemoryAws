@@ -127,6 +127,50 @@ public sealed class IamServerTests : IAsyncDisposable
         response.Content.Headers.ContentLength.ShouldNotBeNull();
     }
 
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASigV2RequestIsForTheAccountThatIssuedItsKey(bool presigned)
+    {
+        var account = new BasicAWSCredentials(Account, "any");
+        using var root = Iam(account);
+        using var rootS3 = new AmazonS3Client(account, new AmazonS3Config { ServiceURL = _url, ForcePathStyle = true, MaxErrorRetry = 0 });
+        await rootS3.PutBucketAsync("files");
+        await rootS3.PutObjectAsync(new Amazon.S3.Model.PutObjectRequest { BucketName = "files", Key = "a", ContentBody = "hello" });
+        await root.CreateUserAsync(new CreateUserRequest("alice"));
+        var key = (await root.CreateAccessKeyAsync(new CreateAccessKeyRequest { UserName = "alice" })).AccessKey;
+
+        var refused = await GetAsync();
+        await root.AttachUserPolicyAsync(new AttachUserPolicyRequest { UserName = "alice", PolicyArn = "arn:aws:iam::aws:policy/AdministratorAccess" });
+        var allowed = await GetAsync();
+
+        refused.Status.ShouldBe(HttpStatusCode.Forbidden);
+        refused.Body.ShouldContain($"arn:aws:iam::{Account}:user/alice is not authorized");
+        allowed.ShouldBe((HttpStatusCode.OK, "hello"));
+
+        async Task<(HttpStatusCode Status, string Body)> GetAsync()
+        {
+            var date = presigned
+                ? DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : DateTimeOffset.UtcNow.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+#pragma warning disable CA5350 // SigV2 is HMAC-SHA1.
+            var signature = Convert.ToBase64String(System.Security.Cryptography.HMACSHA1.HashData(
+                System.Text.Encoding.UTF8.GetBytes(key.SecretAccessKey), System.Text.Encoding.UTF8.GetBytes($"GET\n\n\n{date}\n/files/a")));
+#pragma warning restore CA5350
+            using var http = new HttpClient();
+            using var request = new HttpRequestMessage(HttpMethod.Get, _url + "/files/a"
+                + (presigned ? $"?AWSAccessKeyId={key.AccessKeyId}&Signature={Uri.EscapeDataString(signature)}&Expires={date}" : string.Empty));
+            if (!presigned)
+            {
+                request.Headers.TryAddWithoutValidation("Date", date);
+                request.Headers.TryAddWithoutValidation("Authorization", $"AWS {key.AccessKeyId}:{signature}");
+            }
+
+            using var response = await http.SendAsync(request);
+            return (response.StatusCode, await response.Content.ReadAsStringAsync());
+        }
+    }
+
     private AmazonIdentityManagementServiceClient Iam(AWSCredentials credentials) =>
         new(credentials, new AmazonIdentityManagementServiceConfig { ServiceURL = _url, MaxErrorRetry = 0 });
 

@@ -296,7 +296,10 @@ internal sealed partial class InternalSnsClient
             }
 
             topic.SetAttribute(name, request.AttributeValue, _cloud.TimeProvider.GetUtcNow());
-            BindPolicyPrincipals(topic);
+            if (name.Equals(SnsTopicAttributes.Policy, StringComparison.Ordinal))
+            {
+                BindPolicyPrincipals(topic);
+            }
         }
 
         _cloud.RecordOperation(AwsServiceName.Sns, SnsActionName.SetTopicAttributes, topic.Arn);
@@ -314,7 +317,7 @@ internal sealed partial class InternalSnsClient
         }
     }
 
-    /// <summary>Has the topic's policy name those who hold its principals' ARNs now.</summary>
+    /// <summary>Has a policy just put on the topic name those who hold its principals' ARNs now.</summary>
     private void BindPolicyPrincipals(SnsTopicResource topic) =>
         _cloud.Iam.Principals.Bind(topic.Attributes.GetValueOrDefault(SnsTopicAttributes.Policy));
 

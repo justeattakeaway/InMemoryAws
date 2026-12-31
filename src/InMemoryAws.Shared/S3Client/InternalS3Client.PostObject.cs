@@ -186,11 +186,21 @@ internal sealed partial class InternalS3Client
     /// </summary>
     private void CheckPostPolicy(S3WireRequest request, PostForm form, string policy, int fileSize)
     {
-        if (S3RequestAuthentication.KnownCredential(_cloud, form.Field("x-amz-credential"), form.Field("x-amz-security-token"), request.SourceIp) is { } known
-            && form.Field("x-amz-signature") is { } signature)
+        var token = form.Field("x-amz-security-token");
+        var sigV4 = form.Field("x-amz-credential") is not null && form.Field("x-amz-signature") is not null;
+        var known = sigV4 ? S3RequestAuthentication.KnownCredential(_cloud, request, form.Field("x-amz-credential"), token)
+            : form.Field("AWSAccessKeyId") is { } accessKey ? S3RequestAuthentication.KnownSigV2Key(_cloud, request, accessKey, token)
+            : null;
+        if (known is not null)
         {
-            var key = SigV4.SigningKey(known.Secret, known.Date, known.Region, known.Service);
-            if (!string.Equals(S3Checksums.Hex(SigV4.Hmac(key, policy)), signature, StringComparison.OrdinalIgnoreCase))
+            var signature = form.Field(sigV4 ? "x-amz-signature" : "signature") ?? string.Empty;
+            var matches = sigV4
+                ? string.Equals(
+                    S3Checksums.Hex(SigV4.Hmac(SigV4.SigningKey(known.Secret, known.Date, known.Region, known.Service), policy)),
+                    signature,
+                    StringComparison.OrdinalIgnoreCase)
+                : string.Equals(SigV2.Sign(known.Secret, policy), signature, StringComparison.Ordinal);
+            if (!matches)
             {
                 throw new S3Exception(
                     "SignatureDoesNotMatch",

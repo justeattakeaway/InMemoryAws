@@ -178,6 +178,7 @@ internal sealed partial class InternalS3Client
                 new DateTime(now.Ticks - (now.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc) + SessionLifetime)
             {
                 SseKmsKeyId = kmsKeyId,
+                Creator = CallerArn,
             };
             bucket.Sessions[session.Token] = session;
             Store.ExpressAccessKeys.Add(session.AccessKeyId);
@@ -330,7 +331,7 @@ internal sealed partial class InternalS3Client
         }
 
         CheckDirectoryOperation(Request?.Operation);
-        if (Request?.Header("x-amz-s3session-token") is not { } token || Request.Operation == "CreateSession")
+        if (Request?.ExpressSessionToken is not { } token || Request.Operation == "CreateSession")
         {
             return;
         }
@@ -408,7 +409,7 @@ internal sealed partial class InternalS3Client
 
     /// <summary>The session the request is signed with, if it names one of the bucket's.</summary>
     private S3ExpressSession? RequestSession(S3Bucket bucket) =>
-        Request?.Header("x-amz-s3session-token") is { } token && bucket.Sessions.TryGetValue(token, out var session) ? session : null;
+        Request?.ExpressSessionToken is { } token && bucket.Sessions.TryGetValue(token, out var session) ? session : null;
 
     /// <summary>
     /// PutObject with <c>WriteOffsetBytes</c>: appends the body to an object in a directory bucket. The
@@ -652,6 +653,9 @@ internal sealed record S3ExpressSession(
 {
     /// <summary>The KMS key an SSE-KMS session writes with; null for SSE-S3.</summary>
     public string? SseKmsKeyId { get; init; }
+
+    /// <summary>The ARN of the caller who created it.</summary>
+    public required string Creator { get; init; }
 }
 
 /// <summary>What the store keeps for S3 Express One Zone.</summary>
@@ -659,7 +663,7 @@ internal sealed partial class S3Store
 {
     /// <summary>
     /// The access keys of every session CreateSession minted, those of deleted buckets too: a request signed with
-    /// one is refused for its session or its bucket, not for a key nobody knows.
+    /// one that names its session is refused for that or its bucket, not for a key nobody knows.
     /// </summary>
     public HashSet<string> ExpressAccessKeys { get; } = new(StringComparer.Ordinal);
 }

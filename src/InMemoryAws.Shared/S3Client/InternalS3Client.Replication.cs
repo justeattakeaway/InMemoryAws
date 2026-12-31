@@ -246,7 +246,7 @@ internal sealed partial class InternalS3Client
 
     /// <summary>What S3 may do with the role the bucket's replication names; <see langword="null"/> when the cloud has no such role.</summary>
     private CallerAccess? ReplicationRole(S3Bucket bucket) =>
-        ServiceRole.Assume(_cloud, bucket.Replication!.Role!, "s3.amazonaws.com", bucket.Region);
+        ServiceRole.Assume(_cloud, bucket.Replication!.Role!, "s3.amazonaws.com", bucket.Arn, bucket.Region);
 
     private static bool Permits(CallerAccess? role, string action, S3Bucket bucket, S3ObjectVersion version) =>
         role?.Refusal("s3:" + action, $"{bucket.Arn}/{version.Key}", bucket.Policy) is null;

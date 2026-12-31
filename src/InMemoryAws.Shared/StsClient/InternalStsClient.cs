@@ -320,7 +320,7 @@ internal sealed class InternalStsClient : StsClientBase
                 TransitiveTagKeys = session.TransitiveTagKeys,
                 SourceIdentity = session.SourceIdentity,
                 Issued = session.Issued,
-                PackedSize = PackedSize([.. (session.Policies ?? []).Concat(scopeDowns).Select(p => p.Text)], [], session.Tags),
+                PackedSize = PackedSize([.. (session.Policies ?? []).Concat(scopeDowns).Select(p => p?.Text)], [], session.Tags),
             },
             request.MinimumSessionTokenSize);
         return new GetScopedCredentialsResponse
@@ -492,23 +492,23 @@ internal sealed class InternalStsClient : StsClientBase
         && arn.Resource.StartsWith("policy/", StringComparison.Ordinal)
         && arn.Resource[arn.Resource.Length - 1] != '/';
 
-    /// <summary>The policies that cap a session; null when it is given none.</summary>
-    private List<IamPolicyDocument>? Policies(string? inline, List<string> arns)
+    /// <summary>
+    /// The policies that cap a session; null when it is given none. An AWS managed policy whose document the cloud
+    /// doesn't have is a null among them.
+    /// </summary>
+    private List<IamPolicyDocument?>? Policies(string? inline, List<string> arns)
     {
         if (inline is null && arns.Count == 0)
         {
             return null;
         }
 
-        var policies = inline is null ? new List<IamPolicyDocument>() : [IamPolicyDocument.Parse(inline)];
+        var policies = inline is null ? new List<IamPolicyDocument?>() : [IamPolicyDocument.Parse(inline)];
         foreach (var arn in arns)
         {
             var policy = _store.FindPolicy(arn)
                 ?? throw Validation("At least one Policy ARN in the PolicyArns parameter does not match an existing IAM Managed Policy ARN.");
-            if (policy.Document is { } document)
-            {
-                policies.Add(document);
-            }
+            policies.Add(policy.Document);
         }
 
         return policies;
@@ -597,7 +597,7 @@ internal sealed class InternalStsClient : StsClientBase
     /// <summary>What narrows a session being issued.</summary>
     private sealed class StsSessionScope
     {
-        public IReadOnlyList<IamPolicyDocument>? Policies { get; init; }
+        public IReadOnlyList<IamPolicyDocument?>? Policies { get; init; }
 
         public IReadOnlyList<IamPolicyDocument> ScopeDowns { get; init; } = [];
 

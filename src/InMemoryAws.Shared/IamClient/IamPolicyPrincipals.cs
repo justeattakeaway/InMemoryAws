@@ -40,9 +40,26 @@ internal sealed class IamPolicyPrincipals(InMemoryAwsCloud cloud, IamStore store
                 }
             }
 
-            _policies.Remove(document!);
-            _policies.Add(document!, new Bound(ids, IamPolicyDocument.Parse(Replace(document!, value => ids.TryGetValue(value, out var id) ? id : value))));
+            Keep(document!, ids);
         }
+    }
+
+    /// <summary>
+    /// Has a policy that was edited (a permission added to it, or removed) name whom it did before, whoever has
+    /// their ARNs now. What such an edit adds names only accounts, so nothing in it needs binding.
+    /// </summary>
+    public void Rebind(string? previous, string? edited)
+    {
+        if (!string.IsNullOrEmpty(previous) && !string.IsNullOrEmpty(edited) && _policies.TryGetValue(previous!, out var bound) && bound.Ids.Count > 0)
+        {
+            Keep(edited!, bound.Ids);
+        }
+    }
+
+    private void Keep(string document, Dictionary<string, string> ids)
+    {
+        _policies.Remove(document);
+        _policies.Add(document, new Bound(ids, IamPolicyDocument.Parse(Replace(document, value => ids.TryGetValue(value, out var id) ? id : value))));
     }
 
     /// <summary>The policy a resource holds, as it is evaluated: naming unique ids.</summary>

@@ -8,8 +8,11 @@ namespace InMemoryAws.Iam;
 /// </summary>
 internal static class ServiceRole
 {
-    /// <summary>Whether <paramref name="service"/> (<c>events.amazonaws.com</c>) may assume the role called <paramref name="arn"/>.</summary>
-    public static bool IsAssumable(InMemoryAwsCloud cloud, string arn, string service)
+    /// <summary>
+    /// Whether <paramref name="service"/> (<c>events.amazonaws.com</c>) may assume the role called <paramref name="arn"/>
+    /// for the resource <paramref name="source"/> (a rule), which its trust policy can ask for as <c>aws:SourceArn</c>.
+    /// </summary>
+    public static bool IsAssumable(InMemoryAwsCloud cloud, string arn, string service, string source)
     {
         if (cloud.IamEnforcement == IamEnforcement.Off)
         {
@@ -18,15 +21,15 @@ internal static class ServiceRole
 
         lock (cloud.Iam.Gate)
         {
-            return IsAssumable(cloud, Find(cloud.Iam, arn), arn, service);
+            return IsAssumable(cloud, Find(cloud.Iam, arn), arn, service, source);
         }
     }
 
     /// <summary>
-    /// What <paramref name="service"/> may do with the role called <paramref name="arn"/>; <see langword="null"/>
-    /// for anything.
+    /// What <paramref name="service"/> may do with the role called <paramref name="arn"/> for the resource
+    /// <paramref name="source"/>; <see langword="null"/> for anything.
     /// </summary>
-    public static CallerAccess? Assume(InMemoryAwsCloud cloud, string arn, string service, string region)
+    public static CallerAccess? Assume(InMemoryAwsCloud cloud, string arn, string service, string source, string region)
     {
         if (cloud.IamEnforcement == IamEnforcement.Off)
         {
@@ -36,8 +39,8 @@ internal static class ServiceRole
         lock (cloud.Iam.Gate)
         {
             var role = Find(cloud.Iam, arn);
-            var assumable = IsAssumable(cloud, role, arn, service);
-            if (assumable && (role is null || !Trusts(cloud, role, service)))
+            var assumable = IsAssumable(cloud, role, arn, service, source);
+            if (assumable && (role is null || !Trusts(cloud, role, service, source)))
             {
                 // Let through, so there is nothing to hold the service to.
                 return null;
@@ -66,15 +69,17 @@ internal static class ServiceRole
         }
     }
 
-    private static bool IsAssumable(InMemoryAwsCloud cloud, IamRole? role, string arn, string service) =>
-        (role is not null && Trusts(cloud, role, service))
+    private static bool IsAssumable(InMemoryAwsCloud cloud, IamRole? role, string arn, string service, string source) =>
+        (role is not null && Trusts(cloud, role, service, source))
         || !cloud.Refuses(service, "sts:AssumeRole", arn, role is null ? "because there is no such role" : "because the role's trust policy doesn't allow it");
 
     private static IamRole? Find(IamStore store, string arn) =>
         store.Roles.TryGetValue(IamStore.Key(arn.Substring(arn.LastIndexOf('/') + 1)), out var role) && role.Arn == arn ? role : null;
 
-    private static bool Trusts(InMemoryAwsCloud cloud, IamRole role, string service) =>
+    private static bool Trusts(InMemoryAwsCloud cloud, IamRole role, string service, string source) =>
         cloud.Iam.Principals.Evaluated(role.TrustPolicy).EvaluateAsResource(
-            new IamRequestContext("sts:AssumeRole", role.Arn) { Service = service }.Set("aws:SourceAccount", cloud.CurrentAccountId),
+            new IamRequestContext("sts:AssumeRole", role.Arn) { Service = service }
+                .Set("aws:SourceAccount", cloud.CurrentAccountId)
+                .Set("aws:SourceArn", source),
             out _) == IamDecision.Allowed;
 }

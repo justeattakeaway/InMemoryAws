@@ -39,12 +39,12 @@ internal sealed partial class InternalEventBridgeClient
             throw new InternalValidationException("ScheduleExpression is supported only on the default event bus.");
         }
 
-        if (!string.IsNullOrEmpty(request.RoleArn) && !ServiceRole.IsAssumable(_cloud, request.RoleArn!, SqsServiceDelivery.EventsPrincipal))
+        var arn = RuleArn(eventBus.Name, request.Name);
+        if (!string.IsNullOrEmpty(request.RoleArn) && !ServiceRole.IsAssumable(_cloud, request.RoleArn!, SqsServiceDelivery.EventsPrincipal, arn))
         {
             throw new InternalValidationException($"Provided role '{request.RoleArn}' cannot be assumed by principal '{SqsServiceDelivery.EventsPrincipal}'.");
         }
 
-        var arn = RuleArn(eventBus.Name, request.Name);
         if (eventBus.Rules.TryGetValue(request.Name, out var current))
         {
             ThrowIfManagedRule(current);

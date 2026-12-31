@@ -404,7 +404,9 @@ internal sealed class AwsBridgeMiddleware
             return _registry.GetOrCreate(accessKey);
         }
 
-        accessKey ??= request.Query["X-Amz-Credential"].ToString().Split('/')[0];
+        accessKey ??= request.Query.TryGetValue("AWSAccessKeyId", out var sigV2Key)
+            ? sigV2Key.ToString()
+            : request.Query["X-Amz-Credential"].ToString().Split('/')[0];
         return _registry.FindIssuer(accessKey) ?? _registry.DefaultCloud;
     }
 
@@ -416,6 +418,11 @@ internal sealed class AwsBridgeMiddleware
         if (string.IsNullOrEmpty(authHeader))
         {
             return null;
+        }
+
+        if (SigV2.ParseAuthorization(authHeader) is { } sigV2)
+        {
+            return sigV2.AccessKeyId;
         }
 
         var credentialIndex = authHeader.IndexOf("Credential=", StringComparison.Ordinal);

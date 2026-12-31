@@ -266,6 +266,205 @@ public sealed class ServiceAuthorizationTests : IDisposable
                 .Replace("@", op, StringComparison.Ordinal);
     }
 
+    [Test]
+    public async Task ARoleCanTrustAServiceForOneOfItsResources()
+    {
+        using var events = _cloud.CreateEventBridgeClient();
+        var role = await RoleFor("one-rule", "events.amazonaws.com", $"arn:aws:events:us-east-1:{Account}:rule/a");
+
+        await events.PutRuleAsync(new PutRuleRequest { Name = "a", ScheduleExpression = "rate(1 day)", RoleArn = role });
+
+        (await Should.ThrowAsync<AmazonEventBridgeException>(() =>
+            events.PutRuleAsync(new PutRuleRequest { Name = "b", ScheduleExpression = "rate(1 day)", RoleArn = role }))).ErrorCode.ShouldBe("ValidationException");
+    }
+
+    [Test]
+    public async Task AReplicationRoleCanTrustS3ForOneBucket()
+    {
+        await VersionedBucketAsync("source");
+        await VersionedBucketAsync("other");
+        await VersionedBucketAsync("replica");
+        var role = await RoleFor("replication", "s3.amazonaws.com", "arn:aws:s3:::source", Allow("s3:*"));
+        foreach (var bucket in new[] { "source", "other" })
+        {
+            await _s3.PutBucketReplicationAsync(new PutBucketReplicationRequest
+            {
+                BucketName = bucket,
+                Configuration = new() { Role = role, Rules = [new() { Status = ReplicationRuleStatus.Enabled, Destination = new() { BucketArn = "arn:aws:s3:::replica" } }] },
+            });
+            await _s3.PutObjectAsync(new PutObjectRequest { BucketName = bucket, Key = "from-" + bucket, ContentBody = "x" });
+        }
+
+        (await _s3.ListObjectsV2Async(new ListObjectsV2Request { BucketName = "replica" })).S3Objects.Select(found => found.Key).ShouldBe(["from-source"]);
+    }
+
+    [Test]
+    public async Task ASessionPolicyWhoseDocumentTheCloudDoesNotHaveRefusesNothing()
+    {
+        const string unknown = "arn:aws:iam::aws:policy/AmazonEventBridgeFullAccess";
+        var role = await RoleAsync("worker", $$"""{"AWS":"arn:aws:iam::{{Account}}:root"}""", Allow("events:ListRules"));
+        using var sts = _cloud.CreateStsClient();
+        using var known = await SessionAsync("arn:aws:iam::aws:policy/AmazonSQSFullAccess");
+        using var capped = await SessionAsync(unknown);
+        using var denied = await SessionAsync(unknown, """{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Action":"events:ListRules","Resource":"*"}]}""");
+
+        await capped.ListRulesAsync(new ListRulesRequest());
+
+        // The role's own policies, and what the session's other policies deny, still hold.
+        (await Should.ThrowAsync<AmazonEventBridgeException>(() => capped.ListEventBusesAsync(new ListEventBusesRequest()))).Message.ShouldContain("no identity-based policy");
+        (await Should.ThrowAsync<AmazonEventBridgeException>(() => denied.ListRulesAsync(new ListRulesRequest()))).Message.ShouldContain("explicit deny in a session policy");
+        (await Should.ThrowAsync<AmazonEventBridgeException>(() => known.ListRulesAsync(new ListRulesRequest()))).Message.ShouldContain("no session policy");
+
+        async Task<AmazonEventBridgeClient> SessionAsync(string policyArn, string? policy = null) =>
+            _cloud.CreateEventBridgeClient((await sts.AssumeRoleAsync(new AssumeRoleRequest
+            {
+                RoleArn = role,
+                RoleSessionName = "session",
+                Policy = policy,
+                PolicyArns = [new PolicyDescriptorType { Arn = policyArn }],
+            })).Credentials);
+    }
+
+    [Test]
+    public async Task ATopicPolicyDoesNotAdmitASuccessorWhenTheTopicChanges()
+    {
+        using var root = _cloud.CreateSnsClient();
+        var topic = (await root.CreateTopicAsync("news")).TopicArn;
+        using (var alice = _cloud.CreateSnsClient(await UserAsync("alice")))
+        {
+            await root.SetTopicAttributesAsync(topic, "Policy", AllowAlice("sns:Publish", topic));
+            await alice.PublishAsync(topic, "hello");
+        }
+
+        using var successor = _cloud.CreateSnsClient(await RecreateAliceAsync());
+        await RefusedAsync();
+        await root.SetTopicAttributesAsync(topic, "DisplayName", "News");
+        await RefusedAsync();
+        await root.AddPermissionAsync(topic, "other", ["111122223333"], ["Publish"]);
+        await RefusedAsync();
+        await root.RemovePermissionAsync(topic, "other");
+        await RefusedAsync();
+
+        // Putting the policy again names whoever is alice now.
+        await root.SetTopicAttributesAsync(topic, "Policy", AllowAlice("sns:Publish", topic));
+        await successor.PublishAsync(topic, "hello");
+
+        async Task RefusedAsync() =>
+            (await Should.ThrowAsync<AmazonSimpleNotificationServiceException>(() => successor.PublishAsync(topic, "no"))).ErrorCode.ShouldBe("AuthorizationError");
+    }
+
+    [Test]
+    public async Task AQueuePolicyDoesNotAdmitASuccessorWhenAPermissionChanges()
+    {
+        var url = (await _sqs.CreateQueueAsync("orders")).QueueUrl;
+        await UserAsync("alice");
+        await _sqs.SetQueueAttributesAsync(url, new() { ["Policy"] = AllowAlice("sqs:SendMessage", $"arn:aws:sqs:us-east-1:{Account}:orders") });
+
+        using var successor = _cloud.CreateSqsClient(await RecreateAliceAsync());
+        await RefusedAsync();
+        await _sqs.AddPermissionAsync(url, "other", ["111122223333"], ["ReceiveMessage"]);
+        await RefusedAsync();
+        await _sqs.RemovePermissionAsync(url, "other");
+        await RefusedAsync();
+
+        async Task RefusedAsync() =>
+            (await Should.ThrowAsync<AmazonSQSException>(() => successor.SendMessageAsync(url, "no"))).ErrorCode.ShouldBe("AccessDenied");
+    }
+
+    [Test]
+    public async Task ABusPolicyDoesNotAdmitASuccessorWhenAPermissionChanges()
+    {
+        using var root = _cloud.CreateEventBridgeClient();
+        await UserAsync("alice");
+        await root.PutPermissionAsync(new PutPermissionRequest { Policy = AllowAlice("events:PutEvents", $"arn:aws:events:us-east-1:{Account}:event-bus/default") });
+
+        using var successor = _cloud.CreateEventBridgeClient(await RecreateAliceAsync());
+        await RefusedAsync();
+        await root.PutPermissionAsync(new PutPermissionRequest { StatementId = "other", Action = "events:PutEvents", Principal = "111122223333" });
+        await RefusedAsync();
+        await root.RemovePermissionAsync(new Amazon.EventBridge.Model.RemovePermissionRequest { StatementId = "other" });
+        await RefusedAsync();
+
+        async Task RefusedAsync() =>
+            (await Should.ThrowAsync<AmazonEventBridgeException>(() => successor.PutEventsAsync(new PutEventsRequest
+            {
+                Entries = [new PutEventsRequestEntry { Source = "shop", DetailType = "order", Detail = "{}" }],
+            }))).ErrorCode.ShouldBe("AccessDeniedException");
+    }
+
+    [Test]
+    [Arguments("DescribeLimits")]
+    [Arguments("DescribeEndpoints")]
+    public async Task DynamoDbAuthorizesUnderItsStoresLock(string operation)
+    {
+        using var dynamo = _cloud.CreateDynamoDbClient(await UserAsync("alice", Allow("dynamodb:*")));
+        var gate = _cloud.Region("us-east-1").DynamoDb.Gate;
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var holder = Task.Factory.StartNew(
+            () =>
+            {
+                lock (gate)
+                {
+                    held.Set();
+                    release.Wait();
+                }
+            },
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        held.Wait();
+
+        var answer = Task.Run<object>(async () => operation == "DescribeLimits"
+            ? await dynamo.DescribeLimitsAsync(new DescribeLimitsRequest())
+            : await dynamo.DescribeEndpointsAsync(new DescribeEndpointsRequest()));
+        try
+        {
+            (await Task.WhenAny(answer, Task.Delay(TimeSpan.FromSeconds(1)))).ShouldNotBe(answer);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        await holder;
+        await answer;
+    }
+
+    private static string AllowAlice(string action, string resource) =>
+        $$"""{"Version":"2012-10-17","Statement":[{"Sid":"alice","Effect":"Allow","Principal":{"AWS":"arn:aws:iam::{{Account}}:user/alice"},"Action":"{{action}}","Resource":"{{resource}}"}]}""";
+
+    private async Task<BasicAWSCredentials> RecreateAliceAsync()
+    {
+        foreach (var key in (await _iam.ListAccessKeysAsync(new ListAccessKeysRequest { UserName = "alice" })).AccessKeyMetadata)
+        {
+            await _iam.DeleteAccessKeyAsync(new DeleteAccessKeyRequest(key.AccessKeyId) { UserName = "alice" });
+        }
+
+        await _iam.DeleteUserAsync(new DeleteUserRequest("alice"));
+        return await UserAsync("alice");
+    }
+
+    /// <summary>A role that a service may assume only for the resource <paramref name="source"/>.</summary>
+    private async Task<string> RoleFor(string name, string service, string source, string? policy = null)
+    {
+        var role = await RoleAsync(name, $$"""{"Service":"{{service}}"}""", policy);
+        await _iam.UpdateAssumeRolePolicyAsync(new UpdateAssumeRolePolicyRequest
+        {
+            RoleName = name,
+            PolicyDocument = $$"""
+                {
+                  "Version": "2012-10-17",
+                  "Statement": [{
+                    "Effect": "Allow",
+                    "Principal": { "Service": "{{service}}" },
+                    "Action": "sts:AssumeRole",
+                    "Condition": { "ArnEquals": { "aws:SourceArn": "{{source}}" }, "StringEquals": { "aws:SourceAccount": "{{Account}}" } }
+                  }]
+                }
+                """,
+        });
+        return role;
+    }
+
     private static string Allow(string action, string resource = "*") =>
         $$"""{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"{{action}}","Resource":"{{resource}}"}]}""";
 
