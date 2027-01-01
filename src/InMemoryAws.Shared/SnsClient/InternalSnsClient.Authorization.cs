@@ -22,7 +22,7 @@ internal sealed partial class InternalSnsClient
     /// cloud's account (its root user). <paramref name="serviceKeys"/> are the action's own condition
     /// keys (<c>sns:Protocol</c> and <c>sns:Endpoint</c> for Subscribe); a statement conditioned on
     /// any other <c>sns:</c> key is skipped. A caller the cloud's IAM knows is held to its own policies as well
-    /// (<see cref="Require"/>).
+    /// (<see cref="Require"/>), and every caller to the policy of another account's topic, which must allow it.
     /// </remarks>
     private void Authorize(SnsTopicResource topic, string action, IReadOnlyDictionary<string, string?>? serviceKeys = null, Action<IamRequestContext>? describe = null)
     {
@@ -37,7 +37,7 @@ internal sealed partial class InternalSnsClient
 
                 describe?.Invoke(context);
             });
-            if (!Access.IsRoot)
+            if (!Access.IsRoot || !ReferenceEquals(topic.Cloud, _cloud))
             {
                 return;
             }
@@ -90,7 +90,7 @@ internal sealed partial class InternalSnsClient
             {
                 context.SetResourceTags(tags);
                 describe?.Invoke(context);
-            }, name) is { } refusal)
+            }, name, topic?.Cloud) is { } refusal)
         {
             throw Unauthorized(access.Denied(name, resource, refusal));
         }

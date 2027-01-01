@@ -84,6 +84,10 @@ _Avoid_: label (outside the SQS and SNS parameter name)
 
 ## IAM
 
+**Cross-account request**:
+A request whose caller belongs to one account and which acts on a resource of another. Both accounts must allow it: the resource's policy, even for a root user, and the caller's own policies. The caller's account keeps the record of it.
+_Avoid_: external request, shared resource
+
 **Caller**:
 Who a request acts as: the account's root user, an IAM user, or a session. Decided once, from the access key the request is signed with.
 _Avoid_: principal (which is what a policy names), identity

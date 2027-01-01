@@ -116,6 +116,16 @@ internal sealed class IamAuthorizer
         return Limited(scoped ?? (bounded == IamDecision.Allowed ? null : $"because no permissions boundary allows the {request.Action} action"), grant);
     }
 
+    /// <summary>
+    /// As <see cref="Refusal"/>, for a resource of another account. Both accounts must then allow the request: the
+    /// caller's own policies, even when the resource's policy names the caller, and the resource's policy, even for
+    /// the root user.
+    /// </summary>
+    /// <param name="request">The request.</param>
+    /// <param name="admitted">Whether the resource's policy allows it.</param>
+    public string? CrossAccountRefusal(IamRequestContext request, bool admitted) =>
+        Refusal(request) ?? (admitted ? null : $"because no resource-based policy allows the {request.Action} action");
+
     /// <summary>A cap that allows nothing doesn't refuse what a policy on the resource grants the caller by name.</summary>
     private static string? Limited(string? refusal, IamGrant grant) =>
         refusal is not null && grant == IamGrant.Caller && !IsExplicit(refusal) ? null : refusal;

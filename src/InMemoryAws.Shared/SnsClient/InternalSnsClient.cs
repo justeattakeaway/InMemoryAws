@@ -329,7 +329,10 @@ internal sealed partial class InternalSnsClient
     /// The topic <paramref name="topicArn"/> names, or SNS's <c>NotFound</c> when there is none. An ARN
     /// that can't name a topic is refused with <c>InvalidParameter</c> instead.
     /// </summary>
-    private SnsTopicResource GetTopicByArn(string? topicArn, string parameter = "TopicArn")
+    /// <param name="topicArn">The ARN.</param>
+    /// <param name="parameter">The parameter it was given in, which a refusal names.</param>
+    /// <param name="anyAccount">Whether the topic may be another account's (<see cref="ReachesOtherAccounts"/>), whose policy <see cref="Authorize"/> then holds the caller to.</param>
+    private SnsTopicResource GetTopicByArn(string? topicArn, string parameter = "TopicArn", bool anyAccount = false)
     {
         var parts = SnsArn.Parse(topicArn, parameter);
         if (parts[2] != "sns" || !InThisRegion(topicArn))
@@ -354,7 +357,9 @@ internal sealed partial class InternalSnsClient
             throw new InternalInvalidParameterException("Invalid parameter: Topic Name");
         }
 
+        // RefuseOtherAccounts has refused an account the cloud doesn't know.
         return TryGetTopic(topicName, topicArn, out var topic)
+            || (anyAccount && _cloud.FindAccount(parts[4])?.TryGetTopicByArn(topicArn, out topic) == true)
             ? topic
             : throw new InternalNotFoundException(TopicDoesNotExist);
     }
@@ -368,14 +373,16 @@ internal sealed partial class InternalSnsClient
 
     /// <summary>
     /// Refuses a request that addresses a resource of an account other than the cloud's, as SNS does before it
-    /// looks at the request any further: whatever the operation, and whether or not there is such a resource.
+    /// looks at the request any further: whatever the operation, and whether or not there is such a resource. A publish
+    /// may address one of an account served beside the cloud's (<see cref="InMemoryAwsCloud.FindAccount"/>).
     /// </summary>
     /// <remarks>
     /// An ARN of another region is left to the operation, which refuses the parameter, as is one that names no
     /// account at all, which is no topic's.
     /// </remarks>
+    /// <param name="action">The request's operation.</param>
     /// <param name="parameters">The request's parameters, by their names on the wire.</param>
-    internal void RefuseOtherAccounts(Dictionary<string, string> parameters)
+    internal void RefuseOtherAccounts(string action, Dictionary<string, string> parameters)
     {
         foreach (var name in SnsArn.Parameters)
         {
@@ -383,7 +390,8 @@ internal sealed partial class InternalSnsClient
                 && Arn.TryParse(value, out var arn)
                 && arn.Account.Length > 0
                 && !string.Equals(arn.Account, _cloud.CurrentAccountId, StringComparison.Ordinal)
-                && string.Equals(arn.Region, _resources.Region, StringComparison.Ordinal))
+                && string.Equals(arn.Region, _resources.Region, StringComparison.Ordinal)
+                && !(ReachesOtherAccounts(action) && _cloud.FindAccount(arn.Account) is not null))
             {
                 throw new AwsServiceException("No account found for the given parameters")
                 {
@@ -393,6 +401,9 @@ internal sealed partial class InternalSnsClient
             }
         }
     }
+
+    /// <summary>Whether an operation can act on another account's topic. SNS lets others too, which the cloud doesn't emulate.</summary>
+    private static bool ReachesOtherAccounts(string action) => action is SnsActionName.Publish or SnsActionName.PublishBatch;
 
     /// <summary>
     /// Checks a <c>MaximumMessageSize</c> attribute value is an integer within the range AWS accepts

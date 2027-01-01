@@ -52,6 +52,9 @@ internal sealed class SnsTopicResource
     public required string Name { get; init; }
     public required string Arn { get; init; }
 
+    /// <summary>The cloud of the account the topic belongs to, which it delivers through.</summary>
+    public InMemoryAwsCloud Cloud => _cloud;
+
     /// <summary>The topic's region, e.g. <c>us-east-1</c>.</summary>
     public string Region => _region.Region;
 
