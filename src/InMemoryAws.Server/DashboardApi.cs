@@ -74,11 +74,26 @@ internal static class DashboardApi
         cloud.Regions
             .Where(r => !r.Queues.IsEmpty || !r.Topics.IsEmpty || !r.EventBuses.IsEmpty)
             .Select(r => r.Region)
+            .Concat(SubscriptionsOf(cloud).Select(s => s.Topic.Region))
             .Append(cloud.CurrentRegion)
             .Append(viewedRegion)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToList();
+
+    /// <summary>
+    /// The subscriptions that concern the account of <paramref name="cloud"/>, in every region: those to its topics, those
+    /// it owns to other accounts' topics, and those other accounts own that deliver to its queues. Not the <c>Deleted</c> ones.
+    /// </summary>
+    private static IEnumerable<SnsSubscription> SubscriptionsOf(InMemoryAwsCloud cloud) =>
+        (cloud.Accounts?.Ids ?? [cloud.CurrentAccountId])
+            .Select(cloud.FindAccount)
+            .OfType<InMemoryAwsCloud>()
+            .SelectMany(c => c.Regions)
+            .SelectMany(r => r.Topics.Values)
+            .SelectMany(t => t.Subscriptions)
+            .Where(s => s.DeletedUntil is null
+                && (ReferenceEquals(s.Topic.Cloud, cloud) || ReferenceEquals(s.Owner, cloud) || s.EndPointAccount == cloud.CurrentAccountId));
 
     private static async IAsyncEnumerable<string> GenerateStateEvents(
         CloudRegistry registry,
@@ -134,7 +149,8 @@ internal static class DashboardApi
                 Arn = t.Arn
             }).OrderBy(t => t.Name).ToList(),
 
-            Subscriptions = resources.Subscriptions.Values.Select(s => new SubscriptionInfo
+            // A subscription is in its topic's region, wherever its queue is.
+            Subscriptions = SubscriptionsOf(cloud).Where(s => s.Topic.Region == resources.Region).Select(s => new SubscriptionInfo
             {
                 SubscriptionArn = s.SubscriptionArn,
                 TopicArn = s.TopicArn,

@@ -4,7 +4,9 @@ namespace InMemoryAws;
 
 internal sealed class SnsSubscription
 {
+    private readonly string _endPoint = string.Empty;
     private string _filterPolicy = string.Empty;
+    private long _deletedUntil;
 
     public required string SubscriptionArn { get; init; }
 
@@ -12,7 +14,26 @@ internal sealed class SnsSubscription
     public required SnsTopicResource Topic { get; init; }
 
     public string TopicArn => Topic.Arn;
-    public required string EndPoint { get; init; }
+
+    /// <summary>
+    /// The cloud of the account that subscribed, which may not be the topic's. The subscription is in that account's
+    /// index, only that account reads and changes its attributes, and its dead-letter queue is that account's.
+    /// </summary>
+    public required InMemoryAwsCloud Owner { get; init; }
+
+    public required string EndPoint
+    {
+        get => _endPoint;
+        init
+        {
+            _endPoint = value;
+            EndPointAccount = Arn.AccountOf(value);
+        }
+    }
+
+    /// <summary>The account <see cref="EndPoint"/> names, when it is an ARN.</summary>
+    public string? EndPointAccount { get; private init; }
+
     public required string Protocol { get; init; }
     public required bool Raw { get; set; }
 
@@ -61,15 +82,49 @@ internal sealed class SnsSubscription
     public string? ReplayStatus { get; set; }
 
     /// <summary>
-    /// True until an HTTP/S or email endpoint confirms the subscription via <c>ConfirmSubscription</c>
-    /// (or, for HTTP/S, by visiting the <c>SubscribeURL</c>). Pending subscriptions don't take part in fan-out, so a
+    /// True until an HTTP/S or email endpoint, or the queue of an account that didn't subscribe it, confirms the
+    /// subscription via <c>ConfirmSubscription</c> (or by visiting the <c>SubscribeURL</c> it was sent). Pending subscriptions don't take part in fan-out, so a
     /// caller can't point the cloud at an arbitrary URL and have it start posting there. Cleared only by
     /// <see cref="SnsTopicResource.Confirm"/>.
     /// </summary>
     public bool PendingConfirmation { get; set; }
 
-    /// <summary>The token sent in the <c>SubscriptionConfirmation</c> message and expected back by <c>ConfirmSubscription</c>.</summary>
-    public string ConfirmationToken { get; } = Guid.NewGuid().ToString("N");
+    /// <summary>
+    /// The token sent in the <c>SubscriptionConfirmation</c> message and expected back by <c>ConfirmSubscription</c>.
+    /// <see cref="MarkDeleted"/> replaces it with the one the <c>UnsubscribeConfirmation</c> carries.
+    /// </summary>
+    public string ConfirmationToken { get; private set; } = Guid.NewGuid().ToString("N");
+
+    /// <summary>
+    /// Whether only the owners of the subscription and of the topic may unsubscribe it, rather than anyone who has its
+    /// <c>UnsubscribeURL</c>: so when a queue's owner subscribed it, or when it was confirmed with
+    /// <c>AuthenticateOnUnsubscribe</c>.
+    /// </summary>
+    public bool AuthenticateOnUnsubscribe { get; set; }
+
+    /// <summary>
+    /// Set once someone other than its owner has unsubscribed it: it is then <c>Deleted</c>, and receives nothing, but
+    /// holds its endpoint's place on the topic until this time, unless the token it was sent restores it before.
+    /// Changed under <see cref="SnsTopicResource.SubscriptionGate"/>, as <see cref="PendingConfirmation"/> is, and
+    /// readable without it.
+    /// </summary>
+    public DateTimeOffset? DeletedUntil => Interlocked.Read(ref _deletedUntil) is > 0 and var ticks ? new DateTimeOffset(ticks, TimeSpan.Zero) : null;
+
+    /// <summary>Whether it was <c>Deleted</c> so long ago that SNS has forgotten it.</summary>
+    public bool IsForgotten => DeletedUntil is { } until && Topic.Cloud.TimeProvider.GetUtcNow() >= until;
+
+    public void MarkDeleted(DateTimeOffset until)
+    {
+        ConfirmationToken = Guid.NewGuid().ToString("N");
+        Interlocked.Exchange(ref _deletedUntil, until.UtcTicks);
+    }
+
+    public void MarkConfirmed(bool authenticateOnUnsubscribe)
+    {
+        PendingConfirmation = false;
+        Interlocked.Exchange(ref _deletedUntil, 0);
+        AuthenticateOnUnsubscribe = authenticateOnUnsubscribe;
+    }
 
     internal JsonObject? ParsedFilterPolicy { get; private set; }
 

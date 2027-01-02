@@ -107,19 +107,20 @@ ports, and a weekly workflow (`evaluation-suite-drift`) runs `--ref main --check
 
 ## SQS scope
 
-The SQS ports cover SQS without the services around it: 504 of the 527 checks in `behavioral/sqs`.
-494 pass and 10 are known gaps: seven refusals SQS times (`FidelityGap.Validation`: a second
+The SQS ports cover SQS without the services around it: 506 of the 527 checks in `behavioral/sqs`.
+496 pass and 10 are known gaps: seven refusals SQS times (`FidelityGap.Validation`: a second
 PurgeQueue within 60 seconds, even of an empty queue, and CreateQueue of a name deleted moments before), GetQueueAttributes
 with no attribute names (`FidelityGap.Other`), which answers every attribute for compatibility,
 a queue policy conditioned on the caller's organization (`FidelityGap.Other`; the cloud's account is in
 none), and a queue policy that denies requests from outside a VPC endpoint (`FidelityGap.SourceVpce`): the
 library doesn't model `aws:SourceVpce`, so it skips the statement and local clients aren't locked out.
 
-These 23 checks are not ported, because they need another service ([UPSTREAM.md](UPSTREAM.md)
+These 21 checks are not ported, because they need another service ([UPSTREAM.md](UPSTREAM.md)
 gives each one's reason):
 
 - **CloudFormation stacks** (10).
-- **KMS keys** (11): customer-managed keys for SSE-KMS, and the AWS-managed `alias/aws/sqs` key.
+- **KMS keys** (9): customer-managed keys for SSE-KMS, and the AWS-managed `alias/aws/sqs` key. A check that creates
+  a key only to name it is ported, with a made-up key id.
 - **CloudWatch alarms** (1).
 - **Lambda functions, with IAM roles** (1).
 

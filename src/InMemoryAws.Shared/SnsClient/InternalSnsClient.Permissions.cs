@@ -173,8 +173,7 @@ internal sealed partial class InternalSnsClient
             throw new InternalInvalidParameterException("Invalid parameter: The given ARN is not supported by tagging operations");
         }
 
-        var name = parts[5];
-        return InThisRegion(resourceArn) && _resources.Topics.TryGetValue(name, out var topic)
+        return TryGetTopic(parts[5], resourceArn, out var topic)
             ? topic
             : throw new AwsServiceException(ResourceDoesNotExist) { ErrorCode = "ResourceNotFound", StatusCode = System.Net.HttpStatusCode.NotFound };
     }

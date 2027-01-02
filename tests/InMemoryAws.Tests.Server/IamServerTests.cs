@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using Amazon.DynamoDBv2;
 using Amazon.EventBridge;
 using Amazon.EventBridge.Model;
@@ -12,9 +11,6 @@ using Amazon.SecurityToken;
 using Amazon.SecurityToken.Model;
 using Amazon.SimpleNotificationService;
 using InMemoryAws.Server;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace InMemoryAws.Tests.Server;
@@ -24,31 +20,21 @@ public sealed class IamServerTests : IAsyncDisposable
 {
     private const string Account = "111122223333";
 
-    private WebApplication? _app;
+    private RunningServer? _server;
     private string _url = string.Empty;
 
     [Before(Test)]
     public async Task Setup()
     {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        _url = $"http://localhost:{port}";
-
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"] });
-        builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(port));
-        builder.Logging.SetMinimumLevel(LogLevel.Warning);
-        _app = builder.Build();
-        _app.Map("{**path}", new AwsBridgeMiddleware(new CloudRegistry("000000000000", "us-east-1", new Uri(_url), IamEnforcement.Strict)).InvokeAsync);
-        await _app.StartAsync();
+        _server = await RunningServer.StartAsync(IamEnforcement.Strict);
+        _url = _server.Url;
     }
 
     public async ValueTask DisposeAsync()
     {
-        if (_app is not null)
+        if (_server is not null)
         {
-            await _app.DisposeAsync();
+            await _server.DisposeAsync();
         }
     }
 

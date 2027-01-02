@@ -11,6 +11,12 @@ internal sealed partial class InternalSnsClient
     internal CallerAccess? Access { get; init; }
 
     /// <summary>
+    /// Whether the request isn't signed, as one to a URL from an SNS message isn't, so that nobody in particular makes
+    /// it. Only a host of several accounts tells: in a cloud on its own, such a request is the root user's.
+    /// </summary>
+    private bool IsAnonymous => _cloud.Accounts is not null && Access is { IsAnonymous: true };
+
+    /// <summary>
     /// Refuses the request with SNS's <c>AuthorizationError</c> when the topic's policy explicitly
     /// denies <paramref name="action"/> (named as IAM names it, e.g. <c>Publish</c> for PublishBatch too)
     /// to the caller.
@@ -22,7 +28,7 @@ internal sealed partial class InternalSnsClient
     /// cloud's account (its root user). <paramref name="serviceKeys"/> are the action's own condition
     /// keys (<c>sns:Protocol</c> and <c>sns:Endpoint</c> for Subscribe); a statement conditioned on
     /// any other <c>sns:</c> key is skipped. A caller the cloud's IAM knows is held to its own policies as well
-    /// (<see cref="Require"/>).
+    /// (<see cref="Require"/>), and every caller to the policy of another account's topic, which must allow it.
     /// </remarks>
     private void Authorize(SnsTopicResource topic, string action, IReadOnlyDictionary<string, string?>? serviceKeys = null, Action<IamRequestContext>? describe = null)
     {
@@ -37,7 +43,7 @@ internal sealed partial class InternalSnsClient
 
                 describe?.Invoke(context);
             });
-            if (!Access.IsRoot)
+            if (!Access.IsRoot || !ReferenceEquals(topic.Cloud, _cloud))
             {
                 return;
             }
@@ -88,9 +94,15 @@ internal sealed partial class InternalSnsClient
         var name = "SNS:" + action;
         if (access.Refusal("sns:" + action, resource, policy, context =>
             {
+                // The subscription operations act on another account's topic without asking its policy.
+                if (Arn.AccountOf(resource) is { } account && account != _cloud.CurrentAccountId)
+                {
+                    context.Set("aws:ResourceAccount", account);
+                }
+
                 context.SetResourceTags(tags);
                 describe?.Invoke(context);
-            }, name) is { } refusal)
+            }, name, topic?.Cloud) is { } refusal)
         {
             throw Unauthorized(access.Denied(name, resource, refusal));
         }

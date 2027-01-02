@@ -17,6 +17,7 @@ public class SnsFilterPolicyTests
     {
         SubscriptionArn = "sub",
         Topic = Topic,
+        Owner = Cloud,
         EndPoint = "arn:aws:sqs:us-east-1:000000000000:queue",
         Protocol = "sqs",
         Raw = true,

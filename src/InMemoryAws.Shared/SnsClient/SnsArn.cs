@@ -7,6 +7,10 @@ namespace InMemoryAws;
 /// </summary>
 internal static class SnsArn
 {
+    /// <summary>The request parameters that address an SNS resource by its ARN.</summary>
+    public static readonly string[] Parameters =
+        ["TopicArn", "TargetArn", "SubscriptionArn", "ResourceArn", "EndpointArn", "PlatformApplicationArn"];
+
     /// <summary>
     /// Splits <paramref name="arn"/> into its colon-separated elements, refusing it as SNS does when it
     /// has fewer than the six an ARN must have.

@@ -21,11 +21,12 @@ internal sealed class IamStore
     public IamStore(InMemoryAwsCloud cloud)
     {
         _cloud = cloud;
+        Gate = cloud.Accounts?.IamGate ?? new object();
         Principals = new IamPolicyPrincipals(cloud, this);
     }
 
-    /// <summary>Guards everything in the store.</summary>
-    public object Gate { get; } = new();
+    /// <summary>Guards everything in the store. Accounts served together share it (<see cref="AwsAccounts.IamGate"/>).</summary>
+    public object Gate { get; }
 
     public SortedDictionary<string, IamUser> Users { get; } = new(StringComparer.Ordinal);
 

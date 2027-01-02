@@ -81,8 +81,8 @@ internal sealed class IamPolicyPrincipals(InMemoryAwsCloud cloud, IamStore store
     }
 
     /// <summary>
-    /// Whether a policy put on <paramref name="resource"/> is refused for naming a principal of the cloud's account
-    /// that isn't there, or can't be a principal at all (a group).
+    /// Whether a policy put on <paramref name="resource"/> is refused for naming a principal that isn't there, or can't
+    /// be a principal at all (a group). One of an account the cloud can't look in is taken as it is.
     /// </summary>
     public bool RefusesMissing(string document, string resource)
     {
@@ -90,7 +90,7 @@ internal sealed class IamPolicyPrincipals(InMemoryAwsCloud cloud, IamStore store
         lock (store.Gate)
         {
             missing = [.. Named(document).Select(named => named.Value).Where(value =>
-                Arn.TryParse(value, out var arn) && arn.Service == "iam" && arn.Account == cloud.CurrentAccountId && arn.Resource != "root" && IdOf(value) is null)];
+                Arn.TryParse(value, out var arn) && arn.Service == "iam" && arn.Resource != "root" && cloud.FindAccount(arn.Account) is not null && IdOf(value) is null)];
         }
 
         // Each is asked about, so that an audit has them all.
@@ -103,12 +103,15 @@ internal sealed class IamPolicyPrincipals(InMemoryAwsCloud cloud, IamStore store
         return refused;
     }
 
-    private bool IsUnused => store.Users.Count == 0 && store.Roles.Count == 0;
+    private bool IsUnused => cloud.Accounts is null && store.Users.Count == 0 && store.Roles.Count == 0;
 
-    /// <summary>The unique id behind the ARN of a user, a role or a role's session; <see langword="null"/> when nobody has it. Expects <see cref="IamStore.Gate"/> to be held.</summary>
+    /// <summary>
+    /// The unique id behind the ARN of a user, a role or a role's session, of this account or one served beside it;
+    /// <see langword="null"/> when nobody has it. Expects <see cref="IamStore.Gate"/> to be held.
+    /// </summary>
     public string? IdOf(string principal)
     {
-        if (!Arn.TryParse(principal, out var arn))
+        if (!Arn.TryParse(principal, out var arn) || cloud.FindAccount(arn.Account)?.Iam is not { } account)
         {
             return null;
         }
@@ -116,7 +119,7 @@ internal sealed class IamPolicyPrincipals(InMemoryAwsCloud cloud, IamStore store
         var parts = arn.Resource.Split('/');
         if (arn.Service == "sts")
         {
-            return parts is ["assumed-role", var role, var session] && store.Roles.TryGetValue(IamStore.Key(role), out var assumed) && assumed.Name == role
+            return parts is ["assumed-role", var role, var session] && account.Roles.TryGetValue(IamStore.Key(role), out var assumed) && assumed.Name == role
                 ? $"{assumed.Id}:{session}"
                 : null;
         }
@@ -124,8 +127,8 @@ internal sealed class IamPolicyPrincipals(InMemoryAwsCloud cloud, IamStore store
         var name = IamStore.Key(parts[parts.Length - 1]);
         return parts[0] switch
         {
-            "user" when store.Users.TryGetValue(name, out var user) && user.Arn == principal => user.Id,
-            "role" when store.Roles.TryGetValue(name, out var held) && held.Arn == principal => held.Id,
+            "user" when account.Users.TryGetValue(name, out var user) && user.Arn == principal => user.Id,
+            "role" when account.Roles.TryGetValue(name, out var held) && held.Arn == principal => held.Id,
             _ => null,
         };
     }

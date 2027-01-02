@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
@@ -10,9 +9,6 @@ using Amazon.EventBridge.Model;
 using Amazon.Runtime;
 using InMemoryAws.Http;
 using InMemoryAws.Server;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace InMemoryAws.Tests.Server;
@@ -26,22 +22,14 @@ public sealed class WireProtocolServerTests : IAsyncDisposable
 {
     private const string AccountId = "000000000000";
 
-    private WebApplication? _app;
-    private int _port;
+    private RunningServer? _server;
     private HttpClient? _http;
 
     [Before(Test)]
     public async Task Setup()
     {
-        _port = GetAvailablePort();
-        var registry = new CloudRegistry(AccountId, "us-east-1", new Uri($"http://localhost:{_port}"));
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"] });
-        builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(_port));
-        builder.Logging.SetMinimumLevel(LogLevel.Warning);
-        _app = builder.Build();
-        _app.Map("{**path}", new AwsBridgeMiddleware(registry).InvokeAsync);
-        await _app.StartAsync();
-        _http = new HttpClient { BaseAddress = new Uri($"http://localhost:{_port}/") };
+        _server = await RunningServer.StartAsync();
+        _http = new HttpClient { BaseAddress = new Uri($"{_server.Url}/") };
     }
 
     [After(Test)]
@@ -49,11 +37,10 @@ public sealed class WireProtocolServerTests : IAsyncDisposable
     {
         _http?.Dispose();
         _http = null;
-        if (_app != null)
+        if (_server is not null)
         {
-            await _app.StopAsync();
-            await _app.DisposeAsync();
-            _app = null;
+            await _server.DisposeAsync();
+            _server = null;
         }
     }
 
@@ -64,7 +51,7 @@ public sealed class WireProtocolServerTests : IAsyncDisposable
     {
         using var eventBridge = new AmazonEventBridgeClient(
             new BasicAWSCredentials(AccountId, "fake"),
-            new AmazonEventBridgeConfig { ServiceURL = $"http://localhost:{_port}", AuthenticationRegion = "us-east-1", MaxErrorRetry = 0 });
+            new AmazonEventBridgeConfig { ServiceURL = _server!.Url, AuthenticationRegion = "us-east-1", MaxErrorRetry = 0 });
 
         await eventBridge.PutRuleAsync(new PutRuleRequest { Name = "orders", EventPattern = """{"source":["my.orders"]}""" });
         var rules = await eventBridge.ListRulesAsync(new ListRulesRequest());
@@ -159,14 +146,5 @@ public sealed class WireProtocolServerTests : IAsyncDisposable
         }
 
         return await _http!.SendAsync(request);
-    }
-
-    private static int GetAvailablePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
     }
 }

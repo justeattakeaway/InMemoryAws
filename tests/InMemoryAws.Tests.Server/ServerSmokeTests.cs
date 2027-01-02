@@ -1,14 +1,10 @@
 using System.Net;
-using System.Net.Sockets;
 using Amazon.Runtime;
 using Amazon.SimpleNotificationService;
 using Amazon.SimpleNotificationService.Model;
 using Amazon.SQS;
 using Amazon.SQS.Model;
 using InMemoryAws.Server;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace InMemoryAws.Tests.Server;
@@ -19,36 +15,14 @@ namespace InMemoryAws.Tests.Server;
 /// </summary>
 public sealed class ServerSmokeTests : IAsyncDisposable
 {
-    private WebApplication? _app;
-    private int _port;
-    private CloudRegistry? _registry;
+    private RunningServer? _server;
     private AmazonSQSClient? _sqsClient;
     private AmazonSimpleNotificationServiceClient? _snsClient;
 
     [Before(Test)]
     public async Task Setup()
     {
-        _port = GetAvailablePort();
-
-        var registry = _registry = new CloudRegistry("000000000000", "us-east-1", new Uri($"http://localhost:{_port}"));
-
-        // Each test spins up its own host. The default appsettings.json sources are registered
-        // with reloadOnChange:true, so every host starts two FileSystemWatchers over the output
-        // directory - concurrently across the whole suite that dominates the run. These tests
-        // never read configuration from disk, so turn the watchers off.
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
-        {
-            Args = ["--hostBuilder:reloadConfigOnChange=false"]
-        });
-        builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(_port));
-        builder.Logging.SetMinimumLevel(LogLevel.Warning);
-
-        _app = builder.Build();
-
-        var middleware = new AwsBridgeMiddleware(registry);
-        _app.Map("{**path}", middleware.InvokeAsync);
-
-        await _app.StartAsync();
+        _server = await RunningServer.StartAsync();
 
         var credentials = new BasicAWSCredentials("000000000000", "fake");
 
@@ -56,7 +30,7 @@ public sealed class ServerSmokeTests : IAsyncDisposable
             credentials,
             new AmazonSQSConfig
             {
-                ServiceURL = $"http://localhost:{_port}",
+                ServiceURL = _server.Url,
                 MaxErrorRetry = 0
             });
 
@@ -64,7 +38,7 @@ public sealed class ServerSmokeTests : IAsyncDisposable
             credentials,
             new AmazonSimpleNotificationServiceConfig
             {
-                ServiceURL = $"http://localhost:{_port}",
+                ServiceURL = _server.Url,
                 MaxErrorRetry = 0
             });
     }
@@ -74,10 +48,9 @@ public sealed class ServerSmokeTests : IAsyncDisposable
     {
         _sqsClient?.Dispose();
         _snsClient?.Dispose();
-        if (_app != null)
+        if (_server is not null)
         {
-            await _app.StopAsync();
-            await _app.DisposeAsync();
+            await _server.DisposeAsync();
         }
     }
 
@@ -91,7 +64,7 @@ public sealed class ServerSmokeTests : IAsyncDisposable
     {
         using var euSqs = new AmazonSQSClient(
             new BasicAWSCredentials("000000000000", "fake"),
-            new AmazonSQSConfig { ServiceURL = $"http://localhost:{_port}", AuthenticationRegion = "eu-west-1", MaxErrorRetry = 0 });
+            new AmazonSQSConfig { ServiceURL = _server!.Url, AuthenticationRegion = "eu-west-1", MaxErrorRetry = 0 });
 
         var euUrl = (await euSqs.CreateQueueAsync("regional-queue")).QueueUrl;
         var euArn = (await euSqs.GetQueueAttributesAsync(euUrl, ["QueueArn"])).QueueARN;
@@ -101,13 +74,13 @@ public sealed class ServerSmokeTests : IAsyncDisposable
         await Should.ThrowAsync<QueueDoesNotExistException>(() => _sqsClient!.GetQueueUrlAsync("regional-queue"));
 
         // The dashboard lists the regions in use, and shows a region's resources on request.
-        var home = DashboardApi.GetState(_registry!, account: null, region: null)
+        var home = DashboardApi.GetState(_server!.Registry, account: null, region: null)
             .ShouldBeOfType<Microsoft.AspNetCore.Http.HttpResults.JsonHttpResult<DashboardApi.CloudState>>().Value!;
         home.CurrentRegion.ShouldBe("us-east-1");
         home.Regions.ShouldBe(["eu-west-1", "us-east-1"]);
         home.Queues.ShouldBeEmpty();
 
-        var eu = DashboardApi.GetState(_registry!, account: null, region: "eu-west-1")
+        var eu = DashboardApi.GetState(_server!.Registry, account: null, region: "eu-west-1")
             .ShouldBeOfType<Microsoft.AspNetCore.Http.HttpResults.JsonHttpResult<DashboardApi.CloudState>>().Value!;
         eu.CurrentRegion.ShouldBe("eu-west-1");
         eu.Queues.ShouldHaveSingleItem().Arn.ShouldBe(euArn);
@@ -119,7 +92,7 @@ public sealed class ServerSmokeTests : IAsyncDisposable
     {
         var queueUrl = (await _sqsClient!.CreateQueueAsync("smoke-queue")).QueueUrl;
 
-        queueUrl.ShouldStartWith($"http://localhost:{_port}/");
+        queueUrl.ShouldStartWith($"{_server!.Url}/");
 
         await _sqsClient.SendMessageAsync(new SendMessageRequest
         {
@@ -145,7 +118,7 @@ public sealed class ServerSmokeTests : IAsyncDisposable
         var topicArn = (await _snsClient!.CreateTopicAsync("query-string-topic")).TopicArn;
 
         using var http = new HttpClient();
-        using var response = await http.GetAsync(new Uri($"http://localhost:{_port}/?Action=ListTopics"));
+        using var response = await http.GetAsync(new Uri($"{_server!.Url}/?Action=ListTopics"));
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         (await response.Content.ReadAsStringAsync()).ShouldContain(topicArn);
@@ -191,7 +164,7 @@ public sealed class ServerSmokeTests : IAsyncDisposable
 
         response.QueueUrl.ShouldNotBeNullOrWhiteSpace();
         response.QueueUrl.ShouldContain("test-queue");
-        response.QueueUrl.ShouldStartWith($"http://localhost:{_port}/");
+        response.QueueUrl.ShouldStartWith($"{_server!.Url}/");
     }
 
     [Test]
@@ -270,7 +243,7 @@ public sealed class ServerSmokeTests : IAsyncDisposable
             new BasicAWSCredentials("test", "fake"),
             new AmazonSQSConfig
             {
-                ServiceURL = $"http://localhost:{_port}",
+                ServiceURL = _server!.Url,
                 MaxErrorRetry = 0
             });
         var queueUrl = (await _sqsClient!.CreateQueueAsync("sender-id-queue")).QueueUrl;
@@ -317,7 +290,7 @@ public sealed class ServerSmokeTests : IAsyncDisposable
             new BasicAWSCredentials("111111111111", "fake"),
             new AmazonSQSConfig
             {
-                ServiceURL = $"http://localhost:{_port}",
+                ServiceURL = _server!.Url,
                 MaxErrorRetry = 0
             });
 
@@ -343,7 +316,7 @@ public sealed class ServerSmokeTests : IAsyncDisposable
             new BasicAWSCredentials("222222222222", "fake"),
             new AmazonSQSConfig
             {
-                ServiceURL = $"http://localhost:{_port}",
+                ServiceURL = _server!.Url,
                 MaxErrorRetry = 0
             });
 
@@ -391,7 +364,7 @@ public sealed class ServerSmokeTests : IAsyncDisposable
                 ["MessageAttribute.1.Value.DataType"] = "String",
                 ["MessageAttribute.1.Value.StringValue"] = "query",
             });
-        using var send = await http.PostAsync(new Uri($"http://localhost:{_port}/"), sendContent);
+        using var send = await http.PostAsync(new Uri($"{_server!.Url}/"), sendContent);
         send.StatusCode.ShouldBe(HttpStatusCode.OK);
         (await send.Content.ReadAsStringAsync()).ShouldContain("<SendMessageResponse xmlns=\"http://queue.amazonaws.com/doc/2012-11-05/\">");
 
@@ -409,7 +382,7 @@ public sealed class ServerSmokeTests : IAsyncDisposable
                 ["Version"] = "2012-11-05",
                 ["QueueName"] = "no-such-queue",
             });
-        using var missing = await http.PostAsync(new Uri($"http://localhost:{_port}/"), missingContent);
+        using var missing = await http.PostAsync(new Uri($"{_server!.Url}/"), missingContent);
         missing.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var error = await missing.Content.ReadAsStringAsync();
         error.ShouldContain("<Code>AWS.SimpleQueueService.NonExistentQueue</Code>");
@@ -423,7 +396,7 @@ public sealed class ServerSmokeTests : IAsyncDisposable
         string contentType, string? target, int expectedStatus, string expectedBody)
     {
         using var http = new HttpClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"http://localhost:{_port}/"));
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"{_server!.Url}/"));
         request.Content = new StringContent("{\"QueueName\":\"raw-post-queue\"}");
         request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
         if (target is not null)
@@ -447,14 +420,5 @@ public sealed class ServerSmokeTests : IAsyncDisposable
         var error = await Should.ThrowAsync<AmazonSQSException>(() => _sqsClient.SendMessageAsync(queueUrl, new string('x', 2 * 1024 * 1024)));
 
         error.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
-    }
-
-    private static int GetAvailablePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
     }
 }

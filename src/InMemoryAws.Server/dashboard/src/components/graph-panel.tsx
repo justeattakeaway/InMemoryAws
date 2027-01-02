@@ -1,7 +1,6 @@
 import { useRef, useEffect, useCallback } from "react";
 import { ResourceCard } from "@/components/resource-card";
 import type { CloudState, QueueInfo, TopicInfo, SubscriptionInfo } from "@/types";
-import { getQueueNameFromEndpoint } from "@/utils/resource-helpers";
 
 interface GraphPanelProps {
   state: CloudState;
@@ -50,8 +49,8 @@ export function GraphPanel({
         const topicEl = container.querySelector(
           `[data-arn="${CSS.escape(sub.topicArn)}"]`
         );
-        const queueName = getQueueNameFromEndpoint(sub.endpoint);
-        const queue = state.queues.find((q) => q.name === queueName);
+        // By ARN: another account's queue may have the name of one of this account's.
+        const queue = state.queues.find((q) => q.arn === sub.endpoint);
         if (!topicEl || !queue) continue;
 
         const queueEl = container.querySelector(
