@@ -37,7 +37,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | [`events__sqs`](#behavioralevents__sqs) | 124 | 123 | 2 | 1 | 0 |
 | [`sns`](#behavioralsns) | 346 | 315 | 1 | 31 | 0 |
 | [`sns__sqs`](#behavioralsns__sqs) | 123 | 121 | 2 | 2 | 0 |
-| [`sqs`](#behavioralsqs) | 527 | 504 | 10 | 23 | 0 |
+| [`sqs`](#behavioralsqs) | 527 | 506 | 10 | 21 | 0 |
 | [`s3`](#behaviorals3) | 1747 | 1665 | 12 | 82 | 0 |
 | [`s3__sqs`](#behaviorals3__sqs) | 29 | 26 | 0 | 3 | 0 |
 | [`s3__sns__sqs`](#behaviorals3__sns__sqs) | 6 | 6 | 0 | 0 | 0 |
@@ -56,7 +56,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | [`dynamodb__dynamodbstreams__iam__sts`](#behavioraldynamodb__dynamodbstreams__iam__sts) | 2 | 2 | 0 | 0 | 0 |
 | [`events__iam__sqs__sts`](#behavioralevents__iam__sqs__sts) | 1 | 1 | 0 | 0 | 0 |
 | [`events__sts`](#behavioralevents__sts) | 1 | 1 | 0 | 0 | 0 |
-| **Total** | **6204** | **5505** | **79** | **699** | **0** |
+| **Total** | **6204** | **5507** | **79** | **697** | **0** |
 
 ### Not ported, by reason
 
@@ -64,7 +64,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 |---|---:|
 | CloudFormation stacks | 75 |
 | S3 (exports and imports) | 75 |
-| KMS keys | 67 |
+| KMS keys | 65 |
 | IAM policy simulator (not implemented yet) | 48 |
 | EventBridge v2 | 46 |
 | IAM MFA devices (not implemented yet) | 46 |
@@ -3186,7 +3186,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.changed-visibility-timeout-counts-from-the-change-not-the-receive` | `8105249` | ported | `Sqs/ChangedVisibilityTimeoutCountsFromTheChangeNotTheReceive.cs` |
 | `sqs.changed-visibility-timeout-is-not-kept-for-the-next-receive` | `8105249` | ported | `Sqs/ChangedVisibilityTimeoutIsNotKeptForTheNextReceive.cs` |
 | `sqs.changevis0-reexposes` | `4df2823` | ported | `Sqs/Changevis0Reexposes.cs` |
-| `sqs.clearing-kms-master-key-id-does-not-restore-sse-sqs` | `abd0811` | not ported | KMS keys |
+| `sqs.clearing-kms-master-key-id-does-not-restore-sse-sqs` | `abd0811` | ported | `Sqs/ClearingKmsMasterKeyIdDoesNotRestoreSseSqs.cs` |
 | `sqs.cli-output-text-mode` | `4df2823` | ported | `Sqs/CliOutputTextMode.cs` |
 | `sqs.cli-query-jmespath-filter` | `4df2823` | ported | `Sqs/CliQueryJmespathFilter.cs` |
 | `sqs.cli-script-sqs-fanout` | `4df2823` | ported | `Sqs/CliScriptSqsFanout.cs` |
@@ -3604,7 +3604,7 @@ the port). The *Last changed* column is the last upstream commit to change the c
 | `sqs.sse-kms-invalid-key-rejected` | `4df2823` | ported | `Sqs/SseKmsInvalidKeyRejected.cs` |
 | `sqs.sse-kms-producer-needs-generate-data-key-on-a-customer-key` | `4df2823` | not ported | KMS keys |
 | `sqs.sse-rejects-anonymous-sendmessage-that-an-unencrypted-queue-accepts` | `4df2823` | ported | `Sqs/SseRejectsAnonymousSendmessageThatAnUnencryptedQueueAccepts.cs` |
-| `sqs.sse-sqs-is-the-default-and-exclusive-with-sse-kms` | `4df2823` | not ported | KMS keys |
+| `sqs.sse-sqs-is-the-default-and-exclusive-with-sse-kms` | `4df2823` | ported | `Sqs/SseSqsIsTheDefaultAndExclusiveWithSseKms.cs` |
 | `sqs.sse-sqs-managed-encryption-round-trips-body-byte-exact` | `4df2823` | ported | `Sqs/SseSqsManagedEncryptionRoundTripsBodyByteExact.cs` |
 | `sqs.standard-queue-batch-entry-deduplication-id-rejected` | `763441b` | ported | `Sqs/StandardQueueBatchEntryDeduplicationIdRejected.cs` |
 | `sqs.standard-queue-batch-entry-group-id-over-128-characters-rejected` | `763441b` | ported | `Sqs/StandardQueueBatchEntryGroupIdOver128CharactersRejected.cs` |

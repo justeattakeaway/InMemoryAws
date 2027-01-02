@@ -121,6 +121,10 @@ internal static class SqsQueueValidation
     public static string StoredAttributeValue(string name, string value) =>
         name == InternalQueueAttributeName.FifoQueue && bool.TryParse(value, out var fifo) ? (fifo ? "true" : "false") : value;
 
+    /// <summary>Whether the attributes being set on a queue encrypt it with SQS's own key.</summary>
+    public static bool EnablesSqsManagedSse(Dictionary<string, string> attributes) =>
+        bool.TryParse(attributes.GetValueOrDefault(InternalQueueAttributeName.SqsManagedSseEnabled), out var enabled) && enabled;
+
     /// <summary>
     /// Checks the names and values of attributes being set on a queue (on <c>CreateQueue</c> or
     /// <c>SetQueueAttributes</c>), without checking the redrive policies, which need the cloud.
@@ -183,6 +187,12 @@ internal static class SqsQueueValidation
             {
                 throw InvalidAttributeValue(name);
             }
+        }
+
+        if (!string.IsNullOrEmpty(attributes.GetValueOrDefault(InternalQueueAttributeName.KmsMasterKeyId)) && EnablesSqsManagedSse(attributes))
+        {
+            throw SqsRequestValidation.Error("InvalidAttributeName",
+                "You can use one type of server-side encryption (SSE) at one time. You can either enable KMS SSE or SQS SSE.");
         }
 
         if (fifo)
@@ -415,7 +425,7 @@ internal static class SqsQueueValidation
     {
         if (current is null)
         {
-            // An empty Policy or RedrivePolicy is stored as no attribute at all.
+            // An empty Policy, RedrivePolicy or KmsMasterKeyId is stored as no attribute at all.
             return requested.Length == 0;
         }
 

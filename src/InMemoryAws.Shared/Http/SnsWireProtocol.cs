@@ -48,6 +48,7 @@ internal static partial class SnsWireProtocol
         try
         {
             client.Access?.Authenticate();
+            client.RefuseOtherAccounts(parsed);
             requestId = TryDispatch(action, parsed, client, output);
             response = requestId is not null
                 ? new WireResponse(HttpStatusCode.OK, ContentType, requestId)

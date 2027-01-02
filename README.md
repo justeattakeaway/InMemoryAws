@@ -261,6 +261,14 @@ SDK clients are answered according to how they sign their requests, as described
 - **Queue policies.** Explicit `Deny` statements in a queue's `Policy` are enforced for SDK clients and refused with `AccessDenied`, as SQS does. `Allow` statements are not evaluated unless the cloud enforces IAM, so a queue with no policy, or one that only allows, behaves as before. A statement whose condition uses an operator the library does not evaluate is skipped. As on SQS, a bare account-id principal reads back as `arn:aws:iam::<account>:root`, and setting `Policy` to `""` removes it. A policy over SQS's limits is refused, and so is one naming an action SQS doesn't have or a partial wildcard such as `sqs:Send*` (`sqs:*` is fine).
 - **SSE-KMS.** By default every KMS key is taken to exist. Set `KmsKeyAliases` on the cloud to check aliases as SQS does: a key id, a key ARN or an AWS-managed alias (`alias/aws/sqs`) still sends normally, but any other alias must be listed, or `SendMessage` fails with `KMS.NotFoundException`. An unsigned request that the queue's policy only admits through a `"Principal": "*"` grant is anonymous, and is refused on an SSE-KMS queue.
 
+- **Encryption attributes.** As on SQS, a queue is encrypted with a KMS key or with SQS's own, never both: setting `KmsMasterKeyId` turns `SqsManagedSseEnabled` off and the other way round, and asking for both is refused. Setting `KmsMasterKeyId` to `""` removes it and `KmsDataKeyReusePeriodSeconds`, and leaves `SqsManagedSseEnabled` at `false`.
+
+### Account ids in ARNs and queue URLs
+
+A cloud is one account, `CurrentAccountId` (default `000000000000`), and a request must name its resources in that account. As on AWS, an SNS request with an ARN of another account is refused with `InvalidClientTokenId`, and an SQS request with a queue URL of another account with `InvalidAddress`. The host of a queue URL doesn't matter, and neither does the account when you pass a bare queue name.
+
+> Up to v2.1, the account id was ignored, so such a request reached the resource of that name in the cloud's own account. If your tests hard-code ARNs or queue URLs, set `CurrentAccountId` to the account id they use.
+
 ### SNS filter policies
 
 Subscriptions honour [filter policies](https://docs.aws.amazon.com/sns/latest/dg/sns-subscription-filter-policies.html) on either the message attributes (the default) or, with `FilterPolicyScope` set to `MessageBody`, the JSON message body. The full grammar is supported: exact matches, `anything-but`, `prefix`, `suffix`, `equals-ignore-case`, `wildcard`, `cidr`, `numeric` ranges, `exists`, `$or`, and nested keys for body-scoped policies. Invalid policies are rejected with `InvalidParameterException`, as on AWS.
