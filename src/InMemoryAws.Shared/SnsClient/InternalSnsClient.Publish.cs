@@ -12,7 +12,7 @@ internal sealed partial class InternalSnsClient
         ArgumentNullException.ThrowIfNull(request);
 
         var targetArn = SnsPublishValidation.ResolveTarget(request);
-        var topic = GetTopicByArn(targetArn, string.IsNullOrEmpty(request.TopicArn) ? "TargetArn" : "TopicArn");
+        var topic = GetTopicByArn(targetArn, string.IsNullOrEmpty(request.TopicArn) ? "TargetArn" : "TopicArn", anyAccount: true);
         Authorize(topic, SnsActionName.Publish);
 
         SnsPublishValidation.ValidateMessage(topic, request.Message, request.Subject, request.MessageStructure,
@@ -33,7 +33,7 @@ internal sealed partial class InternalSnsClient
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var topic = GetTopicByArn(request.TopicArn);
+        var topic = GetTopicByArn(request.TopicArn, anyAccount: true);
         // IAM has no PublishBatch action: a batch needs sns:Publish.
         Authorize(topic, SnsActionName.Publish);
 

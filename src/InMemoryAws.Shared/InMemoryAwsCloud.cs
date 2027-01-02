@@ -281,6 +281,13 @@ public sealed class InMemoryAwsCloud
     /// <value>The AWS account ID as a string, defaulting to "000000000000".</value>
     public string CurrentAccountId { get; init; } = "000000000000";
 
+    /// <summary>The accounts served beside this one; <see langword="null"/> when this is the only one.</summary>
+    internal AwsAccounts? Accounts { get; init; }
+
+    /// <summary>The cloud of the account <paramref name="accountId"/>, this one or one served beside it; <see langword="null"/> when there is no such account.</summary>
+    internal InMemoryAwsCloud? FindAccount(string accountId) =>
+        string.Equals(accountId, CurrentAccountId, StringComparison.Ordinal) ? this : Accounts?.Find(accountId);
+
     /// <summary>
     /// Gets or initializes the region requests are served in when they name none, and the region
     /// the clients made by <c>CreateSqsClient()</c>, <c>CreateSnsClient()</c>,

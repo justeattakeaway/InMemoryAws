@@ -68,6 +68,7 @@ internal sealed partial class InternalSqsClient
         }
 
         StorePolicy(queue.Attributes);
+        ApplyEncryption(queue.Attributes, requestedAttributes);
         AddDefaultAttributes(queue);
         queue.Attributes.Add("QueueArn", queue.Arn);
         UpdateQueueProperties(queue);
@@ -150,15 +151,7 @@ internal sealed partial class InternalSqsClient
         attributes.TryAdd(InternalQueueAttributeName.ReceiveMessageWaitTimeSeconds, "0");
         attributes.TryAdd(InternalQueueAttributeName.VisibilityTimeout, "30");
 
-        if (attributes.ContainsKey(InternalQueueAttributeName.KmsMasterKeyId))
-        {
-            attributes.TryAdd(InternalQueueAttributeName.KmsDataKeyReusePeriodSeconds, "300");
-            attributes.TryAdd(InternalQueueAttributeName.SqsManagedSseEnabled, "false");
-        }
-        else
-        {
-            attributes.TryAdd(InternalQueueAttributeName.SqsManagedSseEnabled, "true");
-        }
+        attributes.TryAdd(InternalQueueAttributeName.SqsManagedSseEnabled, "true");
 
         if (queue.IsFifo)
         {
@@ -191,7 +184,9 @@ internal sealed partial class InternalSqsClient
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (!Queues.TryGetValue(request.QueueName!, out var queue))
+        // The cloud has one account's queues, so another owner has none here.
+        if ((request.QueueOwnerAWSAccountId is { Length: > 0 } owner && !string.Equals(owner, _cloud.CurrentAccountId, StringComparison.Ordinal))
+            || !Queues.TryGetValue(request.QueueName!, out var queue))
         {
             throw new InternalQueueDoesNotExistException();
         }

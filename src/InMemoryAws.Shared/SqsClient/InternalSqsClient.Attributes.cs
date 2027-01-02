@@ -89,6 +89,27 @@ internal sealed partial class InternalSqsClient
         ExtractRedrivePolicy(queue);
     }
 
+    /// <summary>
+    /// Brings a queue's encryption attributes into line with those just set on it, as a queue is encrypted with a
+    /// KMS key or with SQS's own, never both. Choosing either one turns the other off. An empty <c>KmsMasterKeyId</c>
+    /// takes the queue off its key, but doesn't put it back on SQS's.
+    /// </summary>
+    /// <param name="attributes">The queue's attributes, with the new values in them.</param>
+    /// <param name="requested">The attributes the request set.</param>
+    private static void ApplyEncryption(Dictionary<string, string> attributes, Dictionary<string, string> requested)
+    {
+        if (requested.TryGetValue(InternalQueueAttributeName.KmsMasterKeyId, out var keyId) && !string.IsNullOrEmpty(keyId))
+        {
+            attributes.TryAdd(InternalQueueAttributeName.KmsDataKeyReusePeriodSeconds, "300");
+            attributes[InternalQueueAttributeName.SqsManagedSseEnabled] = "false";
+        }
+        else if (keyId is not null || SqsQueueValidation.EnablesSqsManagedSse(requested))
+        {
+            attributes.Remove(InternalQueueAttributeName.KmsMasterKeyId);
+            attributes.Remove(InternalQueueAttributeName.KmsDataKeyReusePeriodSeconds);
+        }
+    }
+
     private static bool IsComputedAttribute(string attributeName)
     {
         return attributeName == InternalQueueAttributeName.ApproximateNumberOfMessages
@@ -163,6 +184,7 @@ internal sealed partial class InternalSqsClient
             StorePolicy(queue.Attributes);
         }
 
+        ApplyEncryption(queue.Attributes, request.Attributes);
         queue.LastModifiedTimestamp = _cloud.TimeProvider.GetUtcNow();
         UpdateQueueProperties(queue);
         if (queue.IsFifo)
