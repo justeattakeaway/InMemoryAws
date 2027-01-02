@@ -1,12 +1,7 @@
-using System.Net;
-using System.Net.Sockets;
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
 using Amazon.Runtime;
 using InMemoryAws.Server;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace InMemoryAws.Tests.Server;
@@ -14,31 +9,21 @@ namespace InMemoryAws.Tests.Server;
 /// <summary>DynamoDB through the real server, over HTTP, with a real <see cref="AmazonDynamoDBClient"/>.</summary>
 public sealed class DynamoDbServerTests : IAsyncDisposable
 {
-    private WebApplication? _app;
-    private int _port;
+    private RunningServer? _server;
 
     [Before(Test)]
     public async Task Setup()
     {
-        _port = GetAvailablePort();
-        var registry = new CloudRegistry("000000000000", "us-east-1", new Uri($"http://localhost:{_port}"));
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"] });
-        builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(_port));
-        builder.Logging.SetMinimumLevel(LogLevel.Warning);
-        _app = builder.Build();
-        var middleware = new AwsBridgeMiddleware(registry);
-        _app.Map("{**path}", middleware.InvokeAsync);
-        await _app.StartAsync();
+        _server = await RunningServer.StartAsync();
     }
 
     [After(Test)]
     public async Task Cleanup()
     {
-        if (_app != null)
+        if (_server is not null)
         {
-            await _app.StopAsync();
-            await _app.DisposeAsync();
-            _app = null;
+            await _server.DisposeAsync();
+            _server = null;
         }
     }
 
@@ -47,7 +32,7 @@ public sealed class DynamoDbServerTests : IAsyncDisposable
     private AmazonDynamoDBClient Client(string accessKey = "000000000000", string region = "us-east-1") =>
         new(new BasicAWSCredentials(accessKey, "fake"), new AmazonDynamoDBConfig
         {
-            ServiceURL = $"http://localhost:{_port}",
+            ServiceURL = _server!.Url,
             AuthenticationRegion = region,
             MaxErrorRetry = 0,
         });
@@ -156,14 +141,5 @@ public sealed class DynamoDbServerTests : IAsyncDisposable
 
         response.SearchResults.Select(r => (r.Item["pk"].S, r.Score)).ShouldBe([("a", (double?)3.0), ("b", 3.0)]);
         response.ConsumedCapacity.VectorSearchRequestBytes.ShouldBe(1024);
-    }
-
-    private static int GetAvailablePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
     }
 }

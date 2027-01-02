@@ -342,7 +342,7 @@ This project uses **TUnit** (not xUnit or NUnit) for testing:
 - `InMemoryAws.Tests/Iam/`: IAM and STS through the SDK clients, and who may do what in every service
 - `InMemoryAws.Tests/DynamoDb/`: DynamoDB through the low-level client, `DynamoDBContext`, the Document Model and the Streams client
 - `InMemoryAws.Tests/` (other folders): focused regression and behaviour tests, mostly through the SDK clients; a few reach internals (`InternalsVisibleTo`)
-- `tests/InMemoryAws.Tests.Server/`: the server, through real SDK clients against Kestrel, and its dashboard API
+- `tests/InMemoryAws.Tests.Server/`: the server, through real SDK clients against Kestrel, and its dashboard API. `RunningServer` starts one on a port the system picks as it binds; don't pick one beforehand, as another test can take it
 - `tests/InMemoryAws.Tests.Packaging/`: packs the library into a feed of its own and builds the projects under `Consumers/` against it in a temporary directory outside the repo (direct and project-reference consumers, one without the AWS SDK, the `InternalsVisibleTo` clash and its opt-out); restores need nuget.org for AWS SDK packages not already in the global packages folder. `build.ps1` runs it on Linux only in CI (`$env:CI`), and on every OS locally
 - `tests/InMemoryAws.Tests.AwsSdkV3/` (net10.0, net48) and `tests/InMemoryAws.Tests.NetFramework/` (net48): `BringYourOwnSdkTests`, the build integration's clients against AWS SDK v3 (Renovate keeps it on 3.7.x) and v4 on .NET Framework
 

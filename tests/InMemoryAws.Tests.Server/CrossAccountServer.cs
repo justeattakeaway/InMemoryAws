@@ -1,13 +1,9 @@
-using System.Net;
 using Amazon.IdentityManagement;
 using Amazon.IdentityManagement.Model;
 using Amazon.Runtime;
 using Amazon.SimpleNotificationService;
 using Amazon.SQS;
 using InMemoryAws.Server;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.Logging;
 
 namespace InMemoryAws.Tests.Server;
 
@@ -18,34 +14,20 @@ public abstract class CrossAccountServer : IAsyncDisposable
     protected const string Owner = "222222222222";
     protected const string Unknown = "333333333333";
 
-    private WebApplication? _app;
+    private RunningServer? _server;
 
-    private protected CloudRegistry Registry { get; private set; } = null!;
+    private protected CloudRegistry Registry => _server!.Registry;
 
-    private protected string Url { get; private set; } = string.Empty;
+    private protected string Url => _server!.Url;
 
     [Before(Test)]
-    public async Task Setup()
-    {
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"] });
-        builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
-        builder.Logging.SetMinimumLevel(LogLevel.Warning);
-        _app = builder.Build();
-        AwsBridgeMiddleware? middleware = null;
-        _app.Map("{**path}", context => middleware!.InvokeAsync(context));
-        await _app.StartAsync();
-
-        // Only now is the port known: one picked beforehand could be taken by another test's server meanwhile.
-        Url = _app.Urls.Single();
-        Registry = new CloudRegistry("000000000000", "us-east-1", new Uri(Url), IamEnforcement.Strict);
-        middleware = new AwsBridgeMiddleware(Registry);
-    }
+    public async Task Setup() => _server = await RunningServer.StartAsync(IamEnforcement.Strict);
 
     public async ValueTask DisposeAsync()
     {
-        if (_app is not null)
+        if (_server is not null)
         {
-            await _app.DisposeAsync();
+            await _server.DisposeAsync();
         }
 
         GC.SuppressFinalize(this);
