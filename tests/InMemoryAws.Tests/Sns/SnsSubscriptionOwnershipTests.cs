@@ -20,6 +20,7 @@ public sealed class SnsSubscriptionOwnershipTests : IDisposable
     private const string TopicAccount = "222222222222";
     private const string SubscriberAccount = "111111111111";
     private const string Topic = $"arn:aws:sns:us-east-1:{TopicAccount}:news";
+    private const string Queue = $"arn:aws:sqs:us-east-1:{SubscriberAccount}:inbox";
     private const string Endpoint = "https://example.test/webhook";
 
     private readonly FakeTimeProvider _time = new();
@@ -62,6 +63,81 @@ public sealed class SnsSubscriptionOwnershipTests : IDisposable
         ((await _subscriberSns.ListSubscriptionsAsync()).Subscriptions ?? []).ShouldBeEmpty();
         await Should.ThrowAsync<InvalidParameterException>(() => _subscriberSns.ConfirmSubscriptionAsync(Topic, token));
         (await _subscriberSns.SubscribeAsync(Topic, "https", Endpoint)).SubscriptionArn.ShouldBe("pending confirmation");
+    }
+
+    [Test]
+    public async Task AForgottenSubscriptionNoLongerLimitsTheSizeOfTheTopicsMessages()
+    {
+        await _topicSns.UnsubscribeAsync(await SubscribeAndConfirmAsync());
+
+        await Should.ThrowAsync<InvalidParameterException>(() => _topicSns.SetTopicAttributesAsync(Topic, "MaximumMessageSize", "524288"));
+        _time.Advance(TimeSpan.FromHours(72));
+
+        await _topicSns.SetTopicAttributesAsync(Topic, "MaximumMessageSize", "524288");
+    }
+
+    [Test]
+    public async Task ForgottenSubscriptionsLeaveRoomOnATopicOfLargeMessages()
+    {
+        await CreateTopicAsync();
+        await _topicSns.SetTopicAttributesAsync(Topic, "MaximumMessageSize", "524288");
+        for (var i = 0; i < 100; i++)
+        {
+            await _topicSns.UnsubscribeAsync((await _subscriberSns.SubscribeAsync(Topic, "sqs", $"arn:aws:sqs:us-east-1:{SubscriberAccount}:q{i}")).SubscriptionArn);
+        }
+
+        await Should.ThrowAsync<InvalidParameterException>(() => _subscriberSns.SubscribeAsync(Topic, "sqs", Queue));
+        _time.Advance(TimeSpan.FromHours(72));
+        await _subscriberSns.SubscribeAsync(Topic, "sqs", Queue);
+
+        (await ListAsync()).ShouldHaveSingleItem().ShouldStartWith(Topic);
+        _topicCloud.TryGetTopicByArn(Topic, out var topic).ShouldBeTrue();
+        topic.Subscriptions.ShouldHaveSingleItem();
+    }
+
+    [Test]
+    [Arguments(99)]
+    [Arguments(100)]
+    public async Task AQueuesOwnerTakesThePlaceOfAPendingSubscriptionOnlyIfThereIsRoom(int others)
+    {
+        await CreateTopicAsync();
+        for (var i = 0; i < others; i++)
+        {
+            await _topicSns.SubscribeAsync(Topic, "sqs", $"arn:aws:sqs:us-east-1:{TopicAccount}:q{i}");
+        }
+
+        var pending = (await _topicSns.SubscribeAsync(new SubscribeRequest(Topic, "sqs", Queue) { ReturnSubscriptionArn = true })).SubscriptionArn;
+        await _topicSns.SetTopicAttributesAsync(Topic, "MaximumMessageSize", "524288");
+
+        if (others < 100)
+        {
+            (await _subscriberSns.SubscribeAsync(Topic, "sqs", Queue)).SubscriptionArn.ShouldNotBe(pending);
+            return;
+        }
+
+        await Should.ThrowAsync<InvalidParameterException>(() => _subscriberSns.SubscribeAsync(Topic, "sqs", Queue));
+
+        // The refused request leaves the pending one as it was.
+        await _topicSns.SetSubscriptionAttributesAsync(pending, "RawMessageDelivery", "true");
+        _topicCloud.TryGetTopicByArn(Topic, out var topic).ShouldBeTrue();
+        var token = topic.Subscriptions.Single(s => s.SubscriptionArn == pending).ConfirmationToken;
+        (await _subscriberSns.ConfirmSubscriptionAsync(Topic, token)).SubscriptionArn.ShouldBe(pending);
+        (await _topicSns.GetSubscriptionAttributesAsync(pending)).Attributes["PendingConfirmation"].ShouldBe("false");
+    }
+
+    /// <summary>As when a request has found the subscription just before someone else unsubscribes it.</summary>
+    [Test]
+    public async Task ASubscriptionDeletedMeanwhileIsNotChanged()
+    {
+        await CreateTopicAsync();
+        await _subscriberSns.SubscribeAsync(Topic, "sqs", Queue);
+        _topicCloud.TryGetTopicByArn(Topic, out var topic).ShouldBeTrue();
+        var subscription = topic.Subscriptions.ShouldHaveSingleItem();
+        await _topicSns.UnsubscribeAsync(subscription.SubscriptionArn);
+
+        Should.Throw<InternalNotFoundException>(() => topic.UpdateSubscription(subscription, s => s.Raw = true));
+
+        subscription.Raw.ShouldBeFalse();
     }
 
     [Test]
@@ -141,12 +217,18 @@ public sealed class SnsSubscriptionOwnershipTests : IDisposable
         CurrentAccountId = id, Accounts = _accounts, IamEnforcement = enforcement, TimeProvider = _time, HttpClient = _http,
     });
 
-    /// <summary>Creates the topic, subscribes the endpoint from the other account and confirms it.</summary>
-    private async Task<string> SubscribeAndConfirmAsync(string? authenticateOnUnsubscribe = null)
+    /// <summary>Creates the topic, which the other account may subscribe to.</summary>
+    private async Task CreateTopicAsync()
     {
         await _topicSns.CreateTopicAsync("news");
         await _topicSns.SetTopicAttributesAsync(Topic, "Policy",
             $$"""{"Statement":[{"Effect":"Allow","Principal":{"AWS":"{{SubscriberAccount}}"},"Action":"sns:Subscribe","Resource":"{{Topic}}"}]}""");
+    }
+
+    /// <summary>Creates the topic, subscribes the endpoint from the other account and confirms it.</summary>
+    private async Task<string> SubscribeAndConfirmAsync(string? authenticateOnUnsubscribe = null)
+    {
+        await CreateTopicAsync();
         await _subscriberSns.SubscribeAsync(Topic, "https", Endpoint);
         return (await _subscriberSns.ConfirmSubscriptionAsync(new ConfirmSubscriptionRequest
         {

@@ -112,12 +112,15 @@ public sealed class CrossAccountSubscriptionTests : CrossAccountServer
     }
 
     [Test]
-    public async Task TheTokenConfirmsToo()
+    [Arguments(TopicAccount)]
+    [Arguments(QueueAccount)]
+    public async Task TheTokenConfirmsToo(string account)
     {
         await SubscribeAsync(_topicSns);
         var token = (await ReceiveAsync()).ShouldHaveSingleItem().GetProperty("Token").GetString()!;
 
-        var subscription = (await _topicSns.ConfirmSubscriptionAsync(new ConfirmSubscriptionRequest(Topic, token, "true"))).SubscriptionArn;
+        using var sns = Sns(Root(account));
+        var subscription = (await sns.ConfirmSubscriptionAsync(new ConfirmSubscriptionRequest(Topic, token, "true"))).SubscriptionArn;
 
         var attributes = (await _topicSns.GetSubscriptionAttributesAsync(subscription)).Attributes;
         attributes["PendingConfirmation"].ShouldBe("false");
@@ -271,7 +274,11 @@ public sealed class CrossAccountSubscriptionTests : CrossAccountServer
         await SubscribeAsync(_topicSns);
         var link = (await ReceiveAsync()).ShouldHaveSingleItem().GetProperty("SubscribeURL").GetString();
 
-        (await VisitAsync(link + "&AuthenticateOnUnsubscribe=true")).Status.ShouldBe(HttpStatusCode.Forbidden);
+        var (status, body) = await VisitAsync(link + "&AuthenticateOnUnsubscribe=true");
+
+        status.ShouldBe(HttpStatusCode.Forbidden);
+        body.ShouldContain("<Code>MissingAuthenticationToken</Code>");
+        Registry.DefaultCloud.UsageTracker.Operations[^1].Authorization.ShouldBe(ApiAuthorization.Refused);
 
         (await ListAsync(_topicSns)).ShouldHaveSingleItem().SubscriptionArn.ShouldBe("PendingConfirmation");
     }
@@ -312,6 +319,27 @@ public sealed class CrossAccountSubscriptionTests : CrossAccountServer
         await _topicSns.PublishAsync(Topic, "hello");
 
         (await ReceiveAsync(dead)).ShouldHaveSingleItem().GetProperty("Message").GetString().ShouldBe("hello");
+    }
+
+    [Test]
+    [Arguments(TopicAccount, 1)]
+    [Arguments(QueueAccount, 0)]
+    public async Task TheDeadLetterQueueIsNotLookedUpInTheAccountOfTheQueue(string deadLetterAccount, int expected)
+    {
+        var deadLetters = $"arn:aws:sqs:us-east-1:{deadLetterAccount}:dead";
+        using var sqs = Sqs(deadLetterAccount);
+        var dead = (await sqs.CreateQueueAsync(new CreateQueueRequest("dead") { Attributes = new() { ["Policy"] = AllowTopic(deadLetters) } })).QueueUrl;
+        await _topicSns.SubscribeAsync(new SubscribeRequest(Topic, "sqs", Queue)
+        {
+            Attributes = new() { ["RedrivePolicy"] = $$"""{"deadLetterTargetArn":"{{deadLetters}}"}""" },
+        });
+        await VisitAsync((await ReceiveAsync()).ShouldHaveSingleItem().GetProperty("SubscribeURL"));
+        using var queueSqs = Sqs(QueueAccount);
+        await queueSqs.DeleteQueueAsync(_inbox);
+
+        await _topicSns.PublishAsync(Topic, "hello");
+
+        ((await sqs.ReceiveMessageAsync(dead)).Messages ?? []).Count.ShouldBe(expected);
     }
 
     [Test]
@@ -361,6 +389,17 @@ public sealed class CrossAccountSubscriptionTests : CrossAccountServer
         await _topicSns.PublishAsync(Topic, "hello");
 
         refused.ErrorCode.ShouldBe("InvalidClientTokenId");
+        foreach (var query in new[]
+        {
+            $"Action=ConfirmSubscription&TopicArn=arn:aws:sns:us-east-1:{Unknown}:news&Token=t",
+            $"Action=Unsubscribe&SubscriptionArn=arn:aws:sns:us-east-1:{Unknown}:news:{Guid.NewGuid()}",
+            $"Action=GetSubscriptionAttributes&SubscriptionArn=arn:aws:sns:us-east-1:{Unknown}:news:{Guid.NewGuid()}",
+            $"Action=ListSubscriptionsByTopic&TopicArn=arn:aws:sns:us-east-1:{Unknown}:news",
+        })
+        {
+            (await VisitAsync($"{Url}/?{query}")).Status.ShouldBe(HttpStatusCode.Forbidden);
+        }
+
         Registry.AccountIds.ShouldBe(accounts);
     }
 
@@ -384,11 +423,55 @@ public sealed class CrossAccountSubscriptionTests : CrossAccountServer
 
         foreach (var account in new[] { TopicAccount, QueueAccount })
         {
-            DashboardApi.GetState(Registry, account, null)
-                .ShouldBeOfType<JsonHttpResult<DashboardApi.CloudState>>().Value!
-                .Subscriptions.ShouldHaveSingleItem().SubscriptionArn.ShouldBe(subscription);
+            Dashboard(account).Subscriptions.ShouldHaveSingleItem().SubscriptionArn.ShouldBe(subscription);
         }
+
+        Dashboard(Unknown).Subscriptions.ShouldBeEmpty();
     }
+
+    [Test]
+    public async Task TheDashboardShowsASubscriptionTheTopicsOwnerMadeInTheQueuesAccount()
+    {
+        const string topic = $"arn:aws:sns:eu-west-1:{TopicAccount}:nouvelles";
+        using var sns = Sns(Root(TopicAccount), "eu-west-1");
+        await sns.CreateTopicAsync("nouvelles");
+        await sns.SubscribeAsync(topic, "sqs", Queue);
+
+        Dashboard(QueueAccount).Regions.ShouldBe(["eu-west-1", "us-east-1"]);
+        Dashboard(QueueAccount).Subscriptions.ShouldBeEmpty();
+        Dashboard(QueueAccount, "eu-west-1").Subscriptions.ShouldHaveSingleItem().TopicArn.ShouldBe(topic);
+    }
+
+    /// <summary>Without its region, which only an <c>UnsubscribeURL</c> can do without.</summary>
+    [Test]
+    public async Task AnUnsignedRequestReadsNoSubscriptionOfAnotherRegion()
+    {
+        const string account = "000000000000";
+        using var sns = Sns(Root(account), "eu-west-1");
+        var topic = (await sns.CreateTopicAsync("nouvelles")).TopicArn;
+        var subscription = (await sns.SubscribeAsync(topic, "sqs", $"arn:aws:sqs:eu-west-1:{account}:q")).SubscriptionArn;
+
+        (await VisitAsync($"{Url}/?Action=GetSubscriptionAttributes&SubscriptionArn={subscription}")).Status.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task AUsersPolicyMayBeForTheResourcesOfTheTopicsAccount()
+    {
+        await AllowSubscribeAsync(QueueAccount);
+        using var sns = Sns(await UserAsync("scoped", "sns:*", $$"""{"StringEquals":{"aws:ResourceAccount":"{{TopicAccount}}"} }"""));
+
+        var subscription = await SubscribeAsync(sns);
+        await sns.GetSubscriptionAttributesAsync(subscription);
+        await sns.SetSubscriptionAttributesAsync(subscription, "RawMessageDelivery", "true");
+        await sns.UnsubscribeAsync(subscription);
+        await SubscribeAsync(_topicSns);
+        var token = (await ReceiveAsync()).ShouldHaveSingleItem().GetProperty("Token").GetString();
+
+        (await sns.ConfirmSubscriptionAsync(Topic, token)).SubscriptionArn.ShouldStartWith(Topic);
+    }
+
+    private DashboardApi.CloudState Dashboard(string account, string? region = null) =>
+        DashboardApi.GetState(Registry, account, region).ShouldBeOfType<JsonHttpResult<DashboardApi.CloudState>>().Value!;
 
     private static async Task<string> SubscribeAsync(AmazonSimpleNotificationServiceClient sns) => (await sns.SubscribeAsync(Topic, "sqs", Queue)).SubscriptionArn;
 

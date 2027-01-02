@@ -6,6 +6,7 @@ internal sealed class SnsSubscription
 {
     private readonly string _endPoint = string.Empty;
     private string _filterPolicy = string.Empty;
+    private long _deletedUntil;
 
     public required string SubscriptionArn { get; init; }
 
@@ -104,9 +105,10 @@ internal sealed class SnsSubscription
     /// <summary>
     /// Set once someone other than its owner has unsubscribed it: it is then <c>Deleted</c>, and receives nothing, but
     /// holds its endpoint's place on the topic until this time, unless the token it was sent restores it before.
-    /// Guarded by <see cref="SnsTopicResource.SubscriptionGate"/>, as <see cref="PendingConfirmation"/> is.
+    /// Changed under <see cref="SnsTopicResource.SubscriptionGate"/>, as <see cref="PendingConfirmation"/> is, and
+    /// readable without it.
     /// </summary>
-    public DateTimeOffset? DeletedUntil { get; private set; }
+    public DateTimeOffset? DeletedUntil => Interlocked.Read(ref _deletedUntil) is > 0 and var ticks ? new DateTimeOffset(ticks, TimeSpan.Zero) : null;
 
     /// <summary>Whether it was <c>Deleted</c> so long ago that SNS has forgotten it.</summary>
     public bool IsForgotten => DeletedUntil is { } until && Topic.Cloud.TimeProvider.GetUtcNow() >= until;
@@ -114,13 +116,13 @@ internal sealed class SnsSubscription
     public void MarkDeleted(DateTimeOffset until)
     {
         ConfirmationToken = Guid.NewGuid().ToString("N");
-        DeletedUntil = until;
+        Interlocked.Exchange(ref _deletedUntil, until.UtcTicks);
     }
 
     public void MarkConfirmed(bool authenticateOnUnsubscribe)
     {
         PendingConfirmation = false;
-        DeletedUntil = null;
+        Interlocked.Exchange(ref _deletedUntil, 0);
         AuthenticateOnUnsubscribe = authenticateOnUnsubscribe;
     }
 

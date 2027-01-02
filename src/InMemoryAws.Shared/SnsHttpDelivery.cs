@@ -32,8 +32,8 @@ internal static class SnsHttpDelivery
     // SNS writes ARNs into its URLs unescaped: an ARN's characters are all valid in a query string.
 
     /// <summary>The <c>SubscribeURL</c> of a confirmation: a GET that confirms the subscription.</summary>
-    public static string SubscribeUrl(InMemoryAwsCloud cloud, SnsSubscription subscription) =>
-        $"{BaseUrl(cloud, subscription.TopicArn)}/?Action=ConfirmSubscription&TopicArn={subscription.TopicArn}&Token={subscription.ConfirmationToken}";
+    public static string SubscribeUrl(InMemoryAwsCloud cloud, string topicArn, string token) =>
+        $"{BaseUrl(cloud, topicArn)}/?Action=ConfirmSubscription&TopicArn={topicArn}&Token={token}";
 
     /// <summary>The <c>UnsubscribeURL</c> of a notification: a GET that unsubscribes <paramref name="subscription"/>.</summary>
     public static string UnsubscribeUrl(InMemoryAwsCloud cloud, SnsSubscription subscription) =>

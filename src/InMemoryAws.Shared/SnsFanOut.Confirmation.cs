@@ -4,20 +4,21 @@ namespace InMemoryAws;
 internal sealed partial class SnsFanOut
 {
     /// <summary>
-    /// Sends the endpoint of <paramref name="subscription"/> the token that confirms it: in an
-    /// <c>UnsubscribeConfirmation</c> if it is <c>Deleted</c>, else a <c>SubscriptionConfirmation</c>. An HTTP/S
+    /// Sends the endpoint of <paramref name="subscription"/> the <paramref name="token"/> that confirms it: in an
+    /// <c>UnsubscribeConfirmation</c> if it has just been <paramref name="deleted"/>, else a <c>SubscriptionConfirmation</c>. An HTTP/S
     /// endpoint is posted it in the background, and a queue is sent it if its policy lets SNS deliver for the topic.
     /// An email address is sent nothing.
     /// </summary>
-    /// <remarks>The message is an envelope even when the subscription asks for raw delivery. Nothing retries it, or dead-letters it.</remarks>
-    internal void SendConfirmation(SnsSubscription subscription)
+    /// <remarks>The message is an envelope even when the subscription asks for raw delivery. Nothing retries it, or dead-letters it.
+    /// The subscription may have changed since the caller let go of the gate, so what the message says of it is passed in.</remarks>
+    internal void SendConfirmation(SnsSubscription subscription, string token, bool deleted)
     {
         if (!subscription.IsHttp && !subscription.IsSqs)
         {
             return;
         }
 
-        var (type, text) = subscription.DeletedUntil is null
+        var (type, text) = !deleted
             ? ("SubscriptionConfirmation",
                 $"You have chosen to subscribe to the topic {_topic.Arn}.\nTo confirm the subscription, visit the SubscribeURL included in this message.")
             : ("UnsubscribeConfirmation",
@@ -28,10 +29,10 @@ internal sealed partial class SnsFanOut
             _topic.SignatureVersion ?? SnsEnvelope.DefaultSignatureVersion,
             type,
             messageId,
-            subscription.ConfirmationToken,
+            token,
             _topic.Arn,
             text,
-            SnsHttpDelivery.SubscribeUrl(_cloud, subscription));
+            SnsHttpDelivery.SubscribeUrl(_cloud, _topic.Arn, token));
 
         if (subscription.IsHttp)
         {

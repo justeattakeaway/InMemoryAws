@@ -94,6 +94,12 @@ internal sealed partial class InternalSnsClient
         var name = "SNS:" + action;
         if (access.Refusal("sns:" + action, resource, policy, context =>
             {
+                // The subscription operations act on another account's topic without asking its policy.
+                if (Arn.AccountOf(resource) is { } account && account != _cloud.CurrentAccountId)
+                {
+                    context.Set("aws:ResourceAccount", account);
+                }
+
                 context.SetResourceTags(tags);
                 describe?.Invoke(context);
             }, name, topic?.Cloud) is { } refusal)

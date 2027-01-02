@@ -152,7 +152,7 @@ internal sealed partial class InternalSnsClient
 
         // Subscribing the same endpoint again returns the existing subscription, unless the request
         // asks for attributes it doesn't have.
-        var subscription = topic.Subscribe(snsSubscription, existing =>
+        var (subscription, leftPending) = topic.Subscribe(snsSubscription, existing =>
         {
             if (requested.Any(a => !SubscriptionAttributeMatches(existing, a.Key, a.Value)))
             {
@@ -164,7 +164,7 @@ internal sealed partial class InternalSnsClient
         return new SubscribeResponse
         {
             // AWS only hands back the ARN of an unconfirmed subscription when asked to.
-            SubscriptionArn = subscription.PendingConfirmation && request.ReturnSubscriptionArn != true
+            SubscriptionArn = leftPending && request.ReturnSubscriptionArn != true
                 ? "pending confirmation"
                 : subscription.SubscriptionArn
         }.SetCommonProperties();
@@ -178,11 +178,12 @@ internal sealed partial class InternalSnsClient
 
         // Unsubscribing a subscription that doesn't exist succeeds, as on AWS. One still pending
         // confirmation can't be unsubscribed (DeleteTopic removes it).
-        if (FindSubscription(request.SubscriptionArn!) is { } subscription)
+        if (FindSubscription(request.SubscriptionArn!, anyRegion: IsAnonymous) is { } subscription)
         {
             var byOwner = !IsAnonymous && ReferenceEquals(subscription.Owner, _cloud);
             if (!byOwner && subscription.AuthenticateOnUnsubscribe && (IsAnonymous || !ReferenceEquals(subscription.Topic.Cloud, _cloud)))
             {
+                Access?.Call?.Needs("sns:" + SnsActionName.Unsubscribe, subscription.TopicArn);
                 throw Unauthorized("This subscription may only be deleted by an authorized user.");
             }
 
@@ -385,13 +386,14 @@ internal sealed partial class InternalSnsClient
 
     /// <summary>
     /// The subscription <paramref name="subscriptionArn"/> names: the account's own, or any to a topic of an account the
-    /// cloud knows. <see langword="null"/> when there is none, or it is <c>Deleted</c>.
+    /// cloud knows. <see langword="null"/> when there is none, or it is <c>Deleted</c>, or in another region unless
+    /// <paramref name="anyRegion"/>, as for an <c>UnsubscribeURL</c>, which isn't signed and so says nothing of the region but in its ARN.
     /// </summary>
-    private SnsSubscription? FindSubscription(string subscriptionArn)
+    private SnsSubscription? FindSubscription(string subscriptionArn, bool anyRegion = false)
     {
         if (!_resources.Subscriptions.TryGetValue(subscriptionArn, out var subscription)
             && _cloud.Accounts is not null
-            && (IsAnonymous || InThisRegion(subscriptionArn)))
+            && (anyRegion || InThisRegion(subscriptionArn)))
         {
             SnsTopicResource? topic = null;
             subscription = _cloud.FindAccount(Arn.AccountOf(subscriptionArn) ?? string.Empty)

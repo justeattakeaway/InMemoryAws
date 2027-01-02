@@ -177,17 +177,20 @@ internal sealed class SnsTopicResource
     /// Subscribing a queue that is still pending sends the confirmation again, unless it is the queue's owner who
     /// does, whose subscription needs none and takes the pending one's place. One that is <c>Deleted</c> is returned as it is.
     /// </remarks>
+    /// <returns>The subscription, and whether it was left pending: its endpoint may have confirmed it by now.</returns>
     /// <exception cref="InternalNotFoundException">The topic has been deleted.</exception>
     /// <exception cref="InternalInvalidParameterException">
     /// The topic accepts messages over 256 KiB and can't take this subscription: an HTTP/S one, or
     /// one beyond its hundredth.
     /// </exception>
-    public SnsSubscription Subscribe(SnsSubscription candidate, Action<SnsSubscription> ensureMatchesExisting)
+    public (SnsSubscription Subscription, bool Pending) Subscribe(SnsSubscription candidate, Action<SnsSubscription> ensureMatchesExisting)
     {
         ArgumentNullException.ThrowIfNull(candidate);
         ArgumentNullException.ThrowIfNull(ensureMatchesExisting);
 
         var subscription = candidate;
+        bool pending;
+        string token;
         lock (SubscriptionGate)
         {
             // A subscription added after Delete would outlive the topic.
@@ -196,23 +199,21 @@ internal sealed class SnsTopicResource
                 throw new InternalNotFoundException(InternalSnsClient.TopicDoesNotExist);
             }
 
+            RemoveForgotten();
             if (_subscriptions.TryGetValue((candidate.Protocol, candidate.EndPoint), out var existing))
             {
+                if (existing.DeletedUntil is not null)
+                {
+                    return (existing, Pending: false);
+                }
+
                 var queueIsPending = existing is { IsSqs: true, PendingConfirmation: true };
-                if (existing.IsForgotten || (queueIsPending && !candidate.PendingConfirmation))
-                {
-                    Remove(existing);
-                }
-                else if (existing.DeletedUntil is not null)
-                {
-                    return existing;
-                }
-                else
+                if (!queueIsPending || candidate.PendingConfirmation)
                 {
                     ensureMatchesExisting(existing);
                     if (!queueIsPending)
                     {
-                        return existing;
+                        return (existing, existing.PendingConfirmation);
                     }
 
                     subscription = existing;
@@ -221,19 +222,27 @@ internal sealed class SnsTopicResource
 
             if (ReferenceEquals(subscription, candidate))
             {
-                EnsureRoomFor(candidate.Protocol);
+                EnsureRoomFor(candidate.Protocol, replacing: existing is not null);
+                if (existing is not null)
+                {
+                    Remove(existing);
+                }
+
                 _subscriptions.Add((candidate.Protocol, candidate.EndPoint), candidate);
                 IndexOf(candidate)[candidate.SubscriptionArn] = candidate;
                 Activate(candidate);
             }
+
+            pending = subscription.PendingConfirmation;
+            token = subscription.ConfirmationToken;
         }
 
-        if (subscription.PendingConfirmation)
+        if (pending)
         {
-            _fanOut.SendConfirmation(subscription);
+            _fanOut.SendConfirmation(subscription, token, deleted: false);
         }
 
-        return subscription;
+        return (subscription, pending);
     }
 
     /// <summary>
@@ -275,7 +284,7 @@ internal sealed class SnsTopicResource
 
         lock (SubscriptionGate)
         {
-            if (!IsMember(subscription))
+            if (!IsMember(subscription) || subscription.DeletedUntil is not null)
             {
                 throw new InternalNotFoundException(InternalSnsClient.SubscriptionDoesNotExist);
             }
@@ -302,6 +311,7 @@ internal sealed class SnsTopicResource
     {
         ArgumentNullException.ThrowIfNull(subscription);
 
+        string token;
         lock (SubscriptionGate)
         {
             if (!IsMember(subscription) || subscription.DeletedUntil is not null)
@@ -318,13 +328,14 @@ internal sealed class SnsTopicResource
                 subscription.MarkDeleted(_cloud.TimeProvider.GetUtcNow() + DeletedRetention);
             }
 
+            token = subscription.ConfirmationToken;
             Interlocked.Increment(ref _subscriptionsDeleted);
             Rebuild();
         }
 
         if (!byOwner)
         {
-            _fanOut.SendConfirmation(subscription);
+            _fanOut.SendConfirmation(subscription, token, deleted: true);
         }
     }
 
@@ -375,6 +386,8 @@ internal sealed class SnsTopicResource
     {
         lock (SubscriptionGate)
         {
+            RemoveForgotten();
+
             // Unconfirmed HTTP/S and email subscriptions count too, as on AWS.
             if (_subscriptions.Values.FirstOrDefault(s => !SupportsLargeMessages(s.Protocol)) is { } unsupported)
             {
@@ -457,6 +470,17 @@ internal sealed class SnsTopicResource
         IndexOf(subscription).TryRemove(subscription.SubscriptionArn, out _);
     }
 
+    /// <summary>Removes the subscriptions that were <c>Deleted</c> so long ago that they no longer count for anything. Under the gate.</summary>
+    private void RemoveForgotten()
+    {
+        var forgotten = _subscriptions.Values.Where(s => s.IsForgotten).ToList();
+        if (forgotten.Count > 0)
+        {
+            forgotten.ForEach(Remove);
+            Rebuild();
+        }
+    }
+
     /// <summary>Whether <paramref name="subscription"/> is (still) one of this topic's subscriptions. Under the gate.</summary>
     private bool IsMember(SnsSubscription subscription) =>
         _subscriptions.TryGetValue((subscription.Protocol, subscription.EndPoint), out var member)
@@ -464,9 +488,10 @@ internal sealed class SnsTopicResource
 
     /// <summary>
     /// The subscription side of the large-message constraint: a topic that accepts more than 256 KiB
-    /// takes only SQS and Lambda subscriptions (of the protocols this cloud serves), at most a hundred. Under the gate.
+    /// takes only SQS and Lambda subscriptions (of the protocols this cloud serves), at most a hundred, not counting
+    /// the one the new one is <paramref name="replacing"/>, if it is. Under the gate.
     /// </summary>
-    private void EnsureRoomFor(string protocol)
+    private void EnsureRoomFor(string protocol, bool replacing)
     {
         if (MaximumMessageSize <= DefaultMaximumMessageSize)
         {
@@ -478,7 +503,7 @@ internal sealed class SnsTopicResource
             throw new InternalInvalidParameterException(UnsupportedProtocolMessage(protocol));
         }
 
-        if (_subscriptions.Count >= LargeMessageSubscriptionLimit)
+        if (_subscriptions.Count - (replacing ? 1 : 0) >= LargeMessageSubscriptionLimit)
         {
             throw new InternalInvalidParameterException(
                 $"Invalid parameter: A topic with {SnsTopicAttributes.MaximumMessageSize} greater than {DefaultMaximumMessageSize} bytes " +

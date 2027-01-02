@@ -59,13 +59,13 @@ public abstract class CrossAccountServer : IAsyncDisposable
     protected AmazonSQSClient Sqs(string account = Owner, string region = "us-east-1") =>
         new(Root(account), new AmazonSQSConfig { ServiceURL = Url, AuthenticationRegion = region, MaxErrorRetry = 0 });
 
-    /// <summary>Credentials of a new user of <see cref="Caller"/>, whose policy allows <paramref name="action"/> on everything.</summary>
-    protected async Task<AWSCredentials> UserAsync(string name, string action)
+    /// <summary>Credentials of a new user of <see cref="Caller"/>, whose policy allows <paramref name="action"/> on everything, under the <paramref name="condition"/>.</summary>
+    protected async Task<AWSCredentials> UserAsync(string name, string action, string condition = "{}")
     {
         using var iam = new AmazonIdentityManagementServiceClient(Root(Caller), new AmazonIdentityManagementServiceConfig { ServiceURL = Url, MaxErrorRetry = 0 });
         await iam.CreateUserAsync(new CreateUserRequest(name));
         await iam.PutUserPolicyAsync(new PutUserPolicyRequest(name, "inline",
-            $$"""{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"{{action}}","Resource":"*"}]}"""));
+            $$"""{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"{{action}}","Resource":"*","Condition":{{condition}} }]}"""));
         var key = (await iam.CreateAccessKeyAsync(new CreateAccessKeyRequest { UserName = name })).AccessKey;
         return new BasicAWSCredentials(key.AccessKeyId, key.SecretAccessKey);
     }

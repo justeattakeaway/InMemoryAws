@@ -15,7 +15,7 @@ internal sealed class ApiCall
         // By policies: S3 and SQS, DynamoDB and EventBridge, SNS.
         "AccessDenied", "AccessDeniedException", "AuthorizationError",
         // By the credentials: IAM, STS, SQS and SNS; DynamoDB and EventBridge; S3.
-        "InvalidClientTokenId", "SignatureDoesNotMatch", "ExpiredToken",
+        "InvalidClientTokenId", "MissingAuthenticationToken", "SignatureDoesNotMatch", "ExpiredToken",
         "UnrecognizedClientException", "InvalidSignatureException", "ExpiredTokenException",
         "InvalidAccessKeyId", "InvalidToken",
     };
