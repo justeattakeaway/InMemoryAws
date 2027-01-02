@@ -1,6 +1,7 @@
 #pragma warning disable CS8600, CS8601, CS8602, CS8604, CS8619 // Nullable reference warnings - internal POCOs use nullable properties but values are set at runtime
 
 using System.Collections.Concurrent;
+using System.Net;
 using InMemoryAws.Sqs.Model;
 
 namespace InMemoryAws;
@@ -38,79 +39,96 @@ internal sealed partial class InternalSqsClient
             : null;
 
     /// <summary>
-    /// The queue name a QueueUrl ends with. A QueueUrl that is only a path is read against the
-    /// endpoint the request was sent to, so its first segment must be an account id: SQS refuses
-    /// any other as an address the endpoint does not serve. A queue ARN is no address at all, and
-    /// is refused naming itself.
+    /// The queue name a QueueUrl ends with. Before it comes the account id, which must be the cloud's: SQS
+    /// refuses any other as an address the endpoint does not serve. Its host is not looked at, and a bare queue
+    /// name will do. A queue ARN is no address at all, and is refused naming itself.
     /// </summary>
     private string GetQueueNameFromUrl(string queueUrl)
     {
         if (queueUrl.StartsWith("arn:", StringComparison.Ordinal))
         {
-            throw SqsRequestValidation.Error("InvalidAddress", $"The address {queueUrl} is not valid for this endpoint.");
+            throw InvalidAddress(queueUrl);
+        }
+
+        var path = queueUrl.AsSpan();
+        var endpointLength = 0;
+        var scheme = queueUrl.IndexOf("://", StringComparison.Ordinal);
+        if (scheme >= 0)
+        {
+            var host = scheme + "://".Length;
+            var end = queueUrl.IndexOf('/', host);
+            endpointLength = end < 0 ? queueUrl.Length : end;
+            path = path.Slice(endpointLength);
+        }
+
+        // A path starts at the root of the endpoint; anything else may start with a host.
+        var rooted = path.Length > 0 && path[0] == '/';
+        if (rooted)
+        {
+            path = path.Slice(1);
         }
 
         // One trailing slash addresses the same queue.
-        var span = queueUrl.AsSpan();
-        if (span.Length > 0 && span[span.Length - 1] == '/')
+        if (path.Length > 0 && path[path.Length - 1] == '/')
         {
-            span = span.Slice(0, span.Length - 1);
+            path = path.Slice(0, path.Length - 1);
         }
 
-        // Path-only QueueUrl: first segment after leading '/' must be digits when there are > 2 segments.
-        if (queueUrl.StartsWith('/'))
-        {
-            var secondSlash = span.Slice(1).IndexOf('/');
-            if (secondSlash >= 0)
-            {
-                var firstSegment = span.Slice(1, secondSlash);
-                if (!IsAccountIdSegment(firstSegment))
-                {
-                    var endpoint = Caller?.Endpoint ?? _cloud.ServiceUrl?.ToString().TrimEnd('/') ?? $"https://sqs.{_region}.amazonaws.com";
-                    throw SqsRequestValidation.Error("InvalidAddress", $"The address {endpoint}/ is not valid for this endpoint.");
-                }
-            }
-        }
-
-        var lastSlash = span.LastIndexOf('/');
+        var lastSlash = path.LastIndexOf('/');
         if (lastSlash < 0)
         {
-            return span.Length == queueUrl.Length ? queueUrl : span.ToString();
+            return path.Length == queueUrl.Length ? queueUrl : path.ToString();
         }
 
-        // A path segment after the account id and the queue name addresses no queue.
-        var beforeLast = span.Slice(0, lastSlash);
-        var prevSlash = beforeLast.LastIndexOf('/');
-        if (prevSlash >= 0)
+        var owner = path.Slice(0, lastSlash);
+        var ownerStart = owner.LastIndexOf('/');
+        var account = owner.Slice(ownerStart + 1);
+        if (!IsNumber(account))
         {
-            var segMinus2 = beforeLast.Slice(prevSlash + 1);
-            var beforePrev = beforeLast.Slice(0, prevSlash);
-            var prevPrevSlash = beforePrev.LastIndexOf('/');
-            var segMinus3 = prevPrevSlash >= 0 ? beforePrev.Slice(prevPrevSlash + 1) : beforePrev;
-            if (IsAccountIdSegment(segMinus3) && !IsAccountIdSegment(segMinus2))
+            // A path segment after the account id and the queue name addresses no queue.
+            if (ownerStart >= 0)
             {
-                throw new InternalQueueDoesNotExistException();
+                var before = owner.Slice(0, ownerStart);
+                if (IsNumber(before.Slice(before.LastIndexOf('/') + 1)))
+                {
+                    throw new InternalQueueDoesNotExistException();
+                }
+            }
+
+            if (rooted && ownerStart < 0)
+            {
+                throw InvalidEndpointAddress();
             }
         }
-
-        return span.Slice(lastSlash + 1).ToString();
-
-        static bool IsAccountIdSegment(ReadOnlySpan<char> segment)
+        else if (!account.SequenceEqual(_cloud.CurrentAccountId.AsSpan()))
         {
-            if (segment.Length == 0)
-            {
-                return false;
-            }
+            throw InvalidEndpointAddress();
+        }
 
-            for (var i = 0; i < segment.Length; i++)
+        return path.Slice(lastSlash + 1).ToString();
+
+        // The endpoint the QueueUrl names, or for a path the one the request was sent to.
+        AwsServiceException InvalidEndpointAddress() => InvalidAddress((endpointLength > 0
+            ? queueUrl.Substring(0, endpointLength)
+            : Caller?.Endpoint ?? _cloud.ServiceUrl?.ToString().TrimEnd('/') ?? $"https://sqs.{_region}.amazonaws.com") + "/");
+
+        static AwsServiceException InvalidAddress(string address) => new($"The address {address} is not valid for this endpoint.")
+        {
+            ErrorCode = "InvalidAddress",
+            StatusCode = HttpStatusCode.NotFound,
+        };
+
+        static bool IsNumber(ReadOnlySpan<char> segment)
+        {
+            foreach (var c in segment)
             {
-                if (segment[i] is not (>= '0' and <= '9'))
+                if (c is not (>= '0' and <= '9'))
                 {
                     return false;
                 }
             }
 
-            return true;
+            return segment.Length > 0;
         }
     }
 
