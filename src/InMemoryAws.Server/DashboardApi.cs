@@ -134,7 +134,9 @@ internal static class DashboardApi
                 Arn = t.Arn
             }).OrderBy(t => t.Name).ToList(),
 
-            Subscriptions = resources.Subscriptions.Values.Select(s => new SubscriptionInfo
+            // Those to the account's topics, whoever owns them, and the account's own to other accounts' topics.
+            Subscriptions = resources.Topics.Values.SelectMany(t => t.Subscriptions).Union(resources.Subscriptions.Values)
+                .Where(s => s.DeletedUntil is null).Select(s => new SubscriptionInfo
             {
                 SubscriptionArn = s.SubscriptionArn,
                 TopicArn = s.TopicArn,

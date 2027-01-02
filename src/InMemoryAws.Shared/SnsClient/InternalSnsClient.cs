@@ -223,7 +223,7 @@ internal sealed partial class InternalSnsClient
 
         attributes["TopicArn"] = topic.Arn;
         attributes["Owner"] = _cloud.CurrentAccountId;
-        attributes["SubscriptionsConfirmed"] = subscriptions.Count(s => !s.PendingConfirmation).ToString(CultureInfo.InvariantCulture);
+        attributes["SubscriptionsConfirmed"] = subscriptions.Count(s => s is { PendingConfirmation: false, DeletedUntil: null }).ToString(CultureInfo.InvariantCulture);
         attributes["SubscriptionsPending"] = subscriptions.Count(s => s.PendingConfirmation).ToString(CultureInfo.InvariantCulture);
         attributes["SubscriptionsDeleted"] = topic.SubscriptionsDeleted.ToString(CultureInfo.InvariantCulture);
         attributes[SnsTopicAttributes.EffectiveDeliveryPolicy] = SnsTopicAttributes.EffectiveDeliveryPolicyFor(
@@ -373,8 +373,8 @@ internal sealed partial class InternalSnsClient
 
     /// <summary>
     /// Refuses a request that addresses a resource of an account other than the cloud's, as SNS does before it
-    /// looks at the request any further: whatever the operation, and whether or not there is such a resource. A publish
-    /// may address one of an account served beside the cloud's (<see cref="InMemoryAwsCloud.FindAccount"/>).
+    /// looks at the request any further: whatever the operation, and whether or not there is such a resource. A publish,
+    /// and the subscription operations, may address one of an account served beside the cloud's (<see cref="InMemoryAwsCloud.FindAccount"/>).
     /// </summary>
     /// <remarks>
     /// An ARN of another region is left to the operation, which refuses the parameter, as is one that names no
@@ -403,7 +403,11 @@ internal sealed partial class InternalSnsClient
     }
 
     /// <summary>Whether an operation can act on another account's topic. SNS lets others too, which the cloud doesn't emulate.</summary>
-    private static bool ReachesOtherAccounts(string action) => action is SnsActionName.Publish or SnsActionName.PublishBatch;
+    private static bool ReachesOtherAccounts(string action) => action
+        is SnsActionName.Publish or SnsActionName.PublishBatch
+        or SnsActionName.Subscribe or SnsActionName.ConfirmSubscription or SnsActionName.Unsubscribe
+        or SnsActionName.GetSubscriptionAttributes or SnsActionName.SetSubscriptionAttributes
+        or SnsActionName.ListSubscriptionsByTopic;
 
     /// <summary>
     /// Checks a <c>MaximumMessageSize</c> attribute value is an integer within the range AWS accepts

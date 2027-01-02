@@ -88,6 +88,14 @@ _Avoid_: label (outside the SQS and SNS parameter name)
 A request whose caller belongs to one account and which acts on a resource of another. Both accounts must allow it: the resource's policy, even for a root user, and the caller's own policies. The caller's account keeps the record of it.
 _Avoid_: external request, shared resource
 
+**Subscription owner**:
+The account that subscribed an endpoint to a topic, which need be neither the topic's nor the endpoint's. Only it reads and changes the subscription's attributes.
+_Avoid_: subscriber (which is who receives)
+
+**Deleted subscription**:
+A subscription that someone other than its owner has unsubscribed. It receives nothing, but keeps its endpoint's place on the topic for 72 hours, in which the token its endpoint was sent restores it. One its owner unsubscribes is simply gone.
+_Avoid_: cancelled subscription
+
 **Caller**:
 Who a request acts as: the account's root user, an IAM user, or a session. Decided once, from the access key the request is signed with.
 _Avoid_: principal (which is what a policy names), identity

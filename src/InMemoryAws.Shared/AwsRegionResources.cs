@@ -40,8 +40,8 @@ internal sealed class AwsRegionResources(string region, object dynamoDbGate)
         Volatile.Read(ref _topics) ?? LazyInitializer.EnsureInitialized(ref _topics, static () => new ConcurrentDictionary<string, SnsTopicResource>())!;
 
     /// <summary>
-    /// The subscriptions to the region's SNS topics, keyed by subscription ARN: the index that resolves a
-    /// subscription ARN. Each topic holds its own subscriptions and writes them here, under its gate, as
+    /// The subscriptions the account has to the region's SNS topics, its own and other accounts', keyed by
+    /// subscription ARN: the index that resolves a subscription ARN. Each topic holds its own subscriptions and writes them here, under its gate, as
     /// they come and go; nothing else changes it.
     /// </summary>
     public ConcurrentDictionary<string, SnsSubscription> Subscriptions =>

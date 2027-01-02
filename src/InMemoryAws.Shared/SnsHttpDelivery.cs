@@ -51,28 +51,6 @@ internal static class SnsHttpDelivery
         cloud.ServiceUrl?.ToString().TrimEnd('/')
         ?? $"https://sns.{Arn.RegionOf(topicArn) ?? cloud.CurrentRegion}.amazonaws.com";
 
-    /// <summary>
-    /// Sends the <c>SubscriptionConfirmation</c> message real SNS posts when an HTTP/S endpoint is
-    /// subscribed. The subscription is already confirmed, so the outcome is ignored; this exists so
-    /// endpoints that expect the handshake still see it.
-    /// </summary>
-    public static void SendSubscriptionConfirmation(InMemoryAwsCloud cloud, SnsSubscription subscription)
-    {
-        var messageId = Guid.NewGuid().ToString();
-        var signatureVersion = subscription.Topic.SignatureVersion ?? SnsEnvelope.DefaultSignatureVersion;
-
-        var body = SnsEnvelope.SubscriptionConfirmation(
-            cloud,
-            signatureVersion,
-            messageId,
-            subscription.ConfirmationToken,
-            subscription.TopicArn,
-            $"You have chosen to subscribe to the topic {subscription.TopicArn}.\nTo confirm the subscription, visit the SubscribeURL included in this message.",
-            SubscribeUrl(cloud, subscription));
-
-        cloud.TrackBackgroundWork(() => PostAsync(cloud, subscription, "SubscriptionConfirmation", messageId, body, SnsDeliveryPolicy.DefaultContentType, raw: false));
-    }
-
     public static string Timestamp(InMemoryAwsCloud cloud) =>
         cloud.TimeProvider.GetUtcNow().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", DateTimeFormatInfo.InvariantInfo);
 

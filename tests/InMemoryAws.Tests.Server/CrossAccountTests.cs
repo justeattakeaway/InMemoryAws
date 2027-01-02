@@ -1,59 +1,19 @@
 using System.Net;
-using System.Net.Sockets;
 using Amazon.IdentityManagement;
 using Amazon.IdentityManagement.Model;
 using Amazon.Runtime;
 using Amazon.SimpleNotificationService;
 using Amazon.SimpleNotificationService.Model;
-using Amazon.SQS;
-using InMemoryAws.Server;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace InMemoryAws.Tests.Server;
 
 /// <summary>
 /// A request signed for one account that names a topic of another. The server's accounts are isolated but for a publish
-/// that the topic's policy allows.
+/// that the topic's policy allows, and for subscriptions (<see cref="CrossAccountSubscriptionTests"/>).
 /// </summary>
-public sealed class CrossAccountTests : IAsyncDisposable
+public sealed class CrossAccountTests : CrossAccountServer
 {
-    private const string Caller = "111111111111";
-    private const string Owner = "222222222222";
-    private const string Unknown = "333333333333";
-
-    private WebApplication? _app;
-    private CloudRegistry _registry = null!;
-    private string _url = string.Empty;
-
-    [Before(Test)]
-    public async Task Setup()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        _url = $"http://localhost:{port}";
-
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"] });
-        builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(port));
-        builder.Logging.SetMinimumLevel(LogLevel.Warning);
-        _app = builder.Build();
-        _registry = new CloudRegistry("000000000000", "us-east-1", new Uri(_url), IamEnforcement.Strict);
-        _app.Map("{**path}", new AwsBridgeMiddleware(_registry).InvokeAsync);
-        await _app.StartAsync();
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_app is not null)
-        {
-            await _app.DisposeAsync();
-        }
-    }
-
     [Test]
     public async Task ATopicThatAdmitsAnAccountDeliversWhatItPublishes()
     {
@@ -72,7 +32,7 @@ public sealed class CrossAccountTests : IAsyncDisposable
     public async Task AUserActsWithItsOwnAccountsPolicies()
     {
         var (topic, queue) = await ShareAsync(Allow($"arn:aws:iam::{Caller}:root"));
-        using var iam = new AmazonIdentityManagementServiceClient(Root(Caller), new AmazonIdentityManagementServiceConfig { ServiceURL = _url, MaxErrorRetry = 0 });
+        using var iam = new AmazonIdentityManagementServiceClient(Root(Caller), new AmazonIdentityManagementServiceConfig { ServiceURL = Url, MaxErrorRetry = 0 });
         await iam.CreateUserAsync(new CreateUserRequest("alice"));
         var key = (await iam.CreateAccessKeyAsync(new CreateAccessKeyRequest { UserName = "alice" })).AccessKey;
         using var alice = Sns(new BasicAWSCredentials(key.AccessKeyId, key.SecretAccessKey));
@@ -124,8 +84,8 @@ public sealed class CrossAccountTests : IAsyncDisposable
 
         await Should.ThrowAsync<AuthorizationErrorException>(() => sns.PublishAsync(topic, "hi"));
 
-        var caller = _registry.GetOrCreate(Caller);
-        var owner = _registry.GetOrCreate(Owner);
+        var caller = Registry.GetOrCreate(Caller);
+        var owner = Registry.GetOrCreate(Owner);
         var operation = caller.UsageTracker.Operations.ShouldHaveSingleItem();
         operation.Action.ShouldBe("Publish");
         operation.ResourceArn.ShouldBe(topic);
@@ -146,7 +106,7 @@ public sealed class CrossAccountTests : IAsyncDisposable
 
         refused.ErrorCode.ShouldBe("InvalidClientTokenId");
         refused.Message.ShouldBe("No account found for the given parameters");
-        _registry.AccountIds.ShouldBe(["000000000000", Caller]);
+        Registry.AccountIds.ShouldBe(["000000000000", Caller]);
     }
 
     [Test]
@@ -162,16 +122,15 @@ public sealed class CrossAccountTests : IAsyncDisposable
     }
 
     [Test]
-    public async Task OnlyAPublishReachesAnotherAccount()
+    public async Task OtherOperationsDoNotReachAnotherAccount()
     {
-        var (topic, _) = await ShareAsync("""{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":["sns:GetTopicAttributes","sns:SetTopicAttributes","sns:Subscribe","sns:DeleteTopic"],"Resource":"*"}]}""");
+        var (topic, _) = await ShareAsync("""{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":["sns:GetTopicAttributes","sns:SetTopicAttributes","sns:DeleteTopic"],"Resource":"*"}]}""");
         using var sns = Sns(Root(Caller));
 
         foreach (var call in new Func<Task>[]
                  {
                      () => sns.GetTopicAttributesAsync(topic),
                      () => sns.SetTopicAttributesAsync(topic, "DisplayName", "theirs"),
-                     () => sns.SubscribeAsync(topic, "sqs", $"arn:aws:sqs:us-east-1:{Caller}:q"),
                      () => sns.DeleteTopicAsync(topic),
                  })
         {
@@ -211,11 +170,4 @@ public sealed class CrossAccountTests : IAsyncDisposable
 
     private static string Allow(string principal, string condition = "{}") =>
         $$"""{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":"{{principal}}"},"Action":"sns:Publish","Resource":"arn:aws:sns:us-east-1:{{Owner}}:shared","Condition":{{condition}}}]}""";
-
-    private static BasicAWSCredentials Root(string account) => new(account, "any");
-
-    private AmazonSimpleNotificationServiceClient Sns(AWSCredentials credentials) =>
-        new(credentials, new AmazonSimpleNotificationServiceConfig { ServiceURL = _url, MaxErrorRetry = 0 });
-
-    private AmazonSQSClient Sqs() => new(Root(Owner), new AmazonSQSConfig { ServiceURL = _url, MaxErrorRetry = 0 });
 }

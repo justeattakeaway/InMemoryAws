@@ -11,6 +11,12 @@ internal sealed partial class InternalSnsClient
     internal CallerAccess? Access { get; init; }
 
     /// <summary>
+    /// Whether the request isn't signed, as one to a URL from an SNS message isn't, so that nobody in particular makes
+    /// it. Only a host of several accounts tells: in a cloud on its own, such a request is the root user's.
+    /// </summary>
+    private bool IsAnonymous => _cloud.Accounts is not null && Access is { IsAnonymous: true };
+
+    /// <summary>
     /// Refuses the request with SNS's <c>AuthorizationError</c> when the topic's policy explicitly
     /// denies <paramref name="action"/> (named as IAM names it, e.g. <c>Publish</c> for PublishBatch too)
     /// to the caller.

@@ -265,7 +265,7 @@ SDK clients are answered according to how they sign their requests, as described
 
 ### Account ids in ARNs and queue URLs
 
-A cloud is one account, `CurrentAccountId` (default `000000000000`), and a request must name its resources in that account. As on AWS, an SNS request with an ARN of another account is refused with `InvalidClientTokenId`, and an SQS request with a queue URL of another account with `InvalidAddress`. The host of a queue URL doesn't matter, and neither does the account when you pass a bare queue name. The [standalone server](#standalone-server) has several accounts, and lets one publish to another's topic.
+A cloud is one account, `CurrentAccountId` (default `000000000000`), and a request must name its resources in that account. As on AWS, an SNS request with an ARN of another account is refused with `InvalidClientTokenId`, and an SQS request with a queue URL of another account with `InvalidAddress`. The host of a queue URL doesn't matter, and neither does the account when you pass a bare queue name. The [standalone server](#standalone-server) has several accounts, and lets one publish and subscribe to another's topic.
 
 > Up to v2.1, the account id was ignored, so such a request reached the resource of that name in the cloud's own account. If your tests hard-code ARNs or queue URLs, set `CurrentAccountId` to the account id they use.
 
@@ -581,7 +581,17 @@ dotnet run --project src/InMemoryAws.Server -- --port 5050 --region us-east-1 --
 
 The server is multi-account: if the access key ID in a request's `Authorization` header is a 12-digit number, that account gets its own isolated cloud, created on first use. An access key or session that an account's IAM or STS issued is served from that account too. This mirrors the LocalStack convention and lets parallel test runs share one server without seeing each other's queues or tables.
 
-Accounts reach each other in one way: `Publish` and `PublishBatch` to the ARN of another account's topic. As on AWS, both accounts must allow it. The topic's policy must admit the caller or its account, which goes for an account's root user too, and a user or session also needs a policy of its own that allows `sns:Publish`. By default a publish they don't allow is served and recorded; with `--iam-enforcement strict` it is refused. The caller's account keeps the record, in its audit and its API calls. An ARN that names an account the server hasn't seen is refused with `InvalidClientTokenId` and doesn't create the account. Every other operation, and deliveries such as a topic's to a queue, stay within one account.
+Accounts reach each other through SNS topics: one can publish to another's topic, and subscribe to it. As on AWS, both accounts must allow it. The topic's policy must admit the caller or its account, which goes for an account's root user too, and a user or session also needs a policy of its own that allows `sns:Publish` or `sns:Subscribe`. By default a request they don't allow is served and recorded; with `--iam-enforcement strict` it is refused. The caller's account keeps the record, in its audit and its API calls. An ARN that names an account the server hasn't seen is refused with `InvalidClientTokenId` and doesn't create the account.
+
+A queue of one account can receive from a topic of another, as [AWS documents](https://docs.aws.amazon.com/sns/latest/dg/sns-send-message-to-sqs-cross-account.html):
+
+- **The queue's account subscribes it:** the topic's policy must allow `sns:Subscribe`, and the queue receives at once.
+- **Any other account subscribes it:** the queue is sent a `SubscriptionConfirmation`, and receives nothing more until someone visits its `SubscribeURL` or passes its `Token` to `ConfirmSubscription`. Subscribing it again sends the message again.
+- **Either way** the queue's policy must let the topic send to it.
+
+The account that subscribes owns the subscription, and only it can read and change the subscription's attributes. When another account unsubscribes it, or someone follows an `UnsubscribeURL`, the subscription is listed as `Deleted` for 72 hours, during which subscribing again has no effect, and its endpoint is sent an `UnsubscribeConfirmation` whose token restores it. An `UnsubscribeURL` doesn't work for a queue its own account subscribed, nor for a subscription confirmed with `AuthenticateOnUnsubscribe`.
+
+Every other operation, and deliveries other than a topic's to a queue, stay within one account.
 
 With `--iam-enforcement strict`, sign as an account's root user with its id as the access key: any other key the server didn't issue is refused. `GET /_ui/api/iam-audit` answers what IAM refused, or with `audit` would have refused, as JSON, and `DELETE` clears it (add `?account=` for an account other than the default).
 

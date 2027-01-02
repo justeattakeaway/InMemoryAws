@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using InMemoryAws.Sns.Model;
 
 namespace InMemoryAws;
@@ -24,6 +25,9 @@ internal sealed class SnsTopicResource
     /// <summary>A topic accepting more than 256 KiB refuses subscriptions beyond this many.</summary>
     private const int LargeMessageSubscriptionLimit = 100;
 
+    /// <summary>How long a subscription that someone other than its owner unsubscribed stays <c>Deleted</c>.</summary>
+    private static readonly TimeSpan DeletedRetention = TimeSpan.FromHours(72);
+
     private readonly InMemoryAwsCloud _cloud;
     private readonly AwsRegionResources _region;
     private readonly SnsFanOut _fanOut;
@@ -38,7 +42,8 @@ internal sealed class SnsTopicResource
     /// <param name="cloud">The cloud the topic delivers through.</param>
     /// <param name="region">
     /// The region the topic is in. The topic adds its subscriptions to the region's
-    /// <see cref="AwsRegionResources.Subscriptions"/> index, and removes them, as they come and go.
+    /// <see cref="AwsRegionResources.Subscriptions"/> index, and removes them, as they come and go: another account's
+    /// to that account's index.
     /// </param>
     public SnsTopicResource(InMemoryAwsCloud cloud, AwsRegionResources region)
     {
@@ -132,7 +137,7 @@ internal sealed class SnsTopicResource
     /// <summary>How many subscriptions have been unsubscribed from this topic: <c>SubscriptionsDeleted</c>.</summary>
     public int SubscriptionsDeleted => Volatile.Read(ref _subscriptionsDeleted);
 
-    /// <summary>The topic's subscriptions, confirmed or pending confirmation, as of now. Readable without <see cref="SubscriptionGate"/>.</summary>
+    /// <summary>The topic's subscriptions, confirmed, pending confirmation or <c>Deleted</c>, as of now. Readable without <see cref="SubscriptionGate"/>.</summary>
     public IReadOnlyList<SnsSubscription> Subscriptions => _allSubscriptions;
 
     /// <summary>
@@ -166,8 +171,12 @@ internal sealed class SnsTopicResource
     /// attributes already applied, is added: to the topic, to the region's index and (once confirmed:
     /// an <c>sqs</c> subscription is from the start) to the fan-out, and on a FIFO topic it is replayed
     /// the archived messages its <c>ReplayPolicy</c> selects before any later publish reaches it. An
-    /// HTTP/S candidate is sent its <c>SubscriptionConfirmation</c>.
+    /// HTTP/S candidate, or a queue of another account than the subscriber's, is sent its <c>SubscriptionConfirmation</c>.
     /// </summary>
+    /// <remarks>
+    /// Subscribing a queue that is still pending sends the confirmation again, unless it is the queue's owner who
+    /// does, whose subscription needs none and takes the pending one's place. One that is <c>Deleted</c> is returned as it is.
+    /// </remarks>
     /// <exception cref="InternalNotFoundException">The topic has been deleted.</exception>
     /// <exception cref="InternalInvalidParameterException">
     /// The topic accepts messages over 256 KiB and can't take this subscription: an HTTP/S one, or
@@ -178,6 +187,7 @@ internal sealed class SnsTopicResource
         ArgumentNullException.ThrowIfNull(candidate);
         ArgumentNullException.ThrowIfNull(ensureMatchesExisting);
 
+        var subscription = candidate;
         lock (SubscriptionGate)
         {
             // A subscription added after Delete would outlive the topic.
@@ -188,38 +198,64 @@ internal sealed class SnsTopicResource
 
             if (_subscriptions.TryGetValue((candidate.Protocol, candidate.EndPoint), out var existing))
             {
-                ensureMatchesExisting(existing);
-                return existing;
+                var queueIsPending = existing is { IsSqs: true, PendingConfirmation: true };
+                if (existing.IsForgotten || (queueIsPending && !candidate.PendingConfirmation))
+                {
+                    Remove(existing);
+                }
+                else if (existing.DeletedUntil is not null)
+                {
+                    return existing;
+                }
+                else
+                {
+                    ensureMatchesExisting(existing);
+                    if (!queueIsPending)
+                    {
+                        return existing;
+                    }
+
+                    subscription = existing;
+                }
             }
 
-            EnsureRoomFor(candidate.Protocol);
-            _subscriptions.Add((candidate.Protocol, candidate.EndPoint), candidate);
-            _region.Subscriptions[candidate.SubscriptionArn] = candidate;
-            Activate(candidate);
-            if (candidate.IsHttp)
+            if (ReferenceEquals(subscription, candidate))
             {
-                SnsHttpDelivery.SendSubscriptionConfirmation(_cloud, candidate);
+                EnsureRoomFor(candidate.Protocol);
+                _subscriptions.Add((candidate.Protocol, candidate.EndPoint), candidate);
+                IndexOf(candidate)[candidate.SubscriptionArn] = candidate;
+                Activate(candidate);
             }
-
-            return candidate;
         }
+
+        if (subscription.PendingConfirmation)
+        {
+            _fanOut.SendConfirmation(subscription);
+        }
+
+        return subscription;
     }
 
     /// <summary>
     /// Confirms the subscription <paramref name="token"/> was issued to, bringing it into the fan-out
-    /// (and replaying to it, as <see cref="Subscribe"/> does). A subscription already confirmed is
-    /// left as it is. Null when no subscription of this topic has that token.
+    /// (and replaying to it, as <see cref="Subscribe"/> does), or back into it when it is <c>Deleted</c>.
+    /// A subscription already confirmed is left as it is. Null when no subscription of this topic has that token.
     /// </summary>
-    public SnsSubscription? Confirm(string? token)
+    public SnsSubscription? Confirm(string? token, bool authenticateOnUnsubscribe = false)
     {
         lock (SubscriptionGate)
         {
             var subscription = _allSubscriptions.FirstOrDefault(s =>
-                string.Equals(s.ConfirmationToken, token, StringComparison.Ordinal));
+                string.Equals(s.ConfirmationToken, token, StringComparison.Ordinal) && !s.IsForgotten);
             if (subscription is { PendingConfirmation: true })
             {
-                subscription.PendingConfirmation = false;
+                subscription.MarkConfirmed(authenticateOnUnsubscribe);
                 Activate(subscription);
+            }
+            else if (subscription is { DeletedUntil: not null })
+            {
+                subscription.MarkConfirmed(authenticateOnUnsubscribe);
+                Rebuild();
             }
 
             return subscription;
@@ -256,21 +292,39 @@ internal sealed class SnsTopicResource
     /// Removes <paramref name="subscription"/> from the topic, the region's index and the fan-out, and
     /// counts it in <c>SubscriptionsDeleted</c>. Does nothing for a subscription the topic no longer has.
     /// </summary>
-    public void Unsubscribe(SnsSubscription subscription)
+    /// <param name="subscription">The subscription.</param>
+    /// <param name="byOwner">
+    /// Whether its owner asks. When someone else does, the subscription leaves the fan-out but stays on the topic as
+    /// <c>Deleted</c> for <see cref="DeletedRetention"/>, and its endpoint is sent an <c>UnsubscribeConfirmation</c>
+    /// whose token restores it.
+    /// </param>
+    public void Unsubscribe(SnsSubscription subscription, bool byOwner = true)
     {
         ArgumentNullException.ThrowIfNull(subscription);
 
         lock (SubscriptionGate)
         {
-            if (!IsMember(subscription))
+            if (!IsMember(subscription) || subscription.DeletedUntil is not null)
             {
                 return;
             }
 
-            _subscriptions.Remove((subscription.Protocol, subscription.EndPoint));
-            _region.Subscriptions.TryRemove(subscription.SubscriptionArn, out _);
+            if (byOwner)
+            {
+                Remove(subscription);
+            }
+            else
+            {
+                subscription.MarkDeleted(_cloud.TimeProvider.GetUtcNow() + DeletedRetention);
+            }
+
             Interlocked.Increment(ref _subscriptionsDeleted);
             Rebuild();
+        }
+
+        if (!byOwner)
+        {
+            _fanOut.SendConfirmation(subscription);
         }
     }
 
@@ -285,7 +339,7 @@ internal sealed class SnsTopicResource
             _deleted = true;
             foreach (var subscription in _subscriptions.Values)
             {
-                _region.Subscriptions.TryRemove(subscription.SubscriptionArn, out _);
+                IndexOf(subscription).TryRemove(subscription.SubscriptionArn, out _);
             }
 
             _subscriptions.Clear();
@@ -392,6 +446,17 @@ internal sealed class SnsTopicResource
         $"Invalid parameter: {SnsTopicAttributes.MaximumMessageSize} greater than {DefaultMaximumMessageSize} bytes " +
         $"is not supported for the following protocol: [{protocol}]";
 
+    /// <summary>The index <paramref name="subscription"/> is in: this region's, of the account that owns it.</summary>
+    private ConcurrentDictionary<string, SnsSubscription> IndexOf(SnsSubscription subscription) =>
+        (ReferenceEquals(subscription.Owner, _cloud) ? _region : subscription.Owner.Region(Region)).Subscriptions;
+
+    /// <summary>Takes <paramref name="subscription"/> off the topic and out of its index. Under the gate; <see cref="Rebuild"/> must follow.</summary>
+    private void Remove(SnsSubscription subscription)
+    {
+        _subscriptions.Remove((subscription.Protocol, subscription.EndPoint));
+        IndexOf(subscription).TryRemove(subscription.SubscriptionArn, out _);
+    }
+
     /// <summary>Whether <paramref name="subscription"/> is (still) one of this topic's subscriptions. Under the gate.</summary>
     private bool IsMember(SnsSubscription subscription) =>
         _subscriptions.TryGetValue((subscription.Protocol, subscription.EndPoint), out var member)
@@ -450,6 +515,6 @@ internal sealed class SnsTopicResource
     {
         var all = _subscriptions.Values.ToArray();
         _allSubscriptions = all;
-        _fanOutSubscriptions = Array.FindAll(all, s => !s.PendingConfirmation);
+        _fanOutSubscriptions = Array.FindAll(all, s => s is { PendingConfirmation: false, DeletedUntil: null });
     }
 }

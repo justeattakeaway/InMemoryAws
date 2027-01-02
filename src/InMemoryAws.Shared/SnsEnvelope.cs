@@ -85,12 +85,13 @@ internal static class SnsEnvelope
     }
 
     /// <summary>
-    /// A <c>SubscriptionConfirmation</c>: Type, MessageId, Token, TopicArn, Message, SubscribeURL,
+    /// A <c>SubscriptionConfirmation</c> or <c>UnsubscribeConfirmation</c>: Type, MessageId, Token, TopicArn, Message, SubscribeURL,
     /// Timestamp, SignatureVersion, Signature, SigningCertURL.
     /// </summary>
-    public static string SubscriptionConfirmation(
+    public static string Confirmation(
         InMemoryAwsCloud cloud,
         string signatureVersion,
+        string type,
         string messageId,
         string token,
         string topicArn,
@@ -98,12 +99,12 @@ internal static class SnsEnvelope
         string subscribeUrl)
     {
         var timestamp = SnsHttpDelivery.Timestamp(cloud);
-        var signed = SignConfirmation(cloud, signatureVersion, message, messageId, subscribeUrl, timestamp, token, topicArn);
+        var signed = SignConfirmation(cloud, signatureVersion, type, message, messageId, subscribeUrl, timestamp, token, topicArn);
 
         var capacity = 640 + message.Length + topicArn.Length + subscribeUrl.Length + token.Length;
         var json = new StringBuilder(capacity);
         json.Append("{\n");
-        AppendMember(json, "Type", "SubscriptionConfirmation", first: true);
+        AppendMember(json, "Type", type, first: true);
         AppendMember(json, "MessageId", messageId);
         AppendMember(json, "Token", token);
         AppendMember(json, "TopicArn", topicArn);
@@ -152,6 +153,7 @@ internal static class SnsEnvelope
     private static (string Signature, string CertificateUrl) SignConfirmation(
         InMemoryAwsCloud cloud,
         string signatureVersion,
+        string type,
         string message,
         string messageId,
         string subscribeUrl,
@@ -173,7 +175,7 @@ internal static class SnsEnvelope
             .Append("Timestamp\n").Append(timestamp).Append('\n')
             .Append("Token\n").Append(token).Append('\n')
             .Append("TopicArn\n").Append(topicArn).Append('\n')
-            .Append("Type\nSubscriptionConfirmation\n");
+            .Append("Type\n").Append(type).Append('\n');
 
         return (certificate.Sign(canonical.ToString(), signatureVersion) ?? Placeholder,
             SnsHttpDelivery.SigningCertUrl(cloud, certificate, topicArn));

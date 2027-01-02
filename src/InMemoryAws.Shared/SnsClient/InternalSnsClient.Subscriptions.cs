@@ -1,5 +1,6 @@
 #pragma warning disable CS8600, CS8601, CS8602, CS8604 // Nullable reference warnings - internal POCOs use nullable properties but values are set at runtime
 
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using InMemoryAws.Sns.Model;
@@ -35,7 +36,7 @@ internal sealed partial class InternalSnsClient
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var topic = GetTopicByArn(request.TopicArn);
+        var topic = GetTopicByArn(request.TopicArn, anyAccount: true);
         var protocol = NormalizeProtocol(request.Protocol);
         Authorize(topic, SnsActionName.Subscribe, new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
@@ -116,18 +117,23 @@ internal sealed partial class InternalSnsClient
             }
         }
 
+        // HTTP/S and email endpoints have to confirm before they receive anything, as on AWS, and so does a queue
+        // whose owner isn't the one subscribing it. A cloud that is the only account there is takes every queue for
+        // its own. The cloud sends no email, so an email subscription stays pending until ConfirmSubscription
+        // presents its token.
+        var pending = protocol is "http" or "https" or "email" or "email-json"
+            || (protocol == "sqs" && _cloud.Accounts is not null && Arn.AccountOf(request.Endpoint) != _cloud.CurrentAccountId);
         var snsSubscription = new SnsSubscription
         {
             SubscriptionArn = SnsArn.NewSubscriptionArn(topic.Arn),
             Topic = topic,
+            Owner = _cloud,
             EndPoint = request.Endpoint,
             Protocol = protocol,
             Raw = false,
             FilterPolicy = string.Empty,
-            // HTTP/S and email endpoints have to confirm before they receive anything, as on AWS.
-            // The cloud sends no email, so an email subscription stays pending until ConfirmSubscription
-            // presents its token.
-            PendingConfirmation = protocol is "http" or "https" or "email" or "email-json"
+            PendingConfirmation = pending,
+            AuthenticateOnUnsubscribe = protocol == "sqs" && !pending,
         };
 
         // Apply the scope before the policy so a nested (body-scoped) policy validates correctly.
@@ -172,16 +178,22 @@ internal sealed partial class InternalSnsClient
 
         // Unsubscribing a subscription that doesn't exist succeeds, as on AWS. One still pending
         // confirmation can't be unsubscribed (DeleteTopic removes it).
-        if (_resources.Subscriptions.TryGetValue(request.SubscriptionArn, out var subscription))
+        if (FindSubscription(request.SubscriptionArn!) is { } subscription)
         {
-            Authorize(subscription.Topic, SnsActionName.Unsubscribe);
+            var byOwner = !IsAnonymous && ReferenceEquals(subscription.Owner, _cloud);
+            if (!byOwner && subscription.AuthenticateOnUnsubscribe && (IsAnonymous || !ReferenceEquals(subscription.Topic.Cloud, _cloud)))
+            {
+                throw Unauthorized("This subscription may only be deleted by an authorized user.");
+            }
+
+            AuthorizeOn(subscription, SnsActionName.Unsubscribe);
             if (subscription.PendingConfirmation)
             {
                 throw new InternalInvalidParameterException(
                     "Invalid parameter: SubscriptionArn Reason: Cannot unsubscribe a subscription that is pending confirmation");
             }
 
-            subscription.Topic.Unsubscribe(subscription);
+            subscription.Topic.Unsubscribe(subscription, byOwner);
         }
 
         return new UnsubscribeResponse().SetCommonProperties();
@@ -191,8 +203,7 @@ internal sealed partial class InternalSnsClient
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var subscription = GetSubscriptionByArn(request.SubscriptionArn);
-        Authorize(subscription.Topic, SnsActionName.GetSubscriptionAttributes);
+        var subscription = GetOwnSubscriptionByArn(request.SubscriptionArn, SnsActionName.GetSubscriptionAttributes);
 
         var attributes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -202,8 +213,9 @@ internal sealed partial class InternalSnsClient
             ["Endpoint"] = subscription.EndPoint,
             ["Owner"] = _cloud.CurrentAccountId,
             ["SubscriptionPrincipal"] = $"arn:aws:iam::{_cloud.CurrentAccountId}:root",
-            // SNS confirms an SQS subscription itself, as the subscribing principal.
-            ["ConfirmationWasAuthenticated"] = subscription.IsSqs ? "true" : "false",
+            // SNS confirms the subscription of a queue's owner itself, as the subscribing principal. Any other
+            // confirmation counts as authenticated only if it asked for AuthenticateOnUnsubscribe, signed or not.
+            ["ConfirmationWasAuthenticated"] = subscription.AuthenticateOnUnsubscribe ? "true" : "false",
             ["PendingConfirmation"] = subscription.PendingConfirmation ? "true" : "false",
             [SnsSubscriptionAttributes.RawMessageDelivery] = subscription.Raw ? "true" : "false",
         };
@@ -242,8 +254,7 @@ internal sealed partial class InternalSnsClient
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var subscription = GetSubscriptionByArn(request.SubscriptionArn);
-        Authorize(subscription.Topic, SnsActionName.SetSubscriptionAttributes);
+        var subscription = GetOwnSubscriptionByArn(request.SubscriptionArn, SnsActionName.SetSubscriptionAttributes);
         if (request.AttributeName is null || !SettableSubscriptionAttributes.Contains(request.AttributeName))
         {
             throw new InternalInvalidParameterException("Invalid parameter: AttributeName");
@@ -274,7 +285,7 @@ internal sealed partial class InternalSnsClient
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var topic = GetTopicByArn(request.TopicArn);
+        var topic = GetTopicByArn(request.TopicArn, anyAccount: true);
         Authorize(topic, SnsActionName.ListSubscriptionsByTopic);
         var (items, nextToken) = ListSubscriptionPage(
             topic.Subscriptions,
@@ -296,11 +307,24 @@ internal sealed partial class InternalSnsClient
             Require(SnsActionName.ConfirmSubscription, topicArn, _cloud.TryGetTopicByArn(topicArn, out var confirmed) ? confirmed : null);
         }
 
+        var authenticateOnUnsubscribe = string.Equals(request.AuthenticateOnUnsubscribe, "true", StringComparison.OrdinalIgnoreCase);
+        if (authenticateOnUnsubscribe && IsAnonymous)
+        {
+            throw new AwsServiceException("Request is missing Authentication Token")
+            {
+                ErrorCode = "MissingAuthenticationToken",
+                StatusCode = HttpStatusCode.Forbidden,
+            };
+        }
+
         // A token is only good for the topic it was issued for: any other TopicArn, well formed or
-        // not, refuses the token rather than the ARN.
-        var subscription = _cloud.TryGetTopicByArn(request.TopicArn, out var topic)
-                           && string.Equals(topic.Region, _resources.Region, StringComparison.Ordinal)
-            ? topic.Confirm(request.Token)
+        // not, refuses the token rather than the ARN. Whoever has the token may confirm, whichever account they
+        // call from, or from none: a SubscribeURL isn't signed, and so says nothing of the region but in its ARN.
+        SnsTopicResource? topic = null;
+        var subscription = Arn.AccountOf(request.TopicArn) is { } account
+                           && _cloud.FindAccount(account)?.TryGetTopicByArn(request.TopicArn, out topic) == true
+                           && (IsAnonymous || string.Equals(topic.Region, _resources.Region, StringComparison.Ordinal))
+            ? topic.Confirm(request.Token, authenticateOnUnsubscribe)
             : null;
         if (subscription is null)
         {
@@ -314,14 +338,14 @@ internal sealed partial class InternalSnsClient
     }
 
     /// <summary>One page of <paramref name="subscriptions"/> as SNS lists them, in a stable order.</summary>
-    private (List<Subscription> Items, string? NextToken) ListSubscriptionPage(IEnumerable<SnsSubscription> subscriptions, string? nextToken)
+    private static (List<Subscription> Items, string? NextToken) ListSubscriptionPage(IEnumerable<SnsSubscription> subscriptions, string? nextToken)
     {
-        var byArn = subscriptions.ToDictionary(s => s.SubscriptionArn, StringComparer.Ordinal);
+        var byArn = subscriptions.Where(s => !s.IsForgotten).ToDictionary(s => s.SubscriptionArn, StringComparer.Ordinal);
         var (arns, token) = SnsPagination.Page(byArn.Keys, nextToken);
         var items = arns.Select(arn => byArn[arn]).Select(s => new Subscription
         {
-            SubscriptionArn = s.PendingConfirmation ? "PendingConfirmation" : s.SubscriptionArn,
-            Owner = _cloud.CurrentAccountId,
+            SubscriptionArn = s.PendingConfirmation ? "PendingConfirmation" : s.DeletedUntil is not null ? "Deleted" : s.SubscriptionArn,
+            Owner = s.Owner.CurrentAccountId,
             Protocol = s.Protocol,
             Endpoint = s.EndPoint,
             TopicArn = s.TopicArn,
@@ -337,13 +361,63 @@ internal sealed partial class InternalSnsClient
                && !endpoint.Any(char.IsWhiteSpace);
     }
 
-    /// <summary>The subscription <paramref name="subscriptionArn"/> names, or SNS's <c>NotFound</c>.</summary>
-    private SnsSubscription GetSubscriptionByArn(string? subscriptionArn)
+    /// <summary>
+    /// The subscription <paramref name="subscriptionArn"/> names, or SNS's <c>NotFound</c>, for a request to do
+    /// <paramref name="action"/> with its attributes. Only the account that owns it may, whatever any policy says:
+    /// not even the topic's.
+    /// </summary>
+    private SnsSubscription GetOwnSubscriptionByArn(string? subscriptionArn, string action)
     {
         SnsArn.EnsureSubscriptionArn(subscriptionArn);
-        return _resources.Subscriptions.TryGetValue(subscriptionArn, out var subscription)
-            ? subscription
-            : throw new InternalNotFoundException(SubscriptionDoesNotExist);
+        var subscription = FindSubscription(subscriptionArn!) ?? throw new InternalNotFoundException(SubscriptionDoesNotExist);
+        if (!ReferenceEquals(subscription.Owner, _cloud))
+        {
+            var reason = $"because no resource-based policy allows the SNS:{action} action";
+            Access?.Call?.Needs("sns:" + action, subscription.TopicArn);
+            Access?.Call?.Refused(reason, enforced: true);
+            throw Unauthorized(
+                $"User: {Access?.Caller.Arn ?? $"arn:aws:iam::{_cloud.CurrentAccountId}:root"} is not authorized to perform: SNS:{action} on resource: {subscription.TopicArn} {reason}");
+        }
+
+        AuthorizeOn(subscription, action);
+        return subscription;
+    }
+
+    /// <summary>
+    /// The subscription <paramref name="subscriptionArn"/> names: the account's own, or any to a topic of an account the
+    /// cloud knows. <see langword="null"/> when there is none, or it is <c>Deleted</c>.
+    /// </summary>
+    private SnsSubscription? FindSubscription(string subscriptionArn)
+    {
+        if (!_resources.Subscriptions.TryGetValue(subscriptionArn, out var subscription)
+            && _cloud.Accounts is not null
+            && (IsAnonymous || InThisRegion(subscriptionArn)))
+        {
+            SnsTopicResource? topic = null;
+            subscription = _cloud.FindAccount(Arn.AccountOf(subscriptionArn) ?? string.Empty)
+                ?.TryGetTopicByArn(subscriptionArn.Substring(0, subscriptionArn.LastIndexOf(':')), out topic) == true
+                    ? topic!.Subscriptions.FirstOrDefault(s => string.Equals(s.SubscriptionArn, subscriptionArn, StringComparison.Ordinal))
+                    : null;
+        }
+
+        return subscription is { DeletedUntil: null } ? subscription : null;
+    }
+
+    /// <summary>
+    /// Refuses the request unless the caller may do <paramref name="action"/> with <paramref name="subscription"/>: by
+    /// its own policies and, in the topic's account, the topic's. Another account's topic has no say, as a topic's
+    /// policy can't name these actions.
+    /// </summary>
+    private void AuthorizeOn(SnsSubscription subscription, string action)
+    {
+        if (ReferenceEquals(subscription.Topic.Cloud, _cloud))
+        {
+            Authorize(subscription.Topic, action);
+        }
+        else
+        {
+            Require(action, subscription.TopicArn);
+        }
     }
 
     /// <summary>

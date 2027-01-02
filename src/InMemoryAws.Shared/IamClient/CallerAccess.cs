@@ -58,6 +58,9 @@ internal sealed class CallerAccess
     /// <summary>Whether the caller is the root user, whom this lets do anything in its own account.</summary>
     public bool IsRoot => _caller is { Principal: null, Session: null };
 
+    /// <summary>Whether the request isn't signed at all. It is the root user's all the same, but for what an operation says of one that isn't.</summary>
+    public bool IsAnonymous { get; private init; }
+
     /// <summary>Who is calling, once <see cref="Authenticate"/> has established it.</summary>
     public AwsCaller Caller => _caller ?? throw new InvalidOperationException("The request has not been authenticated.");
 
@@ -66,22 +69,22 @@ internal sealed class CallerAccess
     public static CallerAccess? Of(InMemoryAwsCloud cloud, HttpRequestMessage request, ReadOnlyMemory<byte> body)
     {
         var call = ApiCall.Begin(cloud);
-        return SqsCaller.ExtractAccessKeyId(
+        var key = SqsCaller.ExtractAccessKeyId(
                 AwsRequestRegion.GetSingleOrJoinedHeader(request, "Authorization"),
-                request.RequestUri is { IsAbsoluteUri: true } uri ? uri.Query : null) is { } key
-            && !ActsAsRoot(cloud, key, call)
+                request.RequestUri is { IsAbsoluteUri: true } uri ? uri.Query : null);
+        return key is not null && !ActsAsRoot(cloud, key, call)
                 ? new CallerAccess(cloud, AwsSignedRequest.From(request, body), call)
-                : OfRoot(cloud, call);
+                : OfRoot(cloud, call, anonymous: key is null);
     }
 #else
     /// <summary>The access of the request's caller, not yet authenticated; <see langword="null"/> for the root user, unless the cloud tracks usage.</summary>
     public static CallerAccess? Of(InMemoryAwsCloud cloud, HttpContext context, ReadOnlyMemory<byte> body)
     {
         var call = ApiCall.Begin(cloud);
-        return SqsCaller.ExtractAccessKeyId(context.Request.Headers.Authorization.ToString(), context.Request.QueryString.Value) is { } key
-            && !ActsAsRoot(cloud, key, call)
+        var key = SqsCaller.ExtractAccessKeyId(context.Request.Headers.Authorization.ToString(), context.Request.QueryString.Value);
+        return key is not null && !ActsAsRoot(cloud, key, call)
                 ? new CallerAccess(cloud, AwsSignedRequest.From(context, body), call)
-                : OfRoot(cloud, call, AwsSignedRequest.SourceOf(context), AwsRequestRegion.FromHttpContext(context));
+                : OfRoot(cloud, call, AwsSignedRequest.SourceOf(context), AwsRequestRegion.FromHttpContext(context), anonymous: key is null);
     }
 #endif
 
@@ -92,10 +95,10 @@ internal sealed class CallerAccess
     /// The root user's access, which is only there to tell <paramref name="call"/> what the request needs and to decide
     /// on other accounts' resources; <see langword="null"/> when there are neither.
     /// </summary>
-    public static CallerAccess? OfRoot(InMemoryAwsCloud cloud, ApiCall? call, IPAddress? sourceIp = null, string? region = null) =>
+    public static CallerAccess? OfRoot(InMemoryAwsCloud cloud, ApiCall? call, IPAddress? sourceIp = null, string? region = null, bool anonymous = false) =>
         call is null && cloud.Accounts is null
             ? null
-            : new CallerAccess(cloud, AwsCaller.Root(cloud.CurrentAccountId, sourceIp ?? IPAddress.Loopback, region ?? cloud.CurrentRegion), call);
+            : new CallerAccess(cloud, AwsCaller.Root(cloud.CurrentAccountId, sourceIp ?? IPAddress.Loopback, region ?? cloud.CurrentRegion), call) { IsAnonymous = anonymous };
 
     /// <summary>
     /// Establishes who is calling, refusing credentials that are wrong or no longer work: in DynamoDB's and
